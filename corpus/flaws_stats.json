@@ -1,0 +1,58 @@
+{
+  "source": "flaws.cloud public CloudTrail dataset (Summit Route, 2020); statistics only",
+  "records": 1939207,
+  "read_only_pct": {
+    "None": 97.251,
+    "True": 2.683,
+    "False": 0.067
+  },
+  "error_pct": 77.749,
+  "top_error_codes": {
+    "Client.RequestLimitExceeded": 779330,
+    "Client.UnauthorizedOperation": 351760,
+    "AccessDenied": 120988,
+    "Client.Unsupported": 101226,
+    "Server.InsufficientInstanceCapacity": 59323,
+    "Client.InstanceLimitExceeded": 43272,
+    "NoSuchBucket": 29170,
+    "Client.InvalidParameterValue": 4200,
+    "Client.InvalidSnapshot.NotFound": 3278,
+    "Client.DryRunOperation": 2028
+  },
+  "user_identity_type_pct": {
+    "IAMUser": 94.144,
+    "AWSService": 2.971,
+    "AssumedRole": 2.182,
+    "Root": 0.567,
+    "AWSAccount": 0.136,
+    "missing": 0.0
+  },
+  "event_version_pct": {
+    "1.02": 0.937,
+    "1.03": 0.021,
+    "1.04": 1.161,
+    "1.05": 97.695,
+    "1.06": 0.164,
+    "1.07": 0.023
+  },
+  "field_presence_pct": {
+    "eventType": 100.0,
+    "requestID": 99.964,
+    "resources": 3.521,
+    "additionalEventData": 3.303,
+    "sharedEventID": 3.108,
+    "apiVersion": 0.818,
+    "managementEvent": 0.187,
+    "vpcEndpointId": 0.037,
+    "serviceEventDetails": 0.031,
+    "eventCategory": 0.023
+  },
+  "session_credential_from_console": {
+    "top_level_records": 0,
+    "top_level_values": {},
+    "inside_additionalEventData_records": 0,
+    "by_user_identity_type": {},
+    "tls_details_on_console_records": {}
+  },
+  "tls_details_by_event_version": {}
+}

@@ -1,0 +1,112 @@
+// Package core holds the types every source, the engine, the sinks and score share: the generation
+// context, events, ground-truth labels, scenarios and the source registry.
+package core
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"time"
+
+	"github.com/LuD1161/SimpleEvents/internal/world"
+)
+
+const b32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+
+// Ctx is everything a generator needs: the world, a seeded RNG and session caches.
+// All randomness in event generation must go through Ctx so a seed reproduces a run.
+type Ctx struct {
+	Seed  int64
+	World *world.World
+	RNG   *rand.Rand
+	// Sessions is a scratch cache for sources (for example baseline CI sessions). The engine never reads it.
+	Sessions map[string]any
+}
+
+// NewCtx returns a context whose RNG is a PCG seeded from seed.
+func NewCtx(seed int64) *Ctx {
+	return &Ctx{
+		Seed:     seed,
+		World:    world.New(),
+		RNG:      rand.New(rand.NewPCG(uint64(seed), 0x53696d706c654576)),
+		Sessions: map[string]any{},
+	}
+}
+
+// Float returns a uniform float in [0, 1).
+func (c *Ctx) Float() float64 { return c.RNG.Float64() }
+
+// Uniform returns a uniform float in [lo, hi).
+func (c *Ctx) Uniform(lo, hi float64) float64 { return lo + c.RNG.Float64()*(hi-lo) }
+
+// Intn returns an int in [0, n).
+func (c *Ctx) Intn(n int) int { return c.RNG.IntN(n) }
+
+// Range returns an int in [lo, hi], both inclusive.
+func (c *Ctx) Range(lo, hi int) int { return lo + c.RNG.IntN(hi-lo+1) }
+
+// Pick returns a random element of s. s must not be empty.
+func Pick[T any](c *Ctx, s []T) T { return s[c.RNG.IntN(len(s))] }
+
+// UUID returns a random (version 4) UUID.
+func (c *Ctx) UUID() string {
+	hi, lo := c.RNG.Uint64(), c.RNG.Uint64()
+	hi = hi&^(0xf<<12) | 4<<12
+	lo = lo&^(3<<62) | 2<<62
+	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x", hi>>32, (hi>>16)&0xffff, hi&0xffff, lo>>48, lo&0xffffffffffff)
+}
+
+// B32 returns n random characters from the base32 alphabet (A-Z, 2-7).
+func (c *Ctx) B32(n int) string {
+	out := make([]byte, n)
+	for i := range out {
+		out[i] = b32[c.RNG.IntN(32)]
+	}
+	return string(out)
+}
+
+// Hex returns n random lowercase hex digits.
+func (c *Ctx) Hex(n int) string {
+	out := make([]byte, n)
+	for i := range out {
+		out[i] = "0123456789abcdef"[c.RNG.IntN(16)]
+	}
+	return string(out)
+}
+
+// IP returns an address in block ("a.b.c", default 203.0.113). Only RFC 5737 documentation ranges may be used.
+func (c *Ctx) IP(block string) string {
+	if block == "" {
+		block = "203.0.113"
+	}
+	return fmt.Sprintf("%s.%d", block, 1+c.RNG.IntN(254))
+}
+
+// ISO formats epoch seconds as RFC 3339 UTC, with microseconds when frac is true.
+func ISO(ts float64, frac bool) string {
+	t := FromEpoch(ts)
+	if frac {
+		return t.Format("2006-01-02T15:04:05.000000Z")
+	}
+	return t.Format("2006-01-02T15:04:05Z")
+}
+
+// ISOMillis formats epoch seconds with millisecond precision.
+func ISOMillis(ts float64) string { return FromEpoch(ts).Format("2006-01-02T15:04:05.000Z") }
+
+// FromEpoch converts epoch seconds to a UTC time, rounding to the microsecond.
+func FromEpoch(ts float64) time.Time {
+	us := int64(ts*1e6 + 0.5)
+	if ts < 0 {
+		us = int64(ts*1e6 - 0.5)
+	}
+	return time.UnixMicro(us).UTC()
+}
+
+// ParseISO parses an RFC 3339 time into epoch seconds.
+func ParseISO(s string) (float64, error) {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return 0, err
+	}
+	return float64(t.UnixNano()) / 1e9, nil
+}

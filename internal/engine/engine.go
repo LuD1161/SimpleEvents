@@ -1,0 +1,285 @@
+// Package engine mixes baseline traffic with scenario incidents and yields events in delivery order.
+//
+// Delivery order is event time, except for events deliberately delivered late or twice (both are normal for
+// CloudTrail and audit-log pipelines, and consumers must cope with them). Memory stays flat in stream mode;
+// backfill mode holds one float per baseline event for sorting.
+package engine
+
+import (
+	"container/heap"
+	"fmt"
+	"iter"
+	"math"
+	"sort"
+
+	"github.com/LuD1161/SimpleEvents/internal/core"
+)
+
+// Plan says what to generate.
+type Plan struct {
+	Count         int             // total events, scenario events included
+	Start, End    float64         // window, epoch seconds
+	Mix           []core.Weighted // source names and weights, in command-line order
+	Scenarios     []string        // scenario names
+	PerScenario   int
+	DuplicateRate float64
+	LateRate      float64
+	Rate          float64 // events per second for stream mode; 0 = backfill
+	Profile       string  // steady | spiky | outage (delivery timing only; labels unchanged)
+	OutageMinutes float64
+}
+
+// Profiles lists the valid Plan.Profile values.
+var Profiles = []string{"steady", "spiky", "outage"}
+
+type item struct {
+	due float64
+	seq int
+	ev  *core.Ev
+}
+
+type pq []item
+
+func (q pq) Len() int { return len(q) }
+func (q pq) Less(i, j int) bool {
+	if q[i].due != q[j].due {
+		return q[i].due < q[j].due
+	}
+	return q[i].seq < q[j].seq
+}
+func (q pq) Swap(i, j int) { q[i], q[j] = q[j], q[i] }
+func (q *pq) Push(x any)   { *q = append(*q, x.(item)) }
+func (q *pq) Pop() any {
+	old := *q
+	n := len(old)
+	x := old[n-1]
+	old[n-1] = item{}
+	*q = old[:n-1]
+	return x
+}
+
+type burst struct{ b0, b1, factor float64 }
+
+func spikyStreamTimes(c *core.Ctx, n int, p Plan) []float64 {
+	step := 1.0 / p.Rate
+	span := float64(p.Count) * step
+	var bursts []burst
+	for i, k := 0, c.Range(3, 5); i < k; i++ {
+		b0 := p.Start + c.Float()*span*0.95
+		bursts = append(bursts, burst{b0, b0 + c.Uniform(60, 600), c.Uniform(10, 50)})
+	}
+	out := make([]float64, 0, n)
+	t := p.Start
+	for len(out) < n {
+		out = append(out, t)
+		mult := 1.0
+		for _, b := range bursts {
+			if b.b0 <= t && t <= b.b1 {
+				mult = b.factor
+				break
+			}
+		}
+		t += step / mult
+	}
+	return out
+}
+
+func baselineTimes(c *core.Ctx, n int, p Plan) []float64 {
+	if p.Rate > 0 {
+		if p.Profile == "spiky" {
+			return spikyStreamTimes(c, n, p)
+		}
+		step := 1.0 / p.Rate
+		out := make([]float64, n)
+		for i := range out {
+			out[i] = p.Start + float64(i)*step
+		}
+		return out
+	}
+	span := p.End - p.Start
+	out := make([]float64, 0, n)
+	for len(out) < n { // rejection sampling: weekday working hours are busier
+		t := p.Start + c.Float()*span
+		hour := int(math.Floor(t/3600)) % 24
+		weekday := (int(math.Floor(t/86400)) + 3) % 7 // 1970-01-01 was a Thursday
+		w := 0.3
+		if hour >= 13 && hour <= 23 {
+			w = 1.0
+		}
+		if weekday >= 5 {
+			w *= 0.35
+		}
+		if c.Float() < w {
+			out = append(out, t)
+		}
+	}
+	sort.Float64s(out)
+	if p.Profile == "spiky" && len(out) > 0 {
+		// Move ~45% of the events into 3-5 short burst windows (10-50x density), like real workday pile-ups.
+		var bursts [][2]float64
+		for i, k := 0, c.Range(3, 5); i < k; i++ {
+			b0 := p.Start + c.Float()*span*0.95
+			bursts = append(bursts, [2]float64{b0, b0 + c.Uniform(60, 600)})
+		}
+		for _, i := range c.RNG.Perm(len(out))[:int(float64(len(out))*0.45)] {
+			b := core.Pick(c, bursts)
+			out[i] = b[0] + c.Float()*(b[1]-b[0])
+		}
+		sort.Float64s(out)
+	}
+	return out
+}
+
+// retime moves an incident event, keeping every timestamp inside the record consistent.
+func retime(reg *core.Registry, e *core.Ev, ts float64) {
+	delta := ts - e.TS
+	e.TS = ts
+	if src, ok := reg.ByKind(e.Source); ok {
+		src.Retime(e, ts, delta)
+	}
+}
+
+// Generate returns the events of plan in delivery order as (delivery time, event) pairs: plan.Count events plus
+// any duplicates. Incidents are placed before iteration starts, so a plan that cannot fit fails here.
+func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core.Ev], error) {
+	if p.OutageMinutes == 0 {
+		p.OutageMinutes = 10
+	}
+	if len(p.Mix) == 0 {
+		return nil, fmt.Errorf("no sources in the mix")
+	}
+	srcs := make([]core.Source, len(p.Mix))
+	weights := make([]float64, len(p.Mix))
+	total := 0.0
+	for i, m := range p.Mix {
+		s, ok := reg.ByName(m.Name)
+		if !ok {
+			return nil, fmt.Errorf("unknown source %q; choose from %v", m.Name, reg.Names())
+		}
+		srcs[i] = s
+		total += m.Weight
+		weights[i] = total
+	}
+	if total <= 0 {
+		return nil, fmt.Errorf("source weights must add up to more than zero")
+	}
+
+	span := p.End - p.Start
+	h := &pq{}
+	seq := 0
+	// Late delivery is 1-15 minutes, scaled down for short streams so a run still ends on time.
+	lateHi := math.Min(900, span*0.05)
+	lateLo := math.Min(60, lateHi/2)
+	// Outage profile: no deliveries during the outage window; the backlog floods out right after it, compressed
+	// into ~20% of the outage duration (delivery time only: event times are untouched).
+	var o0, o1 float64
+	outage := p.Profile == "outage"
+	if outage {
+		o0 = p.Start + span*0.2 + c.Float()*span*0.5
+		o1 = math.Min(o0+p.OutageMinutes*60, p.End-math.Max(1, span*0.02))
+	}
+	catchupN, catchupGap, haveGap := 0, 0.0, false
+
+	push := func(e *core.Ev) {
+		due := e.TS
+		if p.LateRate > 0 && c.Float() < p.LateRate {
+			due += c.Uniform(lateLo, lateHi)
+			e.Label.DeliveredLate = true
+		}
+		if outage && o0 <= due && due < o1 {
+			if !haveGap {
+				est := float64(p.Count) * ((o1 - o0) / math.Max(span, 1e-9))
+				if p.Rate > 0 {
+					est += (o1 - o0) * p.Rate
+				}
+				catchupGap, haveGap = (o1-o0)*0.2/math.Max(1, est), true
+			}
+			due = o1 + float64(catchupN)*catchupGap
+			catchupN++
+		}
+		heap.Push(h, item{due, seq, e})
+		seq++
+		if p.DuplicateRate > 0 && c.Float() < p.DuplicateRate {
+			dup := *e
+			dup.Label.Duplicate = true
+			// Re-delivery lands shortly after, scaled down for short streams so a run still ends on time.
+			after := c.Uniform(0, math.Min(120, math.Max(span*0.05, 1)))
+			heap.Push(h, item{due + after, seq, &dup})
+			seq++
+		}
+	}
+
+	// Incidents are placed first so the baseline fills the rest of the count exactly.
+	margin := math.Min(3600, span/10)
+	var injected []*core.Ev
+	for _, name := range p.Scenarios {
+		sc, ok := reg.Scenario(name)
+		if !ok {
+			return nil, fmt.Errorf("unknown scenario %q", name)
+		}
+		for i := 0; i < p.PerScenario; i++ {
+			t := p.Start + c.Float()*math.Max(1, span-margin)
+			evs := sc.Gen(c, t, fmt.Sprintf("%s-%d", name, i+1))
+			if len(evs) == 0 {
+				continue
+			}
+			var tech *core.Technique
+			if sc.Stratus != "" || sc.Attack != "" {
+				tech = &core.Technique{Stratus: sc.Stratus, Attack: sc.Attack}
+			}
+			// Incidents span seconds to minutes. Squeeze any that are long relative to the window, then pull
+			// each one back so it ends inside the window (short live streams end on time).
+			base, length := evs[0].TS, 0.0
+			offsets := make([]float64, len(evs))
+			for j := range evs {
+				offsets[j] = evs[j].TS - base
+				length = math.Max(length, offsets[j])
+			}
+			squeeze := 1.0
+			if length > 0 {
+				squeeze = math.Min(1, span*0.5/length)
+			}
+			begin := math.Min(base, p.End-length*squeeze)
+			for j := range evs {
+				e := &evs[j]
+				if tech != nil && e.Label.Technique == nil {
+					t := *tech
+					e.Label.Technique = &t
+				}
+				retime(reg, e, begin+offsets[j]*squeeze)
+				injected = append(injected, e)
+			}
+		}
+	}
+	if len(injected) > p.Count {
+		return nil, fmt.Errorf("--count %d is smaller than the %d scenario events; raise --count or lower --per-scenario", p.Count, len(injected))
+	}
+	for _, e := range injected {
+		push(e)
+	}
+
+	return func(yield func(float64, *core.Ev) bool) {
+		pop := func() item { return heap.Pop(h).(item) }
+		for _, t := range baselineTimes(c, p.Count-len(injected), p) {
+			for h.Len() > 0 && (*h)[0].due <= t {
+				it := pop()
+				if !yield(it.due, it.ev) {
+					return
+				}
+			}
+			r := c.Float() * total
+			k := sort.Search(len(weights), func(i int) bool { return r < weights[i] })
+			if k == len(srcs) {
+				k = len(srcs) - 1
+			}
+			e := srcs[k].Baseline(c, t)
+			push(&e)
+		}
+		for h.Len() > 0 {
+			it := pop()
+			if !yield(it.due, it.ev) {
+				return
+			}
+		}
+	}, nil
+}

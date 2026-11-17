@@ -1,0 +1,242 @@
+// Package telemetry records what a `generate` run did, for `--telemetry PATH`.
+//
+// Rules (AGENTS.md, "Evidence and telemetry"):
+//   - In-memory counters only. No I/O until the run ends, then one JSON document is written.
+//   - Nothing is sent anywhere. The file is the whole record.
+//   - No timer call per event. Phase timing samples one loop iteration in SampleEvery (a fixed stride, so it
+//     is deterministic and never touches the generator's RNG) and extrapolates.
+//   - It never changes the generated output.
+//
+// A Counters value belongs to the goroutine that runs the generate loop. The scalar counters are atomic so a
+// reader (for example a signal handler that wants a progress line) may load them at any time; the maps and the
+// phase accumulators are not safe for concurrent use and are read only after the loop has stopped.
+package telemetry
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"runtime"
+	"sync/atomic"
+	"time"
+
+	"github.com/LuD1161/SimpleEvents/internal/core"
+	"github.com/LuD1161/SimpleEvents/internal/version"
+)
+
+// Version is the telemetry document format version. Fields may be added; a rename or removal bumps it.
+const Version = 1
+
+// SampleEvery is the phase-timing stride. It must be a power of two: the hot loop tests `iteration & SampleMask`.
+const (
+	SampleEvery = 1024
+	SampleMask  = SampleEvery - 1
+)
+
+// Counters is everything the run counts.
+type Counters struct {
+	// Detailed adds the per-source, per-detection and per-poison counts and enables phase sampling.
+	// Without it only the counters the stderr summary needs run.
+	Detailed bool
+
+	Events     atomic.Int64 // emitted events, poison and duplicates included
+	Duplicates atomic.Int64
+	Late       atomic.Int64
+	Iterations atomic.Int64 // loop iterations = good events yielded by the engine
+
+	ByScenario  map[string]int64
+	BySource    map[string]int64
+	ByDetection map[string]int64
+	ByPoison    map[string]int64
+
+	Samples    int64 // sampled iterations (rendering and sink phases)
+	GenSamples int64 // sampled generation gaps
+	GenNS      int64
+	RenderNS   int64
+	SinkNS     int64
+}
+
+// NewCounters returns empty counters.
+func NewCounters(detailed bool) *Counters {
+	return &Counters{Detailed: detailed, ByScenario: map[string]int64{}, BySource: map[string]int64{},
+		ByDetection: map[string]int64{}, ByPoison: map[string]int64{}}
+}
+
+// Count records one emitted event.
+func (c *Counters) Count(source string, l *core.Label) {
+	c.Events.Add(1)
+	c.ByScenario[l.Scenario]++
+	if !c.Detailed {
+		return
+	}
+	c.BySource[source]++
+	for _, d := range l.Detections {
+		c.ByDetection[d]++
+	}
+	if l.Duplicate {
+		c.Duplicates.Add(1)
+	}
+	if l.DeliveredLate {
+		c.Late.Add(1)
+	}
+	if l.Poison != "" {
+		c.ByPoison[l.Poison]++
+	}
+}
+
+// Summary is the stderr line, derived from the same counters.
+func (c *Counters) Summary(d time.Duration, nScenarios int, poison bool) string {
+	sec := max(d.Seconds(), 1e-6)
+	n := c.Events.Load()
+	scen := int64(0)
+	for k, v := range c.ByScenario {
+		if k != "baseline" && k != "poison" {
+			scen += v
+		}
+	}
+	s := fmt.Sprintf("simple-events: %s events in %.1fs (%s/s); %s from %d scenarios", Comma(n), sec, Comma(int64(float64(n)/sec)), Comma(scen), nScenarios)
+	if poison {
+		s += ", " + Comma(c.ByScenario["poison"]) + " poison"
+	}
+	return s
+}
+
+// Comma formats n with thousands separators.
+func Comma(n int64) string {
+	s := fmt.Sprint(n)
+	neg := ""
+	if n < 0 {
+		neg, s = "-", s[1:]
+	}
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return neg + s
+}
+
+// Inputs is what the run was asked to do, recorded so a number can be regenerated.
+type Inputs struct {
+	PackageVersion string         `json:"package_version"`
+	GitCommit      *string        `json:"git_commit"`
+	Seed           int64          `json:"seed"`
+	Args           map[string]any `json:"args"`
+	Go             string         `json:"go"`
+	Platform       string         `json:"platform"`
+	CPUCount       int            `json:"cpu_count"`
+}
+
+// NewInputs fills the environment fields.
+func NewInputs(seed int64, args map[string]any) Inputs {
+	in := Inputs{PackageVersion: version.Version, Seed: seed, Args: args, Go: runtime.Version(),
+		Platform: runtime.GOOS + "/" + runtime.GOARCH, CPUCount: runtime.NumCPU()}
+	if c := version.Commit(); c != "" {
+		in.GitCommit = &c
+	}
+	return in
+}
+
+// Phases are the estimated seconds spent per phase. A nil field means nothing was sampled.
+type Phases struct {
+	Generation   *float64 `json:"generation"`
+	Rendering    *float64 `json:"rendering"`
+	SinkWrites   *float64 `json:"sink_writes"`
+	Unattributed *float64 `json:"unattributed"`
+}
+
+type Timings struct {
+	WallSeconds         float64 `json:"wall_seconds"`
+	CPUSeconds          float64 `json:"cpu_seconds"`
+	PhaseMethod         string  `json:"phase_method"`
+	PhaseSampleIters    int64   `json:"phase_sample_iterations"`
+	PhasesEstimatedSecs Phases  `json:"phases_estimated_seconds"`
+}
+
+type Throughput struct {
+	EventsPerSecond float64 `json:"events_per_second"`
+}
+
+type CountsDoc struct {
+	Events         int64            `json:"events"`
+	BySource       map[string]int64 `json:"by_source"`
+	ByScenario     map[string]int64 `json:"by_scenario"`
+	ByDetection    map[string]int64 `json:"by_detection"`
+	ByPoisonClass  map[string]int64 `json:"by_poison_class"`
+	Duplicates     int64            `json:"duplicates"`
+	LateDeliveries int64            `json:"late_deliveries"`
+}
+
+type BytesDoc struct {
+	EventsWritten int64 `json:"events_written"`
+	LabelsWritten int64 `json:"labels_written"`
+}
+
+// Document is the telemetry file.
+type Document struct {
+	TelemetryVersion int        `json:"telemetry_version"`
+	Status           string     `json:"status"` // ok | broken_pipe | interrupted | error
+	Inputs           Inputs     `json:"inputs"`
+	Timings          Timings    `json:"timings"`
+	Throughput       Throughput `json:"throughput"`
+	Counts           CountsDoc  `json:"counts"`
+	Bytes            BytesDoc   `json:"bytes"`
+}
+
+func estimate(sampledNS, n, iterations int64) *float64 {
+	if n == 0 {
+		return nil
+	}
+	v := round6(float64(sampledNS) / float64(n) * float64(iterations) / 1e9)
+	return &v
+}
+
+func round6(f float64) float64 { return float64(int64(f*1e6+0.5)) / 1e6 }
+
+// Build assembles the document once the run has ended.
+func (c *Counters) Build(in Inputs, status string, wall, cpu time.Duration, eventBytes, labelBytes int64) Document {
+	it := c.Iterations.Load()
+	gen := estimate(c.GenNS, c.GenSamples, it)
+	render := estimate(c.RenderNS, c.Samples, it)
+	sink := estimate(c.SinkNS, c.Samples, it)
+	var unattributed *float64
+	if c.Samples > 0 {
+		att := 0.0
+		for _, p := range []*float64{gen, render, sink} {
+			if p != nil {
+				att += *p
+			}
+		}
+		u := round6(max(wall.Seconds()-att, 0))
+		unattributed = &u
+	}
+	n := c.Events.Load()
+	return Document{
+		TelemetryVersion: Version, Status: status, Inputs: in,
+		Timings: Timings{
+			WallSeconds: round6(wall.Seconds()), CPUSeconds: round6(cpu.Seconds()),
+			PhaseMethod:         fmt.Sprintf("sampled 1 in %d loop iterations with a monotonic clock, mean scaled to all iterations; no timer call on the other iterations", SampleEvery),
+			PhaseSampleIters:    c.Samples,
+			PhasesEstimatedSecs: Phases{gen, render, sink, unattributed},
+		},
+		Throughput: Throughput{EventsPerSecond: float64(int64(float64(n)/max(wall.Seconds(), 1e-6)*10)) / 10},
+		Counts: CountsDoc{Events: n, BySource: c.BySource, ByScenario: c.ByScenario, ByDetection: c.ByDetection,
+			ByPoisonClass: c.ByPoison, Duplicates: c.Duplicates.Load(), LateDeliveries: c.Late.Load()},
+		Bytes: BytesDoc{eventBytes, labelBytes},
+	}
+}
+
+// Write is the only telemetry I/O: one file, once, at exit.
+func Write(path string, d Document) error {
+	b, err := json.MarshalIndent(d, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode telemetry: %w", err)
+	}
+	if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
+		return fmt.Errorf("write telemetry: %w", err)
+	}
+	return nil
+}
+
+var epoch = time.Now()
+
+// Now is a monotonic nanosecond clock for phase sampling.
+func Now() int64 { return int64(time.Since(epoch)) }

@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SimpleEvents label",
+  "description": "Ground truth for one emitted event: one JSON object per line of a file written by `simple-events generate --labels`.",
+  "type": "object",
+  "properties": {
+    "event_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Id of the event as the consumer sees it. null for poison records with no usable id."
+    },
+    "source": {
+      "type": "string",
+      "description": "Event source id, for example aws.cloudtrail."
+    },
+    "scenario": {
+      "type": "string",
+      "description": "Scenario name, baseline for background traffic, poison for injected bad records."
+    },
+    "incident": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Incident id: the scenario name, a dash and a counter. null for baseline traffic."
+    },
+    "story": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Story id when the event belongs to a cross-source story, else null."
+    },
+    "write": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "True for state-changing events, false for reads, null when not applicable."
+    },
+    "attribution": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "What the actor is: person, repo, service, platform, none, ..."
+        },
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The actor: an email, repo@ref, role name. null when Kind is none."
+        },
+        "confidence": {
+          "type": "string",
+          "description": "high, medium, low or none: how sure a perfect system could be."
+        },
+        "via": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Role hops walked to reach the person, in order, when the attribution needed a walk through the record chain."
+        },
+        "session_name": {
+          "type": "string",
+          "description": "The assumed-role session name when it looks like a username but is not evidence of one."
+        },
+        "ambiguous_between": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Candidates that cannot be told apart (two untagged IAM users share a display name)."
+        }
+      },
+      "required": [
+        "kind",
+        "value",
+        "confidence"
+      ],
+      "additionalProperties": false,
+      "description": "The correct attribution. null for poison records."
+    },
+    "technique": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "stratus": {
+          "type": "string",
+          "description": "Stratus Red Team technique id that detonates the same attack."
+        },
+        "attack": {
+          "type": "string",
+          "description": "MITRE ATTACK technique id (for example T1562.001)."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "Public technique ids for scenario events, else null."
+    },
+    "planned_in_code": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "True when a perfect system would say the change was made through infrastructure as code. null for reads."
+    },
+    "clickops": {
+      "type": "boolean",
+      "description": "True when the change was made by hand in a console on a managed resource."
+    },
+    "actor_is_platform": {
+      "type": "boolean",
+      "description": "True when the actor is the platform itself (remediation): it must never raise alerts."
+    },
+    "detections": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Detection ids this event should trigger."
+    },
+    "person": {
+      "type": "string",
+      "description": "Story events: the email that links the person across sources."
+    },
+    "delivered_late": {
+      "type": "boolean",
+      "description": "Delivered 1-15 minutes after it happened."
+    },
+    "duplicate": {
+      "type": "boolean",
+      "description": "A second delivery of an event already emitted."
+    },
+    "poison": {
+      "type": "string",
+      "description": "Poison class of an injected bad record."
+    },
+    "derived_from": {
+      "type": "string",
+      "description": "Poison records: event id of the good event this was derived from."
+    }
+  },
+  "required": [
+    "event_id",
+    "source",
+    "scenario",
+    "incident",
+    "story",
+    "write",
+    "attribution",
+    "technique",
+    "planned_in_code",
+    "clickops",
+    "actor_is_platform",
+    "detections"
+  ],
+  "additionalProperties": false
+}

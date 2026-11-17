@@ -1,0 +1,167 @@
+package core
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// Ev is one generated record plus the truth about it.
+type Ev struct {
+	TS     float64 // when it happened, epoch seconds
+	Source string  // event source id, Source.Kind(), for example "aws.cloudtrail"
+	// Record is the record exactly as the source would produce it. It must hold plain JSON values only:
+	// map[string]any, []any (or other slices of plain values), string, bool, numbers, nil, or json.RawMessage.
+	// encoding/json does not know vendor conventions (a protobuf Timestamp marshals as {"seconds":..,"nanos":..}
+	// instead of RFC 3339, bytes become base64, time.Time is a struct), so a source that builds records from
+	// protobuf or SDK types must marshal them with the vendor's own marshaller (protojson and so on) into a
+	// json.RawMessage or a decoded map[string]any before setting Record. coretest.AssertPlainJSON enforces this
+	// in every source's tests.
+	Record  any
+	Label   Label  // ground truth, written to the labels file
+	Account string // AWS account id / GCP project id (bucket layouts)
+	Region  string
+	Log     string // log stream within the source (GCP audit log name); bucket layouts only
+}
+
+// Scenario is a labelled incident a source (or a story spanning sources) can inject.
+type Scenario struct {
+	Name       string
+	Source     string // Kind of the owning source, or kinds joined with "+" for a cross-source story
+	Summary    string
+	Detections []string
+	Stratus    string // Stratus Red Team technique id, when one exists
+	Attack     string // MITRE ATT&CK technique id, when it maps
+	// Gen builds the events of one incident starting near ts. incident is "<name>-<n>".
+	// The first event must be the earliest; the engine squeezes and retimes incidents through Source.Retime.
+	Gen func(c *Ctx, ts float64, incident string) []Ev
+}
+
+// Story reports whether the scenario spans several sources.
+func (s Scenario) Story() bool { return strings.Contains(s.Source, "+") }
+
+// Source produces baseline traffic and scenarios for one event source. A source registers itself with
+// Default.Register from an init function, and is linked in by importing its package from internal/sources/all.
+type Source interface {
+	// Name is the key used by --sources, for example "aws".
+	Name() string
+	// Kind is the event source id carried in Ev.Source and labels, for example "aws.cloudtrail".
+	Kind() string
+	// DefaultWeight is the weight in the default --sources mix. 0 means opt-in.
+	DefaultWeight() float64
+	// Baseline returns one routine event at ts (an unlabelled-by-scenario background record).
+	Baseline(c *Ctx, ts float64) Ev
+	// Scenarios lists this source's single-source scenarios, in documentation order.
+	Scenarios() []Scenario
+	// Retime moves e to ts: it sets e.TS and rewrites every timestamp inside e.Record consistently.
+	// delta is ts minus the old e.TS (for fields such as receive times that keep a fixed offset).
+	Retime(e *Ev, ts, delta float64)
+}
+
+// Renderer is implemented by sources that can re-shape a record on output (for example AWS EventBridge
+// envelopes). format is the --format value; unknown formats must return e.Record unchanged.
+type Renderer interface {
+	Render(c *Ctx, e *Ev, format string) any
+}
+
+// Registry holds the registered sources and cross-source stories.
+type Registry struct {
+	sources []Source
+	stories []Scenario
+}
+
+// Default is the registry sources register themselves with.
+var Default = &Registry{}
+
+// Register adds a source. It panics on a duplicate name or kind: that is a programming error.
+func (r *Registry) Register(s Source) {
+	for _, o := range r.sources {
+		if o.Name() == s.Name() || o.Kind() == s.Kind() {
+			panic(fmt.Sprintf("core: source %q (%s) registered twice", s.Name(), s.Kind()))
+		}
+	}
+	r.sources = append(r.sources, s)
+	sort.Slice(r.sources, func(i, j int) bool { return r.sources[i].Name() < r.sources[j].Name() })
+}
+
+// RegisterStories adds cross-source scenarios. Each Scenario.Source lists the kinds it spans joined with "+".
+func (r *Registry) RegisterStories(sc ...Scenario) {
+	r.stories = append(r.stories, sc...)
+	sort.SliceStable(r.stories, func(i, j int) bool { return r.stories[i].Name < r.stories[j].Name })
+}
+
+// Sources returns the sources sorted by name.
+func (r *Registry) Sources() []Source { return append([]Source(nil), r.sources...) }
+
+// ByName finds a source by its --sources key.
+func (r *Registry) ByName(name string) (Source, bool) {
+	for _, s := range r.sources {
+		if s.Name() == name {
+			return s, true
+		}
+	}
+	return nil, false
+}
+
+// ByKind finds a source by its event source id.
+func (r *Registry) ByKind(kind string) (Source, bool) {
+	for _, s := range r.sources {
+		if s.Kind() == kind {
+			return s, true
+		}
+	}
+	return nil, false
+}
+
+// Names lists the registered source names.
+func (r *Registry) Names() []string {
+	out := make([]string, len(r.sources))
+	for i, s := range r.sources {
+		out[i] = s.Name()
+	}
+	return out
+}
+
+// Scenarios lists every scenario: per-source ones in source-name order, then stories sorted by name.
+func (r *Registry) Scenarios() []Scenario {
+	var out []Scenario
+	for _, s := range r.sources {
+		out = append(out, s.Scenarios()...)
+	}
+	return append(out, r.stories...)
+}
+
+// Scenario finds a scenario by name.
+func (r *Registry) Scenario(name string) (Scenario, bool) {
+	for _, s := range r.Scenarios() {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return Scenario{}, false
+}
+
+// Selectable returns the names of scenarios whose every source is in names (source names): what
+// `--scenarios all` selects.
+func (r *Registry) Selectable(names map[string]bool) []string {
+	var out []string
+	for _, sc := range r.Scenarios() {
+		ok := true
+		for _, k := range strings.Split(sc.Source, "+") {
+			src, found := r.ByKind(k)
+			if !found || !names[src.Name()] {
+				ok = false
+			}
+		}
+		if ok {
+			out = append(out, sc.Name)
+		}
+	}
+	return out
+}
+
+// Weighted is one entry of a source mix, in command-line order.
+type Weighted struct {
+	Name   string
+	Weight float64
+}

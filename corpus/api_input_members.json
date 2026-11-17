@@ -1,0 +1,3675 @@
+{
+ "about": "Input member names per operation, from botocore service models. See SOURCES.md.",
+ "services": {
+  "iam.amazonaws.com": {
+   "model": "iam/2010-05-08",
+   "operations": {
+    "AcceptDelegationRequest": [
+     "delegationRequestId"
+    ],
+    "AcquireRole": [
+     "replacementValues",
+     "templateArn",
+     "templateMinorVersion"
+    ],
+    "AddClientIDToOpenIDConnectProvider": [
+     "clientID",
+     "openIDConnectProviderArn"
+    ],
+    "AddRoleToInstanceProfile": [
+     "instanceProfileName",
+     "roleName"
+    ],
+    "AddUserToGroup": [
+     "groupName",
+     "userName"
+    ],
+    "AssociateDelegationRequest": [
+     "delegationRequestId"
+    ],
+    "AttachGroupPolicy": [
+     "groupName",
+     "policyArn"
+    ],
+    "AttachRolePolicy": [
+     "policyArn",
+     "roleName"
+    ],
+    "AttachUserPolicy": [
+     "policyArn",
+     "userName"
+    ],
+    "ChangePassword": [
+     "newPassword",
+     "oldPassword"
+    ],
+    "CreateAccessKey": [
+     "userName"
+    ],
+    "CreateAccountAlias": [
+     "accountAlias"
+    ],
+    "CreateDelegationRequest": [
+     "description",
+     "notificationChannel",
+     "onlySendByOwner",
+     "ownerAccountId",
+     "permissions",
+     "redirectUrl",
+     "requestMessage",
+     "requestorWorkflowId",
+     "sessionDuration"
+    ],
+    "CreateGroup": [
+     "groupName",
+     "path"
+    ],
+    "CreateInstanceProfile": [
+     "instanceProfileName",
+     "path",
+     "tags"
+    ],
+    "CreateLoginProfile": [
+     "password",
+     "passwordResetRequired",
+     "userName"
+    ],
+    "CreateOpenIDConnectProvider": [
+     "clientIDList",
+     "tags",
+     "thumbprintList",
+     "url"
+    ],
+    "CreatePolicy": [
+     "description",
+     "path",
+     "policyDocument",
+     "policyName",
+     "tags"
+    ],
+    "CreatePolicyVersion": [
+     "policyArn",
+     "policyDocument",
+     "setAsDefault"
+    ],
+    "CreateRole": [
+     "assumeRolePolicyDocument",
+     "description",
+     "maxSessionDuration",
+     "path",
+     "permissionsBoundary",
+     "roleName",
+     "tags"
+    ],
+    "CreateSAMLProvider": [
+     "addPrivateKey",
+     "assertionEncryptionMode",
+     "name",
+     "sAMLMetadataDocument",
+     "tags"
+    ],
+    "CreateServiceLinkedRole": [
+     "aWSServiceName",
+     "customSuffix",
+     "description"
+    ],
+    "CreateServiceSpecificCredential": [
+     "credentialAgeDays",
+     "serviceName",
+     "userName"
+    ],
+    "CreateUser": [
+     "path",
+     "permissionsBoundary",
+     "tags",
+     "userName"
+    ],
+    "CreateVirtualMFADevice": [
+     "path",
+     "tags",
+     "virtualMFADeviceName"
+    ],
+    "DeactivateMFADevice": [
+     "serialNumber",
+     "userName"
+    ],
+    "DeleteAccessKey": [
+     "accessKeyId",
+     "userName"
+    ],
+    "DeleteAccountAlias": [
+     "accountAlias"
+    ],
+    "DeleteAccountPasswordPolicy": [],
+    "DeleteGroup": [
+     "groupName"
+    ],
+    "DeleteGroupPolicy": [
+     "groupName",
+     "policyName"
+    ],
+    "DeleteInstanceProfile": [
+     "instanceProfileName"
+    ],
+    "DeleteLoginProfile": [
+     "userName"
+    ],
+    "DeleteOpenIDConnectProvider": [
+     "openIDConnectProviderArn"
+    ],
+    "DeletePolicy": [
+     "policyArn"
+    ],
+    "DeletePolicyVersion": [
+     "policyArn",
+     "versionId"
+    ],
+    "DeleteRole": [
+     "roleName"
+    ],
+    "DeleteRolePermissionsBoundary": [
+     "roleName"
+    ],
+    "DeleteRolePolicy": [
+     "policyName",
+     "roleName"
+    ],
+    "DeleteSAMLProvider": [
+     "sAMLProviderArn"
+    ],
+    "DeleteSSHPublicKey": [
+     "sSHPublicKeyId",
+     "userName"
+    ],
+    "DeleteServerCertificate": [
+     "serverCertificateName"
+    ],
+    "DeleteServiceLinkedRole": [
+     "roleName"
+    ],
+    "DeleteServiceSpecificCredential": [
+     "serviceSpecificCredentialId",
+     "userName"
+    ],
+    "DeleteSigningCertificate": [
+     "certificateId",
+     "userName"
+    ],
+    "DeleteUser": [
+     "userName"
+    ],
+    "DeleteUserPermissionsBoundary": [
+     "userName"
+    ],
+    "DeleteUserPolicy": [
+     "policyName",
+     "userName"
+    ],
+    "DeleteVirtualMFADevice": [
+     "serialNumber"
+    ],
+    "DetachGroupPolicy": [
+     "groupName",
+     "policyArn"
+    ],
+    "DetachRolePolicy": [
+     "policyArn",
+     "roleName"
+    ],
+    "DetachUserPolicy": [
+     "policyArn",
+     "userName"
+    ],
+    "DisableOrganizationsRootCredentialsManagement": [],
+    "DisableOrganizationsRootSessions": [],
+    "DisableOutboundWebIdentityFederation": [],
+    "EnableMFADevice": [
+     "authenticationCode1",
+     "authenticationCode2",
+     "serialNumber",
+     "userName"
+    ],
+    "EnableOrganizationsRootCredentialsManagement": [],
+    "EnableOrganizationsRootSessions": [],
+    "EnableOutboundWebIdentityFederation": [],
+    "GenerateCredentialReport": [],
+    "GenerateOrganizationsAccessReport": [
+     "entityPath",
+     "organizationsPolicyId"
+    ],
+    "GenerateServiceLastAccessedDetails": [
+     "arn",
+     "granularity"
+    ],
+    "GetAccessKeyLastUsed": [
+     "accessKeyId"
+    ],
+    "GetAccountAuthorizationDetails": [
+     "filter",
+     "marker",
+     "maxItems"
+    ],
+    "GetAccountPasswordPolicy": [],
+    "GetAccountProperties": [],
+    "GetAccountSummary": [],
+    "GetContextKeysForCustomPolicy": [
+     "policyInputList"
+    ],
+    "GetContextKeysForPrincipalPolicy": [
+     "policyInputList",
+     "policySourceArn"
+    ],
+    "GetCredentialReport": [],
+    "GetDelegationRequest": [
+     "delegationPermissionCheck",
+     "delegationRequestId"
+    ],
+    "GetGroup": [
+     "groupName",
+     "marker",
+     "maxItems"
+    ],
+    "GetGroupPolicy": [
+     "groupName",
+     "policyName"
+    ],
+    "GetHumanReadableSummary": [
+     "entityArn",
+     "locale"
+    ],
+    "GetInstanceProfile": [
+     "instanceProfileName"
+    ],
+    "GetLoginProfile": [
+     "userName"
+    ],
+    "GetMFADevice": [
+     "serialNumber",
+     "userName"
+    ],
+    "GetOpenIDConnectProvider": [
+     "openIDConnectProviderArn"
+    ],
+    "GetOrganizationsAccessReport": [
+     "jobId",
+     "marker",
+     "maxItems",
+     "sortKey"
+    ],
+    "GetOutboundWebIdentityFederationInfo": [],
+    "GetPolicy": [
+     "policyArn"
+    ],
+    "GetPolicyVersion": [
+     "policyArn",
+     "versionId"
+    ],
+    "GetRole": [
+     "roleName"
+    ],
+    "GetRolePolicy": [
+     "policyName",
+     "roleName"
+    ],
+    "GetRoleTemplateVersion": [
+     "minorVersion",
+     "templateArn"
+    ],
+    "GetSAMLProvider": [
+     "sAMLProviderArn"
+    ],
+    "GetSSHPublicKey": [
+     "encoding",
+     "sSHPublicKeyId",
+     "userName"
+    ],
+    "GetServerCertificate": [
+     "serverCertificateName"
+    ],
+    "GetServiceLastAccessedDetails": [
+     "jobId",
+     "marker",
+     "maxItems"
+    ],
+    "GetServiceLastAccessedDetailsWithEntities": [
+     "jobId",
+     "marker",
+     "maxItems",
+     "serviceNamespace"
+    ],
+    "GetServiceLinkedRoleDeletionStatus": [
+     "deletionTaskId"
+    ],
+    "GetUser": [
+     "userName"
+    ],
+    "GetUserPolicy": [
+     "policyName",
+     "userName"
+    ],
+    "ListAccessKeys": [
+     "marker",
+     "maxItems",
+     "userName"
+    ],
+    "ListAccountAliases": [
+     "marker",
+     "maxItems"
+    ],
+    "ListAttachedGroupPolicies": [
+     "groupName",
+     "marker",
+     "maxItems",
+     "pathPrefix"
+    ],
+    "ListAttachedRolePolicies": [
+     "marker",
+     "maxItems",
+     "pathPrefix",
+     "roleName"
+    ],
+    "ListAttachedUserPolicies": [
+     "marker",
+     "maxItems",
+     "pathPrefix",
+     "userName"
+    ],
+    "ListDelegationRequests": [
+     "marker",
+     "maxItems",
+     "ownerId"
+    ],
+    "ListEntitiesForPolicy": [
+     "entityFilter",
+     "marker",
+     "maxItems",
+     "pathPrefix",
+     "policyArn",
+     "policyUsageFilter"
+    ],
+    "ListGroupPolicies": [
+     "groupName",
+     "marker",
+     "maxItems"
+    ],
+    "ListGroups": [
+     "marker",
+     "maxItems",
+     "pathPrefix"
+    ],
+    "ListGroupsForUser": [
+     "marker",
+     "maxItems",
+     "userName"
+    ],
+    "ListInstanceProfileTags": [
+     "instanceProfileName",
+     "marker",
+     "maxItems"
+    ],
+    "ListInstanceProfiles": [
+     "marker",
+     "maxItems",
+     "pathPrefix"
+    ],
+    "ListInstanceProfilesForRole": [
+     "marker",
+     "maxItems",
+     "roleName"
+    ],
+    "ListMFADeviceTags": [
+     "marker",
+     "maxItems",
+     "serialNumber"
+    ],
+    "ListMFADevices": [
+     "marker",
+     "maxItems",
+     "userName"
+    ],
+    "ListOpenIDConnectProviderTags": [
+     "marker",
+     "maxItems",
+     "openIDConnectProviderArn"
+    ],
+    "ListOpenIDConnectProviders": [],
+    "ListOrganizationsFeatures": [],
+    "ListPolicies": [
+     "marker",
+     "maxItems",
+     "onlyAttached",
+     "pathPrefix",
+     "policyUsageFilter",
+     "scope"
+    ],
+    "ListPoliciesGrantingServiceAccess": [
+     "arn",
+     "marker",
+     "serviceNamespaces"
+    ],
+    "ListPolicyTags": [
+     "marker",
+     "maxItems",
+     "policyArn"
+    ],
+    "ListPolicyVersions": [
+     "marker",
+     "maxItems",
+     "policyArn"
+    ],
+    "ListRolePolicies": [
+     "marker",
+     "maxItems",
+     "roleName"
+    ],
+    "ListRoleTags": [
+     "marker",
+     "maxItems",
+     "roleName"
+    ],
+    "ListRoles": [
+     "marker",
+     "maxItems",
+     "pathPrefix"
+    ],
+    "ListSAMLProviderTags": [
+     "marker",
+     "maxItems",
+     "sAMLProviderArn"
+    ],
+    "ListSAMLProviders": [],
+    "ListSSHPublicKeys": [
+     "marker",
+     "maxItems",
+     "userName"
+    ],
+    "ListServerCertificateTags": [
+     "marker",
+     "maxItems",
+     "serverCertificateName"
+    ],
+    "ListServerCertificates": [
+     "marker",
+     "maxItems",
+     "pathPrefix"
+    ],
+    "ListServiceSpecificCredentials": [
+     "allUsers",
+     "marker",
+     "maxItems",
+     "serviceName",
+     "userName"
+    ],
+    "ListSigningCertificates": [
+     "marker",
+     "maxItems",
+     "userName"
+    ],
+    "ListUserPolicies": [
+     "marker",
+     "maxItems",
+     "userName"
+    ],
+    "ListUserTags": [
+     "marker",
+     "maxItems",
+     "userName"
+    ],
+    "ListUsers": [
+     "marker",
+     "maxItems",
+     "pathPrefix"
+    ],
+    "ListVirtualMFADevices": [
+     "assignmentStatus",
+     "marker",
+     "maxItems"
+    ],
+    "PutAccountProperties": [
+     "properties"
+    ],
+    "PutGroupPolicy": [
+     "groupName",
+     "policyDocument",
+     "policyName"
+    ],
+    "PutRolePermissionsBoundary": [
+     "permissionsBoundary",
+     "roleName"
+    ],
+    "PutRolePolicy": [
+     "policyDocument",
+     "policyName",
+     "roleName"
+    ],
+    "PutUserPermissionsBoundary": [
+     "permissionsBoundary",
+     "userName"
+    ],
+    "PutUserPolicy": [
+     "policyDocument",
+     "policyName",
+     "userName"
+    ],
+    "RejectDelegationRequest": [
+     "delegationRequestId",
+     "notes"
+    ],
+    "RemoveClientIDFromOpenIDConnectProvider": [
+     "clientID",
+     "openIDConnectProviderArn"
+    ],
+    "RemoveRoleFromInstanceProfile": [
+     "instanceProfileName",
+     "roleName"
+    ],
+    "RemoveUserFromGroup": [
+     "groupName",
+     "userName"
+    ],
+    "ResetServiceSpecificCredential": [
+     "serviceSpecificCredentialId",
+     "userName"
+    ],
+    "ResyncMFADevice": [
+     "authenticationCode1",
+     "authenticationCode2",
+     "serialNumber",
+     "userName"
+    ],
+    "SendDelegationToken": [
+     "delegationRequestId"
+    ],
+    "SetDefaultPolicyVersion": [
+     "policyArn",
+     "versionId"
+    ],
+    "SetSecurityTokenServicePreferences": [
+     "globalEndpointTokenVersion"
+    ],
+    "SimulateCustomPolicy": [
+     "actionNames",
+     "callerArn",
+     "contextEntries",
+     "marker",
+     "maxItems",
+     "orderedOrganizationPolicyInputList",
+     "permissionsBoundaryPolicyInputList",
+     "policyInputList",
+     "resourceArns",
+     "resourceHandlingOption",
+     "resourceOwner",
+     "resourcePolicy"
+    ],
+    "SimulatePrincipalPolicy": [
+     "actionNames",
+     "callerArn",
+     "contextEntries",
+     "marker",
+     "maxItems",
+     "permissionsBoundaryPolicyInputList",
+     "policyExclusionList",
+     "policyInputList",
+     "policySourceArn",
+     "resourceArns",
+     "resourceHandlingOption",
+     "resourceOwner",
+     "resourcePolicy"
+    ],
+    "TagInstanceProfile": [
+     "instanceProfileName",
+     "tags"
+    ],
+    "TagMFADevice": [
+     "serialNumber",
+     "tags"
+    ],
+    "TagOpenIDConnectProvider": [
+     "openIDConnectProviderArn",
+     "tags"
+    ],
+    "TagPolicy": [
+     "policyArn",
+     "tags"
+    ],
+    "TagRole": [
+     "roleName",
+     "tags"
+    ],
+    "TagSAMLProvider": [
+     "sAMLProviderArn",
+     "tags"
+    ],
+    "TagServerCertificate": [
+     "serverCertificateName",
+     "tags"
+    ],
+    "TagUser": [
+     "tags",
+     "userName"
+    ],
+    "UntagInstanceProfile": [
+     "instanceProfileName",
+     "tagKeys"
+    ],
+    "UntagMFADevice": [
+     "serialNumber",
+     "tagKeys"
+    ],
+    "UntagOpenIDConnectProvider": [
+     "openIDConnectProviderArn",
+     "tagKeys"
+    ],
+    "UntagPolicy": [
+     "policyArn",
+     "tagKeys"
+    ],
+    "UntagRole": [
+     "roleName",
+     "tagKeys"
+    ],
+    "UntagSAMLProvider": [
+     "sAMLProviderArn",
+     "tagKeys"
+    ],
+    "UntagServerCertificate": [
+     "serverCertificateName",
+     "tagKeys"
+    ],
+    "UntagUser": [
+     "tagKeys",
+     "userName"
+    ],
+    "UpdateAccessKey": [
+     "accessKeyId",
+     "status",
+     "userName"
+    ],
+    "UpdateAccountPasswordPolicy": [
+     "allowUsersToChangePassword",
+     "hardExpiry",
+     "maxPasswordAge",
+     "minimumPasswordLength",
+     "passwordReusePrevention",
+     "requireLowercaseCharacters",
+     "requireNumbers",
+     "requireSymbols",
+     "requireUppercaseCharacters"
+    ],
+    "UpdateAssumeRolePolicy": [
+     "policyDocument",
+     "roleName"
+    ],
+    "UpdateDelegationRequest": [
+     "delegationRequestId",
+     "notes"
+    ],
+    "UpdateGroup": [
+     "groupName",
+     "newGroupName",
+     "newPath"
+    ],
+    "UpdateLoginProfile": [
+     "password",
+     "passwordResetRequired",
+     "userName"
+    ],
+    "UpdateOpenIDConnectProviderThumbprint": [
+     "openIDConnectProviderArn",
+     "thumbprintList"
+    ],
+    "UpdateRole": [
+     "description",
+     "maxSessionDuration",
+     "roleName"
+    ],
+    "UpdateRoleDescription": [
+     "description",
+     "roleName"
+    ],
+    "UpdateSAMLProvider": [
+     "addPrivateKey",
+     "assertionEncryptionMode",
+     "removePrivateKey",
+     "sAMLMetadataDocument",
+     "sAMLProviderArn"
+    ],
+    "UpdateSSHPublicKey": [
+     "sSHPublicKeyId",
+     "status",
+     "userName"
+    ],
+    "UpdateServerCertificate": [
+     "newPath",
+     "newServerCertificateName",
+     "serverCertificateName"
+    ],
+    "UpdateServiceSpecificCredential": [
+     "serviceSpecificCredentialId",
+     "status",
+     "userName"
+    ],
+    "UpdateSigningCertificate": [
+     "certificateId",
+     "status",
+     "userName"
+    ],
+    "UpdateUser": [
+     "newPath",
+     "newUserName",
+     "userName"
+    ],
+    "UploadSSHPublicKey": [
+     "sSHPublicKeyBody",
+     "userName"
+    ],
+    "UploadServerCertificate": [
+     "certificateBody",
+     "certificateChain",
+     "path",
+     "privateKey",
+     "serverCertificateName",
+     "tags"
+    ],
+    "UploadSigningCertificate": [
+     "certificateBody",
+     "userName"
+    ]
+   }
+  },
+  "sts.amazonaws.com": {
+   "model": "sts/2011-06-15",
+   "operations": {
+    "AssumeRole": [
+     "durationSeconds",
+     "externalId",
+     "minimumSessionTokenSize",
+     "policy",
+     "policyArns",
+     "providedContexts",
+     "roleArn",
+     "roleSessionName",
+     "serialNumber",
+     "sourceIdentity",
+     "tags",
+     "tokenCode",
+     "transitiveTagKeys"
+    ],
+    "AssumeRoleWithSAML": [
+     "durationSeconds",
+     "minimumSessionTokenSize",
+     "policy",
+     "policyArns",
+     "principalArn",
+     "roleArn",
+     "sAMLAssertion"
+    ],
+    "AssumeRoleWithWebIdentity": [
+     "durationSeconds",
+     "minimumSessionTokenSize",
+     "policy",
+     "policyArns",
+     "providerId",
+     "roleArn",
+     "roleSessionName",
+     "webIdentityToken"
+    ],
+    "AssumeRoot": [
+     "durationSeconds",
+     "minimumSessionTokenSize",
+     "targetPrincipal",
+     "taskPolicyArn"
+    ],
+    "DecodeAuthorizationMessage": [
+     "encodedMessage"
+    ],
+    "GetAccessKeyInfo": [
+     "accessKeyId"
+    ],
+    "GetCallerIdentity": [],
+    "GetDelegatedAccessToken": [
+     "tradeInToken"
+    ],
+    "GetFederationToken": [
+     "durationSeconds",
+     "minimumSessionTokenSize",
+     "name",
+     "policy",
+     "policyArns",
+     "tags"
+    ],
+    "GetSessionToken": [
+     "durationSeconds",
+     "minimumSessionTokenSize",
+     "serialNumber",
+     "tokenCode"
+    ],
+    "GetWebIdentityToken": [
+     "audience",
+     "durationSeconds",
+     "signingAlgorithm",
+     "tags"
+    ]
+   }
+  },
+  "lambda.amazonaws.com": {
+   "model": "lambda/2015-03-31",
+   "operations": {
+    "AddLayerVersionPermission": [
+     "action",
+     "layerName",
+     "organizationId",
+     "principal",
+     "revisionId",
+     "statementId",
+     "versionNumber"
+    ],
+    "AddPermission": [
+     "action",
+     "eventSourceToken",
+     "functionName",
+     "functionUrlAuthType",
+     "invokedViaFunctionUrl",
+     "principal",
+     "principalOrgID",
+     "qualifier",
+     "revisionId",
+     "sourceAccount",
+     "sourceArn",
+     "statementId"
+    ],
+    "CheckpointDurableExecution": [
+     "checkpointToken",
+     "clientToken",
+     "durableExecutionArn",
+     "updates"
+    ],
+    "CreateAlias": [
+     "description",
+     "functionName",
+     "functionVersion",
+     "name",
+     "routingConfig"
+    ],
+    "CreateCapacityProvider": [
+     "capacityProviderName",
+     "capacityProviderScalingConfig",
+     "instanceRequirements",
+     "kmsKeyArn",
+     "permissionsConfig",
+     "propagateTags",
+     "tags",
+     "telemetryConfig",
+     "vpcConfig"
+    ],
+    "CreateCodeSigningConfig": [
+     "allowedPublishers",
+     "codeSigningPolicies",
+     "description",
+     "tags"
+    ],
+    "CreateEventSourceMapping": [
+     "amazonManagedKafkaEventSourceConfig",
+     "batchSize",
+     "bisectBatchOnFunctionError",
+     "destinationConfig",
+     "documentDBEventSourceConfig",
+     "enabled",
+     "eventSourceArn",
+     "filterCriteria",
+     "functionName",
+     "functionResponseTypes",
+     "kMSKeyArn",
+     "loggingConfig",
+     "maximumBatchingWindowInSeconds",
+     "maximumRecordAgeInSeconds",
+     "maximumRetryAttempts",
+     "metricsConfig",
+     "parallelizationFactor",
+     "provisionedPollerConfig",
+     "queues",
+     "scalingConfig",
+     "selfManagedEventSource",
+     "selfManagedKafkaEventSourceConfig",
+     "sourceAccessConfigurations",
+     "startingPosition",
+     "startingPositionTimestamp",
+     "tags",
+     "topics",
+     "tumblingWindowInSeconds"
+    ],
+    "CreateFunction": [
+     "architectures",
+     "capacityProviderConfig",
+     "code",
+     "codeSigningConfigArn",
+     "deadLetterConfig",
+     "description",
+     "durableConfig",
+     "environment",
+     "ephemeralStorage",
+     "fileSystemConfigs",
+     "functionName",
+     "handler",
+     "imageConfig",
+     "kMSKeyArn",
+     "layers",
+     "loggingConfig",
+     "memorySize",
+     "packageType",
+     "publish",
+     "publishTo",
+     "role",
+     "runtime",
+     "runtimeConfig",
+     "snapStart",
+     "tags",
+     "tenancyConfig",
+     "timeout",
+     "tracingConfig",
+     "vpcConfig"
+    ],
+    "CreateFunctionUrlConfig": [
+     "authType",
+     "cors",
+     "functionName",
+     "invokeMode",
+     "qualifier"
+    ],
+    "DeleteAlias": [
+     "functionName",
+     "name"
+    ],
+    "DeleteCapacityProvider": [
+     "capacityProviderName"
+    ],
+    "DeleteCodeSigningConfig": [
+     "codeSigningConfigArn"
+    ],
+    "DeleteEventSourceMapping": [
+     "uUID"
+    ],
+    "DeleteFunction": [
+     "functionName",
+     "qualifier"
+    ],
+    "DeleteFunctionCodeSigningConfig": [
+     "functionName"
+    ],
+    "DeleteFunctionConcurrency": [
+     "functionName"
+    ],
+    "DeleteFunctionEventInvokeConfig": [
+     "functionName",
+     "qualifier"
+    ],
+    "DeleteFunctionUrlConfig": [
+     "functionName",
+     "qualifier"
+    ],
+    "DeleteLayerVersion": [
+     "layerName",
+     "versionNumber"
+    ],
+    "DeleteProvisionedConcurrencyConfig": [
+     "functionName",
+     "qualifier"
+    ],
+    "DeleteResourcePolicy": [
+     "resourceArn",
+     "revisionId"
+    ],
+    "GetAccountSettings": [],
+    "GetAlias": [
+     "functionName",
+     "name"
+    ],
+    "GetCapacityProvider": [
+     "capacityProviderName"
+    ],
+    "GetCodeSigningConfig": [
+     "codeSigningConfigArn"
+    ],
+    "GetDurableExecution": [
+     "durableExecutionArn",
+     "includeExecutionData"
+    ],
+    "GetDurableExecutionHistory": [
+     "durableExecutionArn",
+     "includeExecutionData",
+     "marker",
+     "maxItems",
+     "reverseOrder"
+    ],
+    "GetDurableExecutionState": [
+     "checkpointToken",
+     "durableExecutionArn",
+     "marker",
+     "maxItems"
+    ],
+    "GetEventSourceMapping": [
+     "uUID"
+    ],
+    "GetFunction": [
+     "functionName",
+     "qualifier"
+    ],
+    "GetFunctionCodeSigningConfig": [
+     "functionName"
+    ],
+    "GetFunctionConcurrency": [
+     "functionName"
+    ],
+    "GetFunctionConfiguration": [
+     "functionName",
+     "qualifier"
+    ],
+    "GetFunctionEventInvokeConfig": [
+     "functionName",
+     "qualifier"
+    ],
+    "GetFunctionRecursionConfig": [
+     "functionName"
+    ],
+    "GetFunctionScalingConfig": [
+     "functionName",
+     "qualifier"
+    ],
+    "GetFunctionUrlConfig": [
+     "functionName",
+     "qualifier"
+    ],
+    "GetLayerVersion": [
+     "layerName",
+     "versionNumber"
+    ],
+    "GetLayerVersionByArn": [
+     "arn"
+    ],
+    "GetLayerVersionPolicy": [
+     "layerName",
+     "versionNumber"
+    ],
+    "GetPolicy": [
+     "functionName",
+     "qualifier"
+    ],
+    "GetProvisionedConcurrencyConfig": [
+     "functionName",
+     "qualifier"
+    ],
+    "GetResourcePolicy": [
+     "resourceArn"
+    ],
+    "GetRuntimeManagementConfig": [
+     "functionName",
+     "qualifier"
+    ],
+    "Invoke": [
+     "clientContext",
+     "durableExecutionName",
+     "functionName",
+     "invocationType",
+     "logType",
+     "payload",
+     "qualifier",
+     "tenantId",
+     "x-Amz-Client-Context",
+     "x-Amz-Durable-Execution-Name",
+     "x-Amz-Invocation-Type",
+     "x-Amz-Log-Type",
+     "x-Amz-Tenant-Id"
+    ],
+    "InvokeAsync": [
+     "functionName",
+     "invokeArgs"
+    ],
+    "InvokeWithResponseStream": [
+     "clientContext",
+     "functionName",
+     "invocationType",
+     "logType",
+     "payload",
+     "qualifier",
+     "tenantId",
+     "x-Amz-Client-Context",
+     "x-Amz-Invocation-Type",
+     "x-Amz-Log-Type",
+     "x-Amz-Tenant-Id"
+    ],
+    "ListAliases": [
+     "functionName",
+     "functionVersion",
+     "marker",
+     "maxItems"
+    ],
+    "ListCapacityProviders": [
+     "marker",
+     "maxItems",
+     "state"
+    ],
+    "ListCodeSigningConfigs": [
+     "marker",
+     "maxItems"
+    ],
+    "ListDurableExecutionsByFunction": [
+     "durableExecutionName",
+     "functionName",
+     "marker",
+     "maxItems",
+     "qualifier",
+     "reverseOrder",
+     "startedAfter",
+     "startedBefore",
+     "statuses"
+    ],
+    "ListEventSourceMappings": [
+     "eventSourceArn",
+     "functionName",
+     "marker",
+     "maxItems"
+    ],
+    "ListFunctionEventInvokeConfigs": [
+     "functionName",
+     "marker",
+     "maxItems"
+    ],
+    "ListFunctionUrlConfigs": [
+     "functionName",
+     "marker",
+     "maxItems"
+    ],
+    "ListFunctionVersionsByCapacityProvider": [
+     "capacityProviderName",
+     "marker",
+     "maxItems"
+    ],
+    "ListFunctions": [
+     "functionVersion",
+     "marker",
+     "masterRegion",
+     "maxItems"
+    ],
+    "ListFunctionsByCodeSigningConfig": [
+     "codeSigningConfigArn",
+     "marker",
+     "maxItems"
+    ],
+    "ListLayerVersions": [
+     "compatibleArchitecture",
+     "compatibleRuntime",
+     "layerName",
+     "marker",
+     "maxItems"
+    ],
+    "ListLayers": [
+     "compatibleArchitecture",
+     "compatibleRuntime",
+     "marker",
+     "maxItems"
+    ],
+    "ListProvisionedConcurrencyConfigs": [
+     "functionName",
+     "marker",
+     "maxItems"
+    ],
+    "ListTags": [
+     "resource"
+    ],
+    "ListVersionsByFunction": [
+     "functionName",
+     "marker",
+     "maxItems"
+    ],
+    "PublishLayerVersion": [
+     "compatibleArchitectures",
+     "compatibleRuntimes",
+     "content",
+     "description",
+     "layerName",
+     "licenseInfo"
+    ],
+    "PublishVersion": [
+     "codeSha256",
+     "description",
+     "functionName",
+     "publishTo",
+     "revisionId"
+    ],
+    "PutFunctionCodeSigningConfig": [
+     "codeSigningConfigArn",
+     "functionName"
+    ],
+    "PutFunctionConcurrency": [
+     "functionName",
+     "reservedConcurrentExecutions"
+    ],
+    "PutFunctionEventInvokeConfig": [
+     "destinationConfig",
+     "functionName",
+     "maximumEventAgeInSeconds",
+     "maximumRetryAttempts",
+     "qualifier"
+    ],
+    "PutFunctionRecursionConfig": [
+     "functionName",
+     "recursiveLoop"
+    ],
+    "PutFunctionScalingConfig": [
+     "functionName",
+     "functionScalingConfig",
+     "qualifier"
+    ],
+    "PutProvisionedConcurrencyConfig": [
+     "functionName",
+     "provisionedConcurrentExecutions",
+     "qualifier"
+    ],
+    "PutResourcePolicy": [
+     "policy",
+     "resourceArn",
+     "revisionId"
+    ],
+    "PutRuntimeManagementConfig": [
+     "functionName",
+     "qualifier",
+     "runtimeVersionArn",
+     "updateRuntimeOn"
+    ],
+    "RemoveLayerVersionPermission": [
+     "layerName",
+     "revisionId",
+     "statementId",
+     "versionNumber"
+    ],
+    "RemovePermission": [
+     "functionName",
+     "qualifier",
+     "revisionId",
+     "statementId"
+    ],
+    "SendDurableExecutionCallbackFailure": [
+     "callbackId",
+     "error"
+    ],
+    "SendDurableExecutionCallbackHeartbeat": [
+     "callbackId"
+    ],
+    "SendDurableExecutionCallbackSuccess": [
+     "callbackId",
+     "result"
+    ],
+    "StopDurableExecution": [
+     "durableExecutionArn",
+     "error"
+    ],
+    "TagResource": [
+     "resource",
+     "tags"
+    ],
+    "UntagResource": [
+     "resource",
+     "tagKeys"
+    ],
+    "UpdateAlias": [
+     "description",
+     "functionName",
+     "functionVersion",
+     "name",
+     "revisionId",
+     "routingConfig"
+    ],
+    "UpdateCapacityProvider": [
+     "capacityProviderName",
+     "capacityProviderScalingConfig",
+     "propagateTags",
+     "telemetryConfig"
+    ],
+    "UpdateCodeSigningConfig": [
+     "allowedPublishers",
+     "codeSigningConfigArn",
+     "codeSigningPolicies",
+     "description"
+    ],
+    "UpdateEventSourceMapping": [
+     "amazonManagedKafkaEventSourceConfig",
+     "batchSize",
+     "bisectBatchOnFunctionError",
+     "destinationConfig",
+     "documentDBEventSourceConfig",
+     "enabled",
+     "filterCriteria",
+     "functionName",
+     "functionResponseTypes",
+     "kMSKeyArn",
+     "loggingConfig",
+     "maximumBatchingWindowInSeconds",
+     "maximumRecordAgeInSeconds",
+     "maximumRetryAttempts",
+     "metricsConfig",
+     "parallelizationFactor",
+     "provisionedPollerConfig",
+     "scalingConfig",
+     "selfManagedKafkaEventSourceConfig",
+     "sourceAccessConfigurations",
+     "tumblingWindowInSeconds",
+     "uUID"
+    ],
+    "UpdateFunctionCode": [
+     "architectures",
+     "dryRun",
+     "functionName",
+     "imageUri",
+     "publish",
+     "publishTo",
+     "revisionId",
+     "s3Bucket",
+     "s3Key",
+     "s3ObjectStorageMode",
+     "s3ObjectVersion",
+     "sourceKMSKeyArn",
+     "zipFile"
+    ],
+    "UpdateFunctionConfiguration": [
+     "capacityProviderConfig",
+     "deadLetterConfig",
+     "description",
+     "durableConfig",
+     "environment",
+     "ephemeralStorage",
+     "fileSystemConfigs",
+     "functionName",
+     "handler",
+     "imageConfig",
+     "kMSKeyArn",
+     "layers",
+     "loggingConfig",
+     "memorySize",
+     "revisionId",
+     "role",
+     "runtime",
+     "runtimeConfig",
+     "snapStart",
+     "timeout",
+     "tracingConfig",
+     "vpcConfig"
+    ],
+    "UpdateFunctionEventInvokeConfig": [
+     "destinationConfig",
+     "functionName",
+     "maximumEventAgeInSeconds",
+     "maximumRetryAttempts",
+     "qualifier"
+    ],
+    "UpdateFunctionUrlConfig": [
+     "authType",
+     "cors",
+     "functionName",
+     "invokeMode",
+     "qualifier"
+    ]
+   }
+  },
+  "ssm.amazonaws.com": {
+   "model": "ssm/2014-11-06",
+   "operations": {
+    "AddTagsToResource": [
+     "resourceId",
+     "resourceType",
+     "tags"
+    ],
+    "AssociateOpsItemRelatedItem": [
+     "associationType",
+     "opsItemId",
+     "resourceType",
+     "resourceUri"
+    ],
+    "CancelCommand": [
+     "commandId",
+     "instanceIds"
+    ],
+    "CancelMaintenanceWindowExecution": [
+     "windowExecutionId"
+    ],
+    "CreateActivation": [
+     "defaultInstanceName",
+     "description",
+     "expirationDate",
+     "iamRole",
+     "registrationLimit",
+     "registrationMetadata",
+     "tags"
+    ],
+    "CreateAssociation": [
+     "alarmConfiguration",
+     "applyOnlyAtCronInterval",
+     "associationDispatchAssumeRole",
+     "associationName",
+     "automationTargetParameterName",
+     "calendarNames",
+     "complianceSeverity",
+     "documentVersion",
+     "duration",
+     "instanceId",
+     "maxConcurrency",
+     "maxErrors",
+     "name",
+     "outputLocation",
+     "parameters",
+     "scheduleExpression",
+     "scheduleOffset",
+     "syncCompliance",
+     "tags",
+     "targetLocations",
+     "targetMaps",
+     "targets"
+    ],
+    "CreateAssociationBatch": [
+     "associationDispatchAssumeRole",
+     "entries"
+    ],
+    "CreateCloudConnector": [
+     "configConnectorArn",
+     "configuration",
+     "description",
+     "displayName",
+     "roleArn",
+     "tags"
+    ],
+    "CreateDocument": [
+     "attachments",
+     "content",
+     "displayName",
+     "documentFormat",
+     "documentType",
+     "name",
+     "requires",
+     "tags",
+     "targetType",
+     "versionName"
+    ],
+    "CreateMaintenanceWindow": [
+     "allowUnassociatedTargets",
+     "clientToken",
+     "cutoff",
+     "description",
+     "duration",
+     "endDate",
+     "name",
+     "schedule",
+     "scheduleOffset",
+     "scheduleTimezone",
+     "startDate",
+     "tags"
+    ],
+    "CreateOpsItem": [
+     "accountId",
+     "actualEndTime",
+     "actualStartTime",
+     "category",
+     "description",
+     "notifications",
+     "operationalData",
+     "opsItemType",
+     "plannedEndTime",
+     "plannedStartTime",
+     "priority",
+     "relatedOpsItems",
+     "severity",
+     "source",
+     "tags",
+     "title"
+    ],
+    "CreateOpsMetadata": [
+     "metadata",
+     "resourceId",
+     "tags"
+    ],
+    "CreatePatchBaseline": [
+     "approvalRules",
+     "approvedPatches",
+     "approvedPatchesComplianceLevel",
+     "approvedPatchesEnableNonSecurity",
+     "availableSecurityUpdatesComplianceStatus",
+     "clientToken",
+     "description",
+     "globalFilters",
+     "name",
+     "operatingSystem",
+     "rejectedPatches",
+     "rejectedPatchesAction",
+     "sources",
+     "tags"
+    ],
+    "CreateResourceDataSync": [
+     "s3Destination",
+     "syncName",
+     "syncSource",
+     "syncType"
+    ],
+    "DeleteActivation": [
+     "activationId"
+    ],
+    "DeleteAssociation": [
+     "associationId",
+     "instanceId",
+     "name"
+    ],
+    "DeleteCloudConnector": [
+     "cloudConnectorId"
+    ],
+    "DeleteDocument": [
+     "documentVersion",
+     "force",
+     "name",
+     "versionName"
+    ],
+    "DeleteInventory": [
+     "clientToken",
+     "dryRun",
+     "schemaDeleteOption",
+     "typeName"
+    ],
+    "DeleteMaintenanceWindow": [
+     "windowId"
+    ],
+    "DeleteOpsItem": [
+     "opsItemId"
+    ],
+    "DeleteOpsMetadata": [
+     "opsMetadataArn"
+    ],
+    "DeleteParameter": [
+     "name"
+    ],
+    "DeleteParameters": [
+     "names"
+    ],
+    "DeletePatchBaseline": [
+     "baselineId"
+    ],
+    "DeleteResourceDataSync": [
+     "syncName",
+     "syncType"
+    ],
+    "DeleteResourcePolicy": [
+     "deletionMode",
+     "policyHash",
+     "policyId",
+     "resourceArn"
+    ],
+    "DeregisterDefaultHostManagementConfiguration": [],
+    "DeregisterManagedInstance": [
+     "instanceId"
+    ],
+    "DeregisterPatchBaselineForPatchGroup": [
+     "baselineId",
+     "patchGroup"
+    ],
+    "DeregisterTargetFromMaintenanceWindow": [
+     "safe",
+     "windowId",
+     "windowTargetId"
+    ],
+    "DeregisterTaskFromMaintenanceWindow": [
+     "windowId",
+     "windowTaskId"
+    ],
+    "DescribeActivations": [
+     "filters",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeAssociation": [
+     "associationId",
+     "associationVersion",
+     "instanceId",
+     "name"
+    ],
+    "DescribeAssociationExecutionTargets": [
+     "associationId",
+     "executionId",
+     "filters",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeAssociationExecutions": [
+     "associationId",
+     "filters",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeAutomationExecutions": [
+     "filters",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeAutomationStepExecutions": [
+     "automationExecutionId",
+     "filters",
+     "maxResults",
+     "nextToken",
+     "reverseOrder"
+    ],
+    "DescribeAvailablePatches": [
+     "filters",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeDocument": [
+     "documentVersion",
+     "name",
+     "versionName"
+    ],
+    "DescribeDocumentPermission": [
+     "maxResults",
+     "name",
+     "nextToken",
+     "permissionType"
+    ],
+    "DescribeEffectiveInstanceAssociations": [
+     "instanceId",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeEffectivePatchesForPatchBaseline": [
+     "baselineId",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeInstanceAssociationsStatus": [
+     "instanceId",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeInstanceInformation": [
+     "filters",
+     "instanceInformationFilterList",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeInstancePatchStates": [
+     "instanceIds",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeInstancePatchStatesForPatchGroup": [
+     "filters",
+     "maxResults",
+     "nextToken",
+     "patchGroup"
+    ],
+    "DescribeInstancePatches": [
+     "filters",
+     "instanceId",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeInstanceProperties": [
+     "filtersWithOperator",
+     "instancePropertyFilterList",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeInventoryDeletions": [
+     "deletionId",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeMaintenanceWindowExecutionTaskInvocations": [
+     "filters",
+     "maxResults",
+     "nextToken",
+     "taskId",
+     "windowExecutionId"
+    ],
+    "DescribeMaintenanceWindowExecutionTasks": [
+     "filters",
+     "maxResults",
+     "nextToken",
+     "windowExecutionId"
+    ],
+    "DescribeMaintenanceWindowExecutions": [
+     "filters",
+     "maxResults",
+     "nextToken",
+     "windowId"
+    ],
+    "DescribeMaintenanceWindowSchedule": [
+     "filters",
+     "maxResults",
+     "nextToken",
+     "resourceType",
+     "targets",
+     "windowId"
+    ],
+    "DescribeMaintenanceWindowTargets": [
+     "filters",
+     "maxResults",
+     "nextToken",
+     "windowId"
+    ],
+    "DescribeMaintenanceWindowTasks": [
+     "filters",
+     "maxResults",
+     "nextToken",
+     "windowId"
+    ],
+    "DescribeMaintenanceWindows": [
+     "filters",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeMaintenanceWindowsForTarget": [
+     "maxResults",
+     "nextToken",
+     "resourceType",
+     "targets"
+    ],
+    "DescribeOpsItems": [
+     "maxResults",
+     "nextToken",
+     "opsItemFilters"
+    ],
+    "DescribeParameters": [
+     "filters",
+     "maxResults",
+     "nextToken",
+     "parameterFilters",
+     "shared"
+    ],
+    "DescribePatchBaselines": [
+     "filters",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribePatchGroupState": [
+     "patchGroup"
+    ],
+    "DescribePatchGroups": [
+     "filters",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribePatchProperties": [
+     "maxResults",
+     "nextToken",
+     "operatingSystem",
+     "patchSet",
+     "property"
+    ],
+    "DescribeSessions": [
+     "filters",
+     "maxResults",
+     "nextToken",
+     "state"
+    ],
+    "DisassociateOpsItemRelatedItem": [
+     "associationId",
+     "opsItemId"
+    ],
+    "GetAccessToken": [
+     "accessRequestId"
+    ],
+    "GetAutomationExecution": [
+     "automationExecutionId"
+    ],
+    "GetCalendarState": [
+     "atTime",
+     "calendarNames"
+    ],
+    "GetCloudConnector": [
+     "cloudConnectorId"
+    ],
+    "GetCommandInvocation": [
+     "commandId",
+     "instanceId",
+     "pluginName"
+    ],
+    "GetConnectionStatus": [
+     "target"
+    ],
+    "GetDefaultPatchBaseline": [
+     "operatingSystem"
+    ],
+    "GetDeployablePatchSnapshotForInstance": [
+     "baselineOverride",
+     "instanceId",
+     "snapshotId",
+     "useS3DualStackEndpoint"
+    ],
+    "GetDocument": [
+     "documentFormat",
+     "documentVersion",
+     "name",
+     "versionName"
+    ],
+    "GetExecutionPreview": [
+     "executionPreviewId"
+    ],
+    "GetInventory": [
+     "aggregators",
+     "filters",
+     "maxResults",
+     "nextToken",
+     "resultAttributes"
+    ],
+    "GetInventorySchema": [
+     "aggregator",
+     "maxResults",
+     "nextToken",
+     "subType",
+     "typeName"
+    ],
+    "GetMaintenanceWindow": [
+     "windowId"
+    ],
+    "GetMaintenanceWindowExecution": [
+     "windowExecutionId"
+    ],
+    "GetMaintenanceWindowExecutionTask": [
+     "taskId",
+     "windowExecutionId"
+    ],
+    "GetMaintenanceWindowExecutionTaskInvocation": [
+     "invocationId",
+     "taskId",
+     "windowExecutionId"
+    ],
+    "GetMaintenanceWindowTask": [
+     "windowId",
+     "windowTaskId"
+    ],
+    "GetOpsItem": [
+     "opsItemArn",
+     "opsItemId"
+    ],
+    "GetOpsMetadata": [
+     "maxResults",
+     "nextToken",
+     "opsMetadataArn"
+    ],
+    "GetOpsSummary": [
+     "aggregators",
+     "filters",
+     "maxResults",
+     "nextToken",
+     "resultAttributes",
+     "syncName"
+    ],
+    "GetParameter": [
+     "name",
+     "withDecryption"
+    ],
+    "GetParameterHistory": [
+     "maxResults",
+     "name",
+     "nextToken",
+     "withDecryption"
+    ],
+    "GetParameters": [
+     "names",
+     "withDecryption"
+    ],
+    "GetParametersByPath": [
+     "maxResults",
+     "nextToken",
+     "parameterFilters",
+     "path",
+     "recursive",
+     "withDecryption"
+    ],
+    "GetPatchBaseline": [
+     "baselineId"
+    ],
+    "GetPatchBaselineForPatchGroup": [
+     "operatingSystem",
+     "patchGroup"
+    ],
+    "GetResourcePolicies": [
+     "maxResults",
+     "nextToken",
+     "resourceArn"
+    ],
+    "GetServiceSetting": [
+     "settingId"
+    ],
+    "LabelParameterVersion": [
+     "labels",
+     "name",
+     "parameterVersion"
+    ],
+    "ListAssociationVersions": [
+     "associationId",
+     "maxResults",
+     "nextToken"
+    ],
+    "ListAssociations": [
+     "associationFilterList",
+     "maxResults",
+     "nextToken"
+    ],
+    "ListCloudConnectors": [
+     "filters",
+     "maxResults",
+     "nextToken"
+    ],
+    "ListCommandInvocations": [
+     "commandId",
+     "details",
+     "filters",
+     "instanceId",
+     "maxResults",
+     "nextToken"
+    ],
+    "ListCommands": [
+     "commandId",
+     "filters",
+     "instanceId",
+     "maxResults",
+     "nextToken"
+    ],
+    "ListComplianceItems": [
+     "filters",
+     "maxResults",
+     "nextToken",
+     "resourceIds",
+     "resourceTypes"
+    ],
+    "ListComplianceSummaries": [
+     "filters",
+     "maxResults",
+     "nextToken"
+    ],
+    "ListDocumentMetadataHistory": [
+     "documentVersion",
+     "maxResults",
+     "metadata",
+     "name",
+     "nextToken"
+    ],
+    "ListDocumentVersions": [
+     "maxResults",
+     "name",
+     "nextToken"
+    ],
+    "ListDocuments": [
+     "documentFilterList",
+     "filters",
+     "maxResults",
+     "nextToken"
+    ],
+    "ListInventoryEntries": [
+     "filters",
+     "instanceId",
+     "maxResults",
+     "nextToken",
+     "typeName"
+    ],
+    "ListNodes": [
+     "filters",
+     "maxResults",
+     "nextToken",
+     "syncName"
+    ],
+    "ListNodesSummary": [
+     "aggregators",
+     "filters",
+     "maxResults",
+     "nextToken",
+     "syncName"
+    ],
+    "ListOpsItemEvents": [
+     "filters",
+     "maxResults",
+     "nextToken"
+    ],
+    "ListOpsItemRelatedItems": [
+     "filters",
+     "maxResults",
+     "nextToken",
+     "opsItemId"
+    ],
+    "ListOpsMetadata": [
+     "filters",
+     "maxResults",
+     "nextToken"
+    ],
+    "ListResourceComplianceSummaries": [
+     "filters",
+     "maxResults",
+     "nextToken"
+    ],
+    "ListResourceDataSync": [
+     "maxResults",
+     "nextToken",
+     "syncType"
+    ],
+    "ListTagsForResource": [
+     "resourceId",
+     "resourceType"
+    ],
+    "ModifyDocumentPermission": [
+     "accountIdsToAdd",
+     "accountIdsToRemove",
+     "name",
+     "permissionType",
+     "sharedDocumentVersion"
+    ],
+    "PutComplianceItems": [
+     "complianceType",
+     "executionSummary",
+     "itemContentHash",
+     "items",
+     "resourceId",
+     "resourceType",
+     "uploadType"
+    ],
+    "PutInventory": [
+     "instanceId",
+     "items"
+    ],
+    "PutParameter": [
+     "allowedPattern",
+     "dataType",
+     "description",
+     "keyId",
+     "name",
+     "overwrite",
+     "policies",
+     "tags",
+     "tier",
+     "type",
+     "value"
+    ],
+    "PutResourcePolicy": [
+     "policy",
+     "policyHash",
+     "policyId",
+     "resourceArn"
+    ],
+    "RegisterDefaultHostManagementConfiguration": [
+     "overwrite",
+     "permissionModel",
+     "roleArn"
+    ],
+    "RegisterDefaultPatchBaseline": [
+     "baselineId"
+    ],
+    "RegisterPatchBaselineForPatchGroup": [
+     "baselineId",
+     "patchGroup"
+    ],
+    "RegisterTargetWithMaintenanceWindow": [
+     "clientToken",
+     "description",
+     "name",
+     "ownerInformation",
+     "resourceType",
+     "targets",
+     "windowId"
+    ],
+    "RegisterTaskWithMaintenanceWindow": [
+     "alarmConfiguration",
+     "clientToken",
+     "cutoffBehavior",
+     "description",
+     "loggingInfo",
+     "maxConcurrency",
+     "maxErrors",
+     "name",
+     "priority",
+     "serviceRoleArn",
+     "targets",
+     "taskArn",
+     "taskInvocationParameters",
+     "taskParameters",
+     "taskType",
+     "windowId"
+    ],
+    "RemoveTagsFromResource": [
+     "resourceId",
+     "resourceType",
+     "tagKeys"
+    ],
+    "ResetServiceSetting": [
+     "settingId"
+    ],
+    "ResumeSession": [
+     "sessionId"
+    ],
+    "SendAutomationSignal": [
+     "automationExecutionId",
+     "payload",
+     "signalType"
+    ],
+    "SendCommand": [
+     "alarmConfiguration",
+     "cloudWatchOutputConfig",
+     "comment",
+     "documentHash",
+     "documentHashType",
+     "documentName",
+     "documentVersion",
+     "instanceIds",
+     "maxConcurrency",
+     "maxErrors",
+     "notificationConfig",
+     "outputS3BucketName",
+     "outputS3KeyPrefix",
+     "outputS3Region",
+     "parameters",
+     "serviceRoleArn",
+     "targets",
+     "timeoutSeconds"
+    ],
+    "StartAccessRequest": [
+     "reason",
+     "tags",
+     "targets"
+    ],
+    "StartAssociationsOnce": [
+     "associationIds"
+    ],
+    "StartAutomationExecution": [
+     "alarmConfiguration",
+     "clientToken",
+     "documentName",
+     "documentVersion",
+     "maxConcurrency",
+     "maxErrors",
+     "mode",
+     "parameters",
+     "tags",
+     "targetLocations",
+     "targetLocationsURL",
+     "targetMaps",
+     "targetParameterName",
+     "targets"
+    ],
+    "StartChangeRequestExecution": [
+     "autoApprove",
+     "changeDetails",
+     "changeRequestName",
+     "clientToken",
+     "documentName",
+     "documentVersion",
+     "parameters",
+     "runbooks",
+     "scheduledEndTime",
+     "scheduledTime",
+     "tags"
+    ],
+    "StartExecutionPreview": [
+     "documentName",
+     "documentVersion",
+     "executionInputs"
+    ],
+    "StartSession": [
+     "documentName",
+     "parameters",
+     "reason",
+     "target"
+    ],
+    "StopAutomationExecution": [
+     "automationExecutionId",
+     "type"
+    ],
+    "TerminateSession": [
+     "sessionId"
+    ],
+    "UnlabelParameterVersion": [
+     "labels",
+     "name",
+     "parameterVersion"
+    ],
+    "UpdateAssociation": [
+     "alarmConfiguration",
+     "applyOnlyAtCronInterval",
+     "associationDispatchAssumeRole",
+     "associationId",
+     "associationName",
+     "associationVersion",
+     "automationTargetParameterName",
+     "calendarNames",
+     "complianceSeverity",
+     "documentVersion",
+     "duration",
+     "maxConcurrency",
+     "maxErrors",
+     "name",
+     "outputLocation",
+     "parameters",
+     "scheduleExpression",
+     "scheduleOffset",
+     "syncCompliance",
+     "targetLocations",
+     "targetMaps",
+     "targets"
+    ],
+    "UpdateAssociationStatus": [
+     "associationStatus",
+     "instanceId",
+     "name"
+    ],
+    "UpdateCloudConnector": [
+     "cloudConnectorId",
+     "configuration",
+     "description",
+     "displayName"
+    ],
+    "UpdateDocument": [
+     "attachments",
+     "content",
+     "displayName",
+     "documentFormat",
+     "documentVersion",
+     "name",
+     "targetType",
+     "versionName"
+    ],
+    "UpdateDocumentDefaultVersion": [
+     "documentVersion",
+     "name"
+    ],
+    "UpdateDocumentMetadata": [
+     "documentReviews",
+     "documentVersion",
+     "name"
+    ],
+    "UpdateMaintenanceWindow": [
+     "allowUnassociatedTargets",
+     "cutoff",
+     "description",
+     "duration",
+     "enabled",
+     "endDate",
+     "name",
+     "replace",
+     "schedule",
+     "scheduleOffset",
+     "scheduleTimezone",
+     "startDate",
+     "windowId"
+    ],
+    "UpdateMaintenanceWindowTarget": [
+     "description",
+     "name",
+     "ownerInformation",
+     "replace",
+     "targets",
+     "windowId",
+     "windowTargetId"
+    ],
+    "UpdateMaintenanceWindowTask": [
+     "alarmConfiguration",
+     "cutoffBehavior",
+     "description",
+     "loggingInfo",
+     "maxConcurrency",
+     "maxErrors",
+     "name",
+     "priority",
+     "replace",
+     "serviceRoleArn",
+     "targets",
+     "taskArn",
+     "taskInvocationParameters",
+     "taskParameters",
+     "windowId",
+     "windowTaskId"
+    ],
+    "UpdateManagedInstanceRole": [
+     "iamRole",
+     "instanceId"
+    ],
+    "UpdateOpsItem": [
+     "actualEndTime",
+     "actualStartTime",
+     "category",
+     "description",
+     "notifications",
+     "operationalData",
+     "operationalDataToDelete",
+     "opsItemArn",
+     "opsItemId",
+     "plannedEndTime",
+     "plannedStartTime",
+     "priority",
+     "relatedOpsItems",
+     "severity",
+     "status",
+     "title"
+    ],
+    "UpdateOpsMetadata": [
+     "keysToDelete",
+     "metadataToUpdate",
+     "opsMetadataArn"
+    ],
+    "UpdatePatchBaseline": [
+     "approvalRules",
+     "approvedPatches",
+     "approvedPatchesComplianceLevel",
+     "approvedPatchesEnableNonSecurity",
+     "availableSecurityUpdatesComplianceStatus",
+     "baselineId",
+     "description",
+     "globalFilters",
+     "name",
+     "rejectedPatches",
+     "rejectedPatchesAction",
+     "replace",
+     "sources"
+    ],
+    "UpdateResourceDataSync": [
+     "syncName",
+     "syncSource",
+     "syncType"
+    ],
+    "UpdateServiceSetting": [
+     "settingId",
+     "settingValue"
+    ],
+    "ValidateCloudConnector": [
+     "cloudConnectorId",
+     "maxResults",
+     "nextToken"
+    ]
+   }
+  },
+  "cloudtrail.amazonaws.com": {
+   "model": "cloudtrail/2013-11-01",
+   "operations": {
+    "AddTags": [
+     "resourceId",
+     "tagsList"
+    ],
+    "CancelQuery": [
+     "eventDataStore",
+     "eventDataStoreOwnerAccountId",
+     "queryId"
+    ],
+    "CreateChannel": [
+     "destinations",
+     "name",
+     "source",
+     "tags"
+    ],
+    "CreateDashboard": [
+     "name",
+     "refreshSchedule",
+     "tagsList",
+     "terminationProtectionEnabled",
+     "widgets"
+    ],
+    "CreateEventDataStore": [
+     "advancedEventSelectors",
+     "billingMode",
+     "kmsKeyId",
+     "multiRegionEnabled",
+     "name",
+     "organizationEnabled",
+     "retentionPeriod",
+     "startIngestion",
+     "tagsList",
+     "terminationProtectionEnabled"
+    ],
+    "CreateTrail": [
+     "cloudWatchLogsLogGroupArn",
+     "cloudWatchLogsRoleArn",
+     "enableLogFileValidation",
+     "includeGlobalServiceEvents",
+     "isMultiRegionTrail",
+     "isOrganizationTrail",
+     "kmsKeyId",
+     "name",
+     "recursiveLogging",
+     "s3BucketName",
+     "s3KeyPrefix",
+     "snsTopicName",
+     "tagsList"
+    ],
+    "DeleteChannel": [
+     "channel"
+    ],
+    "DeleteDashboard": [
+     "dashboardId"
+    ],
+    "DeleteEventDataStore": [
+     "eventDataStore"
+    ],
+    "DeleteResourcePolicy": [
+     "resourceArn"
+    ],
+    "DeleteTrail": [
+     "name"
+    ],
+    "DeregisterOrganizationDelegatedAdmin": [
+     "delegatedAdminAccountId"
+    ],
+    "DescribeQuery": [
+     "eventDataStore",
+     "eventDataStoreOwnerAccountId",
+     "queryAlias",
+     "queryId",
+     "refreshId"
+    ],
+    "DescribeTrails": [
+     "includeShadowTrails",
+     "trailNameList"
+    ],
+    "DisableFederation": [
+     "eventDataStore"
+    ],
+    "EnableFederation": [
+     "eventDataStore",
+     "federationRoleArn"
+    ],
+    "GenerateQuery": [
+     "eventDataStores",
+     "prompt"
+    ],
+    "GetChannel": [
+     "channel"
+    ],
+    "GetDashboard": [
+     "dashboardId"
+    ],
+    "GetEventConfiguration": [
+     "eventDataStore",
+     "trailName"
+    ],
+    "GetEventDataStore": [
+     "eventDataStore"
+    ],
+    "GetEventSelectors": [
+     "trailName"
+    ],
+    "GetImport": [
+     "importId"
+    ],
+    "GetInsightSelectors": [
+     "eventDataStore",
+     "trailName"
+    ],
+    "GetQueryResults": [
+     "eventDataStore",
+     "eventDataStoreOwnerAccountId",
+     "maxQueryResults",
+     "nextToken",
+     "queryId"
+    ],
+    "GetResourcePolicy": [
+     "resourceArn"
+    ],
+    "GetTrail": [
+     "name"
+    ],
+    "GetTrailStatus": [
+     "name"
+    ],
+    "ListChannels": [
+     "maxResults",
+     "nextToken"
+    ],
+    "ListDashboards": [
+     "maxResults",
+     "namePrefix",
+     "nextToken",
+     "type"
+    ],
+    "ListEventDataStores": [
+     "maxResults",
+     "nextToken"
+    ],
+    "ListImportFailures": [
+     "importId",
+     "maxResults",
+     "nextToken"
+    ],
+    "ListImports": [
+     "destination",
+     "importStatus",
+     "maxResults",
+     "nextToken"
+    ],
+    "ListInsightsData": [
+     "dataType",
+     "dimensions",
+     "endTime",
+     "insightSource",
+     "maxResults",
+     "nextToken",
+     "startTime"
+    ],
+    "ListInsightsMetricData": [
+     "dataType",
+     "endTime",
+     "errorCode",
+     "eventName",
+     "eventSource",
+     "insightType",
+     "maxResults",
+     "nextToken",
+     "period",
+     "startTime",
+     "trailName"
+    ],
+    "ListPublicKeys": [
+     "endTime",
+     "nextToken",
+     "startTime"
+    ],
+    "ListQueries": [
+     "endTime",
+     "eventDataStore",
+     "maxResults",
+     "nextToken",
+     "queryStatus",
+     "startTime"
+    ],
+    "ListTags": [
+     "nextToken",
+     "resourceIdList"
+    ],
+    "ListTrails": [
+     "nextToken"
+    ],
+    "LookupEvents": [
+     "endTime",
+     "eventCategory",
+     "lookupAttributes",
+     "maxResults",
+     "nextToken",
+     "startTime"
+    ],
+    "PutEventConfiguration": [
+     "aggregationConfigurations",
+     "contextKeySelectors",
+     "eventDataStore",
+     "maxEventSize",
+     "trailName"
+    ],
+    "PutEventSelectors": [
+     "advancedEventSelectors",
+     "eventSelectors",
+     "trailName"
+    ],
+    "PutInsightSelectors": [
+     "eventDataStore",
+     "insightSelectors",
+     "insightsDestination",
+     "trailName"
+    ],
+    "PutResourcePolicy": [
+     "resourceArn",
+     "resourcePolicy"
+    ],
+    "RegisterOrganizationDelegatedAdmin": [
+     "memberAccountId"
+    ],
+    "RemoveTags": [
+     "resourceId",
+     "tagsList"
+    ],
+    "RestoreEventDataStore": [
+     "eventDataStore"
+    ],
+    "SearchSampleQueries": [
+     "maxResults",
+     "nextToken",
+     "searchPhrase"
+    ],
+    "StartDashboardRefresh": [
+     "dashboardId",
+     "queryParameterValues"
+    ],
+    "StartEventDataStoreIngestion": [
+     "eventDataStore"
+    ],
+    "StartImport": [
+     "destinations",
+     "endEventTime",
+     "importId",
+     "importSource",
+     "startEventTime"
+    ],
+    "StartLogging": [
+     "name"
+    ],
+    "StartQuery": [
+     "deliveryS3Uri",
+     "eventDataStoreOwnerAccountId",
+     "queryAlias",
+     "queryParameters",
+     "queryStatement"
+    ],
+    "StopEventDataStoreIngestion": [
+     "eventDataStore"
+    ],
+    "StopImport": [
+     "importId"
+    ],
+    "StopLogging": [
+     "name"
+    ],
+    "UpdateChannel": [
+     "channel",
+     "destinations",
+     "name"
+    ],
+    "UpdateDashboard": [
+     "dashboardId",
+     "refreshSchedule",
+     "terminationProtectionEnabled",
+     "widgets"
+    ],
+    "UpdateEventDataStore": [
+     "advancedEventSelectors",
+     "billingMode",
+     "eventDataStore",
+     "kmsKeyId",
+     "multiRegionEnabled",
+     "name",
+     "organizationEnabled",
+     "retentionPeriod",
+     "terminationProtectionEnabled"
+    ],
+    "UpdateTrail": [
+     "cloudWatchLogsLogGroupArn",
+     "cloudWatchLogsRoleArn",
+     "enableLogFileValidation",
+     "includeGlobalServiceEvents",
+     "isMultiRegionTrail",
+     "isOrganizationTrail",
+     "kmsKeyId",
+     "name",
+     "recursiveLogging",
+     "s3BucketName",
+     "s3KeyPrefix",
+     "snsTopicName"
+    ]
+   }
+  },
+  "kms.amazonaws.com": {
+   "model": "kms/2014-11-01",
+   "operations": {
+    "CancelKeyDeletion": [
+     "keyId"
+    ],
+    "ConnectCustomKeyStore": [
+     "customKeyStoreId"
+    ],
+    "CreateAlias": [
+     "aliasName",
+     "targetKeyId"
+    ],
+    "CreateCustomKeyStore": [
+     "cloudHsmClusterId",
+     "customKeyStoreName",
+     "customKeyStoreType",
+     "keyStorePassword",
+     "trustAnchorCertificate",
+     "xksProxyAuthenticationCredential",
+     "xksProxyConnectivity",
+     "xksProxyUriEndpoint",
+     "xksProxyUriPath",
+     "xksProxyVpcEndpointServiceName",
+     "xksProxyVpcEndpointServiceOwner"
+    ],
+    "CreateGrant": [
+     "constraints",
+     "dryRun",
+     "grantTokens",
+     "granteePrincipal",
+     "granteeServicePrincipal",
+     "keyId",
+     "name",
+     "operations",
+     "retiringPrincipal",
+     "retiringServicePrincipal"
+    ],
+    "CreateKey": [
+     "bypassPolicyLockoutSafetyCheck",
+     "customKeyStoreId",
+     "customerMasterKeySpec",
+     "description",
+     "keySpec",
+     "keyUsage",
+     "multiRegion",
+     "origin",
+     "policy",
+     "tags",
+     "xksKeyId"
+    ],
+    "Decapsulate": [
+     "dryRun",
+     "encapsulationAlgorithm",
+     "grantTokens",
+     "keyId",
+     "sharedSecretCiphertextBlob"
+    ],
+    "Decrypt": [
+     "ciphertextBlob",
+     "dryRun",
+     "dryRunModifiers",
+     "encryptionAlgorithm",
+     "encryptionContext",
+     "grantTokens",
+     "keyId",
+     "recipient"
+    ],
+    "DeleteAlias": [
+     "aliasName"
+    ],
+    "DeleteCustomKeyStore": [
+     "customKeyStoreId"
+    ],
+    "DeleteImportedKeyMaterial": [
+     "keyId",
+     "keyMaterialId"
+    ],
+    "DeriveSharedSecret": [
+     "dryRun",
+     "grantTokens",
+     "keyAgreementAlgorithm",
+     "keyId",
+     "publicKey",
+     "recipient"
+    ],
+    "DescribeCustomKeyStores": [
+     "customKeyStoreId",
+     "customKeyStoreName",
+     "limit",
+     "marker"
+    ],
+    "DescribeKey": [
+     "grantTokens",
+     "keyId"
+    ],
+    "DisableKey": [
+     "keyId"
+    ],
+    "DisableKeyRotation": [
+     "keyId"
+    ],
+    "DisconnectCustomKeyStore": [
+     "customKeyStoreId"
+    ],
+    "EnableKey": [
+     "keyId"
+    ],
+    "EnableKeyRotation": [
+     "keyId",
+     "rotationPeriodInDays"
+    ],
+    "Encapsulate": [
+     "dryRun",
+     "encapsulationAlgorithm",
+     "grantTokens",
+     "keyId"
+    ],
+    "Encrypt": [
+     "dryRun",
+     "encryptionAlgorithm",
+     "encryptionContext",
+     "grantTokens",
+     "keyId",
+     "plaintext"
+    ],
+    "GenerateDataKey": [
+     "dryRun",
+     "encryptionContext",
+     "grantTokens",
+     "keyId",
+     "keySpec",
+     "numberOfBytes",
+     "recipient"
+    ],
+    "GenerateDataKeyPair": [
+     "dryRun",
+     "encryptionContext",
+     "grantTokens",
+     "keyId",
+     "keyPairSpec",
+     "recipient"
+    ],
+    "GenerateDataKeyPairWithoutPlaintext": [
+     "dryRun",
+     "encryptionContext",
+     "grantTokens",
+     "keyId",
+     "keyPairSpec"
+    ],
+    "GenerateDataKeyWithoutPlaintext": [
+     "dryRun",
+     "encryptionContext",
+     "grantTokens",
+     "keyId",
+     "keySpec",
+     "numberOfBytes"
+    ],
+    "GenerateMac": [
+     "dryRun",
+     "grantTokens",
+     "keyId",
+     "macAlgorithm",
+     "message"
+    ],
+    "GenerateRandom": [
+     "customKeyStoreId",
+     "numberOfBytes",
+     "recipient"
+    ],
+    "GetKeyLastUsage": [
+     "keyId"
+    ],
+    "GetKeyPolicy": [
+     "keyId",
+     "policyName"
+    ],
+    "GetKeyRotationStatus": [
+     "keyId"
+    ],
+    "GetParametersForImport": [
+     "keyId",
+     "wrappingAlgorithm",
+     "wrappingKeySpec"
+    ],
+    "GetPublicKey": [
+     "grantTokens",
+     "keyId"
+    ],
+    "ImportKeyMaterial": [
+     "encryptedKeyMaterial",
+     "expirationModel",
+     "importToken",
+     "importType",
+     "keyId",
+     "keyMaterialDescription",
+     "keyMaterialId",
+     "validTo"
+    ],
+    "ListAliases": [
+     "keyId",
+     "limit",
+     "marker"
+    ],
+    "ListGrants": [
+     "grantId",
+     "granteePrincipal",
+     "granteeServicePrincipal",
+     "keyId",
+     "limit",
+     "marker"
+    ],
+    "ListKeyPolicies": [
+     "keyId",
+     "limit",
+     "marker"
+    ],
+    "ListKeyRotations": [
+     "includeKeyMaterial",
+     "keyId",
+     "limit",
+     "marker"
+    ],
+    "ListKeys": [
+     "limit",
+     "marker"
+    ],
+    "ListResourceTags": [
+     "keyId",
+     "limit",
+     "marker"
+    ],
+    "ListRetirableGrants": [
+     "limit",
+     "marker",
+     "retiringPrincipal",
+     "retiringServicePrincipal"
+    ],
+    "PutKeyPolicy": [
+     "bypassPolicyLockoutSafetyCheck",
+     "keyId",
+     "policy",
+     "policyName"
+    ],
+    "ReEncrypt": [
+     "ciphertextBlob",
+     "destinationEncryptionAlgorithm",
+     "destinationEncryptionContext",
+     "destinationKeyId",
+     "dryRun",
+     "dryRunModifiers",
+     "grantTokens",
+     "sourceEncryptionAlgorithm",
+     "sourceEncryptionContext",
+     "sourceKeyId"
+    ],
+    "ReplicateKey": [
+     "bypassPolicyLockoutSafetyCheck",
+     "description",
+     "keyId",
+     "policy",
+     "replicaRegion",
+     "tags"
+    ],
+    "RetireGrant": [
+     "dryRun",
+     "grantId",
+     "grantToken",
+     "keyId"
+    ],
+    "RevokeGrant": [
+     "dryRun",
+     "grantId",
+     "keyId"
+    ],
+    "RotateKeyOnDemand": [
+     "keyId"
+    ],
+    "ScheduleKeyDeletion": [
+     "keyId",
+     "pendingWindowInDays"
+    ],
+    "Sign": [
+     "dryRun",
+     "grantTokens",
+     "keyId",
+     "message",
+     "messageType",
+     "signingAlgorithm"
+    ],
+    "TagResource": [
+     "keyId",
+     "tags"
+    ],
+    "UntagResource": [
+     "keyId",
+     "tagKeys"
+    ],
+    "UpdateAlias": [
+     "aliasName",
+     "targetKeyId"
+    ],
+    "UpdateCustomKeyStore": [
+     "cloudHsmClusterId",
+     "customKeyStoreId",
+     "keyStorePassword",
+     "newCustomKeyStoreName",
+     "xksProxyAuthenticationCredential",
+     "xksProxyConnectivity",
+     "xksProxyUriEndpoint",
+     "xksProxyUriPath",
+     "xksProxyVpcEndpointServiceName",
+     "xksProxyVpcEndpointServiceOwner"
+    ],
+    "UpdateKeyDescription": [
+     "description",
+     "keyId"
+    ],
+    "UpdatePrimaryRegion": [
+     "keyId",
+     "primaryRegion"
+    ],
+    "Verify": [
+     "dryRun",
+     "grantTokens",
+     "keyId",
+     "message",
+     "messageType",
+     "signature",
+     "signingAlgorithm"
+    ],
+    "VerifyMac": [
+     "dryRun",
+     "grantTokens",
+     "keyId",
+     "mac",
+     "macAlgorithm",
+     "message"
+    ]
+   }
+  },
+  "logs.amazonaws.com": {
+   "model": "logs/2014-03-28",
+   "operations": {
+    "AssociateKmsKey": [
+     "kmsKeyId",
+     "logGroupName",
+     "resourceIdentifier"
+    ],
+    "AssociateSourceToS3TableIntegration": [
+     "dataSource",
+     "integrationArn"
+    ],
+    "CancelExportTask": [
+     "taskId"
+    ],
+    "CancelImportTask": [
+     "importId"
+    ],
+    "CreateDelivery": [
+     "deliveryDestinationArn",
+     "deliverySourceName",
+     "fieldDelimiter",
+     "recordFields",
+     "s3DeliveryConfiguration",
+     "tags"
+    ],
+    "CreateExportTask": [
+     "destination",
+     "destinationPrefix",
+     "from",
+     "logGroupName",
+     "logStreamNamePrefix",
+     "taskName",
+     "to"
+    ],
+    "CreateImportTask": [
+     "importFilter",
+     "importRoleArn",
+     "importSourceArn"
+    ],
+    "CreateLogAnomalyDetector": [
+     "anomalyVisibilityTime",
+     "detectorName",
+     "evaluationFrequency",
+     "filterPattern",
+     "kmsKeyId",
+     "logGroupArnList",
+     "tags"
+    ],
+    "CreateLogGroup": [
+     "deletionProtectionEnabled",
+     "kmsKeyId",
+     "logGroupClass",
+     "logGroupName",
+     "tags"
+    ],
+    "CreateLogStream": [
+     "logGroupName",
+     "logStreamName"
+    ],
+    "CreateLookupTable": [
+     "description",
+     "kmsKeyId",
+     "lookupTableName",
+     "queryId",
+     "tableBody",
+     "tags"
+    ],
+    "CreateScheduledQuery": [
+     "description",
+     "destinationConfiguration",
+     "endTimeOffset",
+     "executionRoleArn",
+     "logGroupIdentifiers",
+     "name",
+     "queryLanguage",
+     "queryString",
+     "scheduleEndTime",
+     "scheduleExpression",
+     "scheduleStartTime",
+     "startTimeOffset",
+     "state",
+     "tags",
+     "timezone"
+    ],
+    "DeleteAccountPolicy": [
+     "dryRun",
+     "policyName",
+     "policyType"
+    ],
+    "DeleteDataProtectionPolicy": [
+     "logGroupIdentifier"
+    ],
+    "DeleteDelivery": [
+     "id"
+    ],
+    "DeleteDeliveryDestination": [
+     "name"
+    ],
+    "DeleteDeliveryDestinationPolicy": [
+     "deliveryDestinationName"
+    ],
+    "DeleteDeliverySource": [
+     "name"
+    ],
+    "DeleteDestination": [
+     "destinationName"
+    ],
+    "DeleteIndexPolicy": [
+     "logGroupIdentifier"
+    ],
+    "DeleteIntegration": [
+     "force",
+     "integrationName"
+    ],
+    "DeleteLogAnomalyDetector": [
+     "anomalyDetectorArn"
+    ],
+    "DeleteLogGroup": [
+     "logGroupName"
+    ],
+    "DeleteLogStream": [
+     "logGroupName",
+     "logStreamName"
+    ],
+    "DeleteLookupTable": [
+     "lookupTableArn"
+    ],
+    "DeleteMetricFilter": [
+     "filterName",
+     "logGroupName"
+    ],
+    "DeleteQueryDefinition": [
+     "queryDefinitionId"
+    ],
+    "DeleteResourcePolicy": [
+     "expectedRevisionId",
+     "policyName",
+     "resourceArn"
+    ],
+    "DeleteRetentionPolicy": [
+     "logGroupName"
+    ],
+    "DeleteScheduledQuery": [
+     "identifier"
+    ],
+    "DeleteSubscriptionFilter": [
+     "filterName",
+     "logGroupName"
+    ],
+    "DeleteSyslogConfiguration": [
+     "logGroupIdentifier",
+     "vpcEndpointId"
+    ],
+    "DeleteTransformer": [
+     "logGroupIdentifier"
+    ],
+    "DescribeAccountPolicies": [
+     "accountIdentifiers",
+     "nextToken",
+     "policyName",
+     "policyType"
+    ],
+    "DescribeConfigurationTemplates": [
+     "deliveryDestinationTypes",
+     "limit",
+     "logTypes",
+     "nextToken",
+     "resourceTypes",
+     "service"
+    ],
+    "DescribeDeliveries": [
+     "deliverySourceNames",
+     "limit",
+     "nextToken"
+    ],
+    "DescribeDeliveryDestinations": [
+     "limit",
+     "names",
+     "nextToken"
+    ],
+    "DescribeDeliverySources": [
+     "limit",
+     "nextToken",
+     "resourceArns"
+    ],
+    "DescribeDestinations": [
+     "destinationNamePrefix",
+     "limit",
+     "nextToken"
+    ],
+    "DescribeExportTasks": [
+     "limit",
+     "nextToken",
+     "statusCode",
+     "taskId"
+    ],
+    "DescribeFieldIndexes": [
+     "indexCategories",
+     "logGroupIdentifiers",
+     "nextToken"
+    ],
+    "DescribeImportTaskBatches": [
+     "batchImportStatus",
+     "importId",
+     "limit",
+     "nextToken"
+    ],
+    "DescribeImportTasks": [
+     "importId",
+     "importSourceArn",
+     "importStatus",
+     "limit",
+     "nextToken"
+    ],
+    "DescribeIndexPolicies": [
+     "logGroupIdentifiers",
+     "nextToken"
+    ],
+    "DescribeLogGroups": [
+     "accountIdentifiers",
+     "includeLinkedAccounts",
+     "limit",
+     "logGroupClass",
+     "logGroupIdentifiers",
+     "logGroupNamePattern",
+     "logGroupNamePrefix",
+     "nextToken"
+    ],
+    "DescribeLogStreams": [
+     "descending",
+     "limit",
+     "logGroupIdentifier",
+     "logGroupName",
+     "logStreamNamePrefix",
+     "nextToken",
+     "orderBy"
+    ],
+    "DescribeLookupTables": [
+     "lookupTableNamePrefix",
+     "maxResults",
+     "nextToken"
+    ],
+    "DescribeMetricFilters": [
+     "filterNamePrefix",
+     "limit",
+     "logGroupName",
+     "metricName",
+     "metricNamespace",
+     "nextToken"
+    ],
+    "DescribeQueries": [
+     "logGroupName",
+     "maxResults",
+     "nextToken",
+     "queryLanguage",
+     "status"
+    ],
+    "DescribeQueryDefinitions": [
+     "maxResults",
+     "nextToken",
+     "queryDefinitionNamePrefix",
+     "queryLanguage"
+    ],
+    "DescribeResourcePolicies": [
+     "limit",
+     "nextToken",
+     "policyScope",
+     "resourceArn"
+    ],
+    "DescribeSubscriptionFilters": [
+     "filterNamePrefix",
+     "limit",
+     "logGroupName",
+     "nextToken"
+    ],
+    "DisassociateKmsKey": [
+     "logGroupName",
+     "resourceIdentifier"
+    ],
+    "DisassociateSourceFromS3TableIntegration": [
+     "identifier"
+    ],
+    "FilterLogEvents": [
+     "endTime",
+     "filterPattern",
+     "interleaved",
+     "limit",
+     "logGroupIdentifier",
+     "logGroupName",
+     "logStreamNamePrefix",
+     "logStreamNames",
+     "nextToken",
+     "startFromHead",
+     "startTime",
+     "unmask"
+    ],
+    "GetDataProtectionPolicy": [
+     "logGroupIdentifier"
+    ],
+    "GetDelivery": [
+     "id"
+    ],
+    "GetDeliveryDestination": [
+     "name"
+    ],
+    "GetDeliveryDestinationPolicy": [
+     "deliveryDestinationName"
+    ],
+    "GetDeliverySource": [
+     "name"
+    ],
+    "GetIntegration": [
+     "integrationName"
+    ],
+    "GetLogAnomalyDetector": [
+     "anomalyDetectorArn"
+    ],
+    "GetLogEvents": [
+     "endTime",
+     "limit",
+     "logGroupIdentifier",
+     "logGroupName",
+     "logStreamName",
+     "nextToken",
+     "startFromHead",
+     "startTime",
+     "unmask"
+    ],
+    "GetLogFields": [
+     "dataSourceName",
+     "dataSourceType"
+    ],
+    "GetLogGroupFields": [
+     "logGroupIdentifier",
+     "logGroupName",
+     "time"
+    ],
+    "GetLogObject": [
+     "logObjectPointer",
+     "unmask"
+    ],
+    "GetLogRecord": [
+     "logRecordPointer",
+     "unmask"
+    ],
+    "GetLookupTable": [
+     "lookupTableArn"
+    ],
+    "GetQueryResults": [
+     "maxItems",
+     "nextToken",
+     "queryId"
+    ],
+    "GetScheduledQuery": [
+     "identifier"
+    ],
+    "GetScheduledQueryHistory": [
+     "endTime",
+     "executionStatuses",
+     "identifier",
+     "maxResults",
+     "nextToken",
+     "startTime"
+    ],
+    "GetStorageTierPolicy": [],
+    "GetTransformer": [
+     "logGroupIdentifier"
+    ],
+    "ListAggregateLogGroupSummaries": [
+     "accountIdentifiers",
+     "dataSources",
+     "groupBy",
+     "includeLinkedAccounts",
+     "limit",
+     "logGroupClass",
+     "logGroupNamePattern",
+     "nextToken"
+    ],
+    "ListAnomalies": [
+     "anomalyDetectorArn",
+     "limit",
+     "nextToken",
+     "suppressionState"
+    ],
+    "ListIntegrations": [
+     "integrationNamePrefix",
+     "integrationStatus",
+     "integrationType"
+    ],
+    "ListLogAnomalyDetectors": [
+     "filterLogGroupArn",
+     "limit",
+     "nextToken"
+    ],
+    "ListLogGroups": [
+     "accountIdentifiers",
+     "dataSources",
+     "fieldIndexNames",
+     "includeLinkedAccounts",
+     "limit",
+     "logGroupClass",
+     "logGroupNamePattern",
+     "logGroupTags",
+     "nextToken"
+    ],
+    "ListLogGroupsForQuery": [
+     "maxResults",
+     "nextToken",
+     "queryId"
+    ],
+    "ListScheduledQueries": [
+     "maxResults",
+     "nextToken",
+     "scheduleType",
+     "state"
+    ],
+    "ListSourcesForS3TableIntegration": [
+     "integrationArn",
+     "maxResults",
+     "nextToken"
+    ],
+    "ListSyslogConfigurations": [
+     "logGroupIdentifier",
+     "maxResults",
+     "nextToken",
+     "vpcEndpointId"
+    ],
+    "ListTagsForResource": [
+     "resourceArn"
+    ],
+    "ListTagsLogGroup": [
+     "logGroupName"
+    ],
+    "PutAccountPolicy": [
+     "dryRun",
+     "policyDocument",
+     "policyName",
+     "policyType",
+     "scope",
+     "selectionCriteria"
+    ],
+    "PutBearerTokenAuthentication": [
+     "bearerTokenAuthenticationEnabled",
+     "logGroupIdentifier"
+    ],
+    "PutDataProtectionPolicy": [
+     "logGroupIdentifier",
+     "policyDocument"
+    ],
+    "PutDeliveryDestination": [
+     "deliveryDestinationConfiguration",
+     "deliveryDestinationType",
+     "name",
+     "outputFormat",
+     "roleArn",
+     "tags"
+    ],
+    "PutDeliveryDestinationPolicy": [
+     "deliveryDestinationName",
+     "deliveryDestinationPolicy"
+    ],
+    "PutDeliverySource": [
+     "deliverySourceConfiguration",
+     "logType",
+     "name",
+     "resourceArn",
+     "tags"
+    ],
+    "PutDestination": [
+     "destinationName",
+     "roleArn",
+     "tags",
+     "targetArn"
+    ],
+    "PutDestinationPolicy": [
+     "accessPolicy",
+     "destinationName",
+     "forceUpdate"
+    ],
+    "PutIndexPolicy": [
+     "logGroupIdentifier",
+     "policyDocument"
+    ],
+    "PutIntegration": [
+     "integrationName",
+     "integrationType",
+     "resourceConfig"
+    ],
+    "PutLogEvents": [
+     "entity",
+     "logEvents",
+     "logGroupName",
+     "logStreamName",
+     "sequenceToken"
+    ],
+    "PutLogGroupDeletionProtection": [
+     "deletionProtectionEnabled",
+     "logGroupIdentifier"
+    ],
+    "PutMetricFilter": [
+     "applyOnTransformedLogs",
+     "emitSystemFieldDimensions",
+     "fieldSelectionCriteria",
+     "filterName",
+     "filterPattern",
+     "logGroupName",
+     "metricTransformations"
+    ],
+    "PutQueryDefinition": [
+     "clientToken",
+     "logGroupNames",
+     "name",
+     "parameters",
+     "queryDefinitionId",
+     "queryLanguage",
+     "queryString"
+    ],
+    "PutResourcePolicy": [
+     "expectedRevisionId",
+     "policyDocument",
+     "policyName",
+     "resourceArn"
+    ],
+    "PutRetentionPolicy": [
+     "logGroupName",
+     "retentionInDays"
+    ],
+    "PutStorageTierPolicy": [
+     "storageTier"
+    ],
+    "PutSubscriptionFilter": [
+     "applyOnTransformedLogs",
+     "destinationArn",
+     "distribution",
+     "emitSystemFields",
+     "fieldSelectionCriteria",
+     "filterName",
+     "filterPattern",
+     "logGroupName",
+     "roleArn"
+    ],
+    "PutSyslogConfiguration": [
+     "logGroupIdentifier",
+     "vpcEndpointId"
+    ],
+    "PutTransformer": [
+     "logGroupIdentifier",
+     "transformerConfig"
+    ],
+    "StartLiveTail": [
+     "logEventFilterPattern",
+     "logGroupIdentifiers",
+     "logStreamNamePrefixes",
+     "logStreamNames"
+    ],
+    "StartQuery": [
+     "endTime",
+     "limit",
+     "logGroupIdentifiers",
+     "logGroupName",
+     "logGroupNames",
+     "queryLanguage",
+     "queryString",
+     "startTime"
+    ],
+    "StopQuery": [
+     "queryId"
+    ],
+    "TagLogGroup": [
+     "logGroupName",
+     "tags"
+    ],
+    "TagResource": [
+     "resourceArn",
+     "tags"
+    ],
+    "TestMetricFilter": [
+     "filterPattern",
+     "logEventMessages"
+    ],
+    "TestTransformer": [
+     "logEventMessages",
+     "transformerConfig"
+    ],
+    "UntagLogGroup": [
+     "logGroupName",
+     "tags"
+    ],
+    "UntagResource": [
+     "resourceArn",
+     "tagKeys"
+    ],
+    "UpdateAnomaly": [
+     "anomalyDetectorArn",
+     "anomalyId",
+     "baseline",
+     "patternId",
+     "suppressionPeriod",
+     "suppressionType"
+    ],
+    "UpdateDeliveryConfiguration": [
+     "fieldDelimiter",
+     "id",
+     "recordFields",
+     "s3DeliveryConfiguration"
+    ],
+    "UpdateLogAnomalyDetector": [
+     "anomalyDetectorArn",
+     "anomalyVisibilityTime",
+     "enabled",
+     "evaluationFrequency",
+     "filterPattern"
+    ],
+    "UpdateLookupTable": [
+     "description",
+     "kmsKeyId",
+     "lookupTableArn",
+     "queryId",
+     "tableBody"
+    ],
+    "UpdateScheduledQuery": [
+     "description",
+     "destinationConfiguration",
+     "endTimeOffset",
+     "executionRoleArn",
+     "identifier",
+     "logGroupIdentifiers",
+     "queryLanguage",
+     "queryString",
+     "scheduleEndTime",
+     "scheduleExpression",
+     "scheduleStartTime",
+     "startTimeOffset",
+     "state",
+     "timezone"
+    ]
+   }
+  }
+ }
+}

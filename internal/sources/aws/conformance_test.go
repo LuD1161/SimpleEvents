@@ -1,0 +1,385 @@
+package aws
+
+// Generated CloudTrail records must look like real ones.
+//
+// Checked against corpus/ (shapes of real, published CloudTrail records and the AWS API models; see
+// corpus/SOURCES.md). A failure here means the generator drifted from reality, or the corpus learned something
+// new: fix the generator, or explain the difference here.
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// Identity types AWS documents but no public dataset we use contains yet. They stay unverified until the real
+// test account confirms them (see README "Accuracy").
+// SAMLUser: written from the CloudTrail userIdentity reference (principalId, userName, identityProvider).
+var unverifiedIdentityTypes = map[string]bool{"WebIdentityUser": true, "SAMLUser": true}
+
+// Fields AWS documents that the public datasets happen not to show (they only contain empty webIdFederationData
+// objects). Source: CloudTrail userIdentity element reference.
+var documentedExtras = map[string]map[string]bool{"AssumedRole": {
+	".sessionContext.webIdFederationData.federatedProvider": true,
+	".sessionContext.webIdFederationData.attributes":        true}}
+
+// Request parameters CloudTrail logs that are not input members of the API model. CloudTrail does not log the
+// SAML assertion itself (`SAMLAssertion`); its documented example record carries the assertion's ID instead.
+var unmodelledParams = map[string]bool{"sts.amazonaws.com:AssumeRoleWithSAML.samlAssertionID": true}
+
+// Events the generator emits that no public dataset or checked API model covers yet.
+// S3 and EC2 aren't in the API-model check (their CloudTrail parameters don't follow the API models; see corpus/SOURCES.md); any name left here exists
+// in neither source and is listed so it gets reviewed.
+var allowedUnverifiedEvents = map[string]bool{
+	"s3.amazonaws.com:ListBuckets": true, "s3.amazonaws.com:GetBucketPolicy": true, "s3.amazonaws.com:PutBucketTagging": true,
+	"s3.amazonaws.com:DeleteBucketPublicAccessBlock": true,
+	"ec2.amazonaws.com:DescribeSecurityGroups":       true, "ec2.amazonaws.com:DescribeVpcs": true,
+	"ec2.amazonaws.com:RevokeSecurityGroupIngress": true, "ec2.amazonaws.com:CreateTags": true,
+	"ec2.amazonaws.com:ModifyInstanceAttribute": true,
+}
+
+func load(t *testing.T, name string, into any) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "corpus", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, into); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+}
+
+// skel is the JSON shape of v: keys, types and nesting, with no values. Corpus skeletons use the same form:
+// a map, a one-element list, or a type name ("str", "int", "float", "bool", "null", or "a|b" unions).
+func skel(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := map[string]any{}
+		for k, e := range x {
+			out[k] = skel(e)
+		}
+		return out
+	case []any:
+		var inner any
+		for _, e := range x {
+			if inner == nil {
+				inner = skel(e)
+			} else {
+				inner = merge(inner, skel(e))
+			}
+		}
+		if inner == nil {
+			return []any{}
+		}
+		return []any{inner}
+	case nil:
+		return "null"
+	case bool:
+		return "bool"
+	case int, int64:
+		return "int"
+	case float64:
+		return "float"
+	}
+	return "str"
+}
+
+func types(s any) map[string]bool {
+	switch x := s.(type) {
+	case map[string]any:
+		return map[string]bool{"object": true}
+	case []any:
+		return map[string]bool{"array": true}
+	case string:
+		out := map[string]bool{}
+		for _, p := range strings.Split(x, "|") {
+			out[p] = true
+		}
+		return out
+	}
+	return map[string]bool{}
+}
+
+func merge(a, b any) any {
+	switch x := a.(type) {
+	case map[string]any:
+		if y, ok := b.(map[string]any); ok {
+			out := map[string]any{}
+			for k, v := range x {
+				out[k] = v
+			}
+			for k, v := range y {
+				if old, ok := out[k]; ok {
+					out[k] = merge(old, v)
+				} else {
+					out[k] = v
+				}
+			}
+			return out
+		}
+	case []any:
+		if y, ok := b.([]any); ok {
+			if len(x) == 0 || len(y) == 0 {
+				if len(x) == 0 {
+					return y
+				}
+				return x
+			}
+			return []any{merge(x[0], y[0])}
+		}
+	}
+	if fmt.Sprint(a) == fmt.Sprint(b) {
+		return a
+	}
+	// Keep structure when one side is null (an optional object), otherwise widen to a type union.
+	if a == "null" {
+		switch b.(type) {
+		case map[string]any, []any:
+			return b
+		}
+	}
+	if b == "null" {
+		switch a.(type) {
+		case map[string]any, []any:
+			return a
+		}
+	}
+	u := types(a)
+	for k := range types(b) {
+		u[k] = true
+	}
+	return strings.Join(sortedKeys(u), "|")
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// mismatches lists type disagreements on keys both shapes have. Keys only one side has are not errors here.
+func mismatches(gen, real any, path string) []string {
+	var out []string
+	gm, gok := gen.(map[string]any)
+	rm, rok := real.(map[string]any)
+	if gok && rok {
+		for _, k := range sortedKeys(gm) {
+			if rv, ok := rm[k]; ok {
+				out = append(out, mismatches(gm[k], rv, path+"."+k)...)
+			}
+		}
+		return out
+	}
+	gl, gok := gen.([]any)
+	rl, rok := real.([]any)
+	if gok && rok {
+		if len(gl) > 0 && len(rl) > 0 {
+			return mismatches(gl[0], rl[0], path+"[]")
+		}
+		return nil
+	}
+	g, r := types(gen), types(real)
+	// null on either side means "absent in that record": not a type conflict.
+	subset := true
+	for k := range g {
+		if k != "null" && !r[k] {
+			subset = false
+		}
+	}
+	if !subset && !r["null"] {
+		out = append(out, fmt.Sprintf("%s: generated %v vs real %v", path, sortedKeys(g), sortedKeys(r)))
+	}
+	return out
+}
+
+// extraKeys lists the keys the generator emits that real records never have (recursive, objects only).
+func extraKeys(gen, real any, path string) []string {
+	var out []string
+	gm, gok := gen.(map[string]any)
+	rm, rok := real.(map[string]any)
+	if gok && rok {
+		for _, k := range sortedKeys(gm) {
+			if rv, ok := rm[k]; !ok {
+				out = append(out, path+"."+k)
+			} else {
+				out = append(out, extraKeys(gm[k], rv, path+"."+k)...)
+			}
+		}
+	}
+	return out
+}
+
+type shapes struct {
+	EventVersions map[string]int `json:"event_versions"`
+	TopLevel      struct {
+		Always   []string `json:"always"`
+		Optional []string `json:"optional"`
+	} `json:"top_level"`
+	UserIdentity map[string]any            `json:"user_identity"`
+	Events       map[string]map[string]any `json:"events"`
+}
+
+type apiModels struct {
+	Services map[string]struct {
+		Operations map[string][]string `json:"operations"`
+	} `json:"services"`
+}
+
+// generated is the corpus test input: 20000 events with every AWS scenario twice.
+func generated(t *testing.T) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, e := range run(t, 20000, 5, 2) {
+		out = append(out, e.Record.(map[string]any))
+	}
+	return out
+}
+
+func TestAgainstRealShapes(t *testing.T) {
+	var corpus shapes
+	load(t, "aws_cloudtrail_shapes.json", &corpus)
+	var api apiModels
+	load(t, "api_input_members.json", &api)
+	records := generated(t)
+
+	t.Run("top level keys", func(t *testing.T) {
+		known := map[string]bool{}
+		for _, k := range append(slices.Clone(corpus.TopLevel.Always), corpus.TopLevel.Optional...) {
+			known[k] = true
+		}
+		for _, r := range records {
+			for k := range r {
+				if !known[k] {
+					t.Fatalf("%v: key %s is in no real record", r["eventName"], k)
+				}
+			}
+			for _, k := range corpus.TopLevel.Always {
+				if _, ok := r[k]; !ok {
+					t.Fatalf("%v: missing always-present key %s", r["eventName"], k)
+				}
+			}
+		}
+	})
+
+	t.Run("event version seen in real data", func(t *testing.T) {
+		for _, r := range records {
+			if _, ok := corpus.EventVersions[r["eventVersion"].(string)]; !ok {
+				t.Fatalf("eventVersion %v never seen in real data", r["eventVersion"])
+			}
+		}
+	})
+
+	t.Run("user identity shapes", func(t *testing.T) {
+		seen := map[string]bool{}
+		for _, r := range records {
+			ui := r["userIdentity"].(map[string]any)
+			typ := ui["type"].(string)
+			seen[typ] = true
+			if unverifiedIdentityTypes[typ] {
+				continue
+			}
+			real, ok := corpus.UserIdentity[typ]
+			if !ok {
+				t.Fatalf("identity type %s never seen in real data", typ)
+			}
+			for _, k := range extraKeys(skel(ui), real, "") {
+				if !documentedExtras[typ][k] {
+					t.Fatalf("%s: key %s is in no real record", typ, k)
+				}
+			}
+			if m := mismatches(skel(ui), real, ""); len(m) > 0 {
+				t.Fatalf("%s: %v", typ, m)
+			}
+		}
+		verified := 0
+		for typ := range seen {
+			if !unverifiedIdentityTypes[typ] {
+				verified++
+			}
+		}
+		if verified == 0 {
+			t.Fatal("no verified identity type generated")
+		}
+	})
+
+	t.Run("event parameters match real records", func(t *testing.T) {
+		checked := map[string]bool{}
+		for _, r := range records {
+			key := r["eventSource"].(string) + ":" + r["eventName"].(string)
+			real, ok := corpus.Events[key]
+			if !ok {
+				continue
+			}
+			checked[key] = true
+			for _, field := range []string{"requestParameters", "responseElements", "additionalEventData"} {
+				if rv, ok := real[field]; ok && r[field] != nil {
+					if m := mismatches(skel(r[field]), rv, ""); len(m) > 0 {
+						t.Fatalf("%s %s: %v", key, field, m)
+					}
+				}
+			}
+		}
+		if len(checked) < 15 {
+			t.Fatalf("only %d events compared with real records: %v", len(checked), sortedKeys(checked))
+		}
+	})
+
+	t.Run("event names exist in real data or API models", func(t *testing.T) {
+		suffix := regexp.MustCompile(`\d{8}(v\d+)?$`)
+		unknown := map[string]bool{}
+		for _, r := range records {
+			src, name := r["eventSource"].(string), r["eventName"].(string)
+			op := suffix.ReplaceAllString(name, "")
+			if _, ok := corpus.Events[src+":"+name]; ok {
+				continue
+			}
+			if svc, ok := api.Services[src]; ok {
+				if _, ok := svc.Operations[op]; ok {
+					continue
+				}
+			}
+			unknown[src+":"+name] = true
+		}
+		for _, k := range sortedKeys(unknown) {
+			if !allowedUnverifiedEvents[k] {
+				t.Errorf("%s exists in no public dataset or API model; add it to allowedUnverifiedEvents after review", k)
+			}
+		}
+	})
+
+	t.Run("request parameters are API members", func(t *testing.T) {
+		suffix := regexp.MustCompile(`\d{8}(v\d+)?$`)
+		bad := map[string]bool{}
+		for _, r := range records {
+			svc, ok := api.Services[r["eventSource"].(string)]
+			params, isMap := r["requestParameters"].(map[string]any)
+			if !ok || !isMap {
+				continue
+			}
+			op := suffix.ReplaceAllString(r["eventName"].(string), "")
+			members := map[string]bool{}
+			for _, m := range svc.Operations[op] {
+				members[strings.ToLower(m)] = true
+			}
+			for k := range params {
+				if !members[strings.ToLower(k)] {
+					bad[fmt.Sprintf("%s:%s.%s", r["eventSource"], op, k)] = true
+				}
+			}
+		}
+		for _, k := range sortedKeys(bad) {
+			if !unmodelledParams[k] {
+				t.Errorf("%s is not an input member of the API model", k)
+			}
+		}
+	})
+}

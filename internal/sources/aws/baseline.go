@@ -1,0 +1,224 @@
+package aws
+
+import (
+	"strconv"
+
+	"github.com/LuD1161/SimpleEvents/internal/core"
+	"github.com/LuD1161/SimpleEvents/internal/world"
+)
+
+// Account ids of the fictional company's prod and staging accounts.
+var (
+	Prod    = world.AWSAccountIDs[0]
+	Staging = world.AWSAccountIDs[1]
+)
+
+// op is a plausible change to a resource.
+type op struct {
+	source, name     string
+	params, response map[string]any
+}
+
+func opFor(c *core.Ctx, r world.Resource) op {
+	switch r.Kind {
+	case "aws_s3_bucket":
+		switch c.Intn(3) {
+		case 0:
+			return op{"s3.amazonaws.com", "PutBucketTagging", map[string]any{"bucketName": r.Name, "Tagging": map[string]any{"TagSet": map[string]any{"Tag": []any{
+				map[string]any{"Key": "cost-center", "Value": strconv.Itoa(c.Range(100, 998))}}}}}, nil}
+		case 1:
+			return op{"s3.amazonaws.com", "PutBucketVersioning", map[string]any{"bucketName": r.Name, "VersioningConfiguration": map[string]any{"Status": "Enabled"}}, nil}
+		}
+		return op{"s3.amazonaws.com", "PutBucketLifecycle", map[string]any{"bucketName": r.Name, "lifecycle": ""}, nil}
+	case "aws_security_group":
+		port := core.Pick(c, []int{443, 5432, 6379, 8080})
+		perm := map[string]any{"items": []any{map[string]any{"ipProtocol": "tcp", "fromPort": port, "toPort": port,
+			"ipRanges": map[string]any{"items": []any{map[string]any{"cidrIp": "10.0.0.0/8"}}}}}}
+		name := core.Pick(c, []string{"AuthorizeSecurityGroupIngress", "RevokeSecurityGroupIngress"})
+		return op{"ec2.amazonaws.com", name, map[string]any{"groupId": r.Name, "ipPermissions": perm}, map[string]any{"_return": true}}
+	case "aws_iam_role":
+		if c.Intn(2) == 0 {
+			return op{"iam.amazonaws.com", "AttachRolePolicy", map[string]any{"roleName": r.Name, "policyArn": "arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess"}, nil}
+		}
+		return op{"iam.amazonaws.com", "PutRolePolicy", map[string]any{"roleName": r.Name, "policyName": "inline-app", "policyDocument": "{...}"}, nil}
+	case "aws_lambda_function":
+		if c.Intn(2) == 0 {
+			return op{"lambda.amazonaws.com", "UpdateFunctionCode20150331v2", map[string]any{"functionName": r.Name, "publish": true},
+				map[string]any{"functionName": r.Name, "functionArn": r.ARN}}
+		}
+		return op{"lambda.amazonaws.com", "UpdateFunctionConfiguration20150331v2",
+			map[string]any{"functionName": r.Name, "memorySize": core.Pick(c, []int{256, 512, 1024})}, map[string]any{"functionArn": r.ARN}}
+	case "aws_ssm_parameter":
+		return op{"ssm.amazonaws.com", "PutParameter", map[string]any{"name": r.Name, "type": "SecureString", "overwrite": true},
+			map[string]any{"version": c.Range(2, 89), "tier": "Standard"}}
+	case "aws_instance":
+		if c.Intn(2) == 0 {
+			return op{"ec2.amazonaws.com", "CreateTags", map[string]any{"resourcesSet": map[string]any{"items": []any{map[string]any{"resourceId": r.Name}}},
+				"tagSet": map[string]any{"items": []any{map[string]any{"key": "owner", "value": "platform"}}}}, map[string]any{"_return": true}}
+		}
+		return op{"ec2.amazonaws.com", "ModifyInstanceAttribute", map[string]any{"instanceId": r.Name,
+			"instanceType": map[string]any{"value": core.Pick(c, []string{"m7g.large", "m7g.xlarge"})}}, map[string]any{"_return": true}}
+	}
+	return op{"cloudtrail.amazonaws.com", "UpdateTrail", map[string]any{"name": r.Name, "isMultiRegionTrail": true}, map[string]any{}}
+}
+
+// scn names the scenario and incident an event belongs to; the zero value is baseline traffic.
+type scn struct{ scenario, incident string }
+
+// change is a write to r by actor a. IAM and S3 calls are recorded in us-east-1 (global endpoints).
+func change(c *core.Ctx, ts float64, a *Actor, r world.Resource, s scn) core.Ev {
+	o := opFor(c, r)
+	region := r.Region
+	if o.source == "iam.amazonaws.com" || o.source == "s3.amazonaws.com" {
+		region = "us-east-1"
+	}
+	return Event(c, ts, a, Call{Source: o.source, Name: o.name, Region: region, Account: r.Account, Res: &r,
+		Params: o.params, Response: o.response, Scenario: s.scenario, Incident: s.incident})
+}
+
+type read struct {
+	source, name string
+	params       func(c *core.Ctx) map[string]any
+}
+
+func fixed(m map[string]any) func(*core.Ctx) map[string]any {
+	return func(*core.Ctx) map[string]any { return m }
+}
+
+var reads = []read{
+	{"ec2.amazonaws.com", "DescribeInstances", func(*core.Ctx) map[string]any {
+		return map[string]any{"instancesSet": map[string]any{}, "filterSet": map[string]any{}}
+	}},
+	{"ec2.amazonaws.com", "DescribeSecurityGroups", func(*core.Ctx) map[string]any {
+		return map[string]any{"securityGroupSet": map[string]any{}, "filterSet": map[string]any{}}
+	}},
+	{"ec2.amazonaws.com", "DescribeVpcs", func(*core.Ctx) map[string]any {
+		return map[string]any{"vpcSet": map[string]any{}, "filterSet": map[string]any{}}
+	}},
+	{"s3.amazonaws.com", "ListBuckets", func(*core.Ctx) map[string]any { return map[string]any{"Host": "s3.amazonaws.com"} }},
+	{"s3.amazonaws.com", "GetBucketPolicy", func(c *core.Ctx) map[string]any {
+		return map[string]any{"bucketName": core.Pick(c, c.World.Res("aws_s3_bucket", world.Query{})).Name, "policy": ""}
+	}},
+	{"iam.amazonaws.com", "ListRoles", fixed(nil)},
+	{"iam.amazonaws.com", "GetRole", func(*core.Ctx) map[string]any { return map[string]any{"roleName": "app-api-role"} }},
+	{"sts.amazonaws.com", "GetCallerIdentity", fixed(nil)},
+	{"lambda.amazonaws.com", "ListFunctions20150331", fixed(nil)},
+	{"cloudtrail.amazonaws.com", "DescribeTrails", func(*core.Ctx) map[string]any { return map[string]any{"trailNameList": []any{}} }},
+	{"ssm.amazonaws.com", "GetParameter", func(*core.Ctx) map[string]any {
+		return map[string]any{"name": "/app/feature-flags", "withDecryption": true}
+	}},
+	{"logs.amazonaws.com", "DescribeLogGroups", func(*core.Ctx) map[string]any { return map[string]any{"limit": 50} }},
+	{"kms.amazonaws.com", "Decrypt", func(*core.Ctx) map[string]any { return map[string]any{"encryptionAlgorithm": "SYMMETRIC_DEFAULT"} }},
+}
+
+var services = []string{"lambda.amazonaws.com", "autoscaling.amazonaws.com", "ecs-tasks.amazonaws.com", "cloudformation.amazonaws.com", "config.amazonaws.com"}
+
+var writableKinds = []string{"aws_s3_bucket", "aws_security_group", "aws_iam_role", "aws_lambda_function", "aws_lambda_function", "aws_ssm_parameter", "aws_instance"}
+
+func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
+	w := c.World
+	account := Prod
+	if c.Float() >= 0.7 {
+		account = Staging
+	}
+	roll := c.Float()
+	switch {
+	case roll < 0.80: // reads (real CloudTrail is read-heavy)
+		var actor *Actor
+		switch who := c.Float(); {
+		case who < 0.40:
+			actor = Service(core.Pick(c, services))
+		case who < 0.75:
+			actor = SSO(c, core.Pick(c, w.ActivePeople), account, core.Pick(c, []string{"ReadOnlyAccess", "PowerUserAccess"}), false)
+		case who < 0.92:
+			a, assume := ciActor(c, ts, account)
+			if assume != nil {
+				return *assume
+			}
+			actor = a
+		default:
+			actor = IAMUser(c, world.IamUsers[0], account)
+		}
+		r := core.Pick(c, reads)
+		region := "us-east-1"
+		if r.source != "iam.amazonaws.com" && r.source != "sts.amazonaws.com" {
+			region = core.Pick(c, world.AWSRegions)
+		}
+		var errInfo *ErrInfo
+		if c.Float() < 0.03 {
+			errInfo = &ErrInfo{"AccessDenied", "User is not authorized to perform: " + hostPrefix(r.source) + ":" + r.name}
+		}
+		return Event(c, ts, actor, Call{Source: r.source, Name: r.name, Region: region, Account: account, Params: r.params(c), ReadOnly: true, Err: errInfo})
+	case roll < 0.92: // planned change from CI on a Terraform-managed resource
+		a, assume := ciActor(c, ts, account)
+		if assume != nil {
+			return *assume
+		}
+		kind := core.Pick(c, writableKinds)
+		return change(c, ts, a, core.Pick(c, w.Res(kind, world.Query{Account: account, Managed: world.Managed(true)})), scn{})
+	case roll < 0.97: // an engineer changes an unmanaged resource from the CLI
+		a := SSO(c, core.Pick(c, w.ActivePeople), account, "PowerUserAccess", false)
+		var pool []world.Resource
+		for _, r := range w.Resources {
+			if _, ok := resType[r.Kind]; ok && r.Account == account && !r.Managed {
+				pool = append(pool, r)
+			}
+		}
+		return change(c, ts, a, core.Pick(c, pool), scn{})
+	case roll < 0.99:
+		return consoleLogin(c, ts, SSO(c, core.Pick(c, w.ActivePeople), account, "AdministratorAccess", true), account, "", "")
+	}
+	return change(c, ts, Service("autoscaling.amazonaws.com"), core.Pick(c, w.Res("aws_instance", world.Query{Account: account})), scn{})
+}
+
+// liveSession is a baseline CI session that is still valid.
+type liveSession struct {
+	account string
+	actor   *Actor
+	expires float64
+}
+
+// ciPool lives in Ctx.Sessions. A slice, not a map, so reuse is deterministic.
+type ciPool struct{ sessions []liveSession }
+
+func pool(c *core.Ctx) *ciPool {
+	p, ok := c.Sessions["aws.ci"].(*ciPool)
+	if !ok {
+		p = &ciPool{}
+		c.Sessions["aws.ci"] = p
+	}
+	return p
+}
+
+// ciActor reuses a live CI session, or starts one. Starting one is itself the event (AssumeRoleWithWebIdentity),
+// returned as the second value.
+func ciActor(c *core.Ctx, ts float64, account string) (*Actor, *core.Ev) {
+	p := pool(c)
+	var live []*Actor
+	for _, s := range p.sessions {
+		if s.account == account && s.expires > ts {
+			live = append(live, s.actor)
+		}
+	}
+	if len(live) > 0 && c.Float() < 0.97 {
+		return core.Pick(c, live), nil
+	}
+	rec, actor := ciSession(c, ts, account, core.Pick(c, world.CIRepos))
+	p.sessions = append(p.sessions, liveSession{account, actor, ts + 3600})
+	if len(p.sessions) > 64 {
+		keep := p.sessions[:0]
+		for _, s := range p.sessions {
+			if s.expires > ts {
+				keep = append(keep, s)
+			}
+		}
+		p.sessions = keep
+	}
+	e := wrapAssume(rec, actor, ts, account, scn{})
+	return actor, &e
+}
+
+func wrapAssume(rec map[string]any, a *Actor, ts float64, account string, s scn) core.Ev {
+	lab := core.NewLabel(rec["eventID"].(string), Kind, core.LabelOpts{Scenario: s.scenario, Incident: s.incident, Attribution: a.Attribution, CI: true})
+	return core.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: account, Region: "us-east-1"}
+}

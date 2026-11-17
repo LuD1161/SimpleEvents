@@ -1,0 +1,2650 @@
+{
+ "about": "Shapes (keys, JSON types, nesting) of real CloudTrail records. No values. See SOURCES.md.",
+ "records": 7453,
+ "sources": {
+  "stratus-red-team": 311,
+  "splunk-attack-data": 7142
+ },
+ "event_versions": {
+  "1.05": 38,
+  "1.08": 7246,
+  "1.09": 152,
+  "1.10": 7,
+  "1.11": 10
+ },
+ "top_level": {
+  "always": [
+   "awsRegion",
+   "eventID",
+   "eventName",
+   "eventSource",
+   "eventTime",
+   "eventType",
+   "eventVersion",
+   "recipientAccountId",
+   "requestParameters",
+   "responseElements",
+   "sourceIPAddress",
+   "userAgent",
+   "userIdentity"
+  ],
+  "optional": [
+   "additionalEventData",
+   "apiVersion",
+   "errorCode",
+   "errorMessage",
+   "eventCategory",
+   "managementEvent",
+   "readOnly",
+   "requestID",
+   "resources",
+   "serviceEventDetails",
+   "sessionCredentialFromConsole",
+   "sharedEventID",
+   "tlsDetails",
+   "vpcEndpointId"
+  ],
+  "presence_count": {
+   "additionalEventData": 255,
+   "apiVersion": 6,
+   "awsRegion": 7453,
+   "errorCode": 143,
+   "errorMessage": 224,
+   "eventCategory": 7415,
+   "eventID": 7453,
+   "eventName": 7453,
+   "eventSource": 7453,
+   "eventTime": 7453,
+   "eventType": 7453,
+   "eventVersion": 7453,
+   "managementEvent": 7415,
+   "readOnly": 7426,
+   "recipientAccountId": 7453,
+   "requestID": 7326,
+   "requestParameters": 7453,
+   "resources": 695,
+   "responseElements": 7453,
+   "serviceEventDetails": 2,
+   "sessionCredentialFromConsole": 17,
+   "sharedEventID": 3,
+   "sourceIPAddress": 7453,
+   "tlsDetails": 616,
+   "userAgent": 7453,
+   "userIdentity": 7453,
+   "vpcEndpointId": 11
+  }
+ },
+ "console_flag": {
+  "top_level=true": 17,
+  "top_level=true, tlsDetails=False": 14,
+  "top_level=true, tlsDetails=True": 3
+ },
+ "user_identity": {
+  "AWSService": {
+   "type": "str",
+   "invokedBy": "str"
+  },
+  "AssumedRole": {
+   "accessKeyId": "str",
+   "accountId": "str",
+   "arn": "str",
+   "principalId": "str",
+   "sessionContext": {
+    "attributes": {
+     "creationDate": "str",
+     "mfaAuthenticated": "str"
+    },
+    "sessionIssuer": {
+     "accountId": "str",
+     "arn": "str",
+     "principalId": "str",
+     "type": "str",
+     "userName": "str"
+    },
+    "ec2RoleDelivery": "str",
+    "webIdFederationData": {}
+   },
+   "type": "str",
+   "onBehalfOf": {
+    "userId": "str",
+    "identityStoreArn": "str"
+   },
+   "invokedBy": "str"
+  },
+  "FederatedUser": {
+   "accessKeyId": "str",
+   "accountId": "str",
+   "arn": "str",
+   "principalId": "str",
+   "sessionContext": {
+    "attributes": {
+     "creationDate": "str",
+     "mfaAuthenticated": "str"
+    },
+    "sessionIssuer": {
+     "accountId": "str",
+     "arn": "str",
+     "principalId": "str",
+     "type": "str",
+     "userName": "str"
+    },
+    "webIdFederationData": {}
+   },
+   "type": "str"
+  },
+  "IAMUser": {
+   "accessKeyId": "str",
+   "accountId": "str",
+   "arn": "str",
+   "principalId": "str",
+   "type": "str",
+   "userName": "str",
+   "sessionContext": {
+    "sessionIssuer": {},
+    "webIdFederationData": {},
+    "attributes": {
+     "mfaAuthenticated": "str",
+     "creationDate": "str"
+    }
+   },
+   "invokedBy": "str"
+  },
+  "Root": {
+   "type": "str",
+   "principalId": "str",
+   "arn": "str",
+   "accountId": "str",
+   "accessKeyId": "str",
+   "sessionContext": {
+    "sessionIssuer": {},
+    "webIdFederationData": {},
+    "attributes": {
+     "creationDate": "str",
+     "mfaAuthenticated": "str"
+    }
+   }
+  },
+  "missing": {
+   "accountId": "str",
+   "invokedBy": "str"
+  }
+ },
+ "events": {
+  "bedrock.amazonaws.com:CreateFoundationModelAgreement": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "modelId": "str"
+   },
+   "responseElements": {
+    "modelId": "str"
+   }
+  },
+  "bedrock.amazonaws.com:DeleteGuardrail": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "guardrailIdentifier": "str"
+   },
+   "responseElements": "null"
+  },
+  "bedrock.amazonaws.com:DeleteKnowledgeBase": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "knowledgeBaseId": "str"
+   },
+   "responseElements": {
+    "Access-Control-Expose-Headers": "str",
+    "knowledgeBaseId": "str",
+    "status": "str"
+   }
+  },
+  "bedrock.amazonaws.com:DeleteModelInvocationLoggingConfiguration": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": "null",
+   "responseElements": "null"
+  },
+  "bedrock.amazonaws.com:GetFoundationModelAvailability": {
+   "count": 10,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "modelId": "str"
+   },
+   "responseElements": "null"
+  },
+  "bedrock.amazonaws.com:InvokeModel": {
+   "count": 2,
+   "sources": [
+    "stratus-red-team",
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "modelId": "str"
+   },
+   "responseElements": "null"
+  },
+  "bedrock.amazonaws.com:ListFoundationModelAgreementOffers": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "modelId": "str"
+   },
+   "responseElements": "null"
+  },
+  "bedrock.amazonaws.com:ListFoundationModels": {
+   "count": 12,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": "null",
+   "responseElements": "null"
+  },
+  "bedrock.amazonaws.com:PutFoundationModelEntitlement": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "modelId": "str"
+   },
+   "responseElements": {
+    "status": "str"
+   }
+  },
+  "bedrock.amazonaws.com:PutUseCaseForModelAccess": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": "null",
+   "responseElements": "null"
+  },
+  "cloudtrail.amazonaws.com:CreateTrail": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "name": "str",
+    "s3BucketName": "str",
+    "includeGlobalServiceEvents": "bool",
+    "isMultiRegionTrail": "bool",
+    "enableLogFileValidation": "bool"
+   },
+   "responseElements": {
+    "name": "str",
+    "s3BucketName": "str",
+    "includeGlobalServiceEvents": "bool",
+    "isMultiRegionTrail": "bool",
+    "trailARN": "str",
+    "logFileValidationEnabled": "bool",
+    "isOrganizationTrail": "bool"
+   }
+  },
+  "cloudtrail.amazonaws.com:DeleteTrail": {
+   "count": 6,
+   "sources": [
+    "stratus-red-team",
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "name": "str"
+   },
+   "responseElements": "null"
+  },
+  "cloudtrail.amazonaws.com:PutEventSelectors": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "eventSelectors": [
+     {
+      "dataResources": [
+       {
+        "type": "str",
+        "values": []
+       }
+      ],
+      "excludeManagementEventSources": [],
+      "includeManagementEvents": "bool",
+      "readWriteType": "str"
+     }
+    ],
+    "trailName": "str"
+   },
+   "responseElements": {
+    "eventSelectors": [
+     {
+      "dataResources": [
+       {
+        "type": "str",
+        "values": []
+       }
+      ],
+      "excludeManagementEventSources": [],
+      "includeManagementEvents": "bool",
+      "readWriteType": "str"
+     }
+    ],
+    "trailARN": "str"
+   }
+  },
+  "cloudtrail.amazonaws.com:StartLogging": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "name": "str"
+   },
+   "responseElements": "null"
+  },
+  "cloudtrail.amazonaws.com:StopLogging": {
+   "count": 3,
+   "sources": [
+    "stratus-red-team",
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "name": "str"
+   },
+   "responseElements": "null"
+  },
+  "cloudtrail.amazonaws.com:UpdateTrail": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "name": "str",
+    "includeGlobalServiceEvents": "bool",
+    "isMultiRegionTrail": "bool"
+   },
+   "responseElements": {
+    "name": "str",
+    "s3BucketName": "str",
+    "includeGlobalServiceEvents": "bool",
+    "isMultiRegionTrail": "bool",
+    "trailARN": "str",
+    "logFileValidationEnabled": "bool",
+    "isOrganizationTrail": "bool"
+   }
+  },
+  "datasync.amazonaws.com:CreateTask": {
+   "count": 2,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "sourceLocationArn": "str",
+    "destinationLocationArn": "str",
+    "cloudWatchLogGroupArn": "str",
+    "options": {
+     "verifyMode": "str",
+     "logLevel": "str"
+    },
+    "excludes": [],
+    "schedule": {
+     "scheduleExpression": "str"
+    },
+    "tags": [],
+    "includes": []
+   },
+   "responseElements": {
+    "taskArn": "str"
+   }
+  },
+  "ec2-instance-connect.amazonaws.com:SendSSHPublicKey": {
+   "count": 3,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "instanceId": "str",
+    "instanceOSUser": "str",
+    "sSHPublicKey": "str"
+   },
+   "responseElements": {
+    "requestId": "str",
+    "success": "bool"
+   }
+  },
+  "ec2-instance-connect.amazonaws.com:SendSerialConsoleSSHPublicKey": {
+   "count": 3,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "instanceId": "str",
+    "monitorMode": "bool",
+    "sSHPublicKey": "str",
+    "serialPort": "int"
+   },
+   "responseElements": {
+    "requestId": "str",
+    "success": "bool"
+   }
+  },
+  "ec2.amazonaws.com:AuthorizeSecurityGroupIngress": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "cidrIp": "str",
+    "fromPort": "int",
+    "groupId": "str",
+    "ipPermissions": {},
+    "ipProtocol": "str",
+    "toPort": "int"
+   },
+   "responseElements": {
+    "_return": "bool",
+    "requestId": "str",
+    "securityGroupRuleSet": {
+     "items": [
+      {
+       "cidrIpv4": "str",
+       "fromPort": "int",
+       "groupId": "str",
+       "groupOwnerId": "str",
+       "ipProtocol": "str",
+       "isEgress": "bool",
+       "securityGroupRuleId": "str",
+       "toPort": "int"
+      }
+     ]
+    }
+   }
+  },
+  "ec2.amazonaws.com:CreateNetworkAclEntry": {
+   "count": 6,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "networkAclId": "str",
+    "ruleNumber": "int",
+    "egress": "bool",
+    "ruleAction": "str",
+    "icmpTypeCode": {},
+    "portRange": {
+     "from": "int",
+     "to": "int"
+    },
+    "aclProtocol": "str",
+    "cidrBlock": "str"
+   },
+   "responseElements": {
+    "requestId": "str",
+    "_return": "bool"
+   }
+  },
+  "ec2.amazonaws.com:CreateSnapshot": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "volumeId": "str",
+    "tagSpecificationSet": {
+     "items": [
+      {
+       "resourceType": "str",
+       "tags": [
+        {
+         "key": "str",
+         "value": "str"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "responseElements": {
+    "requestId": "str",
+    "snapshotId": "str",
+    "volumeId": "str",
+    "status": "str",
+    "startTime": "int",
+    "ownerId": "str",
+    "volumeSize": "str",
+    "encrypted": "bool",
+    "tagSet": {
+     "items": [
+      {
+       "key": "str",
+       "value": "str"
+      }
+     ]
+    }
+   }
+  },
+  "ec2.amazonaws.com:DeleteFlowLogs": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "DeleteFlowLogsRequest": {
+     "FlowLogId": {
+      "content": "str",
+      "tag": "int"
+     }
+    }
+   },
+   "responseElements": {
+    "DeleteFlowLogsResponse": {
+     "requestId": "str",
+     "unsuccessful": "str",
+     "xmlns": "str"
+    }
+   }
+  },
+  "ec2.amazonaws.com:DeleteNetworkAclEntry": {
+   "count": 6,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "networkAclId": "str",
+    "ruleNumber": "int",
+    "egress": "bool"
+   },
+   "responseElements": {
+    "requestId": "str",
+    "_return": "bool"
+   }
+  },
+  "ec2.amazonaws.com:DescribeFlowLogs": {
+   "count": 8,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "DescribeFlowLogsRequest": "str"
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeImages": {
+   "count": 22,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "executableBySet": {},
+    "imagesSet": {},
+    "ownersSet": {},
+    "filterSet": {
+     "items": [
+      {
+       "name": "str",
+       "valueSet": {
+        "items": [
+         {
+          "value": "str"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeInstanceAttribute": {
+   "count": 39,
+   "sources": [
+    "stratus-red-team",
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "attribute": "str",
+    "instanceId": "str"
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeInstanceStatus": {
+   "count": 448,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "instancesSet": {
+     "items": [
+      {
+       "instanceId": "str"
+      }
+     ]
+    },
+    "filterSet": {},
+    "includeAllInstances": "bool"
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeInstances": {
+   "count": 4697,
+   "sources": [
+    "stratus-red-team",
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "filterSet": {
+     "items": [
+      {
+       "name": "str",
+       "valueSet": {
+        "items": [
+         {
+          "value": "str"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "instancesSet": {
+     "items": [
+      {
+       "instanceId": "str"
+      }
+     ]
+    },
+    "maxResults": "int"
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeKeyPairs": {
+   "count": 68,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "keySet": {},
+    "filterSet": {},
+    "keyPairIdSet": {}
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeLaunchTemplateVersions": {
+   "count": 10,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "DescribeLaunchTemplateVersionsRequest": {
+     "LaunchTemplateVersion": {
+      "tag": "int",
+      "content": "int"
+     },
+     "LaunchTemplateId": "str"
+    }
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeLaunchTemplates": {
+   "count": 68,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "DescribeLaunchTemplatesRequest": "str"
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeNetworkAcls": {
+   "count": 42,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "networkAclIdSet": {
+     "items": [
+      {
+       "networkAclId": "str"
+      }
+     ]
+    },
+    "filterSet": {
+     "items": [
+      {
+       "name": "str",
+       "valueSet": {
+        "items": [
+         {
+          "value": "str"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeNetworkInterfaces": {
+   "count": 68,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "networkInterfaceIdSet": {},
+    "filterSet": {
+     "items": [
+      {
+       "name": "str",
+       "valueSet": {
+        "items": [
+         {
+          "value": "str"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeRegions": {
+   "count": 28,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "regionSet": {},
+    "filterSet": {
+     "items": [
+      {
+       "name": "str",
+       "valueSet": {
+        "items": [
+         {
+          "value": "str"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "allRegions": "bool"
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeSecurityGroups": {
+   "count": 132,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "securityGroupSet": {},
+    "securityGroupIdSet": {
+     "items": [
+      {
+       "groupId": "str"
+      }
+     ]
+    },
+    "filterSet": {
+     "items": [
+      {
+       "name": "str",
+       "valueSet": {
+        "items": [
+         {
+          "value": "str"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeSnapshotAttribute": {
+   "count": 16,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "snapshotId": "str",
+    "attributeType": "str"
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeSnapshots": {
+   "count": 24,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "snapshotSet": {},
+    "ownersSet": {},
+    "sharedUsersSet": {},
+    "filterSet": {
+     "items": [
+      {
+       "name": "str",
+       "valueSet": {
+        "items": [
+         {
+          "value": "str"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeSubnets": {
+   "count": 94,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "subnetSet": {
+     "items": [
+      {
+       "subnetId": "str"
+      }
+     ]
+    },
+    "filterSet": {
+     "items": [
+      {
+       "name": "str",
+       "valueSet": {
+        "items": [
+         {
+          "value": "str"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeVolumes": {
+   "count": 22,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "volumeSet": {},
+    "filterSet": {}
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeVpcPeeringConnections": {
+   "count": 6,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "vpcPeeringConnectionIdSet": {},
+    "filterSet": {}
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:DescribeVpcs": {
+   "count": 242,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "vpcSet": {
+     "items": [
+      {
+       "vpcId": "str"
+      }
+     ]
+    },
+    "filterSet": {}
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:EnableSerialConsoleAccess": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "EnableSerialConsoleAccessRequest": "str"
+   },
+   "responseElements": {
+    "EnableSerialConsoleAccessResponse": {
+     "requestId": "str",
+     "serialConsoleAccessEnabled": "bool",
+     "xmlns": "str"
+    }
+   }
+  },
+  "ec2.amazonaws.com:GetPasswordData": {
+   "count": 90,
+   "sources": [
+    "stratus-red-team",
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "instanceId": "str"
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:ModifyImageAttribute": {
+   "count": 3,
+   "sources": [
+    "stratus-red-team",
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "attributeType": "str",
+    "imageId": "str",
+    "launchPermission": {
+     "add": {
+      "items": [
+       {
+        "userId": "str",
+        "group": "str"
+       }
+      ]
+     }
+    }
+   },
+   "responseElements": {
+    "_return": "bool",
+    "requestId": "str"
+   }
+  },
+  "ec2.amazonaws.com:ModifyInstanceAttribute": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "instanceId": "str",
+    "userData": "str"
+   },
+   "responseElements": {
+    "_return": "bool",
+    "requestId": "str"
+   }
+  },
+  "ec2.amazonaws.com:ModifySnapshotAttribute": {
+   "count": 9,
+   "sources": [
+    "stratus-red-team",
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "attributeType": "str",
+    "createVolumePermission": {
+     "add": {
+      "items": [
+       {
+        "userId": "str",
+        "group": "str"
+       }
+      ]
+     },
+     "remove": {
+      "items": [
+       {
+        "group": "str"
+       }
+      ]
+     }
+    },
+    "snapshotId": "str"
+   },
+   "responseElements": {
+    "_return": "bool",
+    "requestId": "str"
+   }
+  },
+  "ec2.amazonaws.com:ReplaceNetworkAclEntry": {
+   "count": 2,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "networkAclId": "str",
+    "ruleNumber": "int",
+    "egress": "bool",
+    "ruleAction": "str",
+    "icmpTypeCode": {},
+    "portRange": {},
+    "aclProtocol": "str",
+    "cidrBlock": "str"
+   },
+   "responseElements": {
+    "requestId": "str",
+    "_return": "bool"
+   }
+  },
+  "ec2.amazonaws.com:RunInstances": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "blockDeviceMapping": {},
+    "clientToken": "str",
+    "disableApiStop": "bool",
+    "disableApiTermination": "bool",
+    "instanceType": "str",
+    "instancesSet": {
+     "items": [
+      {
+       "imageId": "str",
+       "maxCount": "int",
+       "minCount": "int"
+      }
+     ]
+    },
+    "monitoring": {
+     "enabled": "bool"
+    },
+    "subnetId": "str"
+   },
+   "responseElements": "null"
+  },
+  "ec2.amazonaws.com:StartInstances": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "instancesSet": {
+     "items": [
+      {
+       "instanceId": "str"
+      }
+     ]
+    }
+   },
+   "responseElements": {
+    "instancesSet": {
+     "items": [
+      {
+       "currentState": {
+        "code": "int",
+        "name": "str"
+       },
+       "instanceId": "str",
+       "previousState": {
+        "code": "int",
+        "name": "str"
+       }
+      }
+     ]
+    },
+    "requestId": "str"
+   }
+  },
+  "ec2.amazonaws.com:StopInstances": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "force": "bool",
+    "instancesSet": {
+     "items": [
+      {
+       "instanceId": "str"
+      }
+     ]
+    }
+   },
+   "responseElements": {
+    "instancesSet": {
+     "items": [
+      {
+       "currentState": {
+        "code": "int",
+        "name": "str"
+       },
+       "instanceId": "str",
+       "previousState": {
+        "code": "int",
+        "name": "str"
+       }
+      }
+     ]
+    },
+    "requestId": "str"
+   }
+  },
+  "guardduty.amazonaws.com:DeleteDetector": {
+   "count": 2,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "detectorId": "str"
+   },
+   "responseElements": {
+    "message": "str",
+    "__type": "str"
+   }
+  },
+  "guardduty.amazonaws.com:DeleteIPSet": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "detectorId": "str",
+    "ipSetId": "str"
+   },
+   "responseElements": {
+    "message": "str",
+    "__type": "str"
+   }
+  },
+  "health.amazonaws.com:DescribeEventAggregates": {
+   "count": 2,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "aggregateField": "str",
+    "filter": {
+     "eventStatusCodes": [
+      "str"
+     ],
+     "startTimes": [
+      {
+       "from": "str"
+      }
+     ]
+    }
+   },
+   "responseElements": "null"
+  },
+  "iam.amazonaws.com:AttachRolePolicy": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "policyArn": "str",
+    "roleName": "str"
+   },
+   "responseElements": "null"
+  },
+  "iam.amazonaws.com:AttachUserPolicy": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "policyArn": "str",
+    "userName": "str"
+   },
+   "responseElements": "null"
+  },
+  "iam.amazonaws.com:CreateAccessKey": {
+   "count": 69,
+   "sources": [
+    "stratus-red-team",
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "userName": "str"
+   },
+   "responseElements": {
+    "accessKey": {
+     "accessKeyId": "str",
+     "createDate": "str",
+     "status": "str",
+     "userName": "str"
+    }
+   }
+  },
+  "iam.amazonaws.com:CreateLoginProfile": {
+   "count": 4,
+   "sources": [
+    "stratus-red-team",
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "passwordResetRequired": "bool",
+    "userName": "str"
+   },
+   "responseElements": {
+    "loginProfile": {
+     "createDate": "str",
+     "passwordResetRequired": "bool",
+     "userName": "str"
+    }
+   }
+  },
+  "iam.amazonaws.com:CreatePolicyVersion": {
+   "count": 3,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "policyArn": "str",
+    "policyDocument": "str",
+    "setAsDefault": "bool"
+   },
+   "responseElements": {
+    "policyVersion": {
+     "versionId": "str",
+     "isDefaultVersion": "bool",
+     "createDate": "str"
+    }
+   }
+  },
+  "iam.amazonaws.com:CreateRole": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "assumeRolePolicyDocument": "str",
+    "permissionsBoundary": "str",
+    "roleName": "str"
+   },
+   "responseElements": {
+    "role": {
+     "arn": "str",
+     "assumeRolePolicyDocument": "str",
+     "createDate": "str",
+     "path": "str",
+     "permissionsBoundary": {
+      "permissionsBoundaryArn": "str",
+      "permissionsBoundaryType": "str"
+     },
+     "roleId": "str",
+     "roleName": "str"
+    }
+   }
+  },
+  "iam.amazonaws.com:CreateUser": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "tags": [
+     {
+      "key": "str",
+      "value": "str"
+     }
+    ],
+    "userName": "str"
+   },
+   "responseElements": {
+    "user": {
+     "arn": "str",
+     "createDate": "str",
+     "path": "str",
+     "tags": [
+      {
+       "key": "str",
+       "value": "str"
+      }
+     ],
+     "userId": "str",
+     "userName": "str"
+    }
+   }
+  },
+  "iam.amazonaws.com:CreateVirtualMFADevice": {
+   "count": 2,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "path": "str",
+    "virtualMFADeviceName": "str"
+   },
+   "responseElements": {
+    "virtualMFADevice": {
+     "serialNumber": "str"
+    }
+   }
+  },
+  "iam.amazonaws.com:DeactivateMFADevice": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "userName": "str",
+    "serialNumber": "str"
+   },
+   "responseElements": "null"
+  },
+  "iam.amazonaws.com:DeleteAccountPasswordPolicy": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": "null",
+   "responseElements": "null"
+  },
+  "iam.amazonaws.com:DeleteLoginProfile": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "userName": "str"
+   },
+   "responseElements": "null"
+  },
+  "iam.amazonaws.com:DeleteVirtualMFADevice": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "serialNumber": "str"
+   },
+   "responseElements": "null"
+  },
+  "iam.amazonaws.com:GetAccountPasswordPolicy": {
+   "count": 3,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": "null",
+   "responseElements": "null"
+  },
+  "iam.amazonaws.com:SetDefaultPolicyVersion": {
+   "count": 4,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "policyArn": "str",
+    "versionId": "str"
+   },
+   "responseElements": "null"
+  },
+  "iam.amazonaws.com:UpdateAccountPasswordPolicy": {
+   "count": 3,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "minimumPasswordLength": "int",
+    "requireSymbols": "bool",
+    "requireNumbers": "bool",
+    "requireUppercaseCharacters": "bool",
+    "requireLowercaseCharacters": "bool",
+    "allowUsersToChangePassword": "bool",
+    "hardExpiry": "bool"
+   },
+   "responseElements": "null"
+  },
+  "iam.amazonaws.com:UpdateAssumeRolePolicy": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "policyDocument": "str",
+    "roleName": "str"
+   },
+   "responseElements": "null"
+  },
+  "iam.amazonaws.com:UpdateLoginProfile": {
+   "count": 3,
+   "sources": [
+    "stratus-red-team",
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "userName": "str"
+   },
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:CancelKeyDeletion": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "keyId": "str"
+   },
+   "responseElements": {
+    "keyId": "str"
+   }
+  },
+  "kms.amazonaws.com:CreateAlias": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "aliasName": "str",
+    "targetKeyId": "str"
+   },
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:CreateKey": {
+   "count": 9,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "origin": "str",
+    "policy": "str",
+    "description": "str",
+    "customerMasterKeySpec": "str",
+    "bypassPolicyLockoutSafetyCheck": "bool",
+    "tags": [
+     {
+      "tagKey": "str",
+      "tagValue": "str"
+     }
+    ],
+    "keyUsage": "str"
+   },
+   "responseElements": {
+    "keyMetadata": {
+     "aWSAccountId": "str",
+     "keyId": "str",
+     "arn": "str",
+     "creationDate": "str",
+     "enabled": "bool",
+     "description": "str",
+     "keyUsage": "str",
+     "keyState": "str",
+     "origin": "str",
+     "keyManager": "str",
+     "customerMasterKeySpec": "str",
+     "encryptionAlgorithms": [
+      "str"
+     ]
+    }
+   }
+  },
+  "kms.amazonaws.com:Decrypt": {
+   "count": 265,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "encryptionAlgorithm": "str",
+    "encryptionContext": {
+     "aws:lambda:FunctionArn": "str",
+     "SecretARN": "str",
+     "SecretVersionId": "str",
+     "aws:acm:arn": "str",
+     "aws:cloudfront:arn": "str"
+    }
+   },
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:DescribeCustomKeyStores": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": "null",
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:DescribeKey": {
+   "count": 140,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "keyId": "str"
+   },
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:DisableKey": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "keyId": "str"
+   },
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:EnableKey": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "keyId": "str"
+   },
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:GenerateDataKey": {
+   "count": 2,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "keySpec": "str",
+    "keyId": "str",
+    "encryptionContext": {
+     "aws:s3:arn": "str"
+    }
+   },
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:GetKeyPolicy": {
+   "count": 68,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "keyId": "str",
+    "policyName": "str"
+   },
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:GetKeyRotationStatus": {
+   "count": 13,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "keyId": "str"
+   },
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:ListAliases": {
+   "count": 109,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "keyId": "str",
+    "limit": "int"
+   },
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:ListGrants": {
+   "count": 40,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "keyId": "str"
+   },
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:ListKeys": {
+   "count": 17,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": "null",
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:ListResourceTags": {
+   "count": 10,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "keyId": "str"
+   },
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:PutKeyPolicy": {
+   "count": 3,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "keyId": "str",
+    "policyName": "str",
+    "policy": "str",
+    "bypassPolicyLockoutSafetyCheck": "bool"
+   },
+   "responseElements": "null"
+  },
+  "kms.amazonaws.com:ScheduleKeyDeletion": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "pendingWindowInDays": "int",
+    "keyId": "str"
+   },
+   "responseElements": {
+    "keyId": "str",
+    "deletionDate": "str"
+   }
+  },
+  "lambda.amazonaws.com:AddPermission20150331v2": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "action": "str",
+    "functionName": "str",
+    "principal": "str",
+    "statementId": "str"
+   },
+   "responseElements": {
+    "statement": "str"
+   }
+  },
+  "lambda.amazonaws.com:UpdateFunctionCode20150331v2": {
+   "count": 3,
+   "sources": [
+    "stratus-red-team",
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "dryRun": "bool",
+    "fullyQualifiedArn": {
+     "arnPrefix": {
+      "account": "str",
+      "partition": "str",
+      "region": "str"
+     },
+     "functionQualifier": {},
+     "relativeId": {
+      "functionName": "str"
+     }
+    },
+    "functionName": "str",
+    "publish": "bool"
+   },
+   "responseElements": {
+    "architectures": [
+     "str"
+    ],
+    "codeSha256": "str",
+    "codeSize": "int",
+    "description": "str",
+    "environment": {},
+    "ephemeralStorage": {
+     "size": "int"
+    },
+    "functionArn": "str",
+    "functionName": "str",
+    "handler": "str",
+    "lastModified": "str",
+    "loggingConfig": {
+     "logFormat": "str",
+     "logGroup": "str"
+    },
+    "memorySize": "int",
+    "packageType": "str",
+    "revisionId": "str",
+    "role": "str",
+    "runtime": "str",
+    "runtimeVersionConfig": {
+     "runtimeVersionArn": "str"
+    },
+    "snapStart": {
+     "applyOn": "str",
+     "optimizationStatus": "str"
+    },
+    "state": "str",
+    "stateReason": "str",
+    "stateReasonCode": "str",
+    "timeout": "int",
+    "tracingConfig": {
+     "mode": "str"
+    },
+    "version": "str",
+    "lastUpdateStatus": "str",
+    "lastUpdateStatusReason": "str",
+    "lastUpdateStatusReasonCode": "str"
+   }
+  },
+  "lambda.amazonaws.com:UpdateFunctionConfiguration20150331v2": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "environment": {},
+    "functionName": "str",
+    "layers": [
+     "str"
+    ]
+   },
+   "responseElements": {
+    "architectures": [
+     "str"
+    ],
+    "codeSha256": "str",
+    "codeSize": "int",
+    "description": "str",
+    "environment": {},
+    "ephemeralStorage": {
+     "size": "int"
+    },
+    "functionArn": "str",
+    "functionName": "str",
+    "handler": "str",
+    "lastModified": "str",
+    "lastUpdateStatus": "str",
+    "lastUpdateStatusReason": "str",
+    "lastUpdateStatusReasonCode": "str",
+    "layers": [
+     {
+      "arn": "str",
+      "codeSize": "int",
+      "uncompressedCodeSize": "int"
+     }
+    ],
+    "loggingConfig": {
+     "logFormat": "str",
+     "logGroup": "str"
+    },
+    "memorySize": "int",
+    "packageType": "str",
+    "revisionId": "str",
+    "role": "str",
+    "runtime": "str",
+    "runtimeVersionConfig": {
+     "runtimeVersionArn": "str"
+    },
+    "snapStart": {
+     "applyOn": "str",
+     "optimizationStatus": "str"
+    },
+    "state": "str",
+    "timeout": "int",
+    "tracingConfig": {
+     "mode": "str"
+    },
+    "version": "str"
+   }
+  },
+  "logs.amazonaws.com:DeleteLogGroup": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "logGroupName": "str"
+   },
+   "responseElements": "null"
+  },
+  "logs.amazonaws.com:DeleteLogStream": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "logGroupName": "str",
+    "logStreamName": "str"
+   },
+   "responseElements": "null"
+  },
+  "organizations.amazonaws.com:LeaveOrganization": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": "null",
+   "responseElements": "null"
+  },
+  "ram.amazonaws.com:AssociateResourceShare": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "principals": [
+     "str"
+    ],
+    "resourceArns": [
+     "str"
+    ],
+    "resourceShareArn": "str"
+   },
+   "responseElements": {
+    "resourceShareAssociations": [
+     {
+      "associatedEntity": "str",
+      "associationType": "str",
+      "external": "bool",
+      "resourceShareArn": "str",
+      "status": "str"
+     }
+    ]
+   }
+  },
+  "rds.amazonaws.com:ModifyDBInstance": {
+   "count": 2,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "dBInstanceIdentifier": "str",
+    "applyImmediately": "bool",
+    "masterUserPassword": "str",
+    "allowMajorVersionUpgrade": "bool",
+    "deletionProtection": "bool"
+   },
+   "responseElements": {
+    "dBInstanceIdentifier": "str",
+    "dBInstanceClass": "str",
+    "engine": "str",
+    "dBInstanceStatus": "str",
+    "masterUsername": "str",
+    "endpoint": {
+     "address": "str",
+     "port": "int",
+     "hostedZoneId": "str"
+    },
+    "allocatedStorage": "int",
+    "instanceCreateTime": "str",
+    "preferredBackupWindow": "str",
+    "backupRetentionPeriod": "int",
+    "dBSecurityGroups": [],
+    "vpcSecurityGroups": [
+     {
+      "vpcSecurityGroupId": "str",
+      "status": "str"
+     }
+    ],
+    "dBParameterGroups": [
+     {
+      "dBParameterGroupName": "str",
+      "parameterApplyStatus": "str"
+     }
+    ],
+    "availabilityZone": "str",
+    "dBSubnetGroup": {
+     "dBSubnetGroupName": "str",
+     "dBSubnetGroupDescription": "str",
+     "vpcId": "str",
+     "subnetGroupStatus": "str",
+     "subnets": [
+      {
+       "subnetIdentifier": "str",
+       "subnetAvailabilityZone": {
+        "name": "str"
+       },
+       "subnetOutpost": {},
+       "subnetStatus": "str"
+      }
+     ]
+    },
+    "preferredMaintenanceWindow": "str",
+    "pendingModifiedValues": {
+     "masterUserPassword": "str"
+    },
+    "latestRestorableTime": "str",
+    "multiAZ": "bool",
+    "engineVersion": "str",
+    "autoMinorVersionUpgrade": "bool",
+    "readReplicaDBInstanceIdentifiers": [],
+    "licenseModel": "str",
+    "storageThroughput": "int",
+    "optionGroupMemberships": [
+     {
+      "optionGroupName": "str",
+      "status": "str"
+     }
+    ],
+    "publiclyAccessible": "bool",
+    "storageType": "str",
+    "dbInstancePort": "int",
+    "storageEncrypted": "bool",
+    "kmsKeyId": "str",
+    "dbiResourceId": "str",
+    "cACertificateIdentifier": "str",
+    "domainMemberships": [],
+    "copyTagsToSnapshot": "bool",
+    "monitoringInterval": "int",
+    "enhancedMonitoringResourceArn": "str",
+    "monitoringRoleArn": "str",
+    "dBInstanceArn": "str",
+    "iAMDatabaseAuthenticationEnabled": "bool",
+    "performanceInsightsEnabled": "bool",
+    "performanceInsightsKMSKeyId": "str",
+    "performanceInsightsRetentionPeriod": "int",
+    "deletionProtection": "bool",
+    "associatedRoles": [],
+    "httpEndpointEnabled": "bool",
+    "tagList": [],
+    "customerOwnedIpEnabled": "bool",
+    "networkType": "str",
+    "backupTarget": "str"
+   }
+  },
+  "rds.amazonaws.com:ModifyDBSnapshotAttribute": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "attributeName": "str",
+    "dBSnapshotIdentifier": "str",
+    "valuesToAdd": [
+     "str"
+    ]
+   },
+   "responseElements": {
+    "dBSnapshotAttributes": [
+     {
+      "attributeName": "str",
+      "attributeValues": [
+       "str"
+      ]
+     }
+    ],
+    "dBSnapshotIdentifier": "str"
+   }
+  },
+  "rolesanywhere.amazonaws.com:CreateProfile": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "durationSeconds": "int",
+    "enabled": "bool",
+    "name": "str",
+    "roleArns": [
+     "str"
+    ],
+    "tags": [
+     {
+      "key": "str",
+      "value": "str"
+     }
+    ]
+   },
+   "responseElements": {
+    "profile": {
+     "acceptRoleSessionName": "bool",
+     "attributeMappings": [
+      {
+       "certificateField": "str",
+       "mappingRules": [
+        {
+         "specifier": "str"
+        }
+       ]
+      }
+     ],
+     "createdAt": "str",
+     "createdBy": "str",
+     "durationSeconds": "int",
+     "enabled": "bool",
+     "name": "str",
+     "profileArn": "str",
+     "profileId": "str",
+     "roleArns": [
+      "str"
+     ],
+     "updatedAt": "str"
+    }
+   }
+  },
+  "rolesanywhere.amazonaws.com:CreateTrustAnchor": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "enabled": "bool",
+    "name": "str",
+    "source": {
+     "sourceData": {
+      "x509CertificateData": "str"
+     },
+     "sourceType": "str"
+    },
+    "tags": [
+     {
+      "key": "str",
+      "value": "str"
+     }
+    ]
+   },
+   "responseElements": {
+    "trustAnchor": {
+     "createdAt": "str",
+     "enabled": "bool",
+     "name": "str",
+     "notificationSettings": [
+      {
+       "channel": "str",
+       "configuredBy": "str",
+       "enabled": "bool",
+       "event": "str",
+       "threshold": "int"
+      }
+     ],
+     "source": {
+      "sourceData": {
+       "x509CertificateData": "str"
+      },
+      "sourceType": "str"
+     },
+     "trustAnchorArn": "str",
+     "trustAnchorId": "str",
+     "updatedAt": "str"
+    }
+   }
+  },
+  "route53resolver.amazonaws.com:DeleteResolverQueryLogConfig": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "originSequenceNumber": "int",
+    "resolverQueryLogConfigId": "str"
+   },
+   "responseElements": {
+    "resolverQueryLogConfig": {
+     "arn": "str",
+     "associationCount": "int",
+     "creationTime": "str",
+     "creatorRequestId": "str",
+     "destinationArn": "str",
+     "id": "str",
+     "name": "str",
+     "ownerId": "str",
+     "shareStatus": "str",
+     "status": "str"
+    }
+   }
+  },
+  "s3.amazonaws.com:CopyObject": {
+   "count": 2,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "bucketName": "str",
+    "x-amz-server-side-encryption-aws-kms-key-id": "str",
+    "Host": "str",
+    "x-amz-server-side-encryption": "str",
+    "x-amz-copy-source": "str",
+    "key": "str"
+   },
+   "responseElements": {
+    "x-amz-server-side-encryption": "str",
+    "x-amz-server-side-encryption-aws-kms-key-id": "str"
+   },
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "float",
+    "SSEApplied": "str",
+    "AuthenticationMethod": "str",
+    "x-amz-id-2": "str",
+    "bytesTransferredOut": "float"
+   }
+  },
+  "s3.amazonaws.com:CreateBucket": {
+   "count": 3,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "CreateBucketConfiguration": {
+     "LocationConstraint": "str",
+     "xmlns": "str"
+    },
+    "bucketName": "str",
+    "Host": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "AuthenticationMethod": "str",
+    "x-amz-id-2": "str",
+    "bytesTransferredOut": "int"
+   }
+  },
+  "s3.amazonaws.com:DeleteBucket": {
+   "count": 3,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "bucketName": "str",
+    "Host": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "AuthenticationMethod": "str",
+    "x-amz-id-2": "str",
+    "bytesTransferredOut": "int"
+   }
+  },
+  "s3.amazonaws.com:GetObject": {
+   "count": 100,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "bucketName": "str",
+    "Host": "str",
+    "x-amz-request-payer": "str",
+    "key": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "AuthenticationMethod": "str",
+    "x-amz-id-2": "str",
+    "bytesTransferredOut": "int"
+   }
+  },
+  "s3.amazonaws.com:JobCreated": {
+   "count": 2,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": "null",
+   "responseElements": "null"
+  },
+  "s3.amazonaws.com:PutBucketAcl": {
+   "count": 9,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "bucketName": "str",
+    "Host": "str",
+    "acl": "str",
+    "accessControlList": {
+     "x-amz-grant-write-acp": "str",
+     "x-amz-grant-write": "str",
+     "x-amz-grant-read-acp": "str",
+     "x-amz-grant-read": "str",
+     "x-amz-grant-full-control": "str"
+    },
+    "AccessControlPolicy": {
+     "AccessControlList": {
+      "Grant": "array|object"
+     },
+     "xmlns": "str",
+     "Owner": {
+      "ID": "str"
+     }
+    }
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "AuthenticationMethod": "str",
+    "x-amz-id-2": "str",
+    "bytesTransferredOut": "int"
+   }
+  },
+  "s3.amazonaws.com:PutBucketLifecycle": {
+   "count": 5,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "lifecycle": "str",
+    "bucketName": "str",
+    "LifecycleConfiguration": {
+     "xmlns": "str",
+     "Rule": {
+      "Status": "str",
+      "Filter": "object|str",
+      "Expiration": {
+       "Days": "int"
+      },
+      "ID": "str"
+     }
+    },
+    "Host": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "AuthenticationMethod": "str",
+    "x-amz-id-2": "str",
+    "bytesTransferredOut": "int"
+   }
+  },
+  "s3.amazonaws.com:PutBucketPolicy": {
+   "count": 3,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "bucketPolicy": {
+     "Version": "str",
+     "Statement": [
+      {
+       "Sid": "str",
+       "Effect": "str",
+       "Principal": "object|str",
+       "Action": "str",
+       "Resource": "str",
+       "Condition": {
+        "StringEquals": {
+         "s3:x-amz-acl": "str"
+        }
+       }
+      }
+     ]
+    },
+    "bucketName": "str",
+    "Host": "str",
+    "policy": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "AuthenticationMethod": "str",
+    "x-amz-id-2": "str",
+    "bytesTransferredOut": "int"
+   }
+  },
+  "s3.amazonaws.com:PutBucketPublicAccessBlock": {
+   "count": 2,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "publicAccessBlock": "str",
+    "bucketName": "str",
+    "PublicAccessBlockConfiguration": {
+     "xmlns": "str",
+     "RestrictPublicBuckets": "bool",
+     "BlockPublicPolicy": "bool",
+     "BlockPublicAcls": "bool",
+     "IgnorePublicAcls": "bool"
+    },
+    "Host": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "AuthenticationMethod": "str",
+    "x-amz-id-2": "str",
+    "bytesTransferredOut": "int"
+   }
+  },
+  "s3.amazonaws.com:PutBucketReplication": {
+   "count": 1,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "replication": "str",
+    "bucketName": "str",
+    "Host": "str",
+    "ReplicationConfiguration": {
+     "Role": "str",
+     "xmlns": "str",
+     "Rule": {
+      "Status": "str",
+      "Destination": {
+       "Bucket": "str"
+      },
+      "Filter": "str",
+      "Priority": "int",
+      "ID": "str",
+      "DeleteMarkerReplication": {
+       "Status": "str"
+      }
+     }
+    }
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "AuthenticationMethod": "str",
+    "x-amz-id-2": "str",
+    "bytesTransferredOut": "int"
+   }
+  },
+  "s3.amazonaws.com:PutBucketVersioning": {
+   "count": 2,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "bucketName": "str",
+    "Host": "str",
+    "versioning": "str",
+    "VersioningConfiguration": {
+     "Status": "str",
+     "xmlns": "str"
+    }
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "AuthenticationMethod": "str",
+    "x-amz-id-2": "str",
+    "bytesTransferredOut": "int"
+   }
+  },
+  "secretsmanager.amazonaws.com:BatchGetSecretValue": {
+   "count": 5,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "filters": [
+     {
+      "key": "str",
+      "values": [
+       "str"
+      ]
+     }
+    ]
+   },
+   "responseElements": "null"
+  },
+  "secretsmanager.amazonaws.com:GetSecretValue": {
+   "count": 20,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "secretId": "str"
+   },
+   "responseElements": "null"
+  },
+  "secretsmanager.amazonaws.com:ListSecrets": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "filters": [
+     {
+      "key": "str",
+      "values": [
+       "str"
+      ]
+     }
+    ],
+    "maxResults": "int"
+   },
+   "responseElements": "null"
+  },
+  "signin.amazonaws.com:ConsoleLogin": {
+   "count": 125,
+   "sources": [
+    "stratus-red-team",
+    "splunk-attack-data"
+   ],
+   "requestParameters": "null",
+   "responseElements": {
+    "ConsoleLogin": "str"
+   },
+   "additionalEventData": {
+    "LoginTo": "str",
+    "MFAUsed": "str",
+    "MobileVersion": "str"
+   }
+  },
+  "ssm.amazonaws.com:DescribeInstanceInformation": {
+   "count": 112,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "filters": [
+     {
+      "key": "str",
+      "values": [
+       "str"
+      ]
+     }
+    ]
+   },
+   "responseElements": "null"
+  },
+  "ssm.amazonaws.com:DescribeParameters": {
+   "count": 5,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "maxResults": "int",
+    "nextToken": "str"
+   },
+   "responseElements": "null"
+  },
+  "ssm.amazonaws.com:GetCommandInvocation": {
+   "count": 8,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "commandId": "str",
+    "instanceId": "str"
+   },
+   "responseElements": "null"
+  },
+  "ssm.amazonaws.com:GetParameters": {
+   "count": 5,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "names": [
+     "str"
+    ],
+    "withDecryption": "bool"
+   },
+   "responseElements": "null"
+  },
+  "ssm.amazonaws.com:SendCommand": {
+   "count": 2,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "documentName": "str",
+    "instanceIds": [
+     "str"
+    ],
+    "interactive": "bool",
+    "parameters": "str"
+   },
+   "responseElements": {
+    "command": {
+     "alarmConfiguration": {
+      "alarms": [],
+      "ignorePollAlarmFailure": "bool"
+     },
+     "clientName": "str",
+     "clientSourceId": "str",
+     "cloudWatchOutputConfig": {
+      "cloudWatchLogGroupName": "str",
+      "cloudWatchOutputEnabled": "bool"
+     },
+     "commandId": "str",
+     "comment": "str",
+     "completedCount": "int",
+     "deliveryTimedOutCount": "int",
+     "documentName": "str",
+     "documentVersion": "str",
+     "errorCount": "int",
+     "expiresAfter": "str",
+     "hasCancelCommandSignature": "bool",
+     "hasSendCommandSignature": "bool",
+     "instanceIds": [
+      "str"
+     ],
+     "interactive": "bool",
+     "maxConcurrency": "str",
+     "maxErrors": "str",
+     "notificationConfig": {
+      "notificationArn": "str",
+      "notificationEvents": [],
+      "notificationType": "str"
+     },
+     "outputS3BucketName": "str",
+     "outputS3KeyPrefix": "str",
+     "outputS3Region": "str",
+     "parameters": "str",
+     "requestedDateTime": "str",
+     "serviceRole": "str",
+     "status": "str",
+     "statusDetails": "str",
+     "targetCount": "int",
+     "targets": [],
+     "timeoutSeconds": "int",
+     "triggeredAlarms": []
+    }
+   }
+  },
+  "ssm.amazonaws.com:StartSession": {
+   "count": 3,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "target": "str"
+   },
+   "responseElements": {
+    "sessionId": "str",
+    "streamUrl": "str",
+    "tokenValue": "str"
+   }
+  },
+  "ssm.amazonaws.com:TerminateSession": {
+   "count": 3,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "sessionId": "str"
+   },
+   "responseElements": {
+    "sessionId": "str"
+   }
+  },
+  "sts.amazonaws.com:AssumeRole": {
+   "count": 12,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "durationSeconds": "int",
+    "roleArn": "str",
+    "roleSessionName": "str"
+   },
+   "responseElements": {
+    "assumedRoleUser": {
+     "arn": "str",
+     "assumedRoleId": "str"
+    },
+    "credentials": {
+     "accessKeyId": "str",
+     "expiration": "str",
+     "sessionToken": "str"
+    }
+   }
+  },
+  "sts.amazonaws.com:GetCallerIdentity": {
+   "count": 3,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": "null",
+   "responseElements": "null"
+  },
+  "sts.amazonaws.com:GetFederationToken": {
+   "count": 1,
+   "sources": [
+    "stratus-red-team"
+   ],
+   "requestParameters": {
+    "name": "str",
+    "policy": "str"
+   },
+   "responseElements": {
+    "credentials": {
+     "accessKeyId": "str",
+     "expiration": "str",
+     "sessionToken": "str"
+    },
+    "federatedUser": {
+     "arn": "str",
+     "federatedUserId": "str"
+    },
+    "packedPolicySize": "int"
+   }
+  },
+  "waf.amazonaws.com:DeleteRule": {
+   "count": 2,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "changeToken": "str",
+    "ruleId": "str"
+   },
+   "responseElements": {
+    "changeToken": "str"
+   }
+  },
+  "waf.amazonaws.com:DeleteWebACL": {
+   "count": 2,
+   "sources": [
+    "splunk-attack-data"
+   ],
+   "requestParameters": {
+    "changeToken": "str",
+    "webACLId": "str"
+   },
+   "responseElements": {
+    "changeToken": "str"
+   }
+  }
+ }
+}

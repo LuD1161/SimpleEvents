@@ -1,0 +1,48 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "Run gofmt on:"; echo "$unformatted"; exit 1; fi
+      - run: go vet ./...
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.15.0
+      - name: Tests with race detector and coverage gate
+        # Gate: 90% of statements. The code is at about 95% today; the gate leaves room for a hard-to-reach
+        # error branch but fails a change that adds a feature without tests. Raise it, never lower it, without an ADR.
+        run: |
+          go test -race -count=1 -coverprofile=coverage.out ./...
+          total=$(go tool cover -func=coverage.out | awk '/^total:/ {sub("%","",$3); print $3}')
+          echo "total coverage: ${total}%"
+          awk -v t="$total" 'BEGIN { if (t + 0 < 90) { print "coverage " t "% is under the 90% gate"; exit 1 } }'
+      - name: Generated docs are up to date
+        run: |
+          go generate ./...
+          git diff --exit-code
+      - run: go build -o /tmp/simple-events ./cmd/simple-events
+      - name: 100k events smoke test, twice, byte-identical
+        run: |
+          /tmp/simple-events generate -n 100000 --seed 1 --end 2026-11-01T00:00:00Z -o /tmp/a.jsonl --labels /tmp/al.jsonl
+          /tmp/simple-events generate -n 100000 --seed 1 --end 2026-11-01T00:00:00Z -o /tmp/b.jsonl --labels /tmp/bl.jsonl --telemetry /tmp/telemetry.json
+          cmp /tmp/a.jsonl /tmp/b.jsonl && cmp /tmp/al.jsonl /tmp/bl.jsonl
+          cat /tmp/telemetry.json
+      - name: Benchmark and telemetry overhead gate (telemetry on vs off)
+        env:
+          SIMPLE_EVENTS_BENCH: "1"
+        run: |
+          go test ./internal/engine -run '^$' -bench BenchmarkGenerate -benchtime 5x
+          go test -count=1 ./internal/engine -run TestTelemetryOverhead -v
