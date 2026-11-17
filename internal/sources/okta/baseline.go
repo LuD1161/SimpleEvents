@@ -1,0 +1,74 @@
+package okta
+
+import (
+	"github.com/LuD1161/SimpleEvents/internal/core"
+	"github.com/LuD1161/SimpleEvents/internal/world"
+)
+
+// sessionStart is a sign-in to the Okta org.
+func sessionStart(c *core.Ctx, ts float64, p world.Person, o opts) core.Ev {
+	return ev(c, ts, &p, "user.session.start", "User login to Okta", "core.user_auth.login_success", nil, o)
+}
+
+// sso is a single sign-on into one of the org's applications.
+func sso(c *core.Ctx, ts float64, p world.Person, app [2]string, o opts) core.Ev {
+	o.provider = "OKTA_AUTHENTICATION_PROVIDER"
+	return ev(c, ts, &p, "user.authentication.sso", "User single sign on to app", "app.auth.sso",
+		[]map[string]any{userTarget(p), appTarget(app)}, o)
+}
+
+// oauthToken is an OAuth 2 token grant against the org's default authorization server.
+func oauthToken(c *core.Ctx, ts float64, p world.Person, app [2]string, kind string, o opts) core.Ev {
+	o.issuer = map[string]any{"id": world.OktaID("aus", "authz:default"), "type": "AUTHORIZATION_SERVER"}
+	o.credential = nil
+	t := appTarget(app)
+	t["detailEntry"] = map[string]any{"issuer": "https://" + world.OktaOrg + "/oauth2/default"}
+	return ev(c, ts, &p, "app.oauth2.token.grant."+kind, "OAuth2 token granted: "+kind,
+		"app.oauth2.token.grant."+kind, []map[string]any{t, userTarget(p)}, o)
+}
+
+// signOnPolicy is the org's session policy evaluating a sign-in; challenge asks for a second factor.
+func signOnPolicy(c *core.Ctx, ts float64, p world.Person, o opts, challenge bool) core.Ev {
+	policy := map[string]any{"id": world.OktaID("00p", "policy:global-session"), "type": "PolicyEntity",
+		"alternateId": "unknown", "displayName": "Default Policy", "detailEntry": nil}
+	rule := map[string]any{"id": world.OktaID("0pr", "rule:default"), "type": "PolicyRule",
+		"alternateId": "unknown", "displayName": "Default Rule", "detailEntry": nil}
+	o.result = "ALLOW"
+	debug := map[string]any{"behaviors": "{New Geo-Location=NEGATIVE, New Device=NEGATIVE}", "risk": "{level=LOW}"}
+	if challenge {
+		o.result = "CHALLENGE"
+	}
+	o.extraDebug = debug
+	return ev(c, ts, &p, "policy.evaluate_sign_on", "Evaluation of sign-on policy", "app.auth.policy",
+		[]map[string]any{policy, rule}, o)
+}
+
+// baseline is exactly one everyday event for an active person.
+func baseline(c *core.Ctx, ts float64) core.Ev {
+	p := core.Pick(c, c.World.ActivePeople)
+	roll := c.Float()
+	switch {
+	case roll < 0.22:
+		return sessionStart(c, ts, p, opts{})
+	case roll < 0.30:
+		return sessionStart(c, ts, p, opts{result: "FAILURE", reason: "INVALID_CREDENTIALS", severity: "WARN"})
+	case roll < 0.55:
+		return sso(c, ts, p, core.Pick(c, appList), opts{})
+	case roll < 0.75:
+		return oauthToken(c, ts, p, core.Pick(c, appList), core.Pick(c, []string{"access_token", "refresh_token"}), opts{})
+	case roll < 0.92:
+		return signOnPolicy(c, ts, p, opts{}, c.Float() < 0.1)
+	default:
+		return ev(c, ts, &p, "user.session.end", "User logout from Okta", "core.user_auth.logout_success", nil, opts{})
+	}
+}
+
+// grantAdmin hands a person the Super Administrator role.
+func grantAdmin(c *core.Ctx, ts float64, target, admin world.Person, o opts) core.Ev {
+	role := map[string]any{"id": "SUPER_ADMIN", "type": "ROLE", "alternateId": "unknown",
+		"displayName": "Super Administrator", "detailEntry": nil}
+	o.write = true
+	o.extraDebug = map[string]any{"privilegeGranted": "Super administrator"}
+	return ev(c, ts, &admin, "user.account.privilege.grant", "Grant user privilege", "core.user.admin_privilege.granted",
+		[]map[string]any{userTarget(target), role}, o)
+}
