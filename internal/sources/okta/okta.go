@@ -9,12 +9,19 @@
 // The org is example.okta.com (world.OktaOrg) and every id is derived from the fictional company, never real.
 //
 // Why plain maps and not okta-sdk-golang's LogEvent: the SDK type has the right JSON names for most fields
-// (the spec conformance test in this package checks every emitted name against it, and decodes every record
-// into it), but it cannot produce the wire form. Every LogEvent field carries omitempty, so the explicit
-// nulls real records carry (client.id, device, authenticationContext.credentialProvider, authenticationContext.
-// issuer, target detailEntry) cannot be emitted, Published is *time.Time (RFC 3339 with nanosecond precision,
-// not Okta's millisecond form), and the SDK does not model the top-level `device` object at all. So records
-// are plain maps, and the SDK is used in tests only, as the vendor reference for names and types.
+// (the spec conformance test in this package checks every emitted name, at every path, against it, and
+// decodes every record into it), but it cannot produce the wire form. Every LogEvent field carries
+// omitempty, so the explicit nulls real records carry (client.id, device, authenticationContext.
+// credentialProvider, authenticationContext.issuer, target detailEntry) cannot be emitted, Published is
+// *time.Time (RFC 3339 with nanosecond precision, not Okta's millisecond form), and the SDK does not model
+// the top-level `device` object at all. Two more gaps are the SDK lagging the current spec rather than our
+// records being wrong: the spec's LogActor carries `detailEntry` where the SDK still has `detail`, and the
+// spec's ListLogs example carries `authenticationContext.rootSessionId`, absent from the SDK type. The
+// `device` object is example-and-schema backed (the ListLogs example plus the spec's LogDevice schema), not
+// part of the LogEvent schema itself. So records are plain maps, and the SDK, github.com/okta/okta-sdk-
+// golang/v2, in go.mod for this test only; nothing imports it at run time, is the vendor reference for
+// names and types. Real captures are still pending ; until then conformance is documentation-
+// based, and the fields we could not confirm from the spec are marked unverified where they appear.
 package okta
 
 import (
@@ -88,13 +95,16 @@ func admins(w *world.World) []world.Person {
 	return out
 }
 
-// session is where a person signs in from: a fixed city and browser per person, a fresh address each time.
+// session is where a person signs in from: a fixed city and browser per person, a fresh address each time,
+// and one session id shared by every event of that sign-in session (the spec: future events of a sign-in
+// share the externalSessionId). The id doubles as rootSessionId, as in the spec's ListLogs example.
 type session struct {
-	person  world.Person
-	ip      string
-	city    city
-	browser ua
-	managed bool
+	person    world.Person
+	ip        string
+	city      city
+	browser   ua
+	managed   bool
+	sessionID string
 }
 
 type source struct{}
@@ -105,7 +115,8 @@ func (source) Name() string           { return "okta" }
 func (source) Kind() string           { return Kind }
 func (source) DefaultWeight() float64 { return 0 } // opt-in, like github and workspace: the default mix is cloud-only
 
-// home is where the person normally signs in from.
+// home is where the person normally signs in from. The session id is stable per person, so the everyday
+// events of one person correlate across a run; away sessions mint one per sign-in.
 func home(c *core.Ctx, p world.Person) session {
 	i := 0
 	for j, q := range c.World.People {
@@ -113,12 +124,14 @@ func home(c *core.Ctx, p world.Person) session {
 			i = j
 		}
 	}
-	return session{person: p, ip: c.IP("203.0.113"), city: cities[i%len(cities)], browser: uas[i%len(uas)], managed: true}
+	return session{person: p, ip: c.IP("203.0.113"), city: cities[i%len(cities)], browser: uas[i%len(uas)],
+		managed: true, sessionID: world.OktaID("idx", "session:"+p.Handle)}
 }
 
 // away is a sign-in from another continent, on an unmanaged device, from documentation ranges.
 func away(c *core.Ctx, p world.Person, block string) session {
-	return session{person: p, ip: c.IP(block), city: core.Pick(c, farCities), browser: uas[1], managed: false}
+	return session{person: p, ip: c.IP(block), city: core.Pick(c, farCities), browser: uas[1], managed: false,
+		sessionID: "idx" + lowerB32(c, 21)}
 }
 
 func userActor(p world.Person) map[string]any {
@@ -132,7 +145,8 @@ func userTarget(p world.Person) map[string]any {
 }
 
 func appTarget(app [2]string) map[string]any {
-	return map[string]any{"id": app[0], "type": "AppInstance", "alternateId": "unknown", "displayName": app[1],
+	// alternateId carries the app label per the spec's ListLogs AppInstance example.
+	return map[string]any{"id": app[0], "type": "AppInstance", "alternateId": app[1], "displayName": app[1],
 		"detailEntry": nil}
 }
 
@@ -143,16 +157,18 @@ type opts struct {
 	result      string
 	reason      any
 	write       bool
-	provider    string
+	provider    string // "" means null: the spec enum has no empty value and its example carries null
 	credential  any
 	step        int
 	scenario    string
 	incident    string
 	detections  []string
 	extraDebug  map[string]any
-	issuer      map[string]any
+	issuer      map[string]any // unverified against the spec (token-grant detailEntry.issuer); real captures pending
 	attribution *core.Attribution
 	story       string
+	uri         string // debugData requestUri/url; debugData is "not a data contract" per the spec, so these
+	// are plausible paths, not verified captures
 }
 
 // ev builds one LogEvent and its label. actor is the person who acted, or nil for the Okta system itself.
@@ -173,6 +189,9 @@ func ev(c *core.Ctx, ts float64, actor *world.Person, eventType, message, legacy
 			"browser": sess.browser.browser}, "zone": "null", "device": "Computer", "id": nil, "ipAddress": sess.ip,
 			"geographicalContext": geo}
 		chain = []any{map[string]any{"ip": sess.ip, "geographicalContext": geo, "version": "V4", "source": nil}}
+		// The device object: shape and values from the spec's ListLogs example and its LogDevice schema.
+		// os_platform OSX is the example's value; disk_encryption_type ALL_INTERNAL_VOLUMES is example-backed
+		// too, though the spec enum says ALL_INTERNAL_VALUES, the spec is internally inconsistent there.
 		dev := map[string]any{"name": nil, "os_platform": sess.browser.osPlatform, "os_version": sess.browser.osVersion,
 			"managed": sess.managed, "registered": sess.managed, "device_integrator": nil,
 			"disk_encryption_type": "NONE", "screen_lock_type": "NONE", "jailbreak": false,
@@ -202,22 +221,37 @@ func ev(c *core.Ctx, ts float64, actor *world.Person, eventType, message, legacy
 	if cred == nil && actor != nil {
 		cred = "PASSWORD"
 	}
+	var provider any
+	if o.provider != "" {
+		provider = o.provider
+	}
+	// One session id per sign-in session, doubling as rootSessionId (the spec's example carries the same value
+	// in both). A system event belongs to no user session; it carries a fresh request id and null roots.
+	extSession := "idx" + lowerB32(c, 21)
+	var rootSession any
+	if sess != nil {
+		extSession, rootSession = sess.sessionID, sess.sessionID
+	}
+	uri := o.uri
+	if uri == "" {
+		uri = "/api/v1/authn"
+	}
 	asn := int64(64496)
 	if sess != nil {
 		asn += int64(countBytes(sess.ip, '1') % 8)
 	}
 	rec := map[string]any{
 		"actor": act, "client": client, "device": device,
-		"authenticationContext": map[string]any{"authenticationProvider": o.provider, "authenticationStep": o.step,
+		"authenticationContext": map[string]any{"authenticationProvider": provider, "authenticationStep": o.step,
 			"credentialProvider": nil, "credentialType": cred,
-			"externalSessionId": "idx" + lowerB32(c, 21), "interface": nil, "issuer": o.issuer},
+			"externalSessionId": extSession, "rootSessionId": rootSession, "interface": nil, "issuer": o.issuer},
 		"displayMessage": message, "eventType": eventType,
 		"outcome":         map[string]any{"result": resultOr(o.result), "reason": o.reason},
 		"published":       core.ISOMillis(ts),
 		"securityContext": map[string]any{"asNumber": asn, "asOrg": "example-isp", "isp": "example-isp", "domain": "example.net", "isProxy": false},
 		"severity":        sevOr(o.severity),
-		"debugContext": map[string]any{"debugData": merge(map[string]any{"requestId": req, "requestUri": "/api/v1/authn",
-			"threatSuspected": "false", "url": "/api/v1/authn"}, o.extraDebug)},
+		"debugContext": map[string]any{"debugData": merge(map[string]any{"requestId": req, "requestUri": uri,
+			"threatSuspected": "false", "url": uri}, o.extraDebug)},
 		"legacyEventType": legacy,
 		"transaction":     map[string]any{"type": "WEB", "id": req, "detail": map[string]any{}},
 		"uuid":            c.UUID(), "version": "0",
@@ -251,12 +285,13 @@ func (source) Scenarios() []core.Scenario {
 		{Name: "okta_user_deactivated", Source: Kind, Summary: "An admin deactivates an offboarded person and removes " +
 			"the AWS app assignment.", Detections: []string{"okta_user_deactivated"}, Gen: scDeactivated},
 		{Name: "okta_mfa_factor_reset", Source: Kind, Summary: "An admin resets all MFA factors; the user then enrolls " +
-			"a new one from an unfamiliar network.", Detections: []string{"okta_mfa_factor_reset"}, Gen: scMFAReset},
+			"a new one from an unfamiliar network.", Detections: []string{"okta_mfa_factor_reset"},
+			Attack: "T1556.006", Gen: scMFAReset},
 		{Name: "okta_admin_role_granted", Source: Kind, Summary: "An admin grants Super Administrator to a non-admin.",
-			Detections: []string{"okta_admin_role_granted"}, Gen: scAdminGranted},
+			Detections: []string{"okta_admin_role_granted"}, Attack: "T1098.003", Gen: scAdminGranted},
 		{Name: "okta_suspicious_session", Source: Kind, Summary: "A sign-in from a new country through a proxy minutes " +
 			"after a normal one (impossible travel).",
-			Detections: []string{"okta_impossible_travel", "okta_new_country_login"}, Gen: scSuspicious},
+			Detections: []string{"okta_impossible_travel", "okta_new_country_login"}, Attack: "T1078.004", Gen: scSuspicious},
 	}
 }
 

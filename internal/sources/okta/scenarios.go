@@ -8,38 +8,38 @@ import (
 func scDeactivated(c *core.Ctx, ts float64, inc string) []core.Ev {
 	m := c.World.Offboarded[0]
 	admin := core.Pick(c, admins(c.World))
-	story := ""
-	kw := opts{scenario: "okta_user_deactivated", incident: inc, write: true, story: story}
-	dets := []string{"okta_user_deactivated"}
-	if story != "" {
-		dets = nil
-	}
+	// No technique: deactivating an offboarded account is hygiene; there is no ATT&CK technique for it.
+	kw := opts{scenario: "okta_user_deactivated", incident: inc, write: true,
+		provider: "OKTA_AUTHENTICATION_PROVIDER"}
 	return []core.Ev{
 		ev(c, ts, &admin, "user.lifecycle.deactivate", "Deactivate Okta user", "core.user.config.user_deactivated",
-			[]map[string]any{userTarget(m)}, withDets(kw, dets)),
+			[]map[string]any{userTarget(m)},
+			withDets(withURI(kw, "/api/v1/users/"+m.OktaID()+"/lifecycle/deactivate"), []string{"okta_user_deactivated"})),
 		ev(c, ts+c.Uniform(1, 5), &admin, "application.user_membership.remove",
 			"Remove user from application membership", "app.user_management.deactivate_user",
-			[]map[string]any{appTarget(awsApp), userTarget(m)}, kw),
+			[]map[string]any{appTarget(awsApp), userTarget(m)}, withURI(kw, "/api/v1/apps/"+awsApp[0]+"/users/"+m.OktaID())),
 	}
 }
 
 func scMFAReset(c *core.Ctx, ts float64, inc string) []core.Ev {
 	p := pickNonAdmin(c)
 	admin := core.Pick(c, admins(c.World))
-	kw := opts{scenario: "okta_mfa_factor_reset", incident: inc}
 	sess := away(c, p, "192.0.2")
-	factor := map[string]any{"id": world.OktaID("uft", "factor:"+p.Handle), "type": "AuthenticatorEnrollment",
+	factor := map[string]any{"id": world.OktaID("pfd", "factor:"+p.Handle), "type": "AuthenticatorEnrollment",
 		"alternateId": "unknown", "displayName": "Okta Verify", "detailEntry": nil}
 	return []core.Ev{
 		ev(c, ts, &admin, "user.mfa.factor.reset_all", "Reset all factors for user", "core.user.factor.reset_all",
-			[]map[string]any{userTarget(p)}, withDets(opts{scenario: kw.scenario, incident: inc, write: true},
+			[]map[string]any{userTarget(p)},
+			withDets(opts{scenario: "okta_mfa_factor_reset", incident: inc, write: true,
+				provider: "OKTA_AUTHENTICATION_PROVIDER", uri: "/api/v1/users/" + p.OktaID() + "/factors"},
 				[]string{"okta_mfa_factor_reset"})),
 		ev(c, ts+c.Uniform(60, 600), &p, "user.mfa.factor.activate", "Activate factor", "core.user.factor.activate",
 			[]map[string]any{userTarget(p), factor},
-			withDets(opts{scenario: kw.scenario, incident: inc, sess: &sess, write: true,
-				provider: "FACTOR_PROVIDER", credential: "OTP"}, nil)),
+			withDets(opts{scenario: "okta_mfa_factor_reset", incident: inc, sess: &sess, write: true,
+				provider: "FACTOR_PROVIDER", credential: "OTP",
+				uri: "/api/v1/users/" + p.OktaID() + "/factors"}, nil)),
 		sessionStart(c, ts+c.Uniform(700, 900), p,
-			opts{scenario: kw.scenario, incident: inc, sess: &sess}),
+			opts{scenario: "okta_mfa_factor_reset", incident: inc, sess: &sess}),
 	}
 }
 
@@ -56,6 +56,8 @@ func scSuspicious(c *core.Ctx, ts float64, inc string) []core.Ev {
 	far := away(c, p, "198.51.100")
 	out := []core.Ev{sessionStart(c, ts, p, kw)}
 	t2 := ts + c.Uniform(900, 2400) // minutes later, another continent
+	// The policy evaluates the far sign-in, so it reports the same new-geo/new-device facts the sign-in does,
+	// and it allows rather than challenges: there is no MFA-verify event between them to answer a challenge.
 	out = append(out, signOnPolicy(c, t2, p, opts{scenario: kw.scenario, incident: inc, sess: &far}, true))
 	s := sessionStart(c, t2+5, p, opts{scenario: kw.scenario, incident: inc, sess: &far,
 		detections: []string{"okta_impossible_travel", "okta_new_country_login"}})
@@ -86,5 +88,10 @@ func pickNonAdmin(c *core.Ctx) world.Person {
 
 func withDets(o opts, dets []string) opts {
 	o.detections = dets
+	return o
+}
+
+func withURI(o opts, uri string) opts {
+	o.uri = uri
 	return o
 }

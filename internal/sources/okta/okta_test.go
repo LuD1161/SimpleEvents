@@ -1,7 +1,9 @@
 package okta
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -36,12 +38,14 @@ func TestSourceContract(t *testing.T) {
 	}
 }
 
-// Spec conformance: every emitted JSON field name must be one okta-sdk-golang's LogEvent (and its nested
-// types, the vendor types for the System Log) knows, except the documented extras it does not model, and the
-// wire values must decode into the vendor field types. published is Okta's millisecond ISO 8601 form
-// (2024-08-13T15:58:20.353Z). The top-level `device` object is documented on the System Log API reference
-// (https://developer.okta.com/docs/api/openapi/okta-management/management/tags/System-Log/) but absent from
-// the SDK; LogClient.Device there is the client device string, a different field.
+// Spec conformance, path-aware: every emitted JSON field must be a name okta-sdk-golang's LogEvent (and its
+// nested types, the vendor types for the System Log) knows at the same place, except the documented extras,
+// and every record must decode into LogEvent with unknown fields rejected. Three names are allow-listed by
+// path because the SDK lags the current okta-management-openapi-spec, not because our records are wrong:
+// the top-level `device` object (absent from the spec's LogEvent schema, but present in the spec's ListLogs
+// example together with a LogDevice schema), `actor.detailEntry` (the spec's LogActor has detailEntry where
+// the SDK still has `detail`), and `authenticationContext.rootSessionId` (in the spec's ListLogs example,
+// absent from the SDK type). published is Okta's millisecond ISO 8601 form (2024-08-13T15:58:20.353Z).
 func TestSpecConformance(t *testing.T) {
 	known := map[string]bool{}
 	for _, rt := range []reflect.Type{
@@ -58,12 +62,54 @@ func TestSpecConformance(t *testing.T) {
 			}
 		}
 	}
-	// Fields Okta documents on System Log records that the SDK does not model: the top-level device object and
-	// the nested device fields inside it, plus the inner geographicalContext on ipChain entries the SDK models
-	// but our records also carry inside actor-less chains.
-	extras := map[string]bool{"device": true, "name": true, "os_platform": true, "os_version": true,
-		"managed": true, "registered": true, "device_integrator": true, "disk_encryption_type": true,
-		"screen_lock_type": true, "jailbreak": true, "secure_hardware_present": true}
+	// Paths the SDK does not model but the spec's example and schemas do. Subtree paths cover everything
+	// under them: the device object's fields are snake_case per the spec example, and debugData is
+	// explicitly "not a data contract" in the spec, so its keys are ours to choose sensibly.
+	extraTree := map[string]bool{"device": true, "debugContext.debugData": true}
+	extraLeaf := map[string]bool{"authenticationContext.rootSessionId": true, "actor.detailEntry": true}
+	check := func(path string, key string) error {
+		parts := strings.Split(path, ".")
+		for i := range parts {
+			if extraTree[strings.Join(parts[:i+1], ".")] {
+				return nil
+			}
+		}
+		if extraLeaf[path+"."+key] || extraLeaf[path] && key == "" {
+			return nil
+		}
+		if known[key] {
+			return nil
+		}
+		return fmt.Errorf("field %q at %s is neither in okta-sdk-golang LogEvent nor a documented extra", key, path)
+	}
+	var walk func(m map[string]any, path string) error
+	walk = func(m map[string]any, path string) error {
+		for k, v := range m {
+			p := k
+			if path != "" {
+				p = path + "." + k
+			}
+			if err := check(path, k); err != nil {
+				return err
+			}
+			if sub, ok := v.(map[string]any); ok {
+				if err := walk(sub, p); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	// strip removes exactly the allow-listed paths so a strict decode can judge everything else.
+	strip := func(m map[string]any) {
+		delete(m, "device")
+		if a, ok := m["actor"].(map[string]any); ok {
+			delete(a, "detailEntry")
+		}
+		if ac, ok := m["authenticationContext"].(map[string]any); ok {
+			delete(ac, "rootSessionId")
+		}
+	}
 	c := core.NewCtx(11)
 	evs := gen(c, 300)
 	for _, sc := range (source{}).Scenarios() {
@@ -73,18 +119,19 @@ func TestSpecConformance(t *testing.T) {
 	sawSystem := false
 	for _, e := range evs {
 		r := e.Record.(map[string]any)
-		for k := range r {
-			if !known[k] && !extras[k] {
-				t.Errorf("field %q is neither in okta-sdk-golang LogEvent nor a documented extra", k)
-			}
+		if err := walk(r, ""); err != nil {
+			t.Error(err)
 		}
+		strip(r)
 		b, err := json.Marshal(r)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var le okta.LogEvent
-		if err := json.Unmarshal(b, &le); err != nil {
-			t.Fatalf("record does not decode into LogEvent: %v\n%s", err, b)
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&le); err != nil {
+			t.Fatalf("record does not decode strictly into LogEvent: %v\n%s", err, b)
 		}
 		if le.Uuid == "" || le.EventType == "" || le.Actor == nil || le.Client == nil || le.Outcome == nil ||
 			le.Transaction == nil || le.AuthenticationContext == nil || le.SecurityContext == nil {
@@ -104,6 +151,40 @@ func TestSpecConformance(t *testing.T) {
 	}
 	if !sawSystem {
 		t.Fatal("no SystemPrincipal actor seen: the system-actor path is untested")
+	}
+}
+
+// Sessions: every event of one sign-in shares externalSessionId and rootSessionId (the spec says future
+// events of a sign-in share the id; the example carries the same value in both), a baseline person keeps one
+// id across events, and the events of a scenario share the session they belong to.
+func TestSessionCorrelation(t *testing.T) {
+	c := core.NewCtx(6)
+	p := c.World.ActivePeople[0]
+	s := home(c, p)
+	ids := map[string]bool{}
+	for i := 0; i < 5; i++ {
+		e := sessionStart(c, t0+float64(i), p, opts{sess: &s})
+		ac := e.Record.(map[string]any)["authenticationContext"].(map[string]any)
+		ids[ac["externalSessionId"].(string)] = true
+		if ac["rootSessionId"] != ac["externalSessionId"] {
+			t.Fatalf("rootSessionId %v must match externalSessionId %v", ac["rootSessionId"], ac["externalSessionId"])
+		}
+	}
+	if len(ids) != 1 {
+		t.Fatalf("one session must carry one id, got %v", ids)
+	}
+	prov := sessionStart(c, t0+5, p, opts{})
+	if prov.Record.(map[string]any)["authenticationContext"].(map[string]any)["authenticationProvider"] != "OKTA_AUTHENTICATION_PROVIDER" {
+		t.Fatal("sign-in session events name the Okta provider")
+	}
+	tok := oauthToken(c, t0, p, appList[0], "access_token", opts{})
+	if tok.Record.(map[string]any)["authenticationContext"].(map[string]any)["authenticationProvider"] != nil {
+		t.Fatal("a token grant is not an Okta-provider authentication; the field must be null")
+	}
+	sys := ev(c, t0, nil, "system.test", "A system action", "system.test", nil, opts{})
+	ac := sys.Record.(map[string]any)["authenticationContext"].(map[string]any)
+	if ac["authenticationProvider"] != nil || ac["rootSessionId"] != nil {
+		t.Fatalf("a system event has no provider and no user session: %v", ac)
 	}
 }
 

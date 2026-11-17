@@ -5,24 +5,29 @@ import (
 	"github.com/LuD1161/SimpleEvents/internal/world"
 )
 
-// sessionStart is a sign-in to the Okta org.
+// sessionStart is a sign-in to the Okta org, through Okta's own authentication provider.
 func sessionStart(c *core.Ctx, ts float64, p world.Person, o opts) core.Ev {
+	o.provider = "OKTA_AUTHENTICATION_PROVIDER"
 	return ev(c, ts, &p, "user.session.start", "User login to Okta", "core.user_auth.login_success", nil, o)
 }
 
 // sso is a single sign-on into one of the org's applications.
 func sso(c *core.Ctx, ts float64, p world.Person, app [2]string, o opts) core.Ev {
 	o.provider = "OKTA_AUTHENTICATION_PROVIDER"
+	o.uri = "/app/" + world.OktaID("0oa", "sso:"+app[1]) + "/sso" // placeholder instance id; debugData is not a data contract
 	return ev(c, ts, &p, "user.authentication.sso", "User single sign on to app", "app.auth.sso",
 		[]map[string]any{userTarget(p), appTarget(app)}, o)
 }
 
-// oauthToken is an OAuth 2 token grant against the org's default authorization server.
+// oauthToken is an OAuth 2 token grant against the org's default authorization server. The grant is an API
+// call, not an Okta-provider authentication, so authenticationProvider is null and the request hits the
+// token endpoint.
 func oauthToken(c *core.Ctx, ts float64, p world.Person, app [2]string, kind string, o opts) core.Ev {
 	o.issuer = map[string]any{"id": world.OktaID("aus", "authz:default"), "type": "AUTHORIZATION_SERVER"}
 	o.credential = nil
+	o.uri = "/oauth2/default/v1/token"
 	t := appTarget(app)
-	t["detailEntry"] = map[string]any{"issuer": "https://" + world.OktaOrg + "/oauth2/default"}
+	t["detailEntry"] = map[string]any{"issuer": "https://" + world.OktaOrg + "/oauth2/default"} // unverified against the spec
 	return ev(c, ts, &p, "app.oauth2.token.grant."+kind, "OAuth2 token granted: "+kind,
 		"app.oauth2.token.grant."+kind, []map[string]any{t, userTarget(p)}, o)
 }
@@ -34,11 +39,11 @@ func signOnPolicy(c *core.Ctx, ts float64, p world.Person, o opts, challenge boo
 	rule := map[string]any{"id": world.OktaID("0pr", "rule:default"), "type": "PolicyRule",
 		"alternateId": "unknown", "displayName": "Default Rule", "detailEntry": nil}
 	o.result = "ALLOW"
-	debug := map[string]any{"behaviors": "{New Geo-Location=NEGATIVE, New Device=NEGATIVE}", "risk": "{level=LOW}"}
+	o.extraDebug = map[string]any{"behaviors": "{New Geo-Location=NEGATIVE, New Device=NEGATIVE}", "risk": "{level=LOW}"}
 	if challenge {
 		o.result = "CHALLENGE"
+		o.extraDebug = map[string]any{"behaviors": "{New Geo-Location=POSITIVE, New Device=POSITIVE}", "risk": "{level=LOW}"}
 	}
-	o.extraDebug = debug
 	return ev(c, ts, &p, "policy.evaluate_sign_on", "Evaluation of sign-on policy", "app.auth.policy",
 		[]map[string]any{policy, rule}, o)
 }
@@ -59,15 +64,19 @@ func baseline(c *core.Ctx, ts float64) core.Ev {
 	case roll < 0.92:
 		return signOnPolicy(c, ts, p, opts{}, c.Float() < 0.1)
 	default:
-		return ev(c, ts, &p, "user.session.end", "User logout from Okta", "core.user_auth.logout_success", nil, opts{})
+		return ev(c, ts, &p, "user.session.end", "User logout from Okta", "core.user_auth.logout_success", nil,
+			opts{provider: "OKTA_AUTHENTICATION_PROVIDER", uri: "/api/v1/session"})
 	}
 }
 
-// grantAdmin hands a person the Super Administrator role.
+// grantAdmin hands a person the Super Administrator role. The ROLE target id "SUPER_ADMIN" could not be
+// confirmed from the spec's LogTarget schema (no target id catalog); unverified until real captures.
 func grantAdmin(c *core.Ctx, ts float64, target, admin world.Person, o opts) core.Ev {
 	role := map[string]any{"id": "SUPER_ADMIN", "type": "ROLE", "alternateId": "unknown",
 		"displayName": "Super Administrator", "detailEntry": nil}
+	o.provider = "OKTA_AUTHENTICATION_PROVIDER"
 	o.write = true
+	o.uri = "/api/v1/users/" + target.OktaID() + "/roles"
 	o.extraDebug = map[string]any{"privilegeGranted": "Super administrator"}
 	return ev(c, ts, &admin, "user.account.privilege.grant", "Grant user privilege", "core.user.admin_privilege.granted",
 		[]map[string]any{userTarget(target), role}, o)
