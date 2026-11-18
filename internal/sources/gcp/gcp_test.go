@@ -10,6 +10,7 @@ import (
 	logpb "cloud.google.com/go/logging/apiv2/loggingpb"
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/core/coretest"
+	"github.com/LuD1161/SimpleEvents/internal/speccheck"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -270,6 +271,32 @@ func TestPayloadCompact(t *testing.T) {
 	for _, sc := range s.Scenarios() {
 		for _, e := range sc.Gen(c, ts0, sc.Name+"-1") {
 			check(e)
+		}
+	}
+}
+
+// TestSpecConformance runs the strict check in internal/speccheck (Google's LogEntry protobuf through protojson,
+// unknown fields rejected, AuditLog registered so protoPayload is checked too) over many baseline records and
+// every scenario, after a Retime as the engine does.
+func TestSpecConformance(t *testing.T) {
+	c := core.NewCtx(11)
+	var evs []core.Ev
+	for i := 0; i < 300; i++ {
+		evs = append(evs, source{}.Baseline(c, ts0+float64(i)))
+	}
+	for _, sc := range (source{}).Scenarios() {
+		evs = append(evs, sc.Gen(c, ts0, sc.Name+"-1")...)
+	}
+	for i := range evs {
+		source{}.Retime(&evs[i], ts0+1000+float64(i), 1000)
+	}
+	for _, e := range evs {
+		b, err := json.Marshal(e.Record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range speccheck.GCP(b) {
+			t.Errorf("%s: %s\n%s", v.Check, v.Detail, b)
 		}
 	}
 }

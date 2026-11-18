@@ -1,10 +1,7 @@
 package okta
 
 import (
-	"bytes"
 	"encoding/json"
-	"fmt"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +10,7 @@ import (
 
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/core/coretest"
+	"github.com/LuD1161/SimpleEvents/internal/speccheck"
 )
 
 const t0 = 1793491200.0 // 2026-11-01T00:00:00Z
@@ -38,78 +36,11 @@ func TestSourceContract(t *testing.T) {
 	}
 }
 
-// Spec conformance, path-aware: every emitted JSON field must be a name okta-sdk-golang's LogEvent (and its
-// nested types, the vendor types for the System Log) knows at the same place, except the documented extras,
-// and every record must decode into LogEvent with unknown fields rejected. Three names are allow-listed by
-// path because the SDK lags the current okta-management-openapi-spec, not because our records are wrong:
-// the top-level `device` object (absent from the spec's LogEvent schema, but present in the spec's ListLogs
-// example together with a LogDevice schema), `actor.detailEntry` (the spec's LogActor has detailEntry where
-// the SDK still has `detail`), and `authenticationContext.rootSessionId` (in the spec's ListLogs example,
-// absent from the SDK type). published is Okta's millisecond ISO 8601 form (2024-08-13T15:58:20.353Z).
+// TestSpecConformance runs the strict check in internal/speccheck (path-aware allow-list, each entry cited there)
+// over baseline and every scenario record: unknown fields and type mismatches against okta-sdk-golang's
+// LogEvent fail. It also pins the wire forms the decode alone cannot: published is Okta's millisecond ISO 8601
+// form (2024-08-13T15:58:20.353Z) and decodes to the event time.
 func TestSpecConformance(t *testing.T) {
-	known := map[string]bool{}
-	for _, rt := range []reflect.Type{
-		reflect.TypeOf(okta.LogEvent{}), reflect.TypeOf(okta.LogActor{}), reflect.TypeOf(okta.LogClient{}),
-		reflect.TypeOf(okta.LogAuthenticationContext{}), reflect.TypeOf(okta.LogSecurityContext{}),
-		reflect.TypeOf(okta.LogOutcome{}), reflect.TypeOf(okta.LogTarget{}), reflect.TypeOf(okta.LogTransaction{}),
-		reflect.TypeOf(okta.LogRequest{}), reflect.TypeOf(okta.LogIpAddress{}), reflect.TypeOf(okta.LogIssuer{}),
-		reflect.TypeOf(okta.LogUserAgent{}), reflect.TypeOf(okta.LogGeographicalContext{}),
-		reflect.TypeOf(okta.LogGeolocation{}), reflect.TypeOf(okta.LogDebugContext{}),
-	} {
-		for i := 0; i < rt.NumField(); i++ {
-			if tag := strings.Split(rt.Field(i).Tag.Get("json"), ",")[0]; tag != "" && tag != "-" {
-				known[tag] = true
-			}
-		}
-	}
-	// Paths the SDK does not model but the spec's example and schemas do. Subtree paths cover everything
-	// under them: the device object's fields are snake_case per the spec example, and debugData is
-	// explicitly "not a data contract" in the spec, so its keys are ours to choose sensibly.
-	extraTree := map[string]bool{"device": true, "debugContext.debugData": true}
-	extraLeaf := map[string]bool{"authenticationContext.rootSessionId": true, "actor.detailEntry": true}
-	check := func(path string, key string) error {
-		parts := strings.Split(path, ".")
-		for i := range parts {
-			if extraTree[strings.Join(parts[:i+1], ".")] {
-				return nil
-			}
-		}
-		if extraLeaf[path+"."+key] || extraLeaf[path] && key == "" {
-			return nil
-		}
-		if known[key] {
-			return nil
-		}
-		return fmt.Errorf("field %q at %s is neither in okta-sdk-golang LogEvent nor a documented extra", key, path)
-	}
-	var walk func(m map[string]any, path string) error
-	walk = func(m map[string]any, path string) error {
-		for k, v := range m {
-			p := k
-			if path != "" {
-				p = path + "." + k
-			}
-			if err := check(path, k); err != nil {
-				return err
-			}
-			if sub, ok := v.(map[string]any); ok {
-				if err := walk(sub, p); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	}
-	// strip removes exactly the allow-listed paths so a strict decode can judge everything else.
-	strip := func(m map[string]any) {
-		delete(m, "device")
-		if a, ok := m["actor"].(map[string]any); ok {
-			delete(a, "detailEntry")
-		}
-		if ac, ok := m["authenticationContext"].(map[string]any); ok {
-			delete(ac, "rootSessionId")
-		}
-	}
 	c := core.NewCtx(11)
 	evs := gen(c, 300)
 	for _, sc := range (source{}).Scenarios() {
@@ -119,23 +50,16 @@ func TestSpecConformance(t *testing.T) {
 	sawSystem := false
 	for _, e := range evs {
 		r := e.Record.(map[string]any)
-		if err := walk(r, ""); err != nil {
-			t.Error(err)
-		}
-		strip(r)
 		b, err := json.Marshal(r)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var le okta.LogEvent
-		dec := json.NewDecoder(bytes.NewReader(b))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&le); err != nil {
-			t.Fatalf("record does not decode strictly into LogEvent: %v\n%s", err, b)
+		for _, v := range speccheck.Okta(b) {
+			t.Errorf("%s: %s\n%s", v.Check, v.Detail, b)
 		}
-		if le.Uuid == "" || le.EventType == "" || le.Actor == nil || le.Client == nil || le.Outcome == nil ||
-			le.Transaction == nil || le.AuthenticationContext == nil || le.SecurityContext == nil {
-			t.Fatalf("typed fields lost: %s", b)
+		var le okta.LogEvent
+		if err := json.Unmarshal(b, &le); err != nil {
+			t.Fatal(err)
 		}
 		want := time.UnixMilli(int64(e.TS * 1000))
 		if le.Published == nil || !le.Published.Equal(want) {

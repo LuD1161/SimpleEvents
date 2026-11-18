@@ -2,16 +2,16 @@ package accuracy
 
 // Real-world reference checks. Each source's records are tested against the strictest public reference there is:
 //   - aws.cloudtrail: shapes of real, published CloudTrail records and the botocore API models (corpus/).
-//   - gcp.audit: Google's protobuf types, through protojson with unknown fields NOT discarded.
-//   - github.audit: go-github's AuditEntry (the vendor type), decoded with DisallowUnknownFields.
-//   - google.workspace: the Admin SDK Reports Activity type, decoded with DisallowUnknownFields.
+//   - gcp.audit: Google's protobuf types, through protojson with unknown fields NOT discarded (internal/speccheck).
+//   - github.audit: go-github AuditEntry, strict decode (internal/speccheck, shared with the source packages).
+//   - google.workspace: the Admin SDK Reports Activity type, strict decode (internal/speccheck).
+//   - okta.system_log: okta-sdk-golang LogEvent, strict decode with a path-aware allow-list (internal/speccheck).
 //
 // The AWS shape comparison reuses internal/shapes (Decode, Skel, Merge, Types). The comparison walks
 // (mismatches, extraKeys) and the lists of known gaps mirror internal/sources/aws/conformance_test.go, whose
 // helpers are unexported test code in another package and so cannot be imported.
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -20,10 +20,8 @@ import (
 	"slices"
 	"strings"
 
-	gogithub "github.com/google/go-github/v89/github"
-	reports "google.golang.org/api/admin/reports/v1"
-
 	"github.com/LuD1161/SimpleEvents/internal/shapes"
+	"github.com/LuD1161/SimpleEvents/internal/speccheck"
 )
 
 // Checker validates one emitted record. It returns the names of the checks that failed, with a detail each.
@@ -39,71 +37,33 @@ func checkerFor(root, kind string) (Checker, error) {
 	case "aws.cloudtrail":
 		return newAWSChecker(root)
 	case "gcp.audit":
-		return gcpChecker{}, nil
+		return vendorChecker{"cloud.google.com/go/logging/apiv2/loggingpb LogEntry via protojson, DiscardUnknown=false", speccheck.GCP}, nil
 	case "github.audit":
-		return githubChecker{}, nil
+		return vendorChecker{"go-github AuditEntry, DisallowUnknownFields, plus the documented extras repo/ip/hashed_ip/user_agent", speccheck.GitHub}, nil
 	case "google.workspace":
-		return workspaceChecker{}, nil
+		return vendorChecker{"google.golang.org/api/admin/reports/v1 Activity, DisallowUnknownFields", speccheck.Workspace}, nil
+	case "okta.system_log":
+		return vendorChecker{"okta-sdk-golang LogEvent, DisallowUnknownFields, plus three path-aware documented extras", speccheck.Okta}, nil
 	}
 	return nil, nil // no real-world reference for this source (example): label integrity only
 }
 
-// ---- GitHub ----
+// ---- Vendor-typed sources ----
 
-type githubChecker struct{}
-
-func (githubChecker) Reference() string {
-	return "go-github AuditEntry, DisallowUnknownFields, plus the documented extras repo/ip/hashed_ip/user_agent"
+// vendorChecker adapts a strict check from internal/speccheck, the same code each source package runs in CI.
+type vendorChecker struct {
+	ref   string
+	check func([]byte) []speccheck.Violation
 }
 
-func (githubChecker) Check(line []byte) []violation {
-	var m map[string]any
-	if err := json.Unmarshal(line, &m); err != nil {
-		return []violation{{"json", err.Error()}}
-	}
+func (c vendorChecker) Reference() string { return c.ref }
+
+func (c vendorChecker) Check(line []byte) []violation {
 	var out []violation
-	// Fields GitHub documents on audit-log entries that AuditEntry does not model.
-	for _, k := range []string{"repo", "ip", "hashed_ip", "user_agent"} {
-		if v, ok := m[k]; ok {
-			if _, isStr := v.(string); !isStr {
-				out = append(out, violation{"extra_type", k + " is not a string"})
-			}
-			delete(m, k)
-		}
-	}
-	b, _ := json.Marshal(m)
-	var e gogithub.AuditEntry
-	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&e); err != nil {
-		return append(out, violation{"strict_decode", err.Error()})
-	}
-	if e.CreatedAt == nil || e.Timestamp == nil || e.DocumentID == nil || e.Action == nil || e.Actor == nil ||
-		e.ActorID == nil || e.Org == nil || e.OrgID == nil {
-		out = append(out, violation{"typed_fields", "a typed AuditEntry field did not decode"})
+	for _, v := range c.check(line) {
+		out = append(out, violation{v.Check, v.Detail})
 	}
 	return out
-}
-
-// ---- Workspace ----
-
-type workspaceChecker struct{}
-
-func (workspaceChecker) Reference() string {
-	return "google.golang.org/api/admin/reports/v1 Activity, DisallowUnknownFields"
-}
-
-func (workspaceChecker) Check(line []byte) []violation {
-	var a reports.Activity
-	dec := json.NewDecoder(bytes.NewReader(line))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&a); err != nil {
-		return []violation{{"strict_decode", err.Error()}}
-	}
-	if a.Id == nil || a.Actor == nil || len(a.Events) == 0 {
-		return []violation{{"typed_fields", "id, actor or events missing"}}
-	}
-	return nil
 }
 
 // ---- AWS ----

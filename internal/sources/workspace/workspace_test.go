@@ -10,6 +10,7 @@ import (
 
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/core/coretest"
+	"github.com/LuD1161/SimpleEvents/internal/speccheck"
 )
 
 const t0 = 1793491200.0
@@ -121,30 +122,9 @@ func TestScenarios(t *testing.T) {
 	}
 }
 
-// jsonNames lists the JSON field names of a vendor struct type.
-func jsonNames(t reflect.Type) map[string]bool {
-	out := map[string]bool{}
-	for i := 0; i < t.NumField(); i++ {
-		if n := strings.Split(t.Field(i).Tag.Get("json"), ",")[0]; n != "" && n != "-" {
-			out[n] = true
-		}
-	}
-	return out
-}
-
-func onlyKnown(t *testing.T, path string, m map[string]any, vendor any) {
-	t.Helper()
-	known := jsonNames(reflect.TypeOf(vendor))
-	for k := range m {
-		if !known[k] {
-			t.Errorf("%s.%s is not a field of %T", path, k, vendor)
-		}
-	}
-}
-
-// Spec conformance: every emitted field name at every level is a JSON name of the reports/v1 vendor types, and the
-// record survives a round trip through Activity unchanged (so types and wire forms agree, notably
-// uniqueQualifier as a string).
+// TestSpecConformance runs the strict check in internal/speccheck (the Admin SDK Reports Activity type, unknown
+// fields rejected at every level) over baseline and every scenario record. The round trip additionally pins
+// wire forms: the record survives Activity unchanged, notably uniqueQualifier as a string.
 func TestSpecConformance(t *testing.T) {
 	c := core.NewCtx(11)
 	evs := baselines(11, 300)
@@ -152,28 +132,17 @@ func TestSpecConformance(t *testing.T) {
 		evs = append(evs, sc.Gen(c, t0, "x-1")...)
 	}
 	for _, e := range evs {
-		r := e.Record.(map[string]any)
-		onlyKnown(t, "activity", r, reports.Activity{})
-		onlyKnown(t, "id", r["id"].(map[string]any), reports.ActivityId{})
-		onlyKnown(t, "actor", r["actor"].(map[string]any), reports.ActivityActor{})
-		for _, ev := range r["events"].([]any) {
-			em := ev.(map[string]any)
-			onlyKnown(t, "event", em, reports.ActivityEvents{})
-			for _, p := range em["parameters"].([]any) {
-				onlyKnown(t, "parameter", p.(map[string]any), reports.ActivityEventsParameters{})
-			}
+		want, _ := json.Marshal(e.Record)
+		for _, v := range speccheck.Workspace(want) {
+			t.Errorf("%s: %s\n%s", v.Check, v.Detail, want)
 		}
-		want, _ := json.Marshal(r)
 		var a reports.Activity
 		if err := json.Unmarshal(want, &a); err != nil {
-			t.Fatalf("record does not decode into Activity: %v\n%s", err, want)
+			t.Fatal(err)
 		}
 		got, _ := json.Marshal(&a)
 		if string(got) != string(want) {
 			t.Fatalf("round trip differs:\n%s\n%s", want, got)
-		}
-		if a.Id.UniqueQualifier <= 0 {
-			t.Fatal("uniqueQualifier")
 		}
 	}
 }

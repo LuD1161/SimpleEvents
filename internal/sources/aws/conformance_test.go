@@ -20,17 +20,20 @@ import (
 
 // Identity types AWS documents but no public dataset we use contains yet. They stay unverified until the real
 // test account confirms them (see README "Accuracy").
-// SAMLUser: written from the CloudTrail userIdentity reference (principalId, userName, identityProvider).
+// SAMLUser: written from the CloudTrail userIdentity reference (principalId, userName, identityProvider),
+// https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html
 var unverifiedIdentityTypes = map[string]bool{"WebIdentityUser": true, "SAMLUser": true}
 
 // Fields AWS documents that the public datasets happen not to show (they only contain empty webIdFederationData
-// objects). Source: CloudTrail userIdentity element reference.
+// objects). Source: CloudTrail userIdentity element reference,
+// https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html
 var documentedExtras = map[string]map[string]bool{"AssumedRole": {
 	".sessionContext.webIdFederationData.federatedProvider": true,
 	".sessionContext.webIdFederationData.attributes":        true}}
 
 // Request parameters CloudTrail logs that are not input members of the API model. CloudTrail does not log the
-// SAML assertion itself (`SAMLAssertion`); its documented example record carries the assertion's ID instead.
+// SAML assertion itself (`SAMLAssertion`); its documented example record carries the assertion's ID instead
+// (https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html).
 var unmodelledParams = map[string]bool{"sts.amazonaws.com:AssumeRoleWithSAML.samlAssertionID": true}
 
 // Events the generator emits that no public dataset or checked API model covers yet.

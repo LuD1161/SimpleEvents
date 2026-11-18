@@ -11,6 +11,7 @@ import (
 
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/core/coretest"
+	"github.com/LuD1161/SimpleEvents/internal/speccheck"
 )
 
 const t0 = 1793491200.0 // 2026-11-01T00:00:00Z
@@ -129,19 +130,11 @@ func TestScenarioLabels(t *testing.T) {
 	}
 }
 
-// Spec conformance: every emitted JSON field name must be one go-github's AuditEntry (the vendor type for GitHub's
-// audit-log entry) knows, except the documented extras it does not model, and the wire values must decode into
-// AuditEntry's field types. created_at is epoch milliseconds and @timestamp an ISO 8601 string .
+// TestSpecConformance runs the strict check in internal/speccheck (go-github's AuditEntry, unknown fields
+// rejected, the four documented extras allow-listed there with their source) over baseline and every scenario
+// record. It also pins the wire forms the decode alone cannot: created_at is epoch milliseconds and decodes
+// to the event time, and @timestamp is an ISO 8601 string .
 func TestSpecConformance(t *testing.T) {
-	known := map[string]bool{}
-	rt := reflect.TypeOf(gogithub.AuditEntry{})
-	for i := 0; i < rt.NumField(); i++ {
-		if tag := strings.Split(rt.Field(i).Tag.Get("json"), ",")[0]; tag != "" && tag != "-" {
-			known[tag] = true
-		}
-	}
-	// Fields GitHub documents on audit-log entries that AuditEntry does not model.
-	extras := map[string]bool{"repo": true, "ip": true, "hashed_ip": true, "user_agent": true}
 	c := core.NewCtx(11)
 	evs := gen(c, 300)
 	for _, sc := range (source{}).Scenarios() {
@@ -149,37 +142,26 @@ func TestSpecConformance(t *testing.T) {
 	}
 	for _, e := range evs {
 		r := e.Record.(map[string]any)
-		for k := range r {
-			if !known[k] && !extras[k] {
-				t.Errorf("field %q is neither in go-github AuditEntry nor a documented extra", k)
-			}
-		}
 		b, err := json.Marshal(r)
 		if err != nil {
 			t.Fatal(err)
 		}
+		for _, v := range speccheck.GitHub(b) {
+			t.Errorf("%s: %s\n%s", v.Check, v.Detail, b)
+		}
 		var entry gogithub.AuditEntry
 		if err := json.Unmarshal(b, &entry); err != nil {
-			t.Fatalf("record does not decode into AuditEntry: %v\n%s", err, b)
-		}
-		if entry.CreatedAt == nil || entry.Timestamp == nil || entry.DocumentID == nil || entry.Action == nil ||
-			entry.Actor == nil || entry.ActorID == nil || entry.Org == nil || entry.OrgID == nil {
-			t.Fatalf("typed fields lost: %s", b)
+			t.Fatal(err)
 		}
 		want := time.UnixMilli(int64(e.TS * 1000))
-		if !entry.CreatedAt.Time.Equal(want) {
-			t.Fatalf("created_at decodes to %v, want %v", entry.CreatedAt.Time, want)
+		if entry.CreatedAt == nil || !entry.CreatedAt.Time.Equal(want) {
+			t.Fatalf("created_at decodes to %v, want %v", entry.CreatedAt, want)
 		}
 		if _, ok := r["created_at"].(int64); !ok {
 			t.Fatal("created_at must be a number of epoch milliseconds")
 		}
 		if _, err := time.Parse("2006-01-02T15:04:05.000Z", r["@timestamp"].(string)); err != nil {
 			t.Fatal(err)
-		}
-		for k := range entry.AdditionalFields {
-			if !extras[k] && k != "data" { // data is modelled, but an empty map is omitted on re-marshal
-				t.Fatalf("unexpected additional field %q", k)
-			}
 		}
 	}
 }
