@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"sort"
@@ -313,3 +314,98 @@ func TestStopEarly(t *testing.T) {
 }
 
 func mix(name string, weight float64) core.Weighted { return core.Weighted{Name: name, Weight: weight} }
+
+// streamPlan is a --rate run with the CLI defaults: late 1%, duplicates 0.1%, every scenario on.
+func streamPlan(count int, rate float64) Plan {
+	start := end
+	return Plan{Count: count, Start: start, End: start + float64(count)/rate, Rate: rate, Mix: []core.Weighted{mix("a", 0.7), mix("b", 0.3)},
+		Scenarios: []string{"a_inc", "b_inc"}, PerScenario: 2, LateRate: 0.01, DuplicateRate: 0.001}
+}
+
+// A paced run sleeps until each delivery time, so the last delivery time is the run's length. With late,
+// duplicate and scenario events on, it must stay within 1% of count/rate, and clamping must not drop or invent
+// anything: every delivery has exactly one label (one per event).
+func TestStreamEndsOnTimeAndDeliversEverything(t *testing.T) {
+	const count, rate = 100000, 5000.0 // 20 s, long enough that late events land near the end
+	p := streamPlan(count, rate)
+	limit := float64(count) / rate * 1.01
+	for seed := int64(1); seed <= 3; seed++ {
+		d := collect(t, registry(), seed, p)
+		last, late, dups := 0.0, 0, 0
+		for _, x := range d {
+			last = math.Max(last, x.due)
+			if x.due < x.ev.TS {
+				t.Fatalf("seed %d: delivered before its own time", seed)
+			}
+			if x.ev.Label.DeliveredLate {
+				late++
+			}
+			if x.ev.Label.Duplicate {
+				dups++
+			}
+		}
+		if last-p.Start > limit {
+			t.Fatalf("seed %d: stream ends %.3f s in, limit %.3f s", seed, last-p.Start, limit)
+		}
+		if late == 0 || dups == 0 {
+			t.Fatalf("seed %d: no coverage (%d late, %d duplicates)", seed, late, dups)
+		}
+		if len(d) != count+dups {
+			t.Fatalf("seed %d: %d deliveries, want %d events plus %d duplicates", seed, len(d), count, dups)
+		}
+	}
+	sink, labels := &memSink{}, &memSink{}
+	if st, err := Run(context.Background(), registry(), core.NewCtx(1), p, Options{Sink: sink, Labels: labels}); st != StatusOK || err != nil {
+		t.Fatal(st, err)
+	}
+	if len(sink.recs) != len(labels.recs) || len(sink.recs) < count {
+		t.Fatalf("events %d labels %d", len(sink.recs), len(labels.recs))
+	}
+}
+
+// Backfill is not paced and keeps its late and duplicate deliveries past the window end.
+func TestBackfillKeepsDeliveriesPastEnd(t *testing.T) {
+	p := plan(20000)
+	p.LateRate = 0.2
+	past := false
+	for _, x := range collect(t, registry(), 1, p) {
+		past = past || x.due > p.End
+	}
+	if !past {
+		t.Fatal("backfill clamped deliveries to End")
+	}
+}
+
+// The labels are the ground truth: in a stream run every delivered_late label has a delivery at least the minimum
+// late delay (the engine's scaled minimum for short windows: 60 s, or half of 5% of the span) after the event, and
+// a duplicate is never delivered before the original.
+func TestStreamLateAndDuplicateLabelsMatchDelivery(t *testing.T) {
+	p := streamPlan(100000, 5000)
+	p.LateRate, p.DuplicateRate = 0.05, 0.05 // many, so some land near the end
+	minLate := math.Min(60, math.Min(900, (p.End-p.Start)*0.05)/2)
+	d := collect(t, registry(), 7, p)
+	first := map[string]float64{}
+	late, dups := 0, 0
+	for _, x := range d {
+		l := x.ev.Label
+		if l.DeliveredLate {
+			late++
+			if x.due-x.ev.TS < minLate-1e-9 {
+				t.Fatalf("late label with delay %.3f s, minimum %.3f s", x.due-x.ev.TS, minLate)
+			}
+		}
+		id := *l.EventID
+		if l.Duplicate {
+			dups++
+			at, ok := first[id]
+			if !ok || x.due < at {
+				t.Fatalf("duplicate of %s delivered before its original (%v, %.3f < %.3f)", id, ok, x.due, at)
+			}
+		} else {
+			first[id] = x.due
+		}
+	}
+	if late == 0 || dups == 0 {
+		t.Fatalf("no coverage: %d late, %d duplicates", late, dups)
+	}
+}

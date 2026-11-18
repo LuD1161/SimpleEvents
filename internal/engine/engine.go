@@ -171,7 +171,10 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 	span := p.End - p.Start
 	h := &pq{}
 	seq := 0
-	// Late delivery is 1-15 minutes, scaled down for short streams so a run still ends on time.
+	// Late delivery is 1-15 minutes, scaled down to at most 5% of the span for short windows. That scaling alone
+	// does not keep a stream on time (a late event near the end lands up to 5% past it), so in stream mode
+	// (Rate > 0) deliver also clamps every delivery to End and the run finishes at count/rate. Backfill is not
+	// paced and keeps its delivery times unclamped.
 	lateHi := math.Min(900, span*0.05)
 	lateLo := math.Min(60, lateHi/2)
 	// Outage profile: no deliveries during the outage window; the backlog floods out right after it, compressed
@@ -184,6 +187,15 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 	}
 	catchupN, catchupGap, haveGap := 0, 0.0, false
 
+	// deliver queues e for delivery at due. In stream mode nothing is delivered after End: clamped events arrive
+	// together at End. Event times and labels (late, duplicate) are untouched.
+	deliver := func(due float64, e *core.Ev) {
+		if p.Rate > 0 && due > p.End {
+			due = p.End
+		}
+		heap.Push(h, item{due, seq, e})
+		seq++
+	}
 	push := func(e *core.Ev) {
 		due := e.TS
 		if p.LateRate > 0 && c.Float() < p.LateRate {
@@ -201,15 +213,18 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 			due = o1 + float64(catchupN)*catchupGap
 			catchupN++
 		}
-		heap.Push(h, item{due, seq, e})
-		seq++
+		deliver(due, e)
+		// Ground truth must match delivery: clamping can leave a late event with less than the minimum delay (down to
+		// none), and then it was not late. Cleared before the duplicate copy is taken, so the copy agrees.
+		if e.Label.DeliveredLate && p.Rate > 0 && due > p.End && p.End-e.TS < lateLo {
+			e.Label.DeliveredLate = false
+		}
 		if p.DuplicateRate > 0 && c.Float() < p.DuplicateRate {
 			dup := *e
 			dup.Label.Duplicate = true
-			// Re-delivery lands shortly after, scaled down for short streams so a run still ends on time.
+			// Re-delivery lands shortly after (up to 5% of the span for short windows); stream mode clamps it to End.
 			after := c.Uniform(0, math.Min(120, math.Max(span*0.05, 1)))
-			heap.Push(h, item{due + after, seq, &dup})
-			seq++
+			deliver(due+after, &dup)
 		}
 	}
 
