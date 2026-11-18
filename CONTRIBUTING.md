@@ -16,6 +16,7 @@ go test -race -cover ./...                   # CI gates total coverage at 90%
 go generate ./... && git diff --exit-code    # docs/cli.md, docs/label.schema.json and the README scenario table
 SIMPLE_EVENTS_BENCH=1 go test ./internal/engine -run TestTelemetryOverhead -v   # telemetry on vs off
 go test ./internal/engine -run '^$' -bench BenchmarkGenerate
+eval/accuracy/run.sh                         # accuracy against real-world references (SIMPLE_EVENTS_EVAL=1; writes eval/results/accuracy.*)
 ```
 
 `go generate` rewrites generated files. Never edit them by hand: change the code that defines them (command flags in `internal/cli`, scenarios in the source packages, the `Label` type in `internal/core`) and regenerate. `TestCommittedDocsAreFresh` catches staleness locally.

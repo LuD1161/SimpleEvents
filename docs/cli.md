@@ -28,7 +28,7 @@ simple-events generate [flags]
 | Flag | Default | Description |
 |---|---|---|
 | `-n, --count N` | `100000` | total events, scenario events included |
-| `--sources MIX` | `aws=0.7,gcp=0.3` | sources and weights, name=weight pairs separated by commas. Available: aws, gcp, github, workspace. Opt-in (not in the default mix): github, workspace |
+| `--sources MIX` | `aws=0.7,gcp=0.3` | sources and weights, name=weight pairs separated by commas. Available: aws, gcp, github, okta, workspace. Opt-in (not in the default mix): github, okta, workspace |
 | `--scenarios LIST` | `all` | all, none, or comma-separated scenario names (see `simple-events scenarios`) |
 | `--per-scenario N` | `3` | incidents per scenario |
 | `--days D` | `7` | backfill window length in days, ending at --end |
