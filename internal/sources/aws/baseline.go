@@ -127,7 +127,7 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 		var actor *Actor
 		switch who := c.Float(); {
 		case who < 0.40:
-			actor = Service(core.Pick(c, services))
+			actor = serviceActor(c, core.Pick(c, services), account)
 		case who < 0.75:
 			actor = SSO(c, core.Pick(c, w.ActivePeople), account, core.Pick(c, []string{"ReadOnlyAccess", "PowerUserAccess"}), false)
 		case who < 0.92:
@@ -237,4 +237,16 @@ func ciActor(c *core.Ctx, ts float64, account string) (*Actor, *core.Ev) {
 func wrapAssume(rec map[string]any, a *Actor, ts float64, account string, s scn) core.Ev {
 	lab := core.NewLabel(rec["eventID"].(string), Kind, core.LabelOpts{Scenario: s.scenario, Incident: s.incident, Attribution: a.Attribution, CI: true})
 	return core.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: account, Region: "us-east-1"}
+}
+
+// serviceActor is the identity of baseline traffic attributed to an AWS service principal. Auto Scaling acts as
+// an AssumedRole through its service-linked role (see AutoScaling), for reads as for writes, so one service never
+// carries two identity types. The other services keep the AWSService type: the AWS documentation says that type
+// appears when "an AWS account owned by an AWS service assumes" a role in the customer's account, and no cited
+// public record shows another shape for them. See the pull request that introduced this function for the audit.
+func serviceActor(c *core.Ctx, svc, account string) *Actor {
+	if svc == "autoscaling.amazonaws.com" {
+		return AutoScaling(c, account)
+	}
+	return Service(svc)
 }

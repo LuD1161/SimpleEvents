@@ -787,3 +787,31 @@ func TestAutoScalingScaleOutIsBaseline(t *testing.T) {
 		t.Fatal("no scale-out in 20000 baseline events")
 	}
 }
+
+// Every baseline record attributed to autoscaling.amazonaws.com, reads included, uses the one evidence-backed
+// identity (AssumedRole through the service-linked role, see AutoScaling). The other service principals keep the
+// AWSService type, which carries no role.
+func TestServiceActorIdentityPerService(t *testing.T) {
+	reads, others := 0, 0
+	for _, e := range run(t, 20000, 5, 1) {
+		id := ident(e)
+		svc, _ := id["invokedBy"].(string)
+		switch {
+		case svc == "autoscaling.amazonaws.com":
+			if id["type"] != "AssumedRole" || !strings.HasSuffix(str0(id, "arn"), ":assumed-role/AWSServiceRoleForAutoScaling/AutoScaling") {
+				t.Fatalf("Auto Scaling identity %v", id)
+			}
+			if rec(e)["readOnly"] == true {
+				reads++
+			}
+		case svc != "" && id["type"] == "AWSService":
+			others++
+			if _, ok := id["sessionContext"]; ok {
+				t.Fatalf("AWSService identity with a session: %v", id)
+			}
+		}
+	}
+	if reads == 0 || others == 0 {
+		t.Fatalf("no coverage: %d Auto Scaling reads, %d other service records", reads, others)
+	}
+}
