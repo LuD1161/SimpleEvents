@@ -168,7 +168,23 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 	case roll < 0.99:
 		return consoleLogin(c, ts, SSO(c, core.Pick(c, w.ActivePeople), account, "AdministratorAccess", true), account, "", "")
 	}
-	return change(c, ts, Service("autoscaling.amazonaws.com"), core.Pick(c, w.Res("aws_instance", world.Query{Account: account})), scn{})
+	return scaleOut(c, ts, account)
+}
+
+// scaleOut is an Auto Scaling group launching one instance: RunInstances by the service-linked role. AWS
+// documents the request parameters of RunInstances (ImageId, MinCount, MaxCount, InstanceType, SubnetId,
+// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RunInstances.html); the launch template an ASG
+// really sends is not documented as a CloudTrail shape, so none is claimed. The new instance is not in the
+// fictional world, so no resource is listed; the label is a write by a service, hence planned_in_code false.
+func scaleOut(c *core.Ctx, ts float64, account string) core.Ev {
+	id := "i-" + c.Hex(17)
+	itype := core.Pick(c, []string{"m7g.large", "c7g.xlarge", "t4g.medium"})
+	image := "ami-" + c.Hex(17)
+	return Event(c, ts, AutoScaling(c, account), Call{Source: "ec2.amazonaws.com", Name: "RunInstances", Region: core.Pick(c, world.AWSRegions), Account: account,
+		Params: map[string]any{"instancesSet": map[string]any{"items": []any{map[string]any{"imageId": image, "minCount": 1, "maxCount": 1}}},
+			"instanceType": itype, "subnetId": "subnet-" + c.Hex(17)},
+		Response: map[string]any{"reservationId": "r-" + c.Hex(17), "ownerId": account,
+			"instancesSet": map[string]any{"items": []any{map[string]any{"instanceId": id, "imageId": image, "instanceType": itype}}}}})
 }
 
 // liveSession is a baseline CI session that is still valid.

@@ -83,6 +83,20 @@ func Run(ctx context.Context, reg *core.Registry, c *core.Ctx, plan Plan, o Opti
 			return StatusInterrupted, nil
 		default:
 		}
+		if e.NoEvent {
+			if o.Pace && !sleepUntil(due, done) {
+				cnt.Iterations.Store(iters)
+				return StatusInterrupted, nil
+			}
+			if o.Labels != nil {
+				if err := o.Labels.Write(e, &e.Label); err != nil {
+					cnt.Iterations.Store(iters)
+					return fail(fmt.Errorf("write label: %w", err))
+				}
+			}
+			cnt.CountNoEvent(e.Label.NoEvent.Reason)
+			continue
+		}
 		if pending >= 0 { // time since the last sampled iteration ended = generating this event
 			cnt.GenNS += telemetry.Now() - pending
 			cnt.GenSamples++
@@ -90,17 +104,9 @@ func Run(ctx context.Context, reg *core.Registry, c *core.Ctx, plan Plan, o Opti
 		}
 		sampled := detailed && iters&telemetry.SampleMask == 0
 		iters++
-		if o.Pace {
-			if wait := time.Duration((due - float64(time.Now().UnixNano())/1e9) * 1e9); wait > 0 {
-				t := time.NewTimer(wait)
-				select {
-				case <-t.C:
-				case <-done:
-					t.Stop()
-					cnt.Iterations.Store(iters)
-					return StatusInterrupted, nil
-				}
-			}
+		if o.Pace && !sleepUntil(due, done) {
+			cnt.Iterations.Store(iters)
+			return StatusInterrupted, nil
 		}
 		var t1, t2 int64
 		if sampled {
@@ -149,4 +155,20 @@ func write(o Options, cnt *telemetry.Counters, e *core.Ev, rec any) error {
 	}
 	cnt.Count(e.Source, &e.Label)
 	return nil
+}
+
+// sleepUntil waits until the wall-clock epoch time due (stream mode). It reports false when done closed first.
+func sleepUntil(due float64, done <-chan struct{}) bool {
+	wait := time.Duration((due - float64(time.Now().UnixNano())/1e9) * 1e9)
+	if wait <= 0 {
+		return true
+	}
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-done:
+		return false
+	}
 }

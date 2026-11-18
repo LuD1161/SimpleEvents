@@ -64,6 +64,9 @@ func typeSchema(t reflect.Type, desc string) obj {
 			f := t.Field(i)
 			name, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
 			ft := f.Type
+			if opts == "omitempty" && ft.Kind() == reflect.Pointer {
+				ft = ft.Elem() // absent, never null
+			}
 			if f.Tag.Get("nullable") == "true" && ft.Kind() != reflect.Pointer {
 				ft = reflect.PointerTo(ft)
 			}

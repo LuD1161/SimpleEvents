@@ -148,6 +148,44 @@
     "derived_from": {
       "type": "string",
       "description": "Poison records: event id of the good event this was derived from."
+    },
+    "ts": {
+      "type": "string",
+      "description": "NoEvent labels only: when the change happened, RFC 3339 UTC. Labels of emitted events carry no ts: the event has its own time."
+    },
+    "no_event": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "description": "Why nothing was recorded: not_logged_by_default, not_cloud_audited, in_guest or delivery_gap."
+        },
+        "change": {
+          "type": "string",
+          "description": "What changed, in words, for example S3 PutObject."
+        },
+        "resource": {
+          "type": "string",
+          "description": "The resource that changed: an ARN, a full GCP resource name or a Kubernetes object."
+        },
+        "actor": {
+          "type": "string",
+          "description": "Who made the change (the true actor, as in attribution.value)."
+        },
+        "would_be_visible_via": {
+          "type": "string",
+          "description": "The log or setting that would have recorded the change."
+        }
+      },
+      "required": [
+        "reason",
+        "change",
+        "resource",
+        "actor",
+        "would_be_visible_via"
+      ],
+      "additionalProperties": false,
+      "description": "Present only on scenario no_event: a real change that left no audit record. There is no event, so event_id is null."
     }
   },
   "required": [

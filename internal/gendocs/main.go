@@ -12,12 +12,16 @@ import (
 
 	"github.com/LuD1161/SimpleEvents/internal/cli"
 	"github.com/LuD1161/SimpleEvents/internal/core"
+	"github.com/LuD1161/SimpleEvents/internal/noevent"
 	_ "github.com/LuD1161/SimpleEvents/internal/sources/all"
 )
 
 const (
 	begin = "<!-- BEGIN GENERATED: scenarios (go generate; do not edit) -->"
 	end   = "<!-- END GENERATED: scenarios -->"
+
+	neBegin = "<!-- BEGIN GENERATED: no-event reasons (go generate; do not edit) -->"
+	neEnd   = "<!-- END GENERATED: no-event reasons -->"
 )
 
 func main() {
@@ -47,6 +51,9 @@ func run(root string) error {
 		return err
 	}
 	out, err := ReplaceBlock(string(b), ScenarioTable(reg))
+	if err == nil {
+		out, err = replaceBetween(out, neBegin, neEnd, NoEventTable())
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", readme, err)
 	}
@@ -54,7 +61,9 @@ func run(root string) error {
 }
 
 // ReplaceBlock swaps the text between the generated-scenarios markers.
-func ReplaceBlock(doc, body string) (string, error) {
+func ReplaceBlock(doc, body string) (string, error) { return replaceBetween(doc, begin, end, body) }
+
+func replaceBetween(doc, begin, end, body string) (string, error) {
 	i, j := strings.Index(doc, begin), strings.Index(doc, end)
 	if i < 0 || j < i {
 		return "", fmt.Errorf("markers %q and %q not found", begin, end)
@@ -113,6 +122,20 @@ func CLIReference(reg *core.Registry) string {
 			}
 			fmt.Fprintf(&sb, "| `%s` | %s | %s |\n", s.Flag(), esc(def), esc(s.Help))
 		}
+	}
+	return sb.String()
+}
+
+// NoEventTable renders the README table of NoEvent reasons with the documentation behind each.
+func NoEventTable() string {
+	var sb strings.Builder
+	sb.WriteString("| Reason | What it means | Modelled as | Documentation |\n|---|---|---|---|\n")
+	for _, d := range noevent.Docs {
+		var links []string
+		for _, u := range d.Sources {
+			links = append(links, "<"+u+">")
+		}
+		fmt.Fprintf(&sb, "| `%s` | %s | %s | %s |\n", d.Reason, esc(d.Meaning), esc(d.Modelled), strings.Join(links, "<br>"))
 	}
 	return sb.String()
 }

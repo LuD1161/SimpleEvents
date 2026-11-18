@@ -10,6 +10,10 @@
 // double count, which is exactly what the exactly-once check reports.
 //
 // Poison labels (poison != "") are not logical events and are skipped on the truth side.
+//
+// NoEvent labels (no_event present, event_id null) are real changes that left no audit record. No module can see
+// them, so they are not events to find: they are left out of every metric, misses and recall included, and
+// reported apart as visibility_gap, counted by reason.
 package score
 
 import (
@@ -113,8 +117,14 @@ type Result map[string]any
 // Score compares predictions with the truth.
 func Score(truthRows []core.Label, preds []Prediction) Result {
 	truth := map[string]core.Label{}
+	gap, gapTotal := map[string]int{}, 0
 	var order []string
 	for _, t := range truthRows {
+		if t.NoEvent != nil {
+			gap[t.NoEvent.Reason]++
+			gapTotal++
+			continue
+		}
 		if t.Poison != "" || t.EventID == nil {
 			continue
 		}
@@ -257,9 +267,23 @@ func Score(truthRows []core.Label, preds []Prediction) Result {
 		"duplicates_double_counted": double,
 		"unknown_predictions":       unknown,
 		"missing_predictions":       n - len(predBy),
+		"visibility_gap":            visibilityGap(gap, gapTotal),
 	}
 	res["metrics"] = flatMetrics(res)
 	return res
+}
+
+// visibilityGap is the report of changes nothing could have seen. The by_reason map lists every known reason, so
+// a reason with no changes reads as 0 instead of being absent.
+func visibilityGap(byReason map[string]int, total int) map[string]any {
+	by := map[string]any{}
+	for _, r := range core.NoEventReasons {
+		by[r] = byReason[r]
+	}
+	for r, n := range byReason { // a reason from a newer generator is kept, not dropped
+		by[r] = n
+	}
+	return map[string]any{"total": total, "by_reason": by}
 }
 
 func set(s []string) map[string]bool {
@@ -293,6 +317,7 @@ func flatMetrics(r Result) map[string]float64 {
 	for _, k := range LowerIsBetter {
 		m[k] = float64(r[k].(int))
 	}
+	m["visibility_gap"] = float64(sub(r, "visibility_gap")["total"].(int))
 	return m
 }
 
@@ -402,6 +427,15 @@ func Render(r Result) string {
 		add("  %-*s  %7.3f %7.3f %7.3f %6d %5d %5d", dw, x.name, x.v["precision"].(float64), x.v["recall"].(float64), x.v["f1"].(float64), x.v["tp"], x.v["fp"], x.v["fn"])
 	}
 	add("")
+	if vg := sub(r, "visibility_gap"); vg["total"].(int) > 0 {
+		by := sub(vg, "by_reason")
+		var parts []string
+		for _, k := range sortedKeys(by) {
+			parts = append(parts, fmt.Sprintf("%s %d", k, by[k]))
+		}
+		add("VISIBILITY GAP  %d real changes left no audit record (not misses, not in recall): %s", vg["total"], strings.Join(parts, ", "))
+		add("")
+	}
 	add("alerts on actor_is_platform events: %d   (must be 0)", r["platform_alerts"])
 	add("duplicates double-counted:          %d   (must be 0)", r["duplicates_double_counted"])
 	return strings.Join(out, "\n")

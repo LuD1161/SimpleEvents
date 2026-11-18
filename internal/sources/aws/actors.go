@@ -137,3 +137,48 @@ func root(c *core.Ctx, account string) *Actor {
 func roleResource(account, arn string) map[string]any {
 	return map[string]any{"accountId": account, "type": "AWS::IAM::Role", "ARN": arn}
 }
+
+// autoScalingRole is the service-linked role Auto Scaling assumes in the customer's account. Its path and name
+// are in "Service-linked roles for Amazon EC2 Auto Scaling":
+// https://docs.aws.amazon.com/autoscaling/ec2/userguide/autoscaling-service-linked-role.html
+// ("named AWSServiceRoleForAutoScaling"; ARN path /aws-service-role/autoscaling.amazonaws.com/; only
+// autoscaling.amazonaws.com can assume it). The same page says service-linked roles make all of Auto Scaling's
+// API calls visible in CloudTrail.
+const autoScalingRole = "AWSServiceRoleForAutoScaling"
+
+// AutoScaling is Amazon EC2 Auto Scaling calling EC2 on a customer's behalf (a scale-out is RunInstances).
+//
+// What the AWS documentation says about such a record (CloudTrail "userIdentity element" and "record contents",
+// https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html and
+// https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html):
+//   - userIdentity.invokedBy is "the name of the AWS service that made the request ... such as Amazon EC2 Auto
+//     Scaling", and covers requests made through service-linked roles.
+//   - sourceIPAddress: "For services in AWS, only the DNS name is displayed".
+//   - userAgent: "For events originated by AWS, if CloudTrail knows which AWS service made the call, this field
+//     is the event source of the calling service". For Auto Scaling that is autoscaling.amazonaws.com.
+//   - tlsDetails "is not present if the API call was made by an AWS service on your behalf".
+//
+// What the documentation does not say, and public sources show instead: the identity type. The AWS pages do not
+// give an example record for an Auto Scaling launch. The type is AssumedRole, with the service-linked role as
+// the session issuer and the session named AutoScaling, as in a RunInstances record posted in
+// https://discuss.hashicorp.com/t/issues-with-resource-aws-eks-node-group-ec2-instance-not-launching/68455
+// (arn ...:assumed-role/AWSServiceRoleForAutoScaling/AutoScaling, invokedBy, sourceIPAddress and userAgent all
+// autoscaling.amazonaws.com, no tlsDetails), and as the Suzaku detection rules match it
+// (https://github.com/Yamato-Security/suzaku-rules/pull/88: type AssumedRole, invokedBy autoscaling.amazonaws.com,
+// issuer type Role with the service-linked-role ARN). This contradicts the type AWSService that issue
+// suggested as one option; the corpus agrees with AssumedRole, whose real records carry invokedBy. The session
+// name is the one part resting on that single community record alone.
+func AutoScaling(c *core.Ctx, account string) *Actor {
+	rid, k := roleID(c), key(c, true)
+	const svc = "autoscaling.amazonaws.com"
+	return &Actor{Kind: "service", IP: svc, UA: svc, AccessKey: k,
+		Attribution: core.Attribution{Kind: "aws_service", Value: svc, Confidence: "high"},
+		Identity: map[string]any{
+			"type": "AssumedRole", "principalId": rid + ":AutoScaling",
+			"arn":       "arn:aws:sts::" + account + ":assumed-role/" + autoScalingRole + "/AutoScaling",
+			"accountId": account, "accessKeyId": k,
+			"sessionContext": map[string]any{
+				"sessionIssuer": issuer("Role", rid, "arn:aws:iam::"+account+":role/aws-service-role/"+svc+"/"+autoScalingRole, account, autoScalingRole),
+				"attributes":    attrs("", "false")},
+			"invokedBy": svc}}
+}

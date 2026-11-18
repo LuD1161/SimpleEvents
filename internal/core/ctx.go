@@ -32,6 +32,13 @@ func NewCtx(seed int64) *Ctx {
 	}
 }
 
+// Derive returns a context with the same world and an independent RNG stream, seeded from the seed and stream.
+// Generators that must not move the main stream (so the main output stays byte-identical with and without them)
+// draw from a derived context.
+func (c *Ctx) Derive(stream uint64) *Ctx {
+	return &Ctx{Seed: c.Seed, World: c.World, RNG: rand.New(rand.NewPCG(uint64(c.Seed), stream)), Sessions: map[string]any{}}
+}
+
 // Float returns a uniform float in [0, 1).
 func (c *Ctx) Float() float64 { return c.RNG.Float64() }
 

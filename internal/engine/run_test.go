@@ -162,3 +162,94 @@ func TestRunInterruptedAndPaced(t *testing.T) {
 	}
 	_ = strings.Contains
 }
+
+// NoEvent changes are label-only: the emitted events are the same whatever the rate, the output sink never sees
+// a NoEvent, and the labels stream holds them in time order among the other labels.
+func TestRunNoEventsAreLabelOnlyAndLeaveTheEventsAlone(t *testing.T) {
+	off, offLabels := &memSink{}, &memSink{}
+	if st, err := Run(context.Background(), registry(), core.NewCtx(2), small(400), Options{Sink: off, Labels: offLabels}); st != StatusOK || err != nil {
+		t.Fatal(st, err)
+	}
+	p := small(400)
+	p.NoEventRate = 0.05
+	on, onLabels := &memSink{}, &memSink{}
+	cnt := telemetry.NewCounters(false)
+	if st, err := Run(context.Background(), registry(), core.NewCtx(2), p, Options{Sink: on, Labels: onLabels, Counters: cnt}); st != StatusOK || err != nil {
+		t.Fatal(st, err)
+	}
+	if fmt.Sprint(on.recs) != fmt.Sprint(off.recs) {
+		t.Fatal("--no-events changed the emitted events")
+	}
+	if cnt.Events.Load() != 400 || cnt.Iterations.Load() != 400 || cnt.NoEvents.Load() != 20 {
+		t.Fatalf("events %d iterations %d no-events %d", cnt.Events.Load(), cnt.Iterations.Load(), cnt.NoEvents.Load())
+	}
+	byReason := int64(0)
+	for _, n := range cnt.ByNoEvent {
+		byReason += n
+	}
+	if byReason != 20 || len(onLabels.recs) != len(offLabels.recs)+20 {
+		t.Fatalf("by reason %v, labels %d vs %d", cnt.ByNoEvent, len(onLabels.recs), len(offLabels.recs))
+	}
+	var withoutNo []string
+	var noTS []string
+	for _, r := range onLabels.recs {
+		l := r.(*core.Label)
+		if l.NoEvent == nil {
+			withoutNo = append(withoutNo, *l.EventID)
+			continue
+		}
+		if l.DeliveredLate || l.Duplicate {
+			t.Fatal("a NoEvent label must never be late or duplicated")
+		}
+		noTS = append(noTS, l.TS)
+	}
+	for i, r := range offLabels.recs {
+		if *r.(*core.Label).EventID != withoutNo[i] {
+			t.Fatal("the other labels changed or moved")
+		}
+	}
+	if len(noTS) != 20 || !sortedStrings(noTS) {
+		t.Fatalf("NoEvent labels must be in time order: %v", noTS)
+	}
+	// Without a labels sink they are generated, counted and dropped.
+	c2 := telemetry.NewCounters(false)
+	if _, err := Run(context.Background(), registry(), core.NewCtx(2), p, Options{Sink: &memSink{}, Counters: c2}); err != nil || c2.NoEvents.Load() != 20 {
+		t.Fatal(err, c2.NoEvents.Load())
+	}
+	// A failing labels sink surfaces on a NoEvent label too.
+	if st, err := Run(context.Background(), registry(), core.NewCtx(2), Plan{Count: 1, Start: end - 3600, End: end, Mix: []core.Weighted{mix("a", 1)}, NoEventRate: 50},
+		Options{Sink: &memSink{}, Labels: &memSink{failAt: 3, failErr: errors.New("x")}}); st != StatusError || err == nil {
+		t.Fatal(st, err)
+	}
+}
+
+func sortedStrings(s []string) bool {
+	for i := 1; i < len(s); i++ {
+		if s[i] < s[i-1] {
+			return false
+		}
+	}
+	return true
+}
+
+func TestRunPacesAndInterruptsNoEventLabels(t *testing.T) {
+	start := float64(time.Now().UnixNano()) / 1e9
+	p := Plan{Count: 20, Start: start, End: start + 0.1, Mix: []core.Weighted{mix("a", 1)}, Rate: 200, NoEventRate: 1}
+	labels := &memSink{}
+	t0 := time.Now()
+	if st, err := Run(context.Background(), registry(), core.NewCtx(1), p, Options{Sink: &memSink{}, Labels: labels, Pace: true}); st != StatusOK || err != nil {
+		t.Fatal(st, err)
+	}
+	if len(labels.recs) != 40 || time.Since(t0) < 60*time.Millisecond {
+		t.Fatalf("%d labels in %v", len(labels.recs), time.Since(t0))
+	}
+	// Cancelled while waiting for a NoEvent label that is due far in the future.
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	far := float64(time.Now().UnixNano())/1e9 + 3600
+	slow := Plan{Count: 1, Start: far, End: far + 10, Mix: []core.Weighted{mix("a", 1)}, Rate: 0.5, NoEventRate: 50}
+	t0 = time.Now()
+	if st, _ := Run(ctx, registry(), core.NewCtx(1), slow, Options{Sink: &memSink{}, Labels: &memSink{}, Pace: true}); st != StatusInterrupted || time.Since(t0) > 2*time.Second {
+		t.Fatalf("status %s after %v", st, time.Since(t0))
+	}
+}

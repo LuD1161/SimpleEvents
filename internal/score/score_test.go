@@ -176,3 +176,54 @@ func TestReadAndRender(t *testing.T) {
 		}
 	}
 }
+
+// NoEvent labels are real changes no log shows. They are reported as a visibility gap by reason and must not
+// move any other number: not the event count, not misses, not recall.
+func TestVisibilityGapIsReportedApartAndNeverAMiss(t *testing.T) {
+	rows := truth()
+	base := Score(rows, perfect(rows))
+	gaps := []core.Label{
+		core.NewNoEventLabel("aws.cloudtrail", 1, core.NoEvent{Reason: core.ReasonNotLoggedByDefault, Change: "S3 PutObject"},
+			core.LabelOpts{Write: true, Attribution: core.Attribution{Kind: "person", Value: "a@example.com", Confidence: "high"}}),
+		core.NewNoEventLabel("kubernetes.audit", 2, core.NoEvent{Reason: core.ReasonNotCloudAudited, Change: "scale"},
+			core.LabelOpts{Write: true, Attribution: core.Attribution{Kind: "service", Value: "horizontal-pod-autoscaler", Confidence: "high"}}),
+		core.NewNoEventLabel("aws.cloudtrail", 3, core.NoEvent{Reason: core.ReasonNotLoggedByDefault, Change: "S3 GetObject"}, core.LabelOpts{}),
+	}
+	with := Score(append(append([]core.Label{}, rows...), gaps...), perfect(rows)) // the module saw every event there is
+	vg := with["visibility_gap"].(map[string]any)
+	by := vg["by_reason"].(map[string]any)
+	if vg["total"] != 3 || by[core.ReasonNotLoggedByDefault] != 2 || by[core.ReasonNotCloudAudited] != 1 || by[core.ReasonInGuest] != 0 || by[core.ReasonDeliveryGap] != 0 {
+		t.Fatalf("visibility_gap = %v", vg)
+	}
+	if base["visibility_gap"].(map[string]any)["total"] != 0 {
+		t.Fatalf("no NoEvent labels, no gap: %v", base["visibility_gap"])
+	}
+	for _, k := range []string{"events", "missing_predictions", "unknown_predictions"} {
+		if with[k] != base[k] {
+			t.Errorf("%s moved from %v to %v: a visibility gap is not an event", k, base[k], with[k])
+		}
+	}
+	for k, v := range metrics(base) {
+		if k == "visibility_gap" {
+			continue
+		}
+		if metrics(with)[k] != v {
+			t.Errorf("metric %s moved from %v to %v", k, v, metrics(with)[k])
+		}
+	}
+	if metrics(with)["visibility_gap"] != 3 || metrics(with)["detection_recall"] != 1 {
+		t.Fatalf("metrics %v", metrics(with))
+	}
+	out := Render(with)
+	if !strings.Contains(out, "VISIBILITY GAP  3 real changes left no audit record") || !strings.Contains(out, "not_logged_by_default 2") {
+		t.Fatalf("report lacks the gap:\n%s", out)
+	}
+	if strings.Contains(Render(base), "VISIBILITY GAP") {
+		t.Fatal("no gap, no line")
+	}
+	// An unknown reason from a newer generator is kept, not dropped.
+	x := Score([]core.Label{core.NewNoEventLabel("x", 1, core.NoEvent{Reason: "future_reason"}, core.LabelOpts{})}, nil)
+	if x["visibility_gap"].(map[string]any)["by_reason"].(map[string]any)["future_reason"] != 1 {
+		t.Fatalf("%v", x["visibility_gap"])
+	}
+}

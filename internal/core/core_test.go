@@ -181,3 +181,66 @@ func TestRegistry(t *testing.T) {
 	}()
 	r.Register(fakeSource{"a", "other"})
 }
+
+func TestNoEventLabel(t *testing.T) {
+	attr := Attribution{Kind: "person", Value: "a@example.com", Confidence: "high"}
+	l := NewNoEventLabel("aws.cloudtrail", 1_793_491_200.5, NoEvent{Reason: ReasonInGuest, Change: "c", Resource: "r", Actor: "a@example.com", WouldBeVisibleVia: "v"},
+		LabelOpts{Write: true, Managed: true, CI: true, Scenario: "x", Incident: "x-1", Story: "s", Detections: []string{"d"}, Attribution: attr})
+	if l.EventID != nil || l.Scenario != NoEventScenario || l.Incident != nil || l.Story != nil || len(l.Detections) != 0 {
+		t.Fatalf("%+v", l)
+	}
+	if l.TS != "2026-11-01T00:00:00.500000Z" || l.NoEvent.Reason != ReasonInGuest || l.Attribution.Value != "a@example.com" || !*l.Write || !*l.PlannedInCode {
+		t.Fatalf("%+v", l)
+	}
+	b, _ := json.Marshal(l)
+	for _, want := range []string{`"event_id":null`, `"scenario":"no_event"`, `"ts":"2026-11-01T00:00:00.500000Z"`, `"no_event":{"reason":"in_guest"`, `"would_be_visible_via":"v"`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("label lacks %s: %s", want, b)
+		}
+	}
+	// An ordinary label is unchanged: no ts, no no_event.
+	n, _ := json.Marshal(NewLabel("e", "s", LabelOpts{}))
+	if strings.Contains(string(n), "no_event") || strings.Contains(string(n), `"ts"`) {
+		t.Fatalf("ordinary label grew fields: %s", n)
+	}
+}
+
+func TestSchemaNoEventIsAnOptionalObject(t *testing.T) {
+	b, err := LabelSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Required   []string
+		Properties map[string]struct {
+			Type       any
+			Required   []string
+			Properties map[string]any
+		}
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	ne := doc.Properties["no_event"]
+	if ne.Type != "object" || len(ne.Required) != 5 || ne.Properties["would_be_visible_via"] == nil || doc.Properties["ts"].Type != "string" {
+		t.Fatalf("%+v", ne)
+	}
+	for _, r := range doc.Required {
+		if r == "no_event" || r == "ts" {
+			t.Fatalf("%s must be optional", r)
+		}
+	}
+}
+
+func TestDeriveIsIndependent(t *testing.T) {
+	c := NewCtx(9)
+	d := c.Derive(1)
+	first := NewCtx(9).Float()
+	d.Float()
+	if c.Float() != first || d.World != c.World || d.Seed != 9 {
+		t.Fatal("a derived context must not touch the parent stream")
+	}
+	if NewCtx(9).Derive(1).Float() != NewCtx(9).Derive(1).Float() || NewCtx(9).Derive(1).Float() == NewCtx(9).Derive(2).Float() {
+		t.Fatal("derive is deterministic per stream")
+	}
+}

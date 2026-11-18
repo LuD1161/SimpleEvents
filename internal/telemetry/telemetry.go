@@ -43,11 +43,13 @@ type Counters struct {
 	Duplicates atomic.Int64
 	Late       atomic.Int64
 	Iterations atomic.Int64 // loop iterations = good events yielded by the engine
+	NoEvents   atomic.Int64 // label-only NoEvent changes: not in Events, nothing was written to the output
 
 	ByScenario  map[string]int64
 	BySource    map[string]int64
 	ByDetection map[string]int64
 	ByPoison    map[string]int64
+	ByNoEvent   map[string]int64 // NoEvent changes by reason
 
 	Samples    int64 // sampled iterations (rendering and sink phases)
 	GenSamples int64 // sampled generation gaps
@@ -59,7 +61,7 @@ type Counters struct {
 // NewCounters returns empty counters.
 func NewCounters(detailed bool) *Counters {
 	return &Counters{Detailed: detailed, ByScenario: map[string]int64{}, BySource: map[string]int64{},
-		ByDetection: map[string]int64{}, ByPoison: map[string]int64{}}
+		ByDetection: map[string]int64{}, ByPoison: map[string]int64{}, ByNoEvent: map[string]int64{}}
 }
 
 // Count records one emitted event.
@@ -84,6 +86,13 @@ func (c *Counters) Count(source string, l *core.Label) {
 	}
 }
 
+// CountNoEvent records one NoEvent label. It runs for every such label, detailed or not: the reasons are the
+// point of the counter, and a map increment is as cheap as the per-event counts.
+func (c *Counters) CountNoEvent(reason string) {
+	c.NoEvents.Add(1)
+	c.ByNoEvent[reason]++
+}
+
 // Summary is the stderr line, derived from the same counters.
 func (c *Counters) Summary(d time.Duration, nScenarios int, poison bool) string {
 	sec := max(d.Seconds(), 1e-6)
@@ -97,6 +106,9 @@ func (c *Counters) Summary(d time.Duration, nScenarios int, poison bool) string 
 	s := fmt.Sprintf("simple-events: %s events in %.1fs (%s/s); %s from %d scenarios", Comma(n), sec, Comma(int64(float64(n)/sec)), Comma(scen), nScenarios)
 	if poison {
 		s += ", " + Comma(c.ByScenario["poison"]) + " poison"
+	}
+	if ne := c.NoEvents.Load(); ne > 0 {
+		s += "; " + Comma(ne) + " no-event labels"
 	}
 	return s
 }
@@ -163,6 +175,8 @@ type CountsDoc struct {
 	ByPoisonClass  map[string]int64 `json:"by_poison_class"`
 	Duplicates     int64            `json:"duplicates"`
 	LateDeliveries int64            `json:"late_deliveries"`
+	NoEvents       int64            `json:"no_events"`
+	NoEventReasons map[string]int64 `json:"no_events_by_reason"`
 }
 
 type BytesDoc struct {
@@ -219,7 +233,7 @@ func (c *Counters) Build(in Inputs, status string, wall, cpu time.Duration, even
 		},
 		Throughput: Throughput{EventsPerSecond: float64(int64(float64(n)/max(wall.Seconds(), 1e-6)*10)) / 10},
 		Counts: CountsDoc{Events: n, BySource: c.BySource, ByScenario: c.ByScenario, ByDetection: c.ByDetection,
-			ByPoisonClass: c.ByPoison, Duplicates: c.Duplicates.Load(), LateDeliveries: c.Late.Load()},
+			ByPoisonClass: c.ByPoison, Duplicates: c.Duplicates.Load(), LateDeliveries: c.Late.Load(), NoEvents: c.NoEvents.Load(), NoEventReasons: c.ByNoEvent},
 		Bytes: BytesDoc{eventBytes, labelBytes},
 	}
 }

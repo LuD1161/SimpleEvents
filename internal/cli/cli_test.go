@@ -496,3 +496,71 @@ func TestGenerateAWSFormatsAndBucketLayout(t *testing.T) {
 		t.Fatal("no CloudTrail files in the bucket layout")
 	}
 }
+
+// --no-events only adds label lines: the output is byte-identical with and without it, the other labels are
+// untouched, and the NoEvent labels land in time order among them.
+func TestGenerateNoEvents(t *testing.T) {
+	dir := t.TempDir()
+	off, on := filepath.Join(dir, "off.jsonl"), filepath.Join(dir, "on.jsonl")
+	tel := filepath.Join(dir, "t.json")
+	args := []string{"-n", "1000", "--seed", "4", "--duplicates", "0.02", "--late", "0.03"}
+	a := gen(t, append(args, "--labels", off)...)
+	b := gen(t, append(args, "--labels", on, "--no-events", "0.02", "--telemetry", tel)...)
+	if a.code != 0 || b.code != 0 {
+		t.Fatal(a, b)
+	}
+	if a.out != b.out {
+		t.Fatal("--no-events changed the emitted events")
+	}
+	if !strings.Contains(b.err, "20 no-event labels") || strings.Contains(a.err, "no-event") {
+		t.Fatalf("summary: %q / %q", b.err, a.err)
+	}
+	offB, _ := os.ReadFile(off)
+	onB, _ := os.ReadFile(on)
+	var rest, noev []string
+	lastTS := ""
+	for _, l := range lines(string(onB)) {
+		var m struct {
+			Scenario string `json:"scenario"`
+			TS       string `json:"ts"`
+			EventID  *string
+		}
+		if err := json.Unmarshal([]byte(l), &m); err != nil {
+			t.Fatal(err)
+		}
+		if m.Scenario != "no_event" {
+			if strings.Contains(l, `"no_event"`) || strings.Contains(l, `"ts"`) {
+				t.Fatalf("an event label grew no_event or ts: %s", l)
+			}
+			rest = append(rest, l)
+			continue
+		}
+		if m.EventID != nil || m.TS == "" || m.TS < lastTS || !strings.Contains(l, `"event_id":null`) {
+			t.Fatalf("bad NoEvent label (null event id, ts in order): %s", l)
+		}
+		lastTS = m.TS
+		noev = append(noev, l)
+	}
+	if len(noev) != 20 || strings.Join(rest, "\n")+"\n" != string(offB) {
+		t.Fatalf("%d no-event labels; the remaining labels must equal the run without the flag", len(noev))
+	}
+	var doc struct {
+		Counts struct {
+			Events  int64            `json:"events"`
+			NoEvent int64            `json:"no_events"`
+			Reasons map[string]int64 `json:"no_events_by_reason"`
+		}
+	}
+	tb, _ := os.ReadFile(tel)
+	if err := json.Unmarshal(tb, &doc); err != nil || doc.Counts.NoEvent != 20 || len(doc.Counts.Reasons) == 0 || doc.Counts.Events != int64(len(lines(b.out))) {
+		t.Fatalf("telemetry %s (%v)", tb, err)
+	}
+
+	// Errors: it needs a labels file and a non-negative rate.
+	if r := gen(t, "-n", "10", "--no-events", "0.1"); r.code == 0 || !strings.Contains(r.err, "--no-events needs --labels") {
+		t.Fatalf("%+v", r)
+	}
+	if r := gen(t, "-n", "10", "--no-events", "-1", "--labels", off); r.code == 0 {
+		t.Fatalf("%+v", r)
+	}
+}

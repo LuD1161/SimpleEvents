@@ -26,6 +26,7 @@ type genOpts struct {
 	start, end               string
 	rate                     float64
 	duplicates, late, poison float64
+	noEvents                 float64
 	profile                  string
 	outageMinutes            float64
 	format, out, layout      string
@@ -71,6 +72,7 @@ func newGenerate(env *Env) *Command {
 		{"duplicates", "", "F", "0.001", "fraction of events delivered twice"},
 		{"late", "", "F", "0.01", "fraction of events delivered 1-15 minutes late"},
 		{"poison", "", "RATE", "0", "extra labelled poison records per good event, e.g. 0.01 (0 = none)"},
+		{"no-events", "", "RATE", "0", "extra label-only records per emitted event for real changes that leave no audit record, e.g. 0.01 (0 = none). They appear in --labels only, never in the output; needs --labels. See README: Changes with no event"},
 		{"profile", "", "NAME", "steady", "delivery profile: steady, spiky (3-5 bursts at 10-50x rate) or outage (no deliveries for --outage-minutes, then the backlog floods out)"},
 		{"outage-minutes", "", "M", "10", "outage length for --profile outage"},
 		{"format", "", "NAME", "raw", "record shape for sources that offer several: raw, eventbridge or lookup (AWS)"},
@@ -97,6 +99,7 @@ func newGenerate(env *Env) *Command {
 		fs.Float64Var(&o.duplicates, "duplicates", 0.001, "")
 		fs.Float64Var(&o.late, "late", 0.01, "")
 		fs.Float64Var(&o.poison, "poison", 0, "")
+		fs.Float64Var(&o.noEvents, "no-events", 0, "")
 		fs.StringVar(&o.profile, "profile", "steady", "")
 		fs.Float64Var(&o.outageMinutes, "outage-minutes", 10, "")
 		fs.StringVar(&o.format, "format", "raw", "")
@@ -194,7 +197,7 @@ func buildPlan(env *Env, o *genOpts, now time.Time) (engine.Plan, []core.Weighte
 	if o.layout != "jsonl" && o.layout != "bucket" {
 		return zero, nil, 0, fmt.Errorf("--layout must be jsonl or bucket")
 	}
-	if o.count < 0 || o.perScenario < 0 || o.duplicates < 0 || o.late < 0 || o.poison < 0 || o.rate < 0 {
+	if o.count < 0 || o.perScenario < 0 || o.duplicates < 0 || o.late < 0 || o.poison < 0 || o.noEvents < 0 || o.rate < 0 {
 		return zero, nil, 0, fmt.Errorf("counts and rates must not be negative")
 	}
 	var start, end float64
@@ -219,11 +222,14 @@ func buildPlan(env *Env, o *genOpts, now time.Time) (engine.Plan, []core.Weighte
 			}
 		}
 	}
+	if o.noEvents > 0 && o.labels == "" {
+		return zero, nil, 0, fmt.Errorf("--no-events needs --labels: NoEvent changes are written to the labels stream only")
+	}
 	if o.poison > 0 && (o.layout == "bucket" || o.format != "raw") {
 		return zero, nil, 0, fmt.Errorf("--poison needs --format raw and the jsonl layout: bucket files and envelopes can't carry invalid lines")
 	}
 	return engine.Plan{Count: o.count, Start: start, End: end, Mix: mix, Scenarios: names, PerScenario: o.perScenario,
-		DuplicateRate: o.duplicates, LateRate: o.late, Rate: o.rate, Profile: o.profile, OutageMinutes: o.outageMinutes}, mix, len(names), nil
+		DuplicateRate: o.duplicates, LateRate: o.late, Rate: o.rate, Profile: o.profile, OutageMinutes: o.outageMinutes, NoEventRate: o.noEvents}, mix, len(names), nil
 }
 
 func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {

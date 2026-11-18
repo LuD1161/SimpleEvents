@@ -13,6 +13,7 @@ import (
 	"sort"
 
 	"github.com/LuD1161/SimpleEvents/internal/core"
+	"github.com/LuD1161/SimpleEvents/internal/noevent"
 )
 
 // Plan says what to generate.
@@ -27,6 +28,9 @@ type Plan struct {
 	Rate          float64 // events per second for stream mode; 0 = backfill
 	Profile       string  // steady | spiky | outage (delivery timing only; labels unchanged)
 	OutageMinutes float64
+	// NoEventRate adds label-only NoEvent changes: about NoEventRate per emitted event (0 = none). They draw from
+	// their own RNG stream, so every emitted event is identical whatever the rate.
+	NoEventRate float64
 }
 
 // Profiles lists the valid Plan.Profile values.
@@ -256,6 +260,15 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 	}
 	for _, e := range injected {
 		push(e)
+	}
+	// NoEvent changes skip push: they are never late, duplicated or held back by an outage, because nothing is
+	// delivered. That is also what keeps a delivery_gap from double counting with late or duplicate delivery.
+	if n := noevent.Count(p.NoEventRate, p.Count); n > 0 {
+		noEvs := noevent.Events(c.Derive(noevent.Stream), n, p.Start, p.End)
+		for i := range noEvs {
+			heap.Push(h, item{noEvs[i].TS, seq, &noEvs[i]})
+			seq++
+		}
 	}
 
 	return func(yield func(float64, *core.Ev) bool) {

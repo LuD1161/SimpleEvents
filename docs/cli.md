@@ -38,6 +38,7 @@ simple-events generate [flags]
 | `--duplicates F` | `0.001` | fraction of events delivered twice |
 | `--late F` | `0.01` | fraction of events delivered 1-15 minutes late |
 | `--poison RATE` | `0` | extra labelled poison records per good event, e.g. 0.01 (0 = none) |
+| `--no-events RATE` | `0` | extra label-only records per emitted event for real changes that leave no audit record, e.g. 0.01 (0 = none). They appear in --labels only, never in the output; needs --labels. See README: Changes with no event |
 | `--profile NAME` | `steady` | delivery profile: steady, spiky (3-5 bursts at 10-50x rate) or outage (no deliveries for --outage-minutes, then the backlog floods out) |
 | `--outage-minutes M` | `10` | outage length for --profile outage |
 | `--format NAME` | `raw` | record shape for sources that offer several: raw, eventbridge or lookup (AWS) |

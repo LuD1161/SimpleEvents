@@ -746,3 +746,44 @@ func TestConsoleTLSDetailsMatchRealRecords(t *testing.T) {
 		t.Fatalf("no coverage: %d sign-ins, %d console calls", logins, consoleCalls)
 	}
 }
+
+// An Auto Scaling scale-out is logged: RunInstances through the service-linked role, invokedBy and the calling
+// service as source address and user agent, and no tlsDetails (CloudTrail "record contents" and "userIdentity
+// element"; see AutoScaling). It is baseline traffic, not a NoEvent.
+func TestAutoScalingScaleOutIsBaseline(t *testing.T) {
+	n := 0
+	for _, e := range run(t, 20000, 3, 1) {
+		r := rec(e)
+		id := ident(e)
+		if id["invokedBy"] != "autoscaling.amazonaws.com" || r["eventSource"] != "ec2.amazonaws.com" || r["readOnly"] == true {
+			continue
+		}
+		n++
+		sc, _ := id["sessionContext"].(map[string]any)
+		si, _ := sc["sessionIssuer"].(map[string]any)
+		if r["eventName"] != "RunInstances" || id["type"] != "AssumedRole" || si["type"] != "Role" || si["userName"] != "AWSServiceRoleForAutoScaling" ||
+			!strings.HasPrefix(str0(si, "arn"), "arn:aws:iam::"+str0(r, "recipientAccountId")+":role/aws-service-role/autoscaling.amazonaws.com/AWSServiceRoleForAutoScaling") ||
+			!strings.HasSuffix(str0(id, "arn"), ":assumed-role/AWSServiceRoleForAutoScaling/AutoScaling") {
+			t.Fatalf("identity %v", id)
+		}
+		if r["sourceIPAddress"] != "autoscaling.amazonaws.com" || r["userAgent"] != "autoscaling.amazonaws.com" {
+			t.Fatalf("source %v agent %v", r["sourceIPAddress"], r["userAgent"])
+		}
+		if _, ok := r["tlsDetails"]; ok {
+			t.Fatal("a call made by an AWS service has no tlsDetails")
+		}
+		items := r["requestParameters"].(map[string]any)["instancesSet"].(map[string]any)["items"].([]any)
+		out := r["responseElements"].(map[string]any)["instancesSet"].(map[string]any)["items"].([]any)
+		if len(items) != 1 || len(out) != 1 || !strings.HasPrefix(str0(out[0].(map[string]any), "instanceId"), "i-") {
+			t.Fatalf("request %v response %v", items, out)
+		}
+		l := e.Label
+		if l.Attribution.Kind != "aws_service" || l.Attribution.Value != "autoscaling.amazonaws.com" || l.Attribution.Confidence != "high" ||
+			l.Write == nil || !*l.Write || l.PlannedInCode == nil || *l.PlannedInCode || l.Clickops || l.ActorIsPlatform || l.Scenario != "baseline" {
+			t.Fatalf("label %+v", l)
+		}
+	}
+	if n == 0 {
+		t.Fatal("no scale-out in 20000 baseline events")
+	}
+}

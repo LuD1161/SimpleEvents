@@ -22,6 +22,9 @@ type Ev struct {
 	Account string // AWS account id / GCP project id (bucket layouts)
 	Region  string
 	Log     string // log stream within the source (GCP audit log name); bucket layouts only
+	// NoEvent marks a change that left no audit record: only Label is written (to the labels stream), there is no
+	// output line, and Record is nil.
+	NoEvent bool
 }
 
 // Scenario is a labelled incident a source (or a story spanning sources) can inject.

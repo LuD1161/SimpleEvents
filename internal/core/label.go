@@ -56,6 +56,8 @@ type Label struct {
 	Duplicate       bool         `json:"duplicate,omitempty" desc:"A second delivery of an event already emitted."`
 	Poison          string       `json:"poison,omitempty" desc:"Poison class of an injected bad record."`
 	DerivedFrom     string       `json:"derived_from,omitempty" desc:"Poison records: event id of the good event this was derived from."`
+	TS              string       `json:"ts,omitempty" desc:"NoEvent labels only: when the change happened, RFC 3339 UTC. Labels of emitted events carry no ts: the event has its own time."`
+	NoEvent         *NoEvent     `json:"no_event,omitempty" desc:"Present only on scenario no_event: a real change that left no audit record. There is no event, so event_id is null."`
 }
 
 // LabelOpts are the inputs of NewLabel.
@@ -95,5 +97,43 @@ func NewLabel(eventID, source string, o LabelOpts) Label {
 		p := o.Managed && o.CI
 		l.PlannedInCode = &p
 	}
+	return l
+}
+
+// NoEvent reasons: why a real change left nothing a log consumer could see. The README table "Changes with no
+// event" cites the public documentation behind each one.
+const (
+	ReasonNotLoggedByDefault = "not_logged_by_default"
+	ReasonNotCloudAudited    = "not_cloud_audited"
+	ReasonInGuest            = "in_guest"
+	ReasonDeliveryGap        = "delivery_gap"
+)
+
+// NoEventReasons lists the valid NoEvent.Reason values in documentation order.
+var NoEventReasons = []string{ReasonNotLoggedByDefault, ReasonNotCloudAudited, ReasonInGuest, ReasonDeliveryGap}
+
+// NoEventScenario is the Label.Scenario of a change that left no audit record.
+const NoEventScenario = "no_event"
+
+// NoEvent describes a real change that produced no event a SIEM could see. Such a change can never be detected,
+// so a scorer reports it as a visibility gap instead of a miss.
+type NoEvent struct {
+	Reason            string `json:"reason" desc:"Why nothing was recorded: not_logged_by_default, not_cloud_audited, in_guest or delivery_gap."`
+	Change            string `json:"change" desc:"What changed, in words, for example S3 PutObject."`
+	Resource          string `json:"resource" desc:"The resource that changed: an ARN, a full GCP resource name or a Kubernetes object."`
+	Actor             string `json:"actor" desc:"Who made the change (the true actor, as in attribution.value)."`
+	WouldBeVisibleVia string `json:"would_be_visible_via" desc:"The log or setting that would have recorded the change."`
+}
+
+// NewNoEventLabel builds the label of a change that left no audit record. It follows NewLabel's rules for
+// write, planned_in_code and clickops, then drops the event id (there is no event), sets scenario no_event and
+// stamps ts. source is the source that would have recorded the change had it been logged. o.Attribution is the
+// true actor; detections are always empty, since nothing can be detected.
+func NewNoEventLabel(source string, ts float64, ne NoEvent, o LabelOpts) Label {
+	o.Scenario, o.Incident, o.Story, o.Detections = NoEventScenario, "", "", nil
+	l := NewLabel("", source, o)
+	l.EventID = nil
+	l.TS = ISO(ts, true)
+	l.NoEvent = &ne
 	return l
 }
