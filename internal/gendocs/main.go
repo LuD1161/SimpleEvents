@@ -38,6 +38,12 @@ func run(root string) error {
 	if err := os.WriteFile(filepath.Join(root, "docs", "cli.md"), []byte(CLIReference(reg)), 0o644); err != nil {
 		return err
 	}
+	if err := CatalogCoverage(reg); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(root, "docs", "events.md"), []byte(EventsDoc(reg)), 0o644); err != nil {
+		return err
+	}
 	schema, err := core.LabelSchema()
 	if err != nil {
 		return err

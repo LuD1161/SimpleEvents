@@ -20,6 +20,24 @@ func TestReplaceBlock(t *testing.T) {
 	}
 }
 
+// The event catalog must cover exactly what the sources emit: a new event without a documented row, or a row
+// for an event nothing emits anymore, is a generation failure (and so a CI failure).
+func TestCatalogCoversEmissions(t *testing.T) {
+	if err := CatalogCoverage(core.Default); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEventsDocRenders(t *testing.T) {
+	doc := EventsDoc(core.Default)
+	for _, want := range []string{"# Event catalog", "AWS CloudTrail", "Okta System Log", "`user.session.start`",
+		"Transitive events", "sessionCredentialFromConsole"} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("events doc lacks %q", want)
+		}
+	}
+}
+
 func TestRendering(t *testing.T) {
 	tbl := ScenarioTable(core.Default)
 	for _, want := range []string{"| `clickops_managed_resource` | `aws.cloudtrail` |", "`unplanned_change_managed_resource`", "Stratus `aws.exposure.public-bucket`, ATT&CK T1530"} {
