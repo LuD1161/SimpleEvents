@@ -21,7 +21,7 @@ type Actor struct {
 	Identity    map[string]any
 	IP, UA      string
 	Attribution core.Attribution
-	Console     bool // a console session: the record gets sessionCredentialFromConsole and no tlsDetails
+	Console     bool // a console session: API calls get sessionCredentialFromConsole and no tlsDetails; sign-in records get tlsDetails (see record)
 	AccessKey   string
 	started     string // when the session began; stamped on first use when the identity has no creationDate yet
 }
@@ -46,7 +46,7 @@ func issuer(typ, principalID, arn, account, name string) map[string]any {
 }
 
 // SSO is a person signed in through IAM Identity Center with a permission set. console selects the browser
-// session (no tlsDetails, sessionCredentialFromConsole) over the CLI.
+// session (API calls: sessionCredentialFromConsole, no tlsDetails) over the CLI.
 func SSO(c *core.Ctx, person world.Person, account, permset string, console bool) *Actor {
 	role := "AWSReservedSSO_" + permset + "_" + world.PermissionSets[permset]
 	rid, k := roleID(c), key(c, true)

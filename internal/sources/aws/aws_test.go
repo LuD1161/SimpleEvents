@@ -217,6 +217,9 @@ func TestClickopsAndConsole(t *testing.T) {
 	}
 	var clicks int
 	for _, e := range evs {
+		if rec(e)["eventType"] == "AwsConsoleSignIn" {
+			continue // sign-ins carry tlsDetails and no flag: see TestConsoleTLSDetailsMatchRealRecords
+		}
 		if rec(e)["sessionCredentialFromConsole"] != "true" {
 			t.Fatal("console session without the flag")
 		}
@@ -708,5 +711,38 @@ func TestEverySessionHasACreationDate(t *testing.T) {
 	}
 	if sessions == 0 {
 		t.Fatal("no session records")
+	}
+}
+
+// TestConsoleTLSDetailsMatchRealRecords pins tlsDetails to the evidence: AWS's record-contents page says an event
+// with sessionCredentialFromConsole=true carries tlsDetails only when an external client made the call, and its
+// sign-in examples all carry tlsDetails with a signin.aws.amazon.com host and no sessionCredentialFromConsole.
+// The shapes corpus agrees for API calls: 14 of its 17 flagged records have no tlsDetails (console_flag).
+func TestConsoleTLSDetailsMatchRealRecords(t *testing.T) {
+	var logins, consoleCalls int
+	for _, e := range run(t, 8000, 1, 3) {
+		r := rec(e)
+		tls, has := r["tlsDetails"].(map[string]any)
+		switch r["eventType"] {
+		case "AwsConsoleSignIn":
+			logins++
+			if !has || tls["clientProvidedHostHeader"] != "signin.aws.amazon.com" ||
+				tls["tlsVersion"] != "TLSv1.3" || tls["cipherSuite"] != "TLS_AES_128_GCM_SHA256" {
+				t.Fatalf("sign-in %v tlsDetails %v", r["eventName"], r["tlsDetails"])
+			}
+			if _, flagged := r["sessionCredentialFromConsole"]; flagged {
+				t.Fatalf("sign-in %v carries sessionCredentialFromConsole", r["eventName"])
+			}
+		default:
+			if r["sessionCredentialFromConsole"] == "true" {
+				consoleCalls++
+				if has {
+					t.Fatalf("console API call %v has tlsDetails", r["eventName"])
+				}
+			}
+		}
+	}
+	if logins == 0 || consoleCalls == 0 {
+		t.Fatalf("no coverage: %d sign-ins, %d console calls", logins, consoleCalls)
 	}
 }

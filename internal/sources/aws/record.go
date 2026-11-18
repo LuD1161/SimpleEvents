@@ -62,15 +62,28 @@ func record(c *core.Ctx, ts float64, a *Actor, k *Call) map[string]any {
 	for ek, v := range k.Extra { // order does not matter: each key is set independently
 		rec[ek] = v
 	}
-	if a.Console {
+	// Console behaviour, from AWS's CloudTrail record contents and console sign-in event docs:
+	//   - sign-in records (eventType AwsConsoleSignIn) always carry tlsDetails, with the sign-in host as the host
+	//     header, and never carry sessionCredentialFromConsole (that flag marks API calls made from a console session);
+	//   - API calls from a console session carry sessionCredentialFromConsole, and tlsDetails only when an external
+	//     client made the call. Console-proxied calls omit it, and this generator models only those.
+	signIn := eventType == "AwsConsoleSignIn"
+	if a.Console && !signIn {
 		rec["sessionCredentialFromConsole"] = "true"
 	}
-	if a.Kind != "service" && !a.Console { // console sessions omit tlsDetails for now
+	switch {
+	case signIn:
+		rec["tlsDetails"] = map[string]any{"tlsVersion": "TLSv1.3", "cipherSuite": "TLS_AES_128_GCM_SHA256",
+			"clientProvidedHostHeader": signInHost}
+	case a.Kind != "service" && !a.Console:
 		rec["tlsDetails"] = map[string]any{"tlsVersion": "TLSv1.3", "cipherSuite": "TLS_AES_128_GCM_SHA256",
 			"clientProvidedHostHeader": hostPrefix(k.Source) + "." + k.Region + ".amazonaws.com"}
 	}
 	return rec
 }
+
+// signInHost is the Host header on global console sign-in records in the AWS documentation examples.
+const signInHost = "signin.aws.amazon.com"
 
 func hostPrefix(src string) string {
 	prefix, _, _ := strings.Cut(src, ".")
