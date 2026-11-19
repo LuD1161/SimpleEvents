@@ -80,7 +80,7 @@ func newGenerate(env *Env) *Command {
 		{"layout", "", "NAME", "jsonl", "jsonl, or bucket for the CloudTrail S3 and GCP log-export folder layouts"},
 		{"batch", "", "N", "500", "records per HTTP POST"},
 		{"labels", "", "PATH", "", "write ground-truth labels (JSONL) here, one per emitted event, same order"},
-		{"seed", "", "N", "1", "same seed and same arguments give byte-identical output"},
+		{"seed", "", "N", "1", "same seed and same arguments give byte-identical output, pin --end (--start with --rate); both default to now"},
 		{"telemetry", "", "PATH", "", "write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit"},
 		{"cpuprofile", "", "PATH", "", "write a pprof CPU profile of the run"},
 		{"quiet", "q", "", "", "no summary line on stderr"},
