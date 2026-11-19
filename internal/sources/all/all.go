@@ -6,5 +6,6 @@ import (
 	_ "github.com/LuD1161/SimpleEvents/internal/sources/gcp"
 	_ "github.com/LuD1161/SimpleEvents/internal/sources/github"
 	_ "github.com/LuD1161/SimpleEvents/internal/sources/okta"
+	_ "github.com/LuD1161/SimpleEvents/internal/sources/stories"
 	_ "github.com/LuD1161/SimpleEvents/internal/sources/workspace"
 )

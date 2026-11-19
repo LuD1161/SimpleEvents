@@ -28,6 +28,7 @@ type Call struct {
 	EventType                     string // AwsApiCall (default) or AwsConsoleSignIn
 	Extra                         map[string]any
 	Scenario, Incident            string
+	Story, Person                 string // story events: the story id and the email linking the person across sources
 	Detections                    []string
 }
 
@@ -122,6 +123,7 @@ func Event(c *core.Ctx, ts float64, a *Actor, k Call) core.Ev {
 	}
 	lab := core.NewLabel(rec["eventID"].(string), Kind, core.LabelOpts{
 		Scenario: k.Scenario, Incident: k.Incident, Write: write, Attribution: a.Attribution,
+		Story: k.Story, Person: k.Person,
 		Managed: k.Res != nil && k.Res.Managed, CI: a.Kind == "ci", Console: a.Console, Platform: a.Kind == "platform", Detections: det})
 	return core.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: k.Account, Region: k.Region}
 }

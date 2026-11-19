@@ -167,6 +167,7 @@ type opts struct {
 	issuer      map[string]any // unverified against the spec (token-grant detailEntry.issuer); real captures pending
 	attribution *core.Attribution
 	story       string
+	person      string // story events: the email that links the person across sources
 	uri         string // debugData requestUri/url; debugData is "not a data contract" per the spec, so these
 	// are plausible paths, not verified captures
 }
@@ -268,7 +269,7 @@ func ev(c *core.Ctx, ts float64, actor *world.Person, eventType, message, legacy
 	}
 	lab := core.NewLabel(rec["uuid"].(string), Kind, core.LabelOpts{
 		Scenario: o.scenario, Incident: o.incident, Write: o.write, Attribution: *attr,
-		Detections: o.detections, Story: o.story})
+		Detections: o.detections, Story: o.story, Person: o.person})
 	return core.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: world.OktaOrg, Region: "global"}
 }
 

@@ -65,6 +65,7 @@ type LabelOpts struct {
 	Scenario    string // default "baseline"
 	Incident    string // "" means none
 	Story       string
+	Person      string // story events: the email that links the person across sources
 	Write       bool
 	Attribution Attribution
 	Managed     bool // the resource is in Terraform state
@@ -93,6 +94,7 @@ func NewLabel(eventID, source string, o LabelOpts) Label {
 	if o.Story != "" {
 		l.Story = &o.Story
 	}
+	l.Person = o.Person
 	if o.Write {
 		p := o.Managed && o.CI
 		l.PlannedInCode = &p
