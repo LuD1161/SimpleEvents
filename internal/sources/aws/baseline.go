@@ -229,6 +229,12 @@ func ciActor(c *core.Ctx, ts float64, account string) (*Actor, *core.Ev) {
 			}
 		}
 		p.sessions = keep
+		// Stream windows are seconds of event time wide, so nothing expires mid-run; keep the newest 64 anyway so
+		// the pool stays flat in a long stream. Backfill prunes by expiry, but a 7-day window also crosses 64
+		// live sessions above roughly 1M events, where this cap evicts live sessions too.
+		if len(p.sessions) > 64 {
+			p.sessions = p.sessions[len(p.sessions)-64:]
+		}
 	}
 	e := wrapAssume(rec, actor, ts, account, scn{})
 	return actor, &e

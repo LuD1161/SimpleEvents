@@ -64,74 +64,84 @@ func (q *pq) Pop() any {
 
 type burst struct{ b0, b1, factor float64 }
 
-func spikyStreamTimes(c *core.Ctx, n int, p Plan) []float64 {
-	step := 1.0 / p.Rate
-	span := float64(p.Count) * step
-	var bursts []burst
-	for i, k := 0, c.Range(3, 5); i < k; i++ {
-		b0 := p.Start + c.Float()*span*0.95
-		bursts = append(bursts, burst{b0, b0 + c.Uniform(60, 600), c.Uniform(10, 50)})
-	}
-	out := make([]float64, 0, n)
-	t := p.Start
-	for len(out) < n {
-		out = append(out, t)
-		mult := 1.0
-		for _, b := range bursts {
-			if b.b0 <= t && t <= b.b1 {
-				mult = b.factor
-				break
-			}
+func spikyStreamTimes(c *core.Ctx, n int, p Plan) iter.Seq[float64] {
+	return func(yield func(float64) bool) {
+		step := 1.0 / p.Rate
+		span := float64(p.Count) * step
+		var bursts []burst
+		for i, k := 0, c.Range(3, 5); i < k; i++ {
+			b0 := p.Start + c.Float()*span*0.95
+			bursts = append(bursts, burst{b0, b0 + c.Uniform(60, 600), c.Uniform(10, 50)})
 		}
-		t += step / mult
+		t := p.Start
+		for i := 0; i < n; i++ {
+			if !yield(t) {
+				return
+			}
+			mult := 1.0
+			for _, b := range bursts {
+				if b.b0 <= t && t <= b.b1 {
+					mult = b.factor
+					break
+				}
+			}
+			t += step / mult
+		}
 	}
-	return out
 }
 
-func baselineTimes(c *core.Ctx, n int, p Plan) []float64 {
+func baselineTimes(c *core.Ctx, n int, p Plan) iter.Seq[float64] {
 	if p.Rate > 0 {
 		if p.Profile == "spiky" {
 			return spikyStreamTimes(c, n, p)
 		}
-		step := 1.0 / p.Rate
-		out := make([]float64, n)
-		for i := range out {
-			out[i] = p.Start + float64(i)*step
-		}
-		return out
-	}
-	span := p.End - p.Start
-	out := make([]float64, 0, n)
-	for len(out) < n { // rejection sampling: weekday working hours are busier
-		t := p.Start + c.Float()*span
-		hour := int(math.Floor(t/3600)) % 24
-		weekday := (int(math.Floor(t/86400)) + 3) % 7 // 1970-01-01 was a Thursday
-		w := 0.3
-		if hour >= 13 && hour <= 23 {
-			w = 1.0
-		}
-		if weekday >= 5 {
-			w *= 0.35
-		}
-		if c.Float() < w {
-			out = append(out, t)
+		return func(yield func(float64) bool) {
+			step := 1.0 / p.Rate
+			for i := 0; i < n; i++ {
+				if !yield(p.Start + float64(i)*step) {
+					return
+				}
+			}
 		}
 	}
-	sort.Float64s(out)
-	if p.Profile == "spiky" && len(out) > 0 {
-		// Move ~45% of the events into 3-5 short burst windows (10-50x density), like real workday pile-ups.
-		var bursts [][2]float64
-		for i, k := 0, c.Range(3, 5); i < k; i++ {
-			b0 := p.Start + c.Float()*span*0.95
-			bursts = append(bursts, [2]float64{b0, b0 + c.Uniform(60, 600)})
-		}
-		for _, i := range c.RNG.Perm(len(out))[:int(float64(len(out))*0.45)] {
-			b := core.Pick(c, bursts)
-			out[i] = b[0] + c.Float()*(b[1]-b[0])
+	return func(yield func(float64) bool) {
+		span := p.End - p.Start
+		out := make([]float64, 0, n)
+		for len(out) < n { // rejection sampling: weekday working hours are busier
+			t := p.Start + c.Float()*span
+			hour := int(math.Floor(t/3600)) % 24
+			weekday := (int(math.Floor(t/86400)) + 3) % 7 // 1970-01-01 was a Thursday
+			w := 0.3
+			if hour >= 13 && hour <= 23 {
+				w = 1.0
+			}
+			if weekday >= 5 {
+				w *= 0.35
+			}
+			if c.Float() < w {
+				out = append(out, t)
+			}
 		}
 		sort.Float64s(out)
+		if p.Profile == "spiky" && len(out) > 0 {
+			// Move ~45% of the events into 3-5 short burst windows (10-50x density), like real workday pile-ups.
+			var bursts [][2]float64
+			for i, k := 0, c.Range(3, 5); i < k; i++ {
+				b0 := p.Start + c.Float()*span*0.95
+				bursts = append(bursts, [2]float64{b0, b0 + c.Uniform(60, 600)})
+			}
+			for _, i := range c.RNG.Perm(len(out))[:int(float64(len(out))*0.45)] {
+				b := core.Pick(c, bursts)
+				out[i] = b[0] + c.Float()*(b[1]-b[0])
+			}
+			sort.Float64s(out)
+		}
+		for _, t := range out {
+			if !yield(t) {
+				return
+			}
+		}
 	}
-	return out
 }
 
 // retime moves an incident event, keeping every timestamp inside the record consistent.
@@ -288,7 +298,7 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 
 	return func(yield func(float64, *core.Ev) bool) {
 		pop := func() item { return heap.Pop(h).(item) }
-		for _, t := range baselineTimes(c, p.Count-len(injected), p) {
+		for t := range baselineTimes(c, p.Count-len(injected), p) {
 			for h.Len() > 0 && (*h)[0].due <= t {
 				it := pop()
 				if !yield(it.due, it.ev) {
