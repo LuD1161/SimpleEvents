@@ -17,6 +17,7 @@ go generate ./... && git diff --exit-code    # docs/cli.md, docs/label.schema.js
 SIMPLE_EVENTS_BENCH=1 go test ./internal/engine -run TestTelemetryOverhead -v   # telemetry on vs off
 go test ./internal/engine -run '^$' -bench BenchmarkGenerate
 eval/accuracy/run.sh                         # accuracy against real-world references (SIMPLE_EVENTS_EVAL=1; writes eval/results/accuracy.*)
+eval/reliability/run.sh                      # reliability: determinism, soak, memory, stream pacing, replay, hostile inputs (~30 min; QUICK=1 for a short pass; writes eval/results/reliability.*)
 ```
 
 `go generate` rewrites generated files. Never edit them by hand: change the code that defines them (command flags in `internal/cli`, scenarios in the source packages, the `Label` type in `internal/core`) and regenerate. `TestCommittedDocsAreFresh` catches staleness locally.
@@ -47,9 +48,14 @@ Never regenerate to make a failure go away without understanding it. Resolve reb
 | `internal/sinks` | JSONL, HTTP and bucket-layout sinks |
 | `internal/telemetry` | Counters, phase sampling, the telemetry document |
 | `internal/score` | The `score` command's metrics and gates |
+| `internal/speccheck` | Field-by-field checks of generated records against vendor types and corpus shapes (shared by the source tests and `eval/accuracy`) |
+| `internal/noevent` | Label-only records for real changes that leave no audit event |
+| `internal/poison` | The injector behind `--poison`: deliberately broken records |
+| `internal/fixtures` | Exporter for the curated ground-truth fixture set (`cmd/export-fixtures`) |
 | `internal/world` | The fictional company and its Terraform state |
 | `internal/sources/<name>` | One package per event source |
 | `internal/gendocs` | The generator behind `go generate` |
+| `eval/accuracy`, `eval/reliability` | Measurement harnesses; results land in `eval/results/` |
 | `cmd/corpus-tools` | Dev command that rebuilds `corpus/` (needs the network) |
 | `internal/corpus` | The corpus builders: Stratus and Splunk shapes, botocore API members, flaws.cloud statistics |
 | `internal/shapes` | JSON skeletons (keys, types, nesting, no values), merge, and the order-preserving JSON reader and writer |
