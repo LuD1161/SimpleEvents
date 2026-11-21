@@ -1,55 +1,71 @@
 {
- "about": "Shapes (keys, JSON types, nesting) of real CloudTrail records captured from the maintainer's dedicated test account  via read-only cloudtrail lookup-events over its 90-day event history, on 2026-11-17. No values. See SOURCES.md.",
- "captured": "2026-11-17",
- "method": "read-only cloudtrail lookup-events, paginated, one lookup attribute per query; the account has no trails configured, so only its event history was read; nothing was written to the account and no values were stored",
+ "about": "Shapes (keys, JSON types, nesting) of real CloudTrail records captured from the maintainer's dedicated test account  via read-only cloudtrail lookup-events over its 90-day event history, on 2026-11-17, plus a one-shot approved harmless-write capture on 2026-11-18 (GitHub-OIDC AssumeRoleWithWebIdentity and S3 create/version/delete of one empty test bucket, everything deleted right after). No values. See SOURCES.md.",
+ "captured": [
+  "2026-11-17",
+  "2026-11-18"
+ ],
+ "method": "read-only cloudtrail lookup-events, paginated, one lookup attribute per query; the account has no trails configured, so only its event history was read; the 2026-11-18 batch used owner-approved harmless writes (one OIDC assume via a throwaway role+provider+repo, one empty S3 bucket created and deleted) and every artifact was removed",
  "coverage": {
-  "records_captured": 3095,
+  "records_captured": 3133,
   "filters": {
-   "assume_role_with_web_identity": 0,
+   "assume_role_with_web_identity": 25,
    "console_login": 0,
-   "s3": 550,
+   "create_bucket": 1,
+   "delete_bucket": 1,
    "ec2": 543,
-   "sso": 2,
+   "get_caller_identity": 10,
    "identity_store": 0,
+   "put_bucket_versioning": 1,
+   "s3": 550,
+   "sso": 2,
    "sts": 2000
   },
   "sts_capped": true,
   "regions_queried": [
    "us-east-1"
   ],
+  "web_identity_verified": {
+   "note": "the 2026-11-18 capture contains successful AssumeRoleWithWebIdentity records and follow-on AssumedRole records with populated webIdFederationData; details under web_identity_shape",
+   "sub_claim_quirk": "GitHub sub claims carry @<unique-id> suffixes after org/repo renames (e.g. repo:some-org@123456789/oidc-capture@987654321:ref:refs/heads/main); the generator's plain form is the no-rename variant, both appear in the wild"
+  },
   "not_observed_in_history": {
-   "AssumeRoleWithWebIdentity": "0 events in the 90-day history; the WebIdentityUser identity type and populated webIdFederationData remain unverified ",
-   "ConsoleLogin": "0 events in the history; console-flag placement is corroborated only by the sessionCredentialFromConsole records listed below (3), not by sign-in records"
+   "ConsoleLogin": "0 events in the 90-day history; console-flag placement is corroborated by the sessionCredentialFromConsole records listed below (3), not by sign-in records; confirming sign-in shapes needs one real console sign-in",
+   "SAMLUser": "no SAML federated sessions in the history; stays unverified "
   }
  },
+ "web_identity_shape": {
+  "assume_event": "on AssumeRoleWithWebIdentity itself, userIdentity carries type/principalId/userName/identityProvider (principalId = <provider-arn>:sts.amazonaws.com:<sub>) and sessionContext is ABSENT; webIdFederationData does not appear on the assume event",
+  "follow_on_records": "records made with the assumed session (type AssumedRole) carry sessionContext.webIdFederationData populated: {federatedProvider: <provider-arn>, attributes: {}} \u2014 federatedProvider is the full provider ARN, not the bare URL",
+  "failed_assumes": "AccessDenied attempts still log WebIdentityUser identity (same shape, empty webIdFederationData, errorCode set)"
+ },
  "event_versions": {
-  "1.11": 3095
+  "1.11": 3133
  },
  "top_level_present": {
-  "additionalEventData": 2550,
-  "awsRegion": 3095,
-  "errorCode": 7,
-  "errorMessage": 7,
-  "eventCategory": 3095,
-  "eventID": 3095,
-  "eventName": 3095,
-  "eventSource": 3095,
-  "eventTime": 3095,
-  "eventType": 3095,
-  "eventVersion": 3095,
-  "managementEvent": 3095,
-  "readOnly": 3095,
-  "recipientAccountId": 3095,
-  "requestID": 3095,
-  "requestParameters": 3095,
-  "resources": 2508,
-  "responseElements": 3095,
+  "additionalEventData": 2564,
+  "awsRegion": 3133,
+  "errorCode": 31,
+  "errorMessage": 31,
+  "eventCategory": 3133,
+  "eventID": 3133,
+  "eventName": 3133,
+  "eventSource": 3133,
+  "eventTime": 3133,
+  "eventType": 3133,
+  "eventVersion": 3133,
+  "managementEvent": 3133,
+  "readOnly": 3133,
+  "recipientAccountId": 3133,
+  "requestID": 3133,
+  "requestParameters": 3133,
+  "resources": 2535,
+  "responseElements": 3133,
   "sessionCredentialFromConsole": 3,
   "sharedEventID": 2004,
-  "sourceIPAddress": 3095,
-  "tlsDetails": 1132,
-  "userAgent": 3095,
-  "userIdentity": 3095
+  "sourceIPAddress": 3133,
+  "tlsDetails": 1170,
+  "userAgent": 3133,
+  "userIdentity": 3133
  },
  "user_identity": {
   "IAMUser": {
@@ -77,6 +93,10 @@
     "attributes": {
      "creationDate": "str",
      "mfaAuthenticated": "str"
+    },
+    "webIdFederationData": {
+     "federatedProvider": "str",
+     "attributes": {}
     }
    },
    "invokedBy": "str"
@@ -102,6 +122,12 @@
   "AWSService": {
    "type": "str",
    "invokedBy": "str"
+  },
+  "WebIdentityUser": {
+   "type": "str",
+   "principalId": "str",
+   "userName": "str",
+   "identityProvider": "str"
   }
  },
  "session_credential_from_console_records": 3,
@@ -766,6 +792,62 @@
     "AssumedRole"
    ]
   },
+  "s3.amazonaws.com:CreateBucket": {
+   "count": 1,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "bucketName": "str",
+    "Host": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "startTime": "int",
+    "AuthenticationMethod": "str",
+    "endTime": "int",
+    "x-amz-id-2": "str",
+    "httpStatusCode": "int",
+    "bytesTransferredOut": "int"
+   },
+   "readOnly": [
+    "false"
+   ],
+   "user_identity_types": [
+    "Root"
+   ]
+  },
+  "s3.amazonaws.com:DeleteBucket": {
+   "count": 1,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "bucketName": "str",
+    "Host": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "startTime": "int",
+    "AuthenticationMethod": "str",
+    "endTime": "int",
+    "x-amz-id-2": "str",
+    "httpStatusCode": "int",
+    "bytesTransferredOut": "int"
+   },
+   "readOnly": [
+    "false"
+   ],
+   "user_identity_types": [
+    "Root"
+   ]
+  },
   "s3.amazonaws.com:GetBucketAcl": {
    "count": 5,
    "sources": [
@@ -1067,6 +1149,39 @@
     "IAMUser"
    ]
   },
+  "s3.amazonaws.com:PutBucketVersioning": {
+   "count": 1,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "bucketName": "str",
+    "Host": "str",
+    "versioning": "str",
+    "VersioningConfiguration": {
+     "Status": "str",
+     "xmlns": "str"
+    }
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "startTime": "int",
+    "AuthenticationMethod": "str",
+    "endTime": "int",
+    "x-amz-id-2": "str",
+    "httpStatusCode": "int",
+    "bytesTransferredOut": "int"
+   },
+   "readOnly": [
+    "false"
+   ],
+   "user_identity_types": [
+    "Root"
+   ]
+  },
   "sso.amazonaws.com:DescribeRegisteredRegions": {
    "count": 2,
    "sources": [
@@ -1122,8 +1237,51 @@
     "AWSService"
    ]
   },
+  "sts.amazonaws.com:AssumeRoleWithWebIdentity": {
+   "count": 25,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "webIdentityTokenId": "str",
+    "roleArn": "str",
+    "roleSessionName": "str",
+    "durationSeconds": "int"
+   },
+   "responseElements": {
+    "credentials": {
+     "accessKeyId": "str",
+     "sessionToken": "str",
+     "expiration": "str"
+    },
+    "subjectFromWebIdentityToken": "str",
+    "assumedRoleUser": {
+     "assumedRoleId": "str",
+     "arn": "str"
+    },
+    "packedPolicySize": "int",
+    "provider": "str",
+    "audience": "str",
+    "sessionTokenUtilization": "int",
+    "sessionTokenSize": "int"
+   },
+   "additionalEventData": {
+    "ExtendedRequestId": "str",
+    "identityProviderConnectionVerificationMethod": "str",
+    "RequestDetails": {
+     "awsServingRegion": "str",
+     "endpointType": "str"
+    }
+   },
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "WebIdentityUser"
+   ]
+  },
   "sts.amazonaws.com:GetCallerIdentity": {
-   "count": 1,
+   "count": 11,
    "sources": [
     "real-test-account"
    ],
@@ -1140,6 +1298,8 @@
     "true"
    ],
    "user_identity_types": [
+    "AssumedRole",
+    "IAMUser",
     "Root"
    ]
   }

@@ -80,7 +80,7 @@ func ciSession(c *core.Ctx, ts float64, account string, repo world.CIRepo) (map[
 	assume := &Actor{Kind: "ci", IP: ip, UA: jsUA, Attribution: attr, Identity: map[string]any{
 		"type": "WebIdentityUser", "principalId": provider + ":sts.amazonaws.com:" + sub, "userName": sub, "identityProvider": provider}}
 	rec := record(c, ts, assume, &Call{Source: "sts.amazonaws.com", Name: "AssumeRoleWithWebIdentity", Region: "us-east-1", Account: account,
-		Params: map[string]any{"roleArn": roleARN, "roleSessionName": "GitHubActions", "durationSeconds": 3600},
+		Params: map[string]any{"webIdentityTokenId": c.UUID(), "roleArn": roleARN, "roleSessionName": "GitHubActions", "durationSeconds": 3600},
 		Response: map[string]any{
 			"credentials":                 map[string]any{"accessKeyId": k, "expiration": core.ISO(ts+3600, false)},
 			"subjectFromWebIdentityToken": sub, "provider": provider, "audience": "sts.amazonaws.com",

@@ -18,23 +18,25 @@ import (
 	"testing"
 )
 
-// Identity types AWS documents but no public dataset we use contains yet. They stay unverified until the real
-// test account confirms them (see README "Accuracy").
+// Identity types AWS documents that no public dataset we use contains. They stay unverified until a real capture
+// confirms them (see README "Accuracy").
 // SAMLUser: written from the CloudTrail userIdentity reference (principalId, userName, identityProvider),
 // https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html
-var unverifiedIdentityTypes = map[string]bool{"WebIdentityUser": true, "SAMLUser": true}
-
-// Fields AWS documents that the public datasets happen not to show (they only contain empty webIdFederationData
-// objects). Source: CloudTrail userIdentity element reference,
-// https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html
-var documentedExtras = map[string]map[string]bool{"AssumedRole": {
-	".sessionContext.webIdFederationData.federatedProvider": true,
-	".sessionContext.webIdFederationData.attributes":        true}}
+// WebIdentityUser was verified against the maintainer's real test account on 2026-11-18 (corpus/real_test_account_shapes.json,
+// web_identity_shape): successful AssumeRoleWithWebIdentity plus follow-on AssumedRole records with populated
+// webIdFederationData; SAMLUser has no capture yet.
+var unverifiedIdentityTypes = map[string]bool{"SAMLUser": true}
 
 // Request parameters CloudTrail logs that are not input members of the API model. CloudTrail does not log the
 // SAML assertion itself (`SAMLAssertion`); its documented example record carries the assertion's ID instead
 // (https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html).
-var unmodelledParams = map[string]bool{"sts.amazonaws.com:AssumeRoleWithSAML.samlAssertionID": true}
+// CloudTrail-logged request parameters that are not input members of the API model (STS logs the assertion/token
+// ID, never the assertion/token itself). Both verified against real records in corpus/real_test_account_shapes.json
+// (webIdentityTokenId, 2026-11-18 capture) or the documented SAML example.
+var unmodelledParams = map[string]bool{
+	"sts.amazonaws.com:AssumeRoleWithSAML.samlAssertionID":           true,
+	"sts.amazonaws.com:AssumeRoleWithWebIdentity.webIdentityTokenId": true,
+}
 
 // Events the generator emits that no public dataset or checked API model covers yet.
 // S3 and EC2 aren't in the API-model check (their CloudTrail parameters don't follow the API models; see corpus/SOURCES.md); any name left here exists
@@ -170,6 +172,32 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // mismatches lists type disagreements on keys both shapes have. Keys only one side has are not errors here.
+// deepMerge recursively merges two decoded JSON shapes: map keys from both sides, b winning on scalar conflicts.
+// The test-account capture and the public corpora merge so a field either corpus alone lacks (populated
+// webIdFederationData) still counts as seen in real data.
+func deepMerge(a, b any) any {
+	am, aok := a.(map[string]any)
+	bm, bok := b.(map[string]any)
+	if aok && bok {
+		out := make(map[string]any, len(am)+len(bm))
+		for k, v := range am {
+			out[k] = v
+		}
+		for k, v := range bm {
+			if av, ok := out[k]; ok {
+				out[k] = deepMerge(av, v)
+			} else {
+				out[k] = v
+			}
+		}
+		return out
+	}
+	if b != nil {
+		return b
+	}
+	return a
+}
+
 func mismatches(gen, real any, path string) []string {
 	var out []string
 	gm, gok := gen.(map[string]any)
@@ -282,6 +310,9 @@ func TestAgainstRealShapes(t *testing.T) {
 	})
 
 	t.Run("user identity shapes", func(t *testing.T) {
+		var capture shapes
+		load(t, "real_test_account_shapes.json", &capture)
+		userIdentity := deepMerge(corpus.UserIdentity, capture.UserIdentity)
 		seen := map[string]bool{}
 		for _, r := range records {
 			ui := r["userIdentity"].(map[string]any)
@@ -290,17 +321,20 @@ func TestAgainstRealShapes(t *testing.T) {
 			if unverifiedIdentityTypes[typ] {
 				continue
 			}
-			real, ok := corpus.UserIdentity[typ]
+			realMap, ok := userIdentity.(map[string]any)
+			if !ok {
+				t.Fatalf("merged identity shapes are not a map")
+				return
+			}
+			real, ok := realMap[typ]
 			if !ok {
 				t.Fatalf("identity type %s never seen in real data", typ)
 			}
-			for _, k := range extraKeys(skel(ui), real, "") {
-				if !documentedExtras[typ][k] {
-					t.Fatalf("%s: key %s is in no real record", typ, k)
-				}
-			}
 			if m := mismatches(skel(ui), real, ""); len(m) > 0 {
 				t.Fatalf("%s: %v", typ, m)
+			}
+			if m := extraKeys(skel(ui), real, ""); len(m) > 0 {
+				t.Fatalf("%s: generated keys not in any real record: %v", typ, m)
 			}
 		}
 		verified := 0
