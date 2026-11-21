@@ -221,7 +221,7 @@ func TestGenerateRejectsBadInput(t *testing.T) {
 	}
 	for name, args := range cases {
 		code := 2
-		if name != "unknown flag" && name != "bad int" {
+		if name != "unknown flag" && name != "bad int" && name != "negative" {
 			code = 1
 		}
 		if r := gen(t, args...); r.code != code || r.err == "" {

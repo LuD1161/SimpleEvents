@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"runtime/pprof"
 	"slices"
@@ -197,8 +198,8 @@ func buildPlan(env *Env, o *genOpts, now time.Time) (engine.Plan, []core.Weighte
 	if o.layout != "jsonl" && o.layout != "bucket" {
 		return zero, nil, 0, fmt.Errorf("--layout must be jsonl or bucket")
 	}
-	if o.count < 0 || o.perScenario < 0 || o.duplicates < 0 || o.late < 0 || o.poison < 0 || o.noEvents < 0 || o.rate < 0 {
-		return zero, nil, 0, fmt.Errorf("counts and rates must not be negative")
+	if err := checkRanges(o); err != nil {
+		return zero, nil, 0, err
 	}
 	var start, end float64
 	if o.rate > 0 {
@@ -235,6 +236,10 @@ func buildPlan(env *Env, o *genOpts, now time.Time) (engine.Plan, []core.Weighte
 func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	plan, mix, nScen, err := buildPlan(env, o, env.Now())
 	if err != nil {
+		var ee *ExitError
+		if errors.As(err, &ee) {
+			return err
+		}
 		return fail("%v", err)
 	}
 	c := core.NewCtx(o.seed)
@@ -328,4 +333,44 @@ func labelBytes(s sinks.Sink) int64 {
 		return 0
 	}
 	return s.Bytes()
+}
+
+// usageErr is a bad flag value: exit 2, the same code as an unparsable flag.
+func usageErr(format string, a ...any) error {
+	return &ExitError{Code: 2, Msg: "simple-events: " + fmt.Sprintf(format, a...)}
+}
+
+// checkRanges rejects values the flag parser accepts but the generator cannot honour.
+// NaN compares false with everything, so finiteness is checked before any range.
+func checkRanges(o *genOpts) error {
+	for _, f := range []struct {
+		name string
+		v    float64
+	}{{"days", o.days}, {"rate", o.rate}, {"duplicates", o.duplicates}, {"late", o.late},
+		{"poison", o.poison}, {"no-events", o.noEvents}, {"outage-minutes", o.outageMinutes}} {
+		if math.IsNaN(f.v) || math.IsInf(f.v, 0) {
+			return usageErr("--%s must be a finite number, got %v", f.name, f.v)
+		}
+	}
+	if o.count < 0 || o.perScenario < 0 {
+		return usageErr("--count and --per-scenario must be >= 0")
+	}
+	if o.rate < 0 {
+		return usageErr("--rate must be >= 0 (0 = backfill)")
+	}
+	for _, f := range []struct {
+		name string
+		v    float64
+	}{{"duplicates", o.duplicates}, {"late", o.late}, {"poison", o.poison}, {"no-events", o.noEvents}} {
+		if f.v < 0 || f.v > 1 {
+			return usageErr("--%s must be in [0, 1], got %v", f.name, f.v)
+		}
+	}
+	if o.rate == 0 && o.start == "" && o.days <= 0 { // --start fixes the window, so --days is unused
+		return usageErr("--days must be > 0 when --start is not set (backfill), got %v", o.days)
+	}
+	if o.profile == "outage" && o.outageMinutes <= 0 {
+		return usageErr("--outage-minutes must be > 0 with --profile outage, got %v", o.outageMinutes)
+	}
+	return nil
 }

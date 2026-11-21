@@ -80,7 +80,7 @@ func (g *gateList) Set(s string) error {
 
 func newScore() *Command {
 	var truth, preds string
-	var asJSON bool
+	var asJSON, allowEmpty bool
 	var under, over gateList
 	specs := []Spec{
 		{"truth", "", "PATH", "", "labels JSONL from `generate --labels` (required)"},
@@ -88,6 +88,7 @@ func newScore() *Command {
 		{"json", "", "", "", "print machine-readable JSON instead of a table"},
 		{"fail-under", "", "METRIC=VALUE", "", "exit 1 if METRIC is below VALUE, e.g. detection_f1=0.9 (repeatable)"},
 		{"fail-over", "", "METRIC=VALUE", "", "exit 1 if METRIC is above VALUE, e.g. platform_alerts=0 (repeatable)"},
+		{"allow-empty-predictions", "", "", "", "do not fail when the predictions file has no rows (by default that is an error: the detector under test most likely produced nothing)"},
 	}
 	return &Command{Name: "score", Summary: "score predictions against a ground-truth labels file", Usage: "score --truth FILE --predictions FILE [flags]", Specs: specs,
 		bind: func(fs *flag.FlagSet) {
@@ -96,6 +97,7 @@ func newScore() *Command {
 			fs.BoolVar(&asJSON, "json", false, "")
 			fs.Var(&under, "fail-under", "")
 			fs.Var(&over, "fail-over", "")
+			fs.BoolVar(&allowEmpty, "allow-empty-predictions", false, "")
 		},
 		run: func(env *Env, _ []string) error {
 			if truth == "" || preds == "" {
@@ -108,6 +110,9 @@ func newScore() *Command {
 			pr, err := readPreds(preds)
 			if err != nil {
 				return fail("score: %v", err)
+			}
+			if len(pr) == 0 && !allowEmpty {
+				return fail("score: %s has no predictions; pass --allow-empty-predictions if that is expected", preds)
 			}
 			res := score.Score(tr, pr)
 			fails := score.CheckGates(res["metrics"].(map[string]float64), under, over)
