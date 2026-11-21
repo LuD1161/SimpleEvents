@@ -47,8 +47,8 @@ func assertNoLeaks(t *testing.T, name, text string) {
 
 func TestCommittedCorpusHasNoValues(t *testing.T) {
 	files, _ := filepath.Glob("../../corpus/*.json")
-	if len(files) != 3 {
-		t.Fatalf("want 3 corpus files, found %v", files)
+	if len(files) != 4 {
+		t.Fatalf("want 4 corpus files, found %v", files)
 	}
 	for _, f := range files {
 		b, err := os.ReadFile(f)

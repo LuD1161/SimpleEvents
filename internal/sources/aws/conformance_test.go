@@ -359,6 +359,41 @@ func TestAgainstRealShapes(t *testing.T) {
 		}
 	})
 
+	t.Run("event parameters match the real test account capture", func(t *testing.T) {
+		var real shapes
+		load(t, "real_test_account_shapes.json", &real)
+		var meta struct {
+			Coverage struct {
+				RecordsCaptured int `json:"records_captured"`
+			} `json:"coverage"`
+			ConsoleRecords int `json:"session_credential_from_console_records"`
+		}
+		load(t, "real_test_account_shapes.json", &meta)
+		if meta.Coverage.RecordsCaptured < 1000 {
+			t.Fatalf("capture shrank: only %d records", meta.Coverage.RecordsCaptured)
+		}
+		if meta.ConsoleRecords == 0 {
+			t.Fatal("capture documents no console-flagged records; re-run the capture before relying on it")
+		}
+		checked := map[string]bool{}
+		for _, r := range records {
+			key := r["eventSource"].(string) + ":" + r["eventName"].(string)
+			entry, ok := real.Events[key]
+			if !ok {
+				continue
+			}
+			checked[key] = true
+			for _, field := range []string{"requestParameters", "responseElements", "additionalEventData"} {
+				if rv, ok := entry[field]; ok && r[field] != nil {
+					if m := mismatches(skel(r[field]), rv, ""); len(m) > 0 {
+						t.Fatalf("%s %s (real test account): %v", key, field, m)
+					}
+				}
+			}
+		}
+		t.Logf("%d generated events matched against the test-account capture: %v", len(checked), sortedKeys(checked))
+	})
+
 	t.Run("request parameters are API members", func(t *testing.T) {
 		suffix := regexp.MustCompile(`\d{8}(v\d+)?$`)
 		bad := map[string]bool{}

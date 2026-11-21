@@ -1,0 +1,1147 @@
+{
+ "about": "Shapes (keys, JSON types, nesting) of real CloudTrail records captured from the maintainer's dedicated test account  via read-only cloudtrail lookup-events over its 90-day event history, on 2026-11-17. No values. See SOURCES.md.",
+ "captured": "2026-11-17",
+ "method": "read-only cloudtrail lookup-events, paginated, one lookup attribute per query; the account has no trails configured, so only its event history was read; nothing was written to the account and no values were stored",
+ "coverage": {
+  "records_captured": 3095,
+  "filters": {
+   "assume_role_with_web_identity": 0,
+   "console_login": 0,
+   "s3": 550,
+   "ec2": 543,
+   "sso": 2,
+   "identity_store": 0,
+   "sts": 2000
+  },
+  "sts_capped": true,
+  "regions_queried": [
+   "us-east-1"
+  ],
+  "not_observed_in_history": {
+   "AssumeRoleWithWebIdentity": "0 events in the 90-day history; the WebIdentityUser identity type and populated webIdFederationData remain unverified ",
+   "ConsoleLogin": "0 events in the history; console-flag placement is corroborated only by the sessionCredentialFromConsole records listed below (3), not by sign-in records"
+  }
+ },
+ "event_versions": {
+  "1.11": 3095
+ },
+ "top_level_present": {
+  "additionalEventData": 2550,
+  "awsRegion": 3095,
+  "errorCode": 7,
+  "errorMessage": 7,
+  "eventCategory": 3095,
+  "eventID": 3095,
+  "eventName": 3095,
+  "eventSource": 3095,
+  "eventTime": 3095,
+  "eventType": 3095,
+  "eventVersion": 3095,
+  "managementEvent": 3095,
+  "readOnly": 3095,
+  "recipientAccountId": 3095,
+  "requestID": 3095,
+  "requestParameters": 3095,
+  "resources": 2508,
+  "responseElements": 3095,
+  "sessionCredentialFromConsole": 3,
+  "sharedEventID": 2004,
+  "sourceIPAddress": 3095,
+  "tlsDetails": 1132,
+  "userAgent": 3095,
+  "userIdentity": 3095
+ },
+ "user_identity": {
+  "IAMUser": {
+   "type": "str",
+   "principalId": "str",
+   "arn": "str",
+   "accountId": "str",
+   "accessKeyId": "str",
+   "userName": "str"
+  },
+  "AssumedRole": {
+   "type": "str",
+   "principalId": "str",
+   "arn": "str",
+   "accountId": "str",
+   "accessKeyId": "str",
+   "sessionContext": {
+    "sessionIssuer": {
+     "type": "str",
+     "principalId": "str",
+     "arn": "str",
+     "accountId": "str",
+     "userName": "str"
+    },
+    "attributes": {
+     "creationDate": "str",
+     "mfaAuthenticated": "str"
+    }
+   },
+   "invokedBy": "str"
+  },
+  "AWSAccount": {
+   "type": "str",
+   "principalId": "str",
+   "accountId": "str"
+  },
+  "Root": {
+   "type": "str",
+   "principalId": "str",
+   "arn": "str",
+   "accountId": "str",
+   "accessKeyId": "str",
+   "sessionContext": {
+    "attributes": {
+     "creationDate": "str",
+     "mfaAuthenticated": "str"
+    }
+   }
+  },
+  "AWSService": {
+   "type": "str",
+   "invokedBy": "str"
+  }
+ },
+ "session_credential_from_console_records": 3,
+ "events": {
+  "ec2.amazonaws.com:DescribeAddresses": {
+   "count": 9,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "publicIpsSet": {},
+    "filterSet": {},
+    "allocationIdsSet": {}
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeCapacityReservationFleets": {
+   "count": 4,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeCapacityReservationFleetsRequest": {
+     "MaxResults": "int"
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeCarrierGateways": {
+   "count": 4,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeCarrierGatewaysRequest": {
+     "MaxResults": "int"
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeDhcpOptions": {
+   "count": 18,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "maxResults": "int",
+    "dhcpOptionsSet": {},
+    "filterSet": {}
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeFpgaImages": {
+   "count": 8,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeFpgaImagesRequest": {
+     "NextToken": "str",
+     "Filter": {
+      "Value": {
+       "tag": "int",
+       "content": "int"
+      },
+      "tag": "int",
+      "Name": "str"
+     },
+     "MaxResults": "int"
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeHostReservations": {
+   "count": 4,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeHostReservationsRequest": {
+     "MaxResults": "int"
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeHosts": {
+   "count": 4,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeHostsRequest": {
+     "MaxResults": "int"
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeInstances": {
+   "count": 3,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "maxResults": "int",
+    "instancesSet": {},
+    "filterSet": {
+     "items": [
+      {
+       "name": "str",
+       "valueSet": {
+        "items": [
+         {
+          "value": "str"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeInternetGateways": {
+   "count": 17,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "maxResults": "int",
+    "internetGatewayIdSet": {},
+    "filterSet": {}
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeIpamPools": {
+   "count": 3,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeIpamPoolsRequest": {
+     "MaxResults": "int"
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeIpamResourceDiscoveryAssociations": {
+   "count": 4,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeIpamResourceDiscoveryAssociationsRequest": {
+     "MaxResults": "int"
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeIpamScopes": {
+   "count": 4,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeIpamScopesRequest": {
+     "MaxResults": "int"
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeKeyPairs": {
+   "count": 18,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "keySet": {},
+    "filterSet": {},
+    "keyPairIdSet": {},
+    "includePublicKey": "bool"
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeNetworkAcls": {
+   "count": 18,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "maxResults": "int",
+    "networkAclIdSet": {},
+    "filterSet": {}
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeNetworkInsightsAccessScopes": {
+   "count": 3,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeNetworkInsightsAccessScopesRequest": {
+     "MaxResults": "int"
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeNetworkInterfaces": {
+   "count": 86,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "maxResults": "int",
+    "networkInterfaceIdSet": {},
+    "filterSet": {
+     "items": [
+      {
+       "name": "str",
+       "valueSet": {
+        "items": [
+         {
+          "value": "str"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribePublicIpv4Pools": {
+   "count": 4,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribePublicIpv4PoolsRequest": "str"
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeRegions": {
+   "count": 1,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "regionSet": {},
+    "allRegions": "bool"
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "Root"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeReservedInstances": {
+   "count": 3,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "reservedInstancesSet": {},
+    "filterSet": {}
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeRouteServerEndpoints": {
+   "count": 1,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeRouteServerEndpointsRequest": "str"
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeRouteServerPeers": {
+   "count": 2,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeRouteServerPeersRequest": "str"
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeRouteServers": {
+   "count": 2,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeRouteServersRequest": "str"
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeRouteTables": {
+   "count": 13,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "maxResults": "int",
+    "routeTableIdSet": {},
+    "filterSet": {}
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeSecurityGroupRules": {
+   "count": 166,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeSecurityGroupRulesRequest": {
+     "NextToken": "str"
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeSecurityGroups": {
+   "count": 18,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "maxResults": "int",
+    "securityGroupSet": {},
+    "securityGroupIdSet": {},
+    "filterSet": {}
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeSubnets": {
+   "count": 72,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "subnetSet": {},
+    "filterSet": {
+     "items": [
+      {
+       "name": "str",
+       "valueSet": {
+        "items": [
+         {
+          "value": "str"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "maxResults": "int"
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeTransitGatewayConnectPeers": {
+   "count": 3,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeTransitGatewayConnectPeersRequest": {
+     "MaxResults": "int"
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeTransitGatewayRouteTableAnnouncements": {
+   "count": 4,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeTransitGatewayRouteTableAnnouncementsRequest": {
+     "MaxResults": "int"
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeVerifiedAccessEndpoints": {
+   "count": 3,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeVerifiedAccessEndpointsRequest": "str"
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeVolumes": {
+   "count": 18,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "maxResults": "int",
+    "volumeSet": {},
+    "filterSet": {}
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeVpcEndpointServiceConfigurations": {
+   "count": 1,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "DescribeVpcEndpointServiceConfigurationsRequest": "str"
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeVpcPeeringConnections": {
+   "count": 4,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "maxResults": "int",
+    "vpcPeeringConnectionIdSet": {},
+    "filterSet": {}
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeVpcs": {
+   "count": 18,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "maxResults": "int",
+    "vpcSet": {},
+    "filterSet": {
+     "items": [
+      {
+       "name": "str",
+       "valueSet": {
+        "items": [
+         {
+          "value": "str"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "ec2.amazonaws.com:DescribeVpnGateways": {
+   "count": 3,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "vpnGatewaySet": {},
+    "filterSet": {}
+   },
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "s3.amazonaws.com:GetBucketAcl": {
+   "count": 5,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "bucketName": "str",
+    "Host": "str",
+    "acl": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "startTime": "int",
+    "endTime": "int",
+    "x-amz-id-2": "str",
+    "httpStatusCode": "int",
+    "bytesTransferredOut": "int"
+   },
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AWSAccount"
+   ]
+  },
+  "s3.amazonaws.com:GetBucketEncryption": {
+   "count": 234,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "bucketName": "str",
+    "Host": "str",
+    "encryption": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "startTime": "int",
+    "AuthenticationMethod": "str",
+    "endTime": "int",
+    "x-amz-id-2": "str",
+    "httpStatusCode": "int",
+    "bytesTransferredOut": "int"
+   },
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "s3.amazonaws.com:GetBucketLifecycle": {
+   "count": 31,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "lifecycle": "str",
+    "bucketName": "str",
+    "Host": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "startTime": "int",
+    "AuthenticationMethod": "str",
+    "endTime": "int",
+    "x-amz-id-2": "str",
+    "turnAroundTime": "int",
+    "httpStatusCode": "int",
+    "bytesTransferredOut": "int"
+   },
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "IAMUser"
+   ]
+  },
+  "s3.amazonaws.com:GetBucketLocation": {
+   "count": 2,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "bucketName": "str",
+    "location": "str",
+    "Host": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "startTime": "int",
+    "AuthenticationMethod": "str",
+    "endTime": "int",
+    "x-amz-id-2": "str",
+    "httpStatusCode": "int",
+    "bytesTransferredOut": "int"
+   },
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "IAMUser"
+   ]
+  },
+  "s3.amazonaws.com:GetBucketLogging": {
+   "count": 234,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "logging": "str",
+    "bucketName": "str",
+    "Host": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "startTime": "int",
+    "AuthenticationMethod": "str",
+    "endTime": "int",
+    "x-amz-id-2": "str",
+    "httpStatusCode": "int",
+    "bytesTransferredOut": "int"
+   },
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "s3.amazonaws.com:GetBucketVersioning": {
+   "count": 2,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "bucketName": "str",
+    "Host": "str",
+    "versioning": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "startTime": "int",
+    "AuthenticationMethod": "str",
+    "endTime": "int",
+    "x-amz-id-2": "str",
+    "httpStatusCode": "int",
+    "bytesTransferredOut": "int"
+   },
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "IAMUser"
+   ]
+  },
+  "s3.amazonaws.com:ListBuckets": {
+   "count": 20,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "bucket-region": "str",
+    "Host": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "startTime": "int",
+    "AuthenticationMethod": "str",
+    "endTime": "int",
+    "x-amz-id-2": "str",
+    "turnAroundTime": "int",
+    "httpStatusCode": "int",
+    "bytesTransferredOut": "int"
+   },
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole",
+    "Root"
+   ]
+  },
+  "s3.amazonaws.com:ListStorageLensConfigurations": {
+   "count": 18,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "Host": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "startTime": "int",
+    "AuthenticationMethod": "str",
+    "endTime": "int",
+    "x-amz-id-2": "str",
+    "httpStatusCode": "int",
+    "bytesTransferredOut": "int"
+   },
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "s3.amazonaws.com:ListStorageLensGroups": {
+   "count": 3,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "Host": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "startTime": "int",
+    "AuthenticationMethod": "str",
+    "endTime": "int",
+    "x-amz-id-2": "str",
+    "httpStatusCode": "int",
+    "bytesTransferredOut": "int"
+   },
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AssumedRole"
+   ]
+  },
+  "s3.amazonaws.com:PutBucketLifecycle": {
+   "count": 1,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "lifecycle": "str",
+    "bucketName": "str",
+    "LifecycleConfiguration": {
+     "xmlns": "str",
+     "Rule": {
+      "Status": "str",
+      "Filter": {
+       "Prefix": "str"
+      },
+      "Transition": {
+       "StorageClass": "str",
+       "Days": "int"
+      },
+      "ID": "str"
+     }
+    },
+    "Host": "str"
+   },
+   "responseElements": "null",
+   "additionalEventData": {
+    "SignatureVersion": "str",
+    "CipherSuite": "str",
+    "bytesTransferredIn": "int",
+    "startTime": "int",
+    "AuthenticationMethod": "str",
+    "endTime": "int",
+    "x-amz-id-2": "str",
+    "turnAroundTime": "int",
+    "httpStatusCode": "int",
+    "bytesTransferredOut": "int"
+   },
+   "readOnly": [
+    "false"
+   ],
+   "user_identity_types": [
+    "IAMUser"
+   ]
+  },
+  "sso.amazonaws.com:DescribeRegisteredRegions": {
+   "count": 2,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": "null",
+   "responseElements": "null",
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "Root"
+   ]
+  },
+  "sts.amazonaws.com:AssumeRole": {
+   "count": 1999,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": {
+    "roleArn": "str",
+    "roleSessionName": "str",
+    "policy": "str",
+    "durationSeconds": "int",
+    "externalId": "str"
+   },
+   "responseElements": {
+    "credentials": {
+     "accessKeyId": "str",
+     "sessionToken": "str",
+     "expiration": "str"
+    },
+    "assumedRoleUser": {
+     "assumedRoleId": "str",
+     "arn": "str"
+    },
+    "packedPolicySize": "int",
+    "sessionTokenUtilization": "int",
+    "sessionTokenSize": "int"
+   },
+   "additionalEventData": {
+    "ExtendedRequestId": "str",
+    "RequestDetails": {
+     "endpointType": "str",
+     "awsServingRegion": "str"
+    }
+   },
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "AWSAccount",
+    "AWSService"
+   ]
+  },
+  "sts.amazonaws.com:GetCallerIdentity": {
+   "count": 1,
+   "sources": [
+    "real-test-account"
+   ],
+   "requestParameters": "null",
+   "responseElements": "null",
+   "additionalEventData": {
+    "ExtendedRequestId": "str",
+    "RequestDetails": {
+     "endpointType": "str",
+     "awsServingRegion": "str"
+    }
+   },
+   "readOnly": [
+    "true"
+   ],
+   "user_identity_types": [
+    "Root"
+   ]
+  }
+ }
+}
