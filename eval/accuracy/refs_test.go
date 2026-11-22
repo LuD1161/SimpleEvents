@@ -78,7 +78,12 @@ var documentedExtras = map[string]map[string]bool{"AssumedRole": {
 	".sessionContext.webIdFederationData.attributes":        true}}
 
 // CloudTrail logs the SAML assertion's ID, not an API input member.
-var unmodelledParams = map[string]bool{"sts.amazonaws.com:AssumeRoleWithSAML.samlAssertionID": true}
+// STS also logs the token id of AssumeRoleWithWebIdentity, which is not an API
+// input member (see corpus/SOURCES.md).
+var unmodelledParams = map[string]bool{
+	"sts.amazonaws.com:AssumeRoleWithSAML.samlAssertionID":           true,
+	"sts.amazonaws.com:AssumeRoleWithWebIdentity.webIdentityTokenId": true,
+}
 
 // Events in neither the corpus nor the checked API models (S3 and EC2 are not in the model check).
 var allowedUnverifiedEvents = map[string]bool{

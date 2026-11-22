@@ -98,7 +98,17 @@ type expect struct {
 }
 
 func (h *harness) scoreFile(name string, truth, preds string) (map[string]any, error) {
-	out, err := h.goCLI("score", "--truth", truth, "--predictions", preds, "--json")
+	// The sanity fixtures include an intentionally empty detector; score refuses
+	// empty predictions by default, so the empty-fixture runs opt out.
+	flag := "--allow-empty-predictions"
+	if !strings.HasSuffix(name, "empty") {
+		flag = "" // non-empty fixtures keep exercising the default refusal path
+	}
+	args := []string{"score", "--truth", truth, "--predictions", preds, "--json"}
+	if flag != "" {
+		args = append(args, flag)
+	}
+	out, err := h.goCLI(args...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w\n%s", name, err, out)
 	}

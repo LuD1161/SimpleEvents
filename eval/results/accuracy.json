@@ -1,0 +1,544 @@
+{
+  "commands": [
+    "go build -o $WORK/simple-events ./cmd/simple-events",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-baseline-aws.events.jsonl --labels $WORK/ref-baseline-aws.labels.jsonl --sources aws=1 --scenarios none -n 3000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-baseline-gcp.events.jsonl --labels $WORK/ref-baseline-gcp.labels.jsonl --sources gcp=1 --scenarios none -n 3000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-baseline-github.events.jsonl --labels $WORK/ref-baseline-github.labels.jsonl --sources github=1 --scenarios none -n 3000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-baseline-okta.events.jsonl --labels $WORK/ref-baseline-okta.labels.jsonl --sources okta=1 --scenarios none -n 3000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-baseline-workspace.events.jsonl --labels $WORK/ref-baseline-workspace.labels.jsonl --sources workspace=1 --scenarios none -n 3000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-ci_terraform_apply-aws.events.jsonl --labels $WORK/ref-ci_terraform_apply-aws.labels.jsonl --sources aws=1 --scenarios ci_terraform_apply --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-clickops_managed_resource-aws.events.jsonl --labels $WORK/ref-clickops_managed_resource-aws.labels.jsonl --sources aws=1 --scenarios clickops_managed_resource --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-s3_bucket_made_public-aws.events.jsonl --labels $WORK/ref-s3_bucket_made_public-aws.labels.jsonl --sources aws=1 --scenarios s3_bucket_made_public --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-cloudtrail_logging_disabled-aws.events.jsonl --labels $WORK/ref-cloudtrail_logging_disabled-aws.labels.jsonl --sources aws=1 --scenarios cloudtrail_logging_disabled --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-iam_privilege_escalation-aws.events.jsonl --labels $WORK/ref-iam_privilege_escalation-aws.labels.jsonl --sources aws=1 --scenarios iam_privilege_escalation --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-offboarded_user_active-aws.events.jsonl --labels $WORK/ref-offboarded_user_active-aws.labels.jsonl --sources aws=1 --scenarios offboarded_user_active --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-unattributed_change-aws.events.jsonl --labels $WORK/ref-unattributed_change-aws.labels.jsonl --sources aws=1 --scenarios unattributed_change --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-change_burst-aws.events.jsonl --labels $WORK/ref-change_burst-aws.labels.jsonl --sources aws=1 --scenarios change_burst --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-platform_remediation-aws.events.jsonl --labels $WORK/ref-platform_remediation-aws.labels.jsonl --sources aws=1 --scenarios platform_remediation --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-root_account_used-aws.events.jsonl --labels $WORK/ref-root_account_used-aws.labels.jsonl --sources aws=1 --scenarios root_account_used --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-role_chaining-aws.events.jsonl --labels $WORK/ref-role_chaining-aws.labels.jsonl --sources aws=1 --scenarios role_chaining --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-cross_account_role-aws.events.jsonl --labels $WORK/ref-cross_account_role-aws.labels.jsonl --sources aws=1 --scenarios cross_account_role --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-saml_federation-aws.events.jsonl --labels $WORK/ref-saml_federation-aws.labels.jsonl --sources aws=1 --scenarios saml_federation --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-federation_token-aws.events.jsonl --labels $WORK/ref-federation_token-aws.labels.jsonl --sources aws=1 --scenarios federation_token --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-console_session_mfa-aws.events.jsonl --labels $WORK/ref-console_session_mfa-aws.labels.jsonl --sources aws=1 --scenarios console_session_mfa --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-username_session-aws.events.jsonl --labels $WORK/ref-username_session-aws.labels.jsonl --sources aws=1 --scenarios username_session --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-ambiguous_iam_user-aws.events.jsonl --labels $WORK/ref-ambiguous_iam_user-aws.labels.jsonl --sources aws=1 --scenarios ambiguous_iam_user --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-gcp_ci_terraform_apply-gcp.events.jsonl --labels $WORK/ref-gcp_ci_terraform_apply-gcp.labels.jsonl --sources gcp=1 --scenarios gcp_ci_terraform_apply --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-gcs_bucket_made_public-gcp.events.jsonl --labels $WORK/ref-gcs_bucket_made_public-gcp.labels.jsonl --sources gcp=1 --scenarios gcs_bucket_made_public --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-gcp_service_account_key_created-gcp.events.jsonl --labels $WORK/ref-gcp_service_account_key_created-gcp.labels.jsonl --sources gcp=1 --scenarios gcp_service_account_key_created --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-gcp_firewall_open_to_world-gcp.events.jsonl --labels $WORK/ref-gcp_firewall_open_to_world-gcp.labels.jsonl --sources gcp=1 --scenarios gcp_firewall_open_to_world --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-gcp_logging_sink_deleted-gcp.events.jsonl --labels $WORK/ref-gcp_logging_sink_deleted-gcp.labels.jsonl --sources gcp=1 --scenarios gcp_logging_sink_deleted --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-gcp_platform_remediation-gcp.events.jsonl --labels $WORK/ref-gcp_platform_remediation-gcp.labels.jsonl --sources gcp=1 --scenarios gcp_platform_remediation --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-github_protected_branch_destroyed-github.events.jsonl --labels $WORK/ref-github_protected_branch_destroyed-github.labels.jsonl --sources github=1 --scenarios github_protected_branch_destroyed --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-github_oauth_app_created-github.events.jsonl --labels $WORK/ref-github_oauth_app_created-github.labels.jsonl --sources github=1 --scenarios github_oauth_app_created --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-github_offboarded_repo_destroyed-github.events.jsonl --labels $WORK/ref-github_offboarded_repo_destroyed-github.labels.jsonl --sources github=1 --scenarios github_offboarded_repo_destroyed --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-okta_user_deactivated-okta.events.jsonl --labels $WORK/ref-okta_user_deactivated-okta.labels.jsonl --sources okta=1 --scenarios okta_user_deactivated --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-okta_mfa_factor_reset-okta.events.jsonl --labels $WORK/ref-okta_mfa_factor_reset-okta.labels.jsonl --sources okta=1 --scenarios okta_mfa_factor_reset --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-okta_admin_role_granted-okta.events.jsonl --labels $WORK/ref-okta_admin_role_granted-okta.labels.jsonl --sources okta=1 --scenarios okta_admin_role_granted --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-okta_suspicious_session-okta.events.jsonl --labels $WORK/ref-okta_suspicious_session-okta.labels.jsonl --sources okta=1 --scenarios okta_suspicious_session --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-workspace_offboarded_login-workspace.events.jsonl --labels $WORK/ref-workspace_offboarded_login-workspace.labels.jsonl --sources workspace=1 --scenarios workspace_offboarded_login --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-workspace_suspicious_login-workspace.events.jsonl --labels $WORK/ref-workspace_suspicious_login-workspace.labels.jsonl --sources workspace=1 --scenarios workspace_suspicious_login --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-story_offboarded_still_active-okta.events.jsonl --labels $WORK/ref-story_offboarded_still_active-okta.labels.jsonl --sources okta=1,aws=1 --scenarios story_offboarded_still_active --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-story_okta_admin_then_aws_admin-okta.events.jsonl --labels $WORK/ref-story_okta_admin_then_aws_admin-okta.labels.jsonl --sources okta=1,aws=1 --scenarios story_okta_admin_then_aws_admin --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q -n 200 --scenarios none --poison 0.05 --end 2026-11-01T00:00:00Z -o -",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/labels-all_sources_all_scenarios.events.jsonl --labels $WORK/labels-all_sources_all_scenarios.labels.jsonl --sources aws=1,gcp=1,github=1,okta=1,workspace=1 --scenarios all --per-scenario 3 -n 30000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/labels-with_poison.events.jsonl --labels $WORK/labels-with_poison.labels.jsonl --sources aws=1,gcp=1,github=1,okta=1,workspace=1 --scenarios all --per-scenario 3 -n 30000 --poison 0.01",
+    "$WORK/simple-events score --truth $WORK/fx.truth.jsonl --predictions $WORK/fx.perfect.jsonl --json",
+    "$WORK/simple-events score --truth $WORK/fx.truth.jsonl --predictions $WORK/fx.half.jsonl --json",
+    "$WORK/simple-events score --truth $WORK/fx.truth.jsonl --predictions $WORK/fx.empty.jsonl --json --allow-empty-predictions",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/score-large.events.jsonl --labels $WORK/score-large.labels.jsonl --sources aws=1,gcp=1,github=1,okta=1,workspace=1 --scenarios all -n 30000",
+    "$WORK/simple-events score --truth $WORK/large.labels.jsonl --predictions $WORK/generated_perfect.pred.jsonl --json",
+    "$WORK/simple-events score --truth $WORK/large.labels.jsonl --predictions $WORK/generated_empty.pred.jsonl --json --allow-empty-predictions"
+  ],
+  "failures": null,
+  "labels": {
+    "all_sources_all_scenarios": {
+      "baseline_events": 29711,
+      "events": 30033,
+      "incidents_per_scenario": 3,
+      "labels": 30033,
+      "poison_events": 0,
+      "samples": [],
+      "scenario_events": 322,
+      "scenarios_covered": 34,
+      "scenarios_without_technique_id": [
+        "ambiguous_iam_user",
+        "change_burst",
+        "ci_terraform_apply",
+        "clickops_managed_resource",
+        "console_session_mfa",
+        "cross_account_role",
+        "federation_token",
+        "gcp_ci_terraform_apply",
+        "gcp_platform_remediation",
+        "okta_user_deactivated",
+        "platform_remediation",
+        "role_chaining",
+        "saml_federation",
+        "unattributed_change",
+        "username_session"
+      ],
+      "schema": "docs/label.schema.json",
+      "violations": {}
+    },
+    "with_poison": {
+      "baseline_events": 29710,
+      "events": 30300,
+      "incidents_per_scenario": 3,
+      "labels": 30300,
+      "poison_events": 268,
+      "samples": [],
+      "scenario_events": 322,
+      "scenarios_covered": 34,
+      "scenarios_without_technique_id": [
+        "ambiguous_iam_user",
+        "change_burst",
+        "ci_terraform_apply",
+        "clickops_managed_resource",
+        "console_session_mfa",
+        "cross_account_role",
+        "federation_token",
+        "gcp_ci_terraform_apply",
+        "gcp_platform_remediation",
+        "okta_user_deactivated",
+        "platform_remediation",
+        "role_chaining",
+        "saml_federation",
+        "unattributed_change",
+        "username_session"
+      ],
+      "schema": "docs/label.schema.json",
+      "violations": {}
+    }
+  },
+  "pass": true,
+  "references": {
+    "per_scenario": [
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "baseline",
+        "Events": 3006,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "gcp.audit",
+        "Scenario": "baseline",
+        "Events": 3001,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "github.audit",
+        "Scenario": "baseline",
+        "Events": 3004,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "okta.system_log",
+        "Scenario": "baseline",
+        "Events": 3003,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "google.workspace",
+        "Scenario": "baseline",
+        "Events": 3001,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "ci_terraform_apply",
+        "Events": 80,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "clickops_managed_resource",
+        "Events": 40,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "s3_bucket_made_public",
+        "Events": 40,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "cloudtrail_logging_disabled",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "iam_privilege_escalation",
+        "Events": 60,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "offboarded_user_active",
+        "Events": 40,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "unattributed_change",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "change_burst",
+        "Events": 821,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "platform_remediation",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "root_account_used",
+        "Events": 40,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "role_chaining",
+        "Events": 80,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "cross_account_role",
+        "Events": 60,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "saml_federation",
+        "Events": 40,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "federation_token",
+        "Events": 40,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "console_session_mfa",
+        "Events": 60,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "username_session",
+        "Events": 40,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "ambiguous_iam_user",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "gcp.audit",
+        "Scenario": "gcp_ci_terraform_apply",
+        "Events": 60,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "gcp.audit",
+        "Scenario": "gcs_bucket_made_public",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "gcp.audit",
+        "Scenario": "gcp_service_account_key_created",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "gcp.audit",
+        "Scenario": "gcp_firewall_open_to_world",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "gcp.audit",
+        "Scenario": "gcp_logging_sink_deleted",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "gcp.audit",
+        "Scenario": "gcp_platform_remediation",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "github.audit",
+        "Scenario": "github_protected_branch_destroyed",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "github.audit",
+        "Scenario": "github_oauth_app_created",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "github.audit",
+        "Scenario": "github_offboarded_repo_destroyed",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "okta.system_log",
+        "Scenario": "okta_user_deactivated",
+        "Events": 40,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "okta.system_log",
+        "Scenario": "okta_mfa_factor_reset",
+        "Events": 60,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "okta.system_log",
+        "Scenario": "okta_admin_role_granted",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "okta.system_log",
+        "Scenario": "okta_suspicious_session",
+        "Events": 60,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "google.workspace",
+        "Scenario": "workspace_offboarded_login",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "google.workspace",
+        "Scenario": "workspace_suspicious_login",
+        "Events": 40,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "story_offboarded_still_active",
+        "Events": 41,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "okta.system_log",
+        "Scenario": "story_offboarded_still_active",
+        "Events": 40,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "story_okta_admin_then_aws_admin",
+        "Events": 60,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "okta.system_log",
+        "Scenario": "story_okta_admin_then_aws_admin",
+        "Events": 20,
+        "Violations": {},
+        "Samples": null
+      }
+    ],
+    "per_source": {
+      "aws.cloudtrail": {
+        "aws_checks_run": {
+          "events_allowed_unverified": 880,
+          "events_compared_with_real_records": 2265,
+          "events_known_from_api_model_only": 1483,
+          "identity_checked": 4358,
+          "identity_unverified_type": 270,
+          "request_params_checked_against_api_model": 1854
+        },
+        "events_checked": 4628,
+        "reference": "corpus/aws_cloudtrail_shapes.json (real record shapes) and corpus/api_input_members.json (botocore models)",
+        "violations": {}
+      },
+      "gcp.audit": {
+        "events_checked": 3161,
+        "reference": "cloud.google.com/go/logging/apiv2/loggingpb LogEntry via protojson, DiscardUnknown=false",
+        "violations": {}
+      },
+      "github.audit": {
+        "events_checked": 3064,
+        "reference": "go-github AuditEntry, DisallowUnknownFields, plus the documented extras repo/ip/hashed_ip/user_agent",
+        "violations": {}
+      },
+      "google.workspace": {
+        "events_checked": 3061,
+        "reference": "google.golang.org/api/admin/reports/v1 Activity, DisallowUnknownFields",
+        "violations": {}
+      },
+      "okta.system_log": {
+        "events_checked": 3243,
+        "reference": "okta-sdk-golang LogEvent, DisallowUnknownFields, plus three path-aware documented extras",
+        "violations": {}
+      }
+    }
+  },
+  "score_sanity": {
+    "generated_empty": {
+      "checks": 7,
+      "expected": {
+        "attribution.unexplained_pct": 100,
+        "clickops.recall": 0,
+        "detections.micro.f1": 0,
+        "detections.micro.recall": 0,
+        "events": 30000,
+        "missing_predictions": 30000,
+        "platform_alerts": 0
+      },
+      "mismatches": []
+    },
+    "generated_perfect": {
+      "checks": 8,
+      "expected": {
+        "attribution.accuracy": 1,
+        "clickops.f1": 1,
+        "detections.micro.f1": 1,
+        "duplicates_double_counted": 0,
+        "events": 30000,
+        "missing_predictions": 0,
+        "platform_alerts": 0,
+        "unknown_predictions": 0
+      },
+      "mismatches": []
+    },
+    "hand_fixture_empty": {
+      "checks": 14,
+      "expected": {
+        "attribution.accuracy": 0.125,
+        "attribution.unexplained_pct": 100,
+        "clickops.f1": 0,
+        "clickops.precision": 1,
+        "clickops.recall": 0,
+        "detections.micro.f1": 0,
+        "detections.micro.fn": 5,
+        "detections.micro.precision": 1,
+        "detections.micro.recall": 0,
+        "detections.micro.tp": 0,
+        "events": 8,
+        "missing_predictions": 8,
+        "platform_alerts": 0,
+        "unknown_predictions": 0
+      },
+      "mismatches": []
+    },
+    "hand_fixture_half": {
+      "checks": 29,
+      "expected": {
+        "attribution.accuracy": 0.5,
+        "attribution.accuracy_by_confidence.high.accuracy": 0.6,
+        "attribution.accuracy_by_confidence.high.events": 5,
+        "attribution.accuracy_by_confidence.low.accuracy": 0,
+        "attribution.accuracy_by_confidence.low.events": 2,
+        "attribution.accuracy_by_confidence.none.accuracy": 1,
+        "attribution.accuracy_by_confidence.none.events": 1,
+        "attribution.unexplained_pct": 62.5,
+        "clickops.f1": 0.6666666666666666,
+        "clickops.fn": 1,
+        "clickops.fp": 0,
+        "clickops.precision": 1,
+        "clickops.recall": 0.5,
+        "clickops.tp": 1,
+        "detections.micro.f1": 0.75,
+        "detections.micro.fn": 2,
+        "detections.micro.fp": 0,
+        "detections.micro.precision": 1,
+        "detections.micro.recall": 0.6,
+        "detections.micro.tp": 3,
+        "detections.per_id.d1.f1": 0.8,
+        "detections.per_id.d1.recall": 0.6666666666666666,
+        "detections.per_id.d2.f1": 0.6666666666666666,
+        "detections.per_id.d2.recall": 0.5,
+        "duplicates_double_counted": 1,
+        "events": 8,
+        "missing_predictions": 4,
+        "platform_alerts": 0,
+        "unknown_predictions": 1
+      },
+      "mismatches": []
+    },
+    "hand_fixture_perfect": {
+      "checks": 13,
+      "expected": {
+        "attribution.accuracy": 1,
+        "attribution.unexplained_pct": 12.5,
+        "clickops.f1": 1,
+        "clickops.precision": 1,
+        "clickops.recall": 1,
+        "detections.micro.f1": 1,
+        "detections.micro.precision": 1,
+        "detections.micro.recall": 1,
+        "duplicates_double_counted": 0,
+        "events": 8,
+        "missing_predictions": 0,
+        "platform_alerts": 0,
+        "unknown_predictions": 0
+      },
+      "mismatches": []
+    }
+  }
+}

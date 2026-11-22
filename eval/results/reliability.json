@@ -1,0 +1,1145 @@
+{
+  "checks": [
+    {
+      "name": "determinism",
+      "pass": true,
+      "detail": "7 mixes x 4 profiles x 3 seeds x (3 runs without + 3 with --telemetry), 20000 events each, fixed --end; 504 runs, 0 mismatches; different seeds differ: true",
+      "commands": [
+        "simple-events generate -q -n 20000 --seed 1 --end 2026-11-01T00:00:00Z -o /tmp/reliability-1902722222/d0.jsonl --labels /tmp/reliability-1902722222/d0.labels",
+        "simple-events generate -q -n 20000 --seed 1 --end 2026-11-01T00:00:00Z --profile spiky -o /tmp/reliability-1902722222/d0.jsonl --labels /tmp/reliability-1902722222/d0.labels",
+        "simple-events generate -q -n 20000 --seed 1 --end 2026-11-01T00:00:00Z --profile outage -o /tmp/reliability-1902722222/d0.jsonl --labels /tmp/reliability-1902722222/d0.labels",
+        "simple-events generate -q -n 20000 --seed 1 --end 2026-11-01T00:00:00Z --poison 0.02 -o /tmp/reliability-1902722222/d0.jsonl --labels /tmp/reliability-1902722222/d0.labels",
+        "simple-events generate -q -n 20000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=1 -o /tmp/reliability-1902722222/d0.jsonl --labels /tmp/reliability-1902722222/d0.labels",
+        "simple-events generate -q -n 20000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=1 --profile spiky -o /tmp/reliability-1902722222/d0.jsonl --labels /tmp/reliability-1902722222/d0.labels"
+      ],
+      "data": {
+        "events_per_run": 20000,
+        "failures": null,
+        "mismatches": 0,
+        "runs": 504,
+        "seeds_differ": true
+      }
+    },
+    {
+      "name": "soak",
+      "pass": true,
+      "detail": "1000000 events per run, 14 runs (profiles spiky, outage; gzip output); every line valid JSON, events == labels, duplicate and late rates within 5 sigma of --duplicates 0.001 / --late 0.01",
+      "commands": [
+        "simple-events generate -q -n 1000000 --seed 1 --end 2026-11-01T00:00:00Z --profile spiky -o /tmp/reliability-1902722222/soak.jsonl.gz --labels /tmp/reliability-1902722222/soak.labels --telemetry /tmp/reliability-1902722222/soak.tel.json",
+        "simple-events generate -q -n 1000000 --seed 1 --end 2026-11-01T00:00:00Z --profile outage -o /tmp/reliability-1902722222/soak.jsonl.gz --labels /tmp/reliability-1902722222/soak.labels --telemetry /tmp/reliability-1902722222/soak.tel.json",
+        "simple-events generate -q -n 1000000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=1 --profile spiky -o /tmp/reliability-1902722222/soak.jsonl.gz --labels /tmp/reliability-1902722222/soak.labels --telemetry /tmp/reliability-1902722222/soak.tel.json",
+        "simple-events generate -q -n 1000000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=1 --profile outage -o /tmp/reliability-1902722222/soak.jsonl.gz --labels /tmp/reliability-1902722222/soak.labels --telemetry /tmp/reliability-1902722222/soak.tel.json"
+      ],
+      "data": {
+        "rows": [
+          {
+            "dup_in_tolerance": true,
+            "duplicate_rate": 0.001012,
+            "duplicates": 1012,
+            "events": 1001012,
+            "events_per_s": 29982.38,
+            "gz_bytes": 124149301,
+            "invalid_json_lines": 0,
+            "labels": 1001012,
+            "late": 10069,
+            "late_in_tolerance": true,
+            "late_rate": 0.010069,
+            "mix": "default",
+            "pass": true,
+            "peak_rss_mb": 51.16,
+            "problems": null,
+            "profile": "spiky",
+            "requested": 1000000,
+            "unique": 1000000,
+            "wall_s": 33.39
+          },
+          {
+            "dup_in_tolerance": true,
+            "duplicate_rate": 0.001011,
+            "duplicates": 1011,
+            "events": 1001011,
+            "events_per_s": 30821.44,
+            "gz_bytes": 125520556,
+            "invalid_json_lines": 0,
+            "labels": 1001011,
+            "late": 10138,
+            "late_in_tolerance": true,
+            "late_rate": 0.010138,
+            "mix": "default",
+            "pass": true,
+            "peak_rss_mb": 49.43,
+            "problems": null,
+            "profile": "outage",
+            "requested": 1000000,
+            "unique": 1000000,
+            "wall_s": 32.48
+          },
+          {
+            "dup_in_tolerance": true,
+            "duplicate_rate": 0.000998,
+            "duplicates": 998,
+            "events": 1000998,
+            "events_per_s": 52054.84,
+            "gz_bytes": 125474728,
+            "invalid_json_lines": 0,
+            "labels": 1000998,
+            "late": 10031,
+            "late_in_tolerance": true,
+            "late_rate": 0.010031,
+            "mix": "aws",
+            "pass": true,
+            "peak_rss_mb": 52.15,
+            "problems": null,
+            "profile": "spiky",
+            "requested": 1000000,
+            "unique": 1000000,
+            "wall_s": 19.23
+          },
+          {
+            "dup_in_tolerance": true,
+            "duplicate_rate": 0.000997,
+            "duplicates": 997,
+            "events": 1000997,
+            "events_per_s": 50448.72,
+            "gz_bytes": 127061982,
+            "invalid_json_lines": 0,
+            "labels": 1000997,
+            "late": 10047,
+            "late_in_tolerance": true,
+            "late_rate": 0.010047,
+            "mix": "aws",
+            "pass": true,
+            "peak_rss_mb": 51.99,
+            "problems": null,
+            "profile": "outage",
+            "requested": 1000000,
+            "unique": 1000000,
+            "wall_s": 19.84
+          },
+          {
+            "dup_in_tolerance": true,
+            "duplicate_rate": 0.000926,
+            "duplicates": 926,
+            "events": 1000926,
+            "events_per_s": 17438.99,
+            "gz_bytes": 72988381,
+            "invalid_json_lines": 0,
+            "labels": 1000926,
+            "late": 10096,
+            "late_in_tolerance": true,
+            "late_rate": 0.010096,
+            "mix": "gcp",
+            "pass": true,
+            "peak_rss_mb": 45.77,
+            "problems": null,
+            "profile": "spiky",
+            "requested": 1000000,
+            "unique": 1000000,
+            "wall_s": 57.4
+          },
+          {
+            "dup_in_tolerance": true,
+            "duplicate_rate": 0.000949,
+            "duplicates": 949,
+            "events": 1000949,
+            "events_per_s": 17118.04,
+            "gz_bytes": 73939526,
+            "invalid_json_lines": 0,
+            "labels": 1000949,
+            "late": 10107,
+            "late_in_tolerance": true,
+            "late_rate": 0.010107,
+            "mix": "gcp",
+            "pass": true,
+            "peak_rss_mb": 47.25,
+            "problems": null,
+            "profile": "outage",
+            "requested": 1000000,
+            "unique": 1000000,
+            "wall_s": 58.47
+          },
+          {
+            "dup_in_tolerance": true,
+            "duplicate_rate": 0.000967,
+            "duplicates": 967,
+            "events": 1000967,
+            "events_per_s": 88351.17,
+            "gz_bytes": 79979739,
+            "invalid_json_lines": 0,
+            "labels": 1000967,
+            "late": 9925,
+            "late_in_tolerance": true,
+            "late_rate": 0.009925,
+            "mix": "github",
+            "pass": true,
+            "peak_rss_mb": 41.88,
+            "problems": null,
+            "profile": "spiky",
+            "requested": 1000000,
+            "unique": 1000000,
+            "wall_s": 11.33
+          },
+          {
+            "dup_in_tolerance": true,
+            "duplicate_rate": 0.000969,
+            "duplicates": 969,
+            "events": 1000969,
+            "events_per_s": 88479.97,
+            "gz_bytes": 81268756,
+            "invalid_json_lines": 0,
+            "labels": 1000969,
+            "late": 9899,
+            "late_in_tolerance": true,
+            "late_rate": 0.009899,
+            "mix": "github",
+            "pass": true,
+            "peak_rss_mb": 38.17,
+            "problems": null,
+            "profile": "outage",
+            "requested": 1000000,
+            "unique": 1000000,
+            "wall_s": 11.31
+          },
+          {
+            "dup_in_tolerance": true,
+            "duplicate_rate": 0.000988,
+            "duplicates": 988,
+            "events": 1000988,
+            "events_per_s": 32824.91,
+            "gz_bytes": 137145543,
+            "invalid_json_lines": 0,
+            "labels": 1000988,
+            "late": 9953,
+            "late_in_tolerance": true,
+            "late_rate": 0.009953,
+            "mix": "okta",
+            "pass": true,
+            "peak_rss_mb": 59.82,
+            "problems": null,
+            "profile": "spiky",
+            "requested": 1000000,
+            "unique": 1000000,
+            "wall_s": 30.49
+          },
+          {
+            "dup_in_tolerance": true,
+            "duplicate_rate": 0.000987,
+            "duplicates": 987,
+            "events": 1000987,
+            "events_per_s": 32086.84,
+            "gz_bytes": 138120379,
+            "invalid_json_lines": 0,
+            "labels": 1000987,
+            "late": 9940,
+            "late_in_tolerance": true,
+            "late_rate": 0.00994,
+            "mix": "okta",
+            "pass": true,
+            "peak_rss_mb": 60.59,
+            "problems": null,
+            "profile": "outage",
+            "requested": 1000000,
+            "unique": 1000000,
+            "wall_s": 31.2
+          },
+          {
+            "dup_in_tolerance": true,
+            "duplicate_rate": 0.000968,
+            "duplicates": 968,
+            "events": 1000968,
+            "events_per_s": 45655.32,
+            "gz_bytes": 44174740,
+            "invalid_json_lines": 0,
+            "labels": 1000968,
+            "late": 9910,
+            "late_in_tolerance": true,
+            "late_rate": 0.00991,
+            "mix": "workspace",
+            "pass": true,
+            "peak_rss_mb": 45.73,
+            "problems": null,
+            "profile": "spiky",
+            "requested": 1000000,
+            "unique": 1000000,
+            "wall_s": 21.92
+          },
+          {
+            "dup_in_tolerance": true,
+            "duplicate_rate": 0.000972,
+            "duplicates": 972,
+            "events": 1000972,
+            "events_per_s": 45196.37,
+            "gz_bytes": 44950150,
+            "invalid_json_lines": 0,
+            "labels": 1000972,
+            "late": 9925,
+            "late_in_tolerance": true,
+            "late_rate": 0.009925,
+            "mix": "workspace",
+            "pass": true,
+            "peak_rss_mb": 43.46,
+            "problems": null,
+            "profile": "outage",
+            "requested": 1000000,
+            "unique": 1000000,
+            "wall_s": 22.15
+          },
+          {
+            "dup_in_tolerance": true,
+            "duplicate_rate": 0.000992,
+            "duplicates": 992,
+            "events": 1000992,
+            "events_per_s": 30946.76,
+            "gz_bytes": 135636846,
+            "invalid_json_lines": 0,
+            "labels": 1000992,
+            "late": 10041,
+            "late_in_tolerance": true,
+            "late_rate": 0.010041,
+            "mix": "all",
+            "pass": true,
+            "peak_rss_mb": 54.61,
+            "problems": null,
+            "profile": "spiky",
+            "requested": 1000000,
+            "unique": 1000000,
+            "wall_s": 32.35
+          },
+          {
+            "dup_in_tolerance": true,
+            "duplicate_rate": 0.000995,
+            "duplicates": 995,
+            "events": 1000995,
+            "events_per_s": 30892.93,
+            "gz_bytes": 136790866,
+            "invalid_json_lines": 0,
+            "labels": 1000995,
+            "late": 10041,
+            "late_in_tolerance": true,
+            "late_rate": 0.010041,
+            "mix": "all",
+            "pass": true,
+            "peak_rss_mb": 52.11,
+            "problems": null,
+            "profile": "outage",
+            "requested": 1000000,
+            "unique": 1000000,
+            "wall_s": 32.4
+          }
+        ]
+      }
+    },
+    {
+      "name": "memory_backfill",
+      "pass": true,
+      "detail": "backfill peak RSS (VmHWM of the child process from /proc) at 100k, 1M and 3M events; growth must stay under 64 bytes per added event (backfill holds one timestamp per baseline event by design)",
+      "commands": [
+        "simple-events generate -q -n 100000 --seed 1 --end 2026-11-01T00:00:00Z -o /tmp/reliability-1902722222/mem.jsonl.gz --labels /tmp/reliability-1902722222/mem.labels",
+        "simple-events generate -q -n 1000000 --seed 1 --end 2026-11-01T00:00:00Z -o /tmp/reliability-1902722222/mem.jsonl.gz --labels /tmp/reliability-1902722222/mem.labels",
+        "simple-events generate -q -n 3000000 --seed 1 --end 2026-11-01T00:00:00Z -o /tmp/reliability-1902722222/mem.jsonl.gz --labels /tmp/reliability-1902722222/mem.labels"
+      ],
+      "data": {
+        "rows": [
+          {
+            "count": 100000,
+            "exit": 0,
+            "mix": "default",
+            "peak_rss_mb": 27.75,
+            "profile": "steady",
+            "wall_s": 3.97
+          },
+          {
+            "count": 1000000,
+            "exit": 0,
+            "mix": "default",
+            "peak_rss_mb": 42.93,
+            "profile": "steady",
+            "wall_s": 32.92
+          },
+          {
+            "count": 3000000,
+            "exit": 0,
+            "mix": "default",
+            "peak_rss_mb": 73.97,
+            "profile": "steady",
+            "wall_s": 88.73
+          },
+          {
+            "bytes_per_added_event": 16.71,
+            "mix": "default",
+            "profile": "steady"
+          },
+          {
+            "count": 100000,
+            "exit": 0,
+            "mix": "default",
+            "peak_rss_mb": 28.97,
+            "profile": "spiky",
+            "wall_s": 4.07
+          },
+          {
+            "count": 1000000,
+            "exit": 0,
+            "mix": "default",
+            "peak_rss_mb": 49.48,
+            "profile": "spiky",
+            "wall_s": 31.93
+          },
+          {
+            "count": 3000000,
+            "exit": 0,
+            "mix": "default",
+            "peak_rss_mb": 98.12,
+            "profile": "spiky",
+            "wall_s": 88.68
+          },
+          {
+            "bytes_per_added_event": 25,
+            "mix": "default",
+            "profile": "spiky"
+          },
+          {
+            "count": 100000,
+            "exit": 0,
+            "mix": "default",
+            "peak_rss_mb": 28.06,
+            "profile": "outage",
+            "wall_s": 3.92
+          },
+          {
+            "count": 1000000,
+            "exit": 0,
+            "mix": "default",
+            "peak_rss_mb": 53.07,
+            "profile": "outage",
+            "wall_s": 33.34
+          },
+          {
+            "count": 3000000,
+            "exit": 0,
+            "mix": "default",
+            "peak_rss_mb": 112.76,
+            "profile": "outage",
+            "wall_s": 88.01
+          },
+          {
+            "bytes_per_added_event": 30.63,
+            "mix": "default",
+            "profile": "outage"
+          },
+          {
+            "count": 100000,
+            "exit": 0,
+            "mix": "github",
+            "peak_rss_mb": 23.25,
+            "profile": "steady",
+            "wall_s": 1.31
+          },
+          {
+            "count": 1000000,
+            "exit": 0,
+            "mix": "github",
+            "peak_rss_mb": 37.55,
+            "profile": "steady",
+            "wall_s": 11.39
+          },
+          {
+            "count": 3000000,
+            "exit": 0,
+            "mix": "github",
+            "peak_rss_mb": 68.63,
+            "profile": "steady",
+            "wall_s": 31.56
+          },
+          {
+            "bytes_per_added_event": 16.41,
+            "mix": "github",
+            "profile": "steady"
+          },
+          {
+            "count": 100000,
+            "exit": 0,
+            "mix": "github",
+            "peak_rss_mb": 23.38,
+            "profile": "spiky",
+            "wall_s": 1.32
+          },
+          {
+            "count": 1000000,
+            "exit": 0,
+            "mix": "github",
+            "peak_rss_mb": 41.89,
+            "profile": "spiky",
+            "wall_s": 11.18
+          },
+          {
+            "count": 3000000,
+            "exit": 0,
+            "mix": "github",
+            "peak_rss_mb": 79.1,
+            "profile": "spiky",
+            "wall_s": 31.79
+          },
+          {
+            "bytes_per_added_event": 20.15,
+            "mix": "github",
+            "profile": "spiky"
+          },
+          {
+            "count": 100000,
+            "exit": 0,
+            "mix": "github",
+            "peak_rss_mb": 23.39,
+            "profile": "outage",
+            "wall_s": 1.47
+          },
+          {
+            "count": 1000000,
+            "exit": 0,
+            "mix": "github",
+            "peak_rss_mb": 37.7,
+            "profile": "outage",
+            "wall_s": 11.26
+          },
+          {
+            "count": 3000000,
+            "exit": 0,
+            "mix": "github",
+            "peak_rss_mb": 81.01,
+            "profile": "outage",
+            "wall_s": 31.18
+          },
+          {
+            "bytes_per_added_event": 20.84,
+            "mix": "github",
+            "profile": "outage"
+          }
+        ]
+      }
+    },
+    {
+      "name": "memory_stream_flat",
+      "pass": true,
+      "detail": "--rate 200000 streams, default mix, peak RSS (VmHWM from /proc) at growing counts; flat means the last point is under 2x the first",
+      "commands": [
+        "simple-events generate -q -n 100000 --seed 1 --rate 200000 -o /tmp/reliability-1902722222/mem.jsonl.gz --labels /tmp/reliability-1902722222/mem.labels",
+        "simple-events generate -q -n 1000000 --seed 1 --rate 200000 -o /tmp/reliability-1902722222/mem.jsonl.gz --labels /tmp/reliability-1902722222/mem.labels",
+        "simple-events generate -q -n 3000000 --seed 1 --rate 200000 -o /tmp/reliability-1902722222/mem.jsonl.gz --labels /tmp/reliability-1902722222/mem.labels"
+      ],
+      "data": {
+        "rows": [
+          {
+            "count": 100000,
+            "exit": 0,
+            "mix": "default",
+            "peak_rss_mb": 27.59,
+            "rate": "200000",
+            "wall_s": 4.48
+          },
+          {
+            "count": 1000000,
+            "exit": 0,
+            "mix": "default",
+            "peak_rss_mb": 32.33,
+            "rate": "200000",
+            "wall_s": 39.47
+          },
+          {
+            "count": 3000000,
+            "exit": 0,
+            "mix": "default",
+            "peak_rss_mb": 37.62,
+            "rate": "200000",
+            "wall_s": 113.31
+          }
+        ]
+      }
+    },
+    {
+      "name": "stream_mode",
+      "pass": true,
+      "detail": "--rate runs finish within +-10% of count/rate seconds and deliver within +-10% of the requested rate (delivered = lines written / wall time)",
+      "commands": [
+        "simple-events generate -q -n 4000 --seed 1 --rate 200 -o /tmp/reliability-1902722222/s.jsonl --labels /tmp/reliability-1902722222/s.labels --telemetry /tmp/reliability-1902722222/s.tel.json",
+        "simple-events generate -q -n 40000 --seed 1 --rate 2000 -o /tmp/reliability-1902722222/s.jsonl --labels /tmp/reliability-1902722222/s.labels --telemetry /tmp/reliability-1902722222/s.tel.json"
+      ],
+      "data": {
+        "rows": [
+          {
+            "count": 4000,
+            "delivered_per_s": 200.12,
+            "exit": 0,
+            "lines": 4004,
+            "nominal_s": 20,
+            "rate": 200,
+            "rate_within_10pct": true,
+            "time_within_10pct": true,
+            "wall_s": 20.01
+          },
+          {
+            "count": 40000,
+            "delivered_per_s": 2001.46,
+            "exit": 0,
+            "lines": 40044,
+            "nominal_s": 20,
+            "rate": 2000,
+            "rate_within_10pct": true,
+            "time_within_10pct": true,
+            "wall_s": 20.01
+          }
+        ]
+      }
+    },
+    {
+      "name": "replay",
+      "pass": true,
+      "detail": "50000-event spiky file (poison true): replay of .jsonl and .jsonl.gz to stdout, file, gz and HTTP is byte-identical to the input",
+      "commands": [
+        "simple-events generate -q -n 50000 --seed 7 --end 2026-11-01T00:00:00Z --profile spiky --poison 0.05 -o /tmp/reliability-1902722222/r.jsonl --labels /tmp/reliability-1902722222/r.labels",
+        "simple-events generate -q -n 50000 --seed 7 --end 2026-11-01T00:00:00Z --profile spiky --poison 0.05 -o /tmp/reliability-1902722222/r.jsonl.gz",
+        "simple-events replay -q /tmp/reliability-1902722222/r.jsonl",
+        "simple-events replay -q /tmp/reliability-1902722222/r.jsonl.gz",
+        "simple-events replay -q /tmp/reliability-1902722222/r.jsonl.gz -o /tmp/reliability-1902722222/r2.jsonl",
+        "simple-events replay -q /tmp/reliability-1902722222/r.jsonl -o /tmp/reliability-1902722222/r3.jsonl.gz",
+        "simple-events replay -q /tmp/reliability-1902722222/r.jsonl -o http://127.0.0.1:45671/ingest --batch 500 (sink on 127.0.0.1)",
+        "simple-events replay -q /tmp/reliability-1902722222/r.jsonl.gz -o http://127.0.0.1:45671/ingest --batch 500 (sink on 127.0.0.1)",
+        "simple-events generate -q -n 50000 --seed 7 --end 2026-11-01T00:00:00Z --profile spiky --poison 0.05 -o http://127.0.0.1:45671/ingest --batch 500 (sink on 127.0.0.1)"
+      ],
+      "data": {
+        "bytes": 166021327,
+        "poison_included": true,
+        "results": {
+          "generate_http_equals_file": true,
+          "gz_generate_equals_plain": true,
+          "replay_gz_stdout": true,
+          "replay_gz_to_file": true,
+          "replay_http_r.jsonl": true,
+          "replay_http_r.jsonl.gz": true,
+          "replay_jsonl_stdout": true,
+          "replay_jsonl_to_gz": true
+        }
+      }
+    },
+    {
+      "name": "no_events",
+      "pass": true,
+      "detail": "--no-events 0.05, 20000 events, 3 profiles: event output byte-identical to a run without the flag, extra labels are label-only (null event_id, no_event block), labels == events + extras, rate within tolerance, deterministic, refused cleanly without --labels",
+      "commands": [
+        "simple-events generate -q -n 20000 --seed 5 --end 2026-11-01T00:00:00Z --no-events 0.05 -o /tmp/reliability-1902722222/ne1.jsonl --labels /tmp/reliability-1902722222/ne1.l",
+        "simple-events generate -q -n 20000 --seed 5 --end 2026-11-01T00:00:00Z --profile spiky --no-events 0.05 -o /tmp/reliability-1902722222/ne1.jsonl --labels /tmp/reliability-1902722222/ne1.l",
+        "simple-events generate -q -n 20000 --seed 5 --end 2026-11-01T00:00:00Z --profile outage --no-events 0.05 -o /tmp/reliability-1902722222/ne1.jsonl --labels /tmp/reliability-1902722222/ne1.l"
+      ],
+      "data": {
+        "problems": null
+      }
+    },
+    {
+      "name": "stories",
+      "pass": true,
+      "detail": "the two cross-source Okta+AWS story scenarios: deterministic over 3 seeds, every incident spans both sources and carries one person link on every event",
+      "commands": [
+        "simple-events generate -q -n 3000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=1,okta=1 --scenarios story_offboarded_still_active,story_okta_admin_then_aws_admin --labels /tmp/reliability-1902722222/st.l -o /tmp/reliability-1902722222/st.jsonl",
+        "simple-events generate -q -n 3000 --seed 2 --end 2026-11-01T00:00:00Z --sources aws=1,okta=1 --scenarios story_offboarded_still_active,story_okta_admin_then_aws_admin --labels /tmp/reliability-1902722222/st.l -o /tmp/reliability-1902722222/st.jsonl",
+        "simple-events generate -q -n 3000 --seed 3 --end 2026-11-01T00:00:00Z --sources aws=1,okta=1 --scenarios story_offboarded_still_active,story_okta_admin_then_aws_admin --labels /tmp/reliability-1902722222/st.l -o /tmp/reliability-1902722222/st.jsonl"
+      ],
+      "data": {
+        "problems": null,
+        "summary": {
+          "seed_1_incidents": {
+            "story_offboarded_still_active": 3,
+            "story_okta_admin_then_aws_admin": 3
+          },
+          "seed_2_incidents": {
+            "story_offboarded_still_active": 3,
+            "story_okta_admin_then_aws_admin": 3
+          },
+          "seed_3_incidents": {
+            "story_offboarded_still_active": 3,
+            "story_okta_admin_then_aws_admin": 3
+          }
+        }
+      }
+    },
+    {
+      "name": "poison",
+      "pass": true,
+      "detail": "--poison 0.05: no crash; every poison label has a class and derived_from; only truncated_json lines fail to parse and every truncated_json label does; per-class counts equal telemetry; rate within tolerance",
+      "commands": [
+        "simple-events generate -q -n 100000 --seed 3 --end 2026-11-01T00:00:00Z --poison 0.05 -o /tmp/reliability-1902722222/po.jsonl --labels /tmp/reliability-1902722222/po.labels --telemetry /tmp/reliability-1902722222/po.tel.json",
+        "simple-events generate -q -n 100000 --seed 3 --end 2026-11-01T00:00:00Z --profile outage --poison 0.05 -o /tmp/reliability-1902722222/po.jsonl --labels /tmp/reliability-1902722222/po.labels --telemetry /tmp/reliability-1902722222/po.tel.json"
+      ],
+      "data": {
+        "rows": [
+          {
+            "classes": 10,
+            "mix": "default",
+            "pass": true,
+            "poison_lines": 4947,
+            "poison_rate": 0.04942107313759378,
+            "problems": null,
+            "profile": "steady",
+            "telemetry_matches_labels": true
+          },
+          {
+            "classes": 10,
+            "mix": "default",
+            "pass": true,
+            "poison_lines": 4930,
+            "poison_rate": 0.04925222534141882,
+            "problems": null,
+            "profile": "outage",
+            "telemetry_matches_labels": true
+          },
+          {
+            "classes": 9,
+            "mix": "aws",
+            "pass": true,
+            "poison_lines": 4899,
+            "poison_rate": 0.048938125586877906,
+            "problems": null,
+            "profile": "steady",
+            "telemetry_matches_labels": true
+          },
+          {
+            "classes": 9,
+            "mix": "aws",
+            "pass": true,
+            "poison_lines": 4925,
+            "poison_rate": 0.04919637595021427,
+            "problems": null,
+            "profile": "outage",
+            "telemetry_matches_labels": true
+          },
+          {
+            "classes": 7,
+            "mix": "gcp",
+            "pass": true,
+            "poison_lines": 5005,
+            "poison_rate": 0.04999600431533943,
+            "problems": null,
+            "profile": "steady",
+            "telemetry_matches_labels": true
+          },
+          {
+            "classes": 7,
+            "mix": "gcp",
+            "pass": true,
+            "poison_lines": 4960,
+            "poison_rate": 0.04954945955125772,
+            "problems": null,
+            "profile": "outage",
+            "telemetry_matches_labels": true
+          },
+          {
+            "classes": 2,
+            "mix": "github",
+            "pass": true,
+            "poison_lines": 5032,
+            "poison_rate": 0.050274752722549707,
+            "problems": null,
+            "profile": "steady",
+            "telemetry_matches_labels": true
+          },
+          {
+            "classes": 2,
+            "mix": "github",
+            "pass": true,
+            "poison_lines": 5039,
+            "poison_rate": 0.05034821098488255,
+            "problems": null,
+            "profile": "outage",
+            "telemetry_matches_labels": true
+          },
+          {
+            "classes": 7,
+            "mix": "okta",
+            "pass": true,
+            "poison_lines": 4935,
+            "poison_rate": 0.04930710282054612,
+            "problems": null,
+            "profile": "steady",
+            "telemetry_matches_labels": true
+          },
+          {
+            "classes": 7,
+            "mix": "okta",
+            "pass": true,
+            "poison_lines": 4980,
+            "poison_rate": 0.04976168350370215,
+            "problems": null,
+            "profile": "outage",
+            "telemetry_matches_labels": true
+          },
+          {
+            "classes": 2,
+            "mix": "workspace",
+            "pass": true,
+            "poison_lines": 5007,
+            "poison_rate": 0.05002897623948362,
+            "problems": null,
+            "profile": "steady",
+            "telemetry_matches_labels": true
+          },
+          {
+            "classes": 2,
+            "mix": "workspace",
+            "pass": true,
+            "poison_lines": 5110,
+            "poison_rate": 0.05104589135516353,
+            "problems": null,
+            "profile": "outage",
+            "telemetry_matches_labels": true
+          },
+          {
+            "classes": 12,
+            "mix": "all",
+            "pass": true,
+            "poison_lines": 5057,
+            "poison_rate": 0.050518975834407245,
+            "problems": null,
+            "profile": "steady",
+            "telemetry_matches_labels": true
+          },
+          {
+            "classes": 12,
+            "mix": "all",
+            "pass": true,
+            "poison_lines": 5022,
+            "poison_rate": 0.050173338794920724,
+            "problems": null,
+            "profile": "outage",
+            "telemetry_matches_labels": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "generate_edge_flags",
+      "pass": true,
+      "detail": "odd flag values never panic and exit 0, 1 or 2",
+      "data": {
+        "rows": [
+          {
+            "args": "-n 0",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: --count 0 is smaller than the 252 scenario events; raise --count or lower --per-scenario"
+          },
+          {
+            "args": "-n 1",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: --count 1 is smaller than the 252 scenario events; raise --count or lower --per-scenario"
+          },
+          {
+            "args": "-n -5",
+            "clean": true,
+            "exit": 2,
+            "stderr": "simple-events: --count and --per-scenario must be >= 0"
+          },
+          {
+            "args": "--late 1 --duplicates 1",
+            "clean": true,
+            "exit": 0,
+            "stderr": ""
+          },
+          {
+            "args": "--late 2",
+            "clean": true,
+            "exit": 2,
+            "stderr": "simple-events: --late must be in [0, 1], got 2"
+          },
+          {
+            "args": "--duplicates -1",
+            "clean": true,
+            "exit": 2,
+            "stderr": "simple-events: --duplicates must be in [0, 1], got -1"
+          },
+          {
+            "args": "--days 0",
+            "clean": true,
+            "exit": 2,
+            "stderr": "simple-events: --days must be > 0 when --start is not set (backfill), got 0"
+          },
+          {
+            "args": "--profile nope",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: --profile must be one of steady, spiky, outage"
+          },
+          {
+            "args": "--sources nope=1",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: unknown source \"nope\"; choose from aws, gcp, github, okta, workspace"
+          },
+          {
+            "args": "--sources aws=0",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: source weights must add up to more than zero"
+          },
+          {
+            "args": "--sources ",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: unknown source \"\"; choose from aws, gcp, github, okta, workspace"
+          },
+          {
+            "args": "--sources aws=abc",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: bad weight in --sources \"aws=abc\""
+          },
+          {
+            "args": "--outage-minutes 0 --profile outage",
+            "clean": true,
+            "exit": 2,
+            "stderr": "simple-events: --outage-minutes must be > 0 with --profile outage, got 0"
+          },
+          {
+            "args": "--outage-minutes 100000 --profile outage",
+            "clean": true,
+            "exit": 0,
+            "stderr": ""
+          },
+          {
+            "args": "--rate -1",
+            "clean": true,
+            "exit": 2,
+            "stderr": "simple-events: --rate must be >= 0 (0 = backfill)"
+          },
+          {
+            "args": "--seed -1",
+            "clean": true,
+            "exit": 0,
+            "stderr": ""
+          },
+          {
+            "args": "--start garbage",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: cannot parse time \"garbage\" (use 2026-11-01T00:00:00Z, 2026-11-01 or now)"
+          },
+          {
+            "args": "-n 99999999999999999999",
+            "clean": true,
+            "exit": 2,
+            "stderr": "simple-events: generate: invalid value \"99999999999999999999\" for flag -n: value out of range"
+          },
+          {
+            "args": "--poison 1",
+            "clean": true,
+            "exit": 0,
+            "stderr": ""
+          },
+          {
+            "args": "--poison -1",
+            "clean": true,
+            "exit": 2,
+            "stderr": "simple-events: --poison must be in [0, 1], got -1"
+          },
+          {
+            "args": "--poison 50 -n 1000",
+            "clean": true,
+            "exit": 2,
+            "stderr": "simple-events: --poison must be in [0, 1], got 50"
+          },
+          {
+            "args": "--poison nan",
+            "clean": true,
+            "exit": 2,
+            "stderr": "simple-events: --poison must be a finite number, got NaN"
+          }
+        ]
+      }
+    },
+    {
+      "name": "score_hostile_inputs",
+      "pass": true,
+      "detail": "malformed, empty, binary, oversize and mistyped prediction or truth files: no panic; a failure exits non-zero with a one-line error on stderr",
+      "data": {
+        "rows": [
+          {
+            "case": "binary",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: score: /tmp/reliability-1902722222/pred.jsonl:1: not valid JSON (invalid character '\\x00' looking for beginning of value)"
+          },
+          {
+            "case": "crlf",
+            "clean": true,
+            "exit": 0,
+            "stderr": ""
+          },
+          {
+            "case": "duplicate_rows",
+            "clean": true,
+            "exit": 0,
+            "stderr": ""
+          },
+          {
+            "case": "empty",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: score: /tmp/reliability-1902722222/pred.jsonl has no predictions; pass --allow-empty-predictions if that is expected"
+          },
+          {
+            "case": "huge_line_20MB",
+            "clean": true,
+            "exit": 0,
+            "stderr": ""
+          },
+          {
+            "case": "json_array",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: score: /tmp/reliability-1902722222/pred.jsonl:1: not valid JSON (json: cannot unmarshal array into Go value of type score.Prediction)"
+          },
+          {
+            "case": "malformed",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: score: /tmp/reliability-1902722222/pred.jsonl:1: not valid JSON (invalid character 'n' looking for beginning of object key string)"
+          },
+          {
+            "case": "missing_event_id",
+            "clean": true,
+            "exit": 0,
+            "stderr": ""
+          },
+          {
+            "case": "no_final_newline",
+            "clean": true,
+            "exit": 0,
+            "stderr": ""
+          },
+          {
+            "case": "null_row",
+            "clean": true,
+            "exit": 0,
+            "stderr": ""
+          },
+          {
+            "case": "truncated",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: score: /tmp/reliability-1902722222/pred.jsonl:1: not valid JSON (unexpected end of JSON input)"
+          },
+          {
+            "case": "unknown_ids",
+            "clean": true,
+            "exit": 0,
+            "stderr": ""
+          },
+          {
+            "case": "whitespace",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: score: /tmp/reliability-1902722222/pred.jsonl has no predictions; pass --allow-empty-predictions if that is expected"
+          },
+          {
+            "case": "wrong_types",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: score: /tmp/reliability-1902722222/pred.jsonl:1: not valid JSON (json: cannot unmarshal number into Go struct field Prediction.event_id of type string)"
+          },
+          {
+            "case": "empty_truth",
+            "clean": true,
+            "exit": 0,
+            "stderr": ""
+          },
+          {
+            "case": "missing_predictions_file",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: score: open /tmp/reliability-1902722222/nope.jsonl: no such file or directory"
+          },
+          {
+            "case": "missing_truth_file",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: score: open /tmp/reliability-1902722222/nope.jsonl: no such file or directory"
+          },
+          {
+            "case": "predictions_is_directory",
+            "clean": true,
+            "exit": 1,
+            "stderr": "simple-events: score: read /tmp/reliability-1902722222: read /tmp/reliability-1902722222: is a directory"
+          },
+          {
+            "case": "truth_is_predictions_file",
+            "clean": true,
+            "exit": 0,
+            "stderr": ""
+          },
+          {
+            "case": "no_args",
+            "clean": true,
+            "exit": 2,
+            "stderr": "simple-events score: --truth and --predictions are required"
+          }
+        ]
+      }
+    },
+    {
+      "name": "fuzz",
+      "pass": true,
+      "detail": "Go fuzz targets for the score readers (eval/reliability/fuzz_test.go), 30s each",
+      "commands": [
+        "go test ./eval/reliability -run '^$' -fuzz '^FuzzReadPredictions$' -fuzztime 30s",
+        "go test ./eval/reliability -run '^$' -fuzz '^FuzzReadTruth$' -fuzztime 30s"
+      ],
+      "data": {
+        "output": [
+          "FuzzReadPredictions: fuzz: elapsed: 31s, execs: 779501 (0/sec), new interesting: 336 (total: 347) | PASS | ok  \tgithub.com/LuD1161/SimpleEvents/eval/reliability\t30.732s",
+          "FuzzReadTruth: fuzz: elapsed: 31s, execs: 774132 (0/sec), new interesting: 343 (total: 354) | PASS | ok  \tgithub.com/LuD1161/SimpleEvents/eval/reliability\t30.919s"
+        ]
+      }
+    }
+  ],
+  "command": "eval/reliability/run.sh",
+  "default_mix": "aws=0.7,gcp=0.3",
+  "harness_seconds": 1671.46,
+  "mixes": [
+    {
+      "Name": "default",
+      "Arg": ""
+    },
+    {
+      "Name": "aws",
+      "Arg": "aws=1"
+    },
+    {
+      "Name": "gcp",
+      "Arg": "gcp=1"
+    },
+    {
+      "Name": "github",
+      "Arg": "github=1"
+    },
+    {
+      "Name": "okta",
+      "Arg": "okta=1"
+    },
+    {
+      "Name": "workspace",
+      "Arg": "workspace=1"
+    },
+    {
+      "Name": "all",
+      "Arg": "aws=1,gcp=1,github=1,okta=1,workspace=1"
+    }
+  ],
+  "pass": true,
+  "quick": false,
+  "schema": "simple-events/eval/reliability/v1",
+  "sources": [
+    "aws",
+    "gcp",
+    "github",
+    "okta",
+    "workspace"
+  ]
+}
