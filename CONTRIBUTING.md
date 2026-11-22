@@ -6,15 +6,15 @@ Read [AGENTS.md](AGENTS.md) first: the rules there (synthetic data only, determi
 
 Everything below is wanted. Open an issue before the big ones so we can agree the shape first.
 
-- **New scenarios**, the incident stories are the product: today there are 34 across the five sources. A good one is a realistic attack path (evasion, persistence, privilege escalation, insider actions), labelled with what a perfect detection system would conclude (attribution, confidence, `planned_in_code`, `clickops`), with Stratus Red Team and ATT&CK ids where they exist. See "Add a scenario" below.
-- **New sources**, anything with a real audit-log format: Azure Activity Logs, Kubernetes audit logs, CloudTrail data events, SaaS audit logs. The engine, mixing and scoring are source-agnostic; a source is one package implementing `core.Source`. See "Add a source" below.
-- **Record accuracy**, value-free shapes from real environments for [`corpus/`](corpus/SOURCES.md) (keys, types and nesting only, never values, never tenant data), and tighter `speccheck` coverage so generated records stay vendor-exact.
-- **Attack and baseline realism**, richer baseline traffic (more roles, tools, timing patterns), more believable user agents, IPs (synthetic ranges only) and session patterns, more cross-source stories (one incident, several logs).
-- **Example detections**, rules that fire on the planted incidents: Sigma rules, SPL/ECS/KQL queries, one per scenario, validated against a generated file. These make the answer key concrete instead of a label list.
-- **Performance**, backfill generate is ≈26k events/s, so there is known headroom. Profile, don't guess; the telemetry harness gates regressions.
-- **Scoring and integrations**, more output formats for `score`, adapters that turn the ground-truth labels into inputs your SIEM/detection pipeline actually consumes.
-- **Docs and developer experience**, tutorials, a walkthrough video script, clearer errors, good-first-issue cleanups.
-- **Bug fixes**, always welcome; include a generated file that reproduces the bug when you can.
+- **New scenarios**: the incident stories are the product: today there are 34 across the five sources. A good one is a realistic attack path (evasion, persistence, privilege escalation, insider actions), labelled with what a perfect detection system would conclude (attribution, confidence, `planned_in_code`, `clickops`), with Stratus Red Team and ATT&CK ids where they exist. See "Add a scenario" below.
+- **New sources**: anything with a real audit-log format: Azure Activity Logs, Kubernetes audit logs, CloudTrail data events, SaaS audit logs. The engine, mixing and scoring are source-agnostic; a source is one package implementing `core.Source`. See "Add a source" below.
+- **Record accuracy**: value-free shapes from real environments for [`corpus/`](corpus/SOURCES.md) (keys, types and nesting only, never values, never tenant data), and tighter `speccheck` coverage so generated records stay vendor-exact.
+- **Attack and baseline realism**: richer baseline traffic (more roles, tools, timing patterns), more believable user agents, IPs (synthetic ranges only) and session patterns, more cross-source stories (one incident, several logs).
+- **Example detections**: rules that fire on the planted incidents: Sigma rules, SPL/ECS/KQL queries, one per scenario, validated against a generated file. These make the answer key concrete instead of a label list.
+- **Performance**: backfill generate is ≈26k events/s, so there is known headroom. Profile, don't guess; the telemetry harness gates regressions.
+- **Scoring and integrations**: more output formats for `score`, adapters that turn the ground-truth labels into inputs your SIEM/detection pipeline actually consumes.
+- **Docs and developer experience**: tutorials, a walkthrough video script, clearer errors, good-first-issue cleanups.
+- **Bug fixes**: always welcome; include a generated file that reproduces the bug when you can.
 
 ## Setup
 

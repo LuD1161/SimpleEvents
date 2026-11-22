@@ -35,36 +35,36 @@ var catalogRows = []struct {
 	{"aws.cloudtrail", "AwsConsoleSignIn/ConsoleLogin", eventDoc{
 		When:       "A person signs in to the AWS console (baseline daily traffic; every scenario with a human at a browser).",
 		UI:         "Console sign-in page (or the IdP's AWS app tile redirecting in).",
-		Transitive: "Later API calls from that session carry `sessionCredentialFromConsole: true` and omit `tlsDetails`, both shown in the documented root `EnableMFADevice` example. MFA sign-ins show a `CheckMfa` and federation a `GetSigninToken` before `ConsoleLogin`; both are documented on the sign-in events page and neither is modelled. A SAML-federated sign-in is preceded by `AssumeRoleWithSAML`.",
+		Transitive: "Later API calls from that session carry `sessionCredentialFromConsole: true` and omit `tlsDetails`; both shown in the documented root `EnableMFADevice` example. MFA sign-ins show a `CheckMfa` and federation a `GetSigninToken` before `ConsoleLogin`; both are documented on the sign-in events page and neither is modelled. A SAML-federated sign-in is preceded by `AssumeRoleWithSAML`.",
 	}},
 	{"aws.cloudtrail", "AwsApiCall/AssumeRoleWithWebIdentity", eventDoc{
 		When:       "A CI workflow starts: GitHub Actions exchanges its OIDC token for role credentials (baseline).",
-		UI:         "None, a workflow step, not a person.",
+		UI:         "None: a workflow step, not a person.",
 		Transitive: "`responseElements.credentials` is the session: every later Terraform call carries that `accessKeyId`, so sessions correlate by key id.",
 	}},
 	{"aws.cloudtrail", "AwsApiCall/AssumeRoleWithSAML", eventDoc{
-		When:       "A federated user opens the AWS app tile in the org's SAML IdP, classic IAM SAML federation, not IAM Identity Center.",
+		When:       "A federated user opens the AWS app tile in the org's SAML IdP (classic IAM SAML federation, not IAM Identity Center).",
 		UI:         "The IdP's AWS app tile (SAML 2.0 federation against an IAM identity provider).",
-		Transitive: "In a real console flow the IdP redirect lands on a `ConsoleLogin` for the federated identity. Our generator emits the prod change instead, no `ConsoleLogin` follows this event in our stream.",
+		Transitive: "In a real console flow the IdP redirect lands on a `ConsoleLogin` for the federated identity. Our generator emits the prod change instead, so no `ConsoleLogin` follows this event in our stream.",
 	}},
 	{"aws.cloudtrail", "AwsApiCall/AssumeRole", eventDoc{
-		When:       "A principal takes a role via CLI/SDK (`aws sts assume-role`), CI runners, automation, admins.",
-		UI:         "None, API/CLI.",
+		When:       "A principal takes a role via CLI/SDK (`aws sts assume-role`): CI runners, automation, admins.",
+		UI:         "None: API/CLI.",
 		Transitive: "The returned credentials are what the following calls authenticate with.",
 	}},
 	{"aws.cloudtrail", "AwsApiCall/GetSessionToken", eventDoc{
 		When:       "An IAM user with MFA asks for temporary credentials (baseline).",
-		UI:         "None, CLI/SDK.",
+		UI:         "None: CLI/SDK.",
 		Transitive: "The temporary credentials are used by later calls.",
 	}},
 	{"aws.cloudtrail", "AwsApiCall/GetFederationToken", eventDoc{
 		When:       "A federated identity is minted without SAML (baseline).",
-		UI:         "None, API.",
+		UI:         "None: API.",
 		Transitive: "The federated credentials are used by later calls.",
 	}},
 	{"aws.cloudtrail", "AwsApiCall/GetCallerIdentity", eventDoc{
 		When:       "A principal checks who it is (`aws sts get-caller-identity`), common right after assuming a role.",
-		UI:         "None, CLI.",
+		UI:         "None: CLI.",
 		Transitive: "None.",
 	}},
 	{"aws.cloudtrail", "AwsApiCall/CreateTags", eventDoc{
@@ -78,8 +78,8 @@ var catalogRows = []struct {
 		Transitive: "Security-group and termination-protection changes take effect immediately.",
 	}},
 	{"aws.cloudtrail", "AwsApiCall/RunInstances", eventDoc{
-		When:       "An Auto Scaling group scales out: the service-linked role launches one instance (baseline, the last slice of AWS traffic; a scale-in is not modelled, `TerminateInstances` has no verified shape yet).",
-		UI:         "None directly, the EC2 Auto Scaling service calls EC2 on the customer's behalf; the human action upstream is editing the group's desired capacity (or a scaling policy firing), and the ASG API calls themselves are not in this stream.",
+		When:       "An Auto Scaling group scales out: the service-linked role launches one instance (baseline, the last slice of AWS traffic; a scale-in is not modelled: `TerminateInstances` has no verified shape yet).",
+		UI:         "None directly: the EC2 Auto Scaling service calls EC2 on the customer's behalf; the human action upstream is editing the group's desired capacity (or a scaling policy firing), and the ASG API calls themselves are not in this stream.",
 		Transitive: "The caller is `AssumedRole` under `AWSServiceRoleForAutoScaling` with `invokedBy: autoscaling.amazonaws.com` and no `tlsDetails` (AWS service caller). The launched instance is not in Terraform state, so nothing is `planned_in_code`, and it stays invisible until someone touches it.",
 	}},
 	{"aws.cloudtrail", "AwsApiCall/DescribeSecurityGroups", readDoc("EC2 console → Security Groups, or `aws ec2 describe-security-groups`.")},
@@ -91,11 +91,11 @@ var catalogRows = []struct {
 	{"aws.cloudtrail", "AwsApiCall/ListRoles", readDoc("IAM console → Roles, or CLI.")},
 	{"aws.cloudtrail", "AwsApiCall/ListFunctions20150331", readDoc("Lambda console → Functions, or CLI.")},
 	{"aws.cloudtrail", "AwsApiCall/GetRole", readDoc("IAM console → the role's detail page, or CLI.")},
-	{"aws.cloudtrail", "AwsApiCall/GetBucketPolicy", readDoc("S3 console → bucket → Permissions tab (the console fetches the policy to render it, inferred), or CLI.")},
-	{"aws.cloudtrail", "AwsApiCall/GetParameter", readDoc("None, API/CLI (`aws ssm get-parameter`); the Parameter Store console detail page also reads it (inferred).")},
+	{"aws.cloudtrail", "AwsApiCall/GetBucketPolicy", readDoc("S3 console → bucket → Permissions tab (the console fetches the policy to render it; inferred), or CLI.")},
+	{"aws.cloudtrail", "AwsApiCall/GetParameter", readDoc("None: API/CLI (`aws ssm get-parameter`); the Parameter Store console detail page also reads it (inferred).")},
 	{"aws.cloudtrail", "AwsApiCall/Decrypt", eventDoc{
 		When:       "KMS decryption of a secret or data key (SDK/CLI; the SSM SecureString reads decrypt under the hood).",
-		UI:         "None, API.",
+		UI:         "None: API.",
 		Transitive: "None (read-only); the plaintext never appears in the record.",
 	}},
 	{"aws.cloudtrail", "AwsApiCall/AuthorizeSecurityGroupIngress", eventDoc{
@@ -197,12 +197,12 @@ var catalogRows = []struct {
 	{"gcp.audit", "storage.setIamPermissions", eventDoc{
 		When:       "The `gcs_bucket_made_public` scenario (grant to allUsers) and the `gcp_platform_remediation` twin that removes it. Admin Activity entry (always on).",
 		UI:         "Cloud Storage browser → bucket → Permissions → Add principals / Remove.",
-		Transitive: "Grant and log are one event: the record carries the delta at `protoPayload.serviceData.policyDelta` (`bindingDeltas`), the older of the two documented locations; the bucket is publicly readable immediately after. (Newer records are said to carry the delta in `request`/`response` as well; we emit the `serviceData` form and have no capture to compare against, unverified.)",
+		Transitive: "Grant and log are one event: the record carries the delta at `protoPayload.serviceData.policyDelta` (`bindingDeltas`), the older of the two documented locations; the bucket is publicly readable immediately after. (Newer records are said to carry the delta in `request`/`response` as well; we emit the `serviceData` form and have no capture to compare against, so unverified.)",
 	}},
 	{"gcp.audit", "v1.compute.firewalls.insert", eventDoc{
 		When:       "The `gcp_firewall_open_to_world` scenario creates the rule. Admin Activity entry (always on).",
 		UI:         "VPC network console → Firewall → Create firewall rule.",
-		Transitive: "The rule matches traffic immediately; the traffic itself is not an audit event. `firewalls.insert` is a long-running operation, so a real change emits two audit entries, `operation.first`, then `operation.last`; our record is one entry without the `operation` field (not modelled).",
+		Transitive: "The rule matches traffic immediately; the traffic itself is not an audit event. `firewalls.insert` is a long-running operation, so a real change emits two audit entries: `operation.first`, then `operation.last`; our record is one entry without the `operation` field (not modelled).",
 	}},
 	{"gcp.audit", "v1.compute.firewalls.patch", eventDoc{
 		When:       "Baseline Terraform edits firewall rules (and the scenario's remediation tightens them again). Admin Activity entry (always on).",
@@ -233,7 +233,7 @@ var catalogRows = []struct {
 		Transitive: "Export set changes from the next log entry on.",
 	}},
 	{"gcp.audit", "google.logging.v2.ConfigServiceV2.DeleteSink", eventDoc{
-		When:       "The `gcp_logging_sink_deleted` scenario, the SIEM export is deleted. Admin Activity entry (always on).",
+		When:       "The `gcp_logging_sink_deleted` scenario: the SIEM export is deleted. Admin Activity entry (always on).",
 		UI:         "Logging console → Log Router → sink → Delete.",
 		Transitive: "Exported logs stop immediately: the detection is the silence in the SIEM, not a downstream event.",
 	}},
@@ -257,7 +257,7 @@ var catalogRows = []struct {
 	{"github.audit", "team.add_member", eventDoc{
 		When:       "An organization member is added to a team (baseline ops grants).",
 		UI:         "Org → Teams → team → Members → Add a member.",
-		Transitive: "Immediate for existing org members, no acceptance step.",
+		Transitive: "Immediate for existing org members, so no acceptance step.",
 	}},
 	{"github.audit", "org.invite_member", eventDoc{
 		When:       "A new user is invited to join the organization (baseline ops grants).",
@@ -267,7 +267,7 @@ var catalogRows = []struct {
 	{"github.audit", "personal_access_token.request_created", eventDoc{
 		When:       "A person (or, in our CI scenario, the bot identity) requests a fine-grained PAT that accesses org resources while the org requires approval.",
 		UI:         "Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token (selecting org resources puts the token in the org's approval flow).",
-		Transitive: "In a real org the request is granted or denied, `personal_access_token.access_granted` / `personal_access_token.request_denied` in the audit log; not modelled. The request itself grants nothing yet.",
+		Transitive: "In a real org the request is granted or denied: `personal_access_token.access_granted` / `personal_access_token.request_denied` in the audit log; not modelled. The request itself grants nothing yet.",
 	}},
 	{"github.audit", "oauth_application.create", eventDoc{
 		When:       "The `github_oauth_app_created` scenario sets up an OAuth app for consent phishing.",
@@ -316,7 +316,7 @@ var catalogRows = []struct {
 	{"okta.system_log", "user.session.start", eventDoc{
 		When:       "A person signs in to Okta (baseline daily traffic; the first and last events of the MFA-reset and suspicious-session scenarios).",
 		UI:         "Okta sign-in page (browser).",
-		Transitive: "Despite the name, SUCCESS does not by itself prove a usable session, it can precede more authentication or a later policy denial, and `INVALID_CREDENTIALS` does not necessarily mean a wrong password (documented). That the sign-on-policy evaluation and SSO steps of the same sign-in reference this session's `externalSessionId`/`rootSessionId` is inferred: Okta documents no event ordering.",
+		Transitive: "Despite the name, SUCCESS does not by itself prove a usable session, because it can precede more authentication or a later policy denial, and `INVALID_CREDENTIALS` does not necessarily mean a wrong password (documented). That the sign-on-policy evaluation and SSO steps of the same sign-in reference this session's `externalSessionId`/`rootSessionId` is inferred: Okta documents no event ordering.",
 	}},
 	{"okta.system_log", "user.authentication.sso", eventDoc{
 		When:       "A person opens an application through Okta (baseline).",
@@ -327,7 +327,7 @@ var catalogRows = []struct {
 	{"okta.system_log", "app.oauth2.token.grant.refresh_token", tokenDoc},
 	{"okta.system_log", "policy.evaluate_sign_on", eventDoc{
 		When:       "Okta evaluates its sign-on policies to decide whether the user meets the assurance criteria (baseline; the middle event of the suspicious-session scenario).",
-		UI:         "None, Okta itself, riding the signing-in user's session.",
+		UI:         "None: Okta itself, riding the signing-in user's session.",
 		Transitive: "Documented outcomes: ALLOW (access granted), CHALLENGE (more verification needed), DENY. In the impossible-travel scenario it reports the same new-geo/new-device facts as the sign-in it evaluates.",
 	}},
 	{"okta.system_log", "user.session.end", eventDoc{
@@ -338,7 +338,7 @@ var catalogRows = []struct {
 	{"okta.system_log", "user.lifecycle.deactivate", eventDoc{
 		When:       "The `okta_user_deactivated` scenario (and `story_offboarded_still_active`): an admin deactivates an offboarded person.",
 		UI:         "Admin console → Directory → People → user → Deactivate.",
-		Transitive: "The user loses sign-in immediately; the app-membership removal follows (next event), and already-issued AWS credentials keep working until expiry, that gap is the story.",
+		Transitive: "The user loses sign-in immediately; the app-membership removal follows (next event), and already-issued AWS credentials keep working until expiry, and that gap is the story.",
 	}},
 	{"okta.system_log", "application.user_membership.remove", eventDoc{
 		When:       "In `okta_user_deactivated` (and the offboarding story) it fires as a side-effect of `user.lifecycle.deactivate`, not as a separate admin action; as a direct action it is the removal of the app assignment.",
@@ -364,7 +364,7 @@ var catalogRows = []struct {
 
 // Shared rows: reads that only say "someone looked", token grants, Lambda deploys.
 var (
-	readWhen  = "Read traffic: Terraform plans and console list pages (baseline). In detection terms this is also the reconnaissance an attacker does before a change, our framing, not vendor-documented behaviour."
+	readWhen  = "Read traffic: Terraform plans and console list pages (baseline). In detection terms this is also the reconnaissance an attacker does before a change (our framing, not vendor-documented behaviour)."
 	readTrans = "None (read-only). No single read is an incident; a burst of reads before a write is the attack shape the scenarios encode."
 )
 
@@ -376,7 +376,7 @@ func readDoc(ui string) eventDoc { return eventDoc{When: readWhen, UI: ui, Trans
 // exception), so it appears only where a project enables it for that service.
 func gcpReadDoc(ui string) eventDoc {
 	return eventDoc{
-		When:       "A read of configuration or data, a **Data Access** audit entry (`ADMIN_READ`/`DATA_READ`): disabled by default for every service except BigQuery, so it appears only where the project enables it for the service.",
+		When:       "A read of configuration or data, as a **Data Access** audit entry (`ADMIN_READ`/`DATA_READ`): disabled by default for every service except BigQuery, so it appears only where the project enables it for the service.",
 		UI:         ui,
 		Transitive: "None (read-only).",
 	}
@@ -385,7 +385,7 @@ func gcpReadDoc(ui string) eventDoc {
 var (
 	tokenDoc = eventDoc{
 		When:       "An application refreshes or mints tokens against Okta's authorization server (baseline; CLI/API traffic, no browser).",
-		UI:         "None, API call from the app or CLI.",
+		UI:         "None: API call from the app or CLI.",
 		Transitive: "The access token is usable against the app's API until expiry; refresh tokens rotate.",
 	}
 	lambdaDoc = eventDoc{
@@ -406,7 +406,7 @@ var vendorRefs = map[string]string{
 
 // sourceNotes carries the per-source facts that shape whole groups of rows, rendered into docs/events.md.
 var sourceNotes = map[string]string{
-	"aws.cloudtrail":   "Console-side sign-in events (`ConsoleLogin`, `CheckMfa`, `GetSigninToken`) come from `signin.amazonaws.com`. Which console page or CLI form backs a given read call is inferred from console behaviour, Amazon does not document console→API mappings. Inferred and not modelled: the AWS Management Console's role switch also results in an `AssumeRole` by the user; the console-side events of that switch are not named on any AWS page we checked.",
+	"aws.cloudtrail":   "Console-side sign-in events (`ConsoleLogin`, `CheckMfa`, `GetSigninToken`) come from `signin.amazonaws.com`. Which console page or CLI form backs a given read call is inferred from console behaviour, because Amazon does not document console→API mappings. Inferred and not modelled: the AWS Management Console's role switch also results in an `AssumeRole` by the user; the console-side events of that switch are not named on any AWS page we checked.",
 	"gcp.audit":        "Every row below is an audit log entry. All write rows are **Admin Activity** entries: always written, cannot be disabled. The five read rows (`storage.objects.get`, `storage.objects.list`, `v1.compute.instances.list`, `google.iam.admin.v1.GetServiceAccount`, `GetIamPolicy`) are **Data Access** entries, which are disabled by default for every service except BigQuery and appear only where the project enables them.",
 	"github.audit":     "Action descriptions follow GitHub's organization audit-log events reference. An acceptance of an invite is a separate action (`org.add_member`), not part of the invite itself.",
 	"google.workspace": "Event names and parameters follow the Admin SDK Reports activity lists; the documented `login_failure_type` reasons are carried in a deprecated parameter that our records omit.",
@@ -499,7 +499,7 @@ func CatalogCoverage(reg *core.Registry) error {
 		}
 	}
 	if len(missing) > 0 || len(stale) > 0 {
-		return fmt.Errorf("catalog out of sync, missing rows for %v; stale rows for %v", missing, stale)
+		return fmt.Errorf("catalog out of sync: missing rows for %v; stale rows for %v", missing, stale)
 	}
 	return nil
 }
@@ -538,7 +538,7 @@ func EventsDoc(reg *core.Registry) string {
 			d := catalog[key(src.Kind(), id)]
 			cell := func(s string) string {
 				if s == "" {
-					return ", "
+					return "n/a"
 				}
 				return esc(s)
 			}

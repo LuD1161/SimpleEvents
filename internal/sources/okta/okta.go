@@ -18,8 +18,8 @@
 // records being wrong: the spec's LogActor carries `detailEntry` where the SDK still has `detail`, and the
 // spec's ListLogs example carries `authenticationContext.rootSessionId`, absent from the SDK type. The
 // `device` object is example-and-schema backed (the ListLogs example plus the spec's LogDevice schema), not
-// part of the LogEvent schema itself. So records are plain maps, and the SDK, github.com/okta/okta-sdk-
-// golang/v2, in go.mod for this test only; nothing imports it at run time, is the vendor reference for
+// part of the LogEvent schema itself. So records are plain maps, and the SDK (github.com/okta/okta-sdk-
+// golang/v2, in go.mod for this test only; nothing imports it at run time) is the vendor reference for
 // names and types. Real captures are still pending ; until then conformance is documentation-
 // based, and the fields we could not confirm from the spec are marked unverified where they appear.
 package okta
@@ -192,7 +192,7 @@ func ev(c *core.Ctx, ts float64, actor *world.Person, eventType, message, legacy
 		chain = []any{map[string]any{"ip": sess.ip, "geographicalContext": geo, "version": "V4", "source": nil}}
 		// The device object: shape and values from the spec's ListLogs example and its LogDevice schema.
 		// os_platform OSX is the example's value; disk_encryption_type ALL_INTERNAL_VOLUMES is example-backed
-		// too, though the spec enum says ALL_INTERNAL_VALUES, the spec is internally inconsistent there.
+		// too, though the spec enum says ALL_INTERNAL_VALUES; the spec is internally inconsistent there.
 		dev := map[string]any{"name": nil, "os_platform": sess.browser.osPlatform, "os_version": sess.browser.osVersion,
 			"managed": sess.managed, "registered": sess.managed, "device_integrator": nil,
 			"disk_encryption_type": "NONE", "screen_lock_type": "NONE", "jailbreak": false,

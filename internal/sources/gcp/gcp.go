@@ -151,7 +151,7 @@ func repayloadJSON(raw json.RawMessage, ts float64) json.RawMessage {
 }
 
 // protoTS formats an epoch the way protojson formats a Timestamp: RFC 3339 with nanos trimmed to 0/3/6/9
-// digits. protojson emits a JSON string literal, quotes included, so the quotes come off; storing the raw
+// digits. protojson emits a JSON string literal (quotes included), so the quotes come off; storing the raw
 // bytes as a Go string would double-encode them the next time the record is marshaled. The content of the
 // literal is an RFC 3339 timestamp and never contains a quote of its own.
 func protoTS(ts float64) string {
@@ -170,8 +170,8 @@ func mustTSTS(ts float64) []byte {
 	return raw
 }
 
-// entryRecord marshals the whole LogEntry with protojson, every top-level JSON name comes from Google's
-// own types, and returns it as plain JSON values (map/slice/scalar) the sinks can encode.
+// entryRecord marshals the whole LogEntry with protojson (every top-level JSON name comes from Google's
+// own types) and returns it as plain JSON values (map/slice/scalar) the sinks can encode.
 func entryRecord(e *logpb.LogEntry) map[string]any {
 	raw, err := protoJSON.Marshal(e)
 	if err != nil {

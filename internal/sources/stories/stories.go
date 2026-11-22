@@ -1,6 +1,6 @@
 // Package stories registers the cross-source stories: incidents whose events span two sources and whose
 // detection depends on correlating them. A story's events carry the story id in Label.Story and the person's
-// email in Label.Person, the same address in every source, so the halves are linkable without guesswork.
+// email in Label.Person (the same address in every source), so the halves are linkable without guesswork.
 package stories
 
 import (
@@ -56,7 +56,7 @@ func adminSubject() (world.Person, world.IamUser) {
 
 // offboardedStory: Okta deactivates an offboarded person and strips the AWS app assignment, but the person's
 // long-lived IAM user key keeps working and then makes a bucket public. The Okta half says who lost access; the
-// AWS half is the damage. Only their correlation, one person, minutes apart, tells the whole story.
+// AWS half is the damage. Only their correlation (one person, minutes apart) tells the whole story.
 func offboardedStory() core.Scenario {
 	const name = "story_offboarded_still_active"
 	person, user := offboardedSubject()
@@ -75,7 +75,7 @@ func offboardedStory() core.Scenario {
 }
 
 // adminEscalationStory: a person is granted Super Administrator in Okta, then uses a long-lived IAM user key to
-// create an admin user in AWS, the identity-provider privilege became cloud persistence.
+// create an admin user in AWS: the identity-provider privilege became cloud persistence.
 func adminEscalationStory() core.Scenario {
 	const name = "story_okta_admin_then_aws_admin"
 	person, user := adminSubject()

@@ -1,4 +1,4 @@
-# AGENTS.md, SimpleEvents
+# AGENTS.md: SimpleEvents
 
 **Scope:** Synthetic security events (CloudTrail, GCP Cloud Audit Logs, more later) with ground-truth labels, used to test every Simplified Security module.
 **Boundary (fixed):** A test tool. It produces data; it never reads from or writes to a real cloud account, and no module depends on it at runtime.
