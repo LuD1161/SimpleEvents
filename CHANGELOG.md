@@ -1,0 +1,48 @@
+# Changelog
+
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates are ISO-8601. Every user-visible change adds a line under `## Unreleased`.
+
+## Unreleased
+
+## TL;DR
+
+- **Generate** synthetic audit logs for AWS CloudTrail, Okta, GCP audit, GitHub and Google Workspace from one Go binary, with labelled ground truth.
+- **Score** detector output against the labels, and check accuracy, reliability and throughput with the built-in evaluation harness.
+- **Release** signed archives with SBOMs from a tag, as a draft GitHub release the maintainer publishes.
+
+### Added
+
+- Synthetic audit logs for AWS CloudTrail, GCP audit, the GitHub audit log and Google Workspace, with labelled ground truth.
+- Okta System Log source and cross-source Okta and AWS stories.
+- Stratus/ATT&CK technique mapping and load profiles.
+- Poison records (`--poison`) and a `replay` subcommand.
+- `score` command; golden, fuzz and benchmark tests; coverage in CI.
+- `NoEvent` labels for real changes that leave no audit record.
+- Curated CloudTrail fixture export with expected-attribution sidecars.
+- Accuracy, throughput and reliability evaluation harnesses.
+- Event catalog: when each event fires, the UI action behind it and its transitive events.
+- Release automation: GoReleaser, signed archives with checksums and SBOMs as a draft release, and this changelog with a CI check.
+- Apache-2.0 licence and a contributing guide.
+- A goroutine-leak check that fails the build (Go 1.27 goroutineleak profile).
+
+### Changed
+
+- Attribution edge cases covered: role chaining, cross-account access, federation and ambiguous users.
+- Always-on strict spec conformance for all five sources.
+- AWS `WebIdentityUser` events verified against a real capture.
+- Toolchain moved to Go 1.27.4, with Dependabot for modules and actions.
+- README and diagrams reworked: planted-incident example, architecture and benchmarks, brand palette, logo header and badges.
+- Documentation, help text and comments no longer use em dashes.
+
+### Fixed
+
+- AWS console sessions carry `tlsDetails` to match real records.
+- AWS baseline: Auto Scaling reads use the service-linked-role identity.
+- Stream mode clamps every delivery to the window end.
+- Stream mode memory use: generate baseline times and cap the CI session pool.
+- Out-of-range flags are rejected, and `score` refuses empty predictions.
+- Docs state that byte-identical runs need a pinned `--end`.
+
+### Security
+
+- No security fixes yet. Release archives are signed with keyless cosign and ship an SBOM, see "Changelog and releases" in CONTRIBUTING.md.

@@ -44,5 +44,23 @@ We are big on telemetry. These rules apply to every change, PR, ADR and README i
 2. Details of any real organization and its internal systems are **out of scope**: no code, config, comment or fixture may reference or copy them.
 3. Secrets come from environment variables or a secret manager: never committed, never echoed in logs or CI output.
 4. Commit messages explain the *why*. No internal ticket codes or agent-tool chatter.
-5. License not chosen yet: no license headers.
+5. License: Apache-2.0 (see `LICENSE`). Don't add per-file license headers.
 6. Work is tracked in this repository's issue tracker; the repo keeps no separate todo list.
+
+## Changelog and releases
+
+- Every user-visible pull request adds one line under `## Unreleased` in `CHANGELOG.md` (group: Added, Changed, Fixed or Security; link the PR number). A change nobody can see (CI, refactor, tests only) gets the `skip-changelog` label instead. The `changelog` workflow fails a PR that does neither.
+- Cutting a release (the maintainer approves each step that publishes):
+  1. Move the `## Unreleased` content to `## vX.Y.Z - YYYY-MM-DD`, with a `## TL;DR` of 2-4 one-sentence bullets, each starting with a verb, above the `### Added / Changed / Fixed / Security` entries. Leave an empty `## Unreleased` on top.
+  2. Optional: add a release summary SVG under `docs/releases/` in the `docs/brand/` style.
+  3. Run `goreleaser check`. For a local dry run: `goreleaser release --snapshot --clean --skip=sign,sbom,publish`, then delete `dist/`.
+  4. Tag `vX.Y.Z` and push the tag, only with the maintainer's approval.
+  5. The `release` workflow runs CI, then GoReleaser builds archives, `checksums.txt`, SBOMs and a keyless cosign signature, and creates a DRAFT GitHub release with the CHANGELOG section as notes. the maintainer reviews and publishes it by hand.
+- Verify a download (with `checksums.txt`, `checksums.txt.sig` and `checksums.txt.pem` from the release):
+
+```sh
+cosign verify-blob --certificate checksums.txt.pem --signature checksums.txt.sig \
+  --certificate-identity-regexp 'https://github.com/LuD1161/SimpleEvents/.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+sha256sum --ignore-missing -c checksums.txt
+```
