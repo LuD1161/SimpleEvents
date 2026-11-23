@@ -35,6 +35,18 @@ const none = "none"
 // LowerIsBetter lists the metrics gated with --fail-over instead of --fail-under.
 var LowerIsBetter = []string{"platform_alerts", "duplicates_double_counted", "unknown_predictions", "missing_predictions"}
 
+// Match modes. MatchEvent scores detections per labelled event (the default). MatchIncident aggregates truth and
+// predictions to the incident level first: a detection id counts as found when it fires on ANY event of the
+// incident that should trigger it, so an alert on an unlabelled step of the same attack is a hit, not a false
+// positive plus a miss. Attribution, clickops and platform metrics stay per event in both modes.
+const (
+	MatchEvent    = "event"
+	MatchIncident = "incident"
+)
+
+// MatchModes lists the accepted --match values in documentation order.
+var MatchModes = []string{MatchEvent, MatchIncident}
+
 // Prediction is one row of a predictions file.
 type Prediction struct {
 	EventID     *string `json:"event_id"`
@@ -114,8 +126,13 @@ func (m prf) doc() map[string]any {
 // Result is the score document. It is a map so JSON output has sorted keys.
 type Result map[string]any
 
-// Score compares predictions with the truth.
+// Score compares predictions with the truth, scoring detections per labelled event.
 func Score(truthRows []core.Label, preds []Prediction) Result {
+	return ScoreMode(truthRows, preds, MatchEvent)
+}
+
+// ScoreMode compares predictions with the truth in the given match mode (MatchEvent or MatchIncident).
+func ScoreMode(truthRows []core.Label, preds []Prediction, match string) Result {
 	truth := map[string]core.Label{}
 	gap, gapTotal := map[string]int{}, 0
 	var order []string
@@ -198,30 +215,124 @@ func Score(truthRows []core.Label, preds []Prediction) Result {
 		}
 
 		pd, td := set(p.Detections), set(t.Detections)
-		for d := range pd {
-			m := det[d]
-			if m == nil {
-				m = &prf{}
-				det[d] = m
+		if match != MatchIncident { // incident mode scores detections per incident instead (see below)
+			for d := range pd {
+				m := det[d]
+				if m == nil {
+					m = &prf{}
+					det[d] = m
+				}
+				if td[d] {
+					m.tp++
+				} else {
+					m.fp++
+				}
 			}
-			if td[d] {
-				m.tp++
-			} else {
-				m.fp++
-			}
-		}
-		for d := range td {
-			m := det[d]
-			if m == nil {
-				m = &prf{}
-				det[d] = m
-			}
-			if !pd[d] {
-				m.fn++
+			for d := range td {
+				m := det[d]
+				if m == nil {
+					m = &prf{}
+					det[d] = m
+				}
+				if !pd[d] {
+					m.fn++
+				}
 			}
 		}
 		if t.ActorIsPlatform && (len(pd) > 0 || pc) {
 			platformAlerts++
+		}
+	}
+
+	// Incident aggregation (MatchIncident): truth and predicted detection ids are unioned per incident, so a hit
+	// anywhere in the incident counts once, and an alert on a step that carries no detection id is no longer a
+	// false positive plus a miss. Alerts on baseline traffic (no incident) stay false positives: firing on
+	// ordinary work is noise, in either mode.
+	incTotal, incHit := 0, 0
+	if match == MatchIncident {
+		incTruth := map[string]map[string]bool{}
+		incOf := map[string]string{}
+		for id := range truth {
+			t := truth[id]
+			if t.Incident == nil {
+				continue
+			}
+			inc := *t.Incident
+			incOf[id] = inc
+			s := incTruth[inc]
+			if s == nil {
+				s = map[string]bool{}
+				incTruth[inc] = s
+			}
+			for d := range set(t.Detections) {
+				s[d] = true
+			}
+		}
+		incPred := map[string]map[string]bool{}
+		offIncident := map[string]*prf{} // alerts on baseline events, per detection id
+		for id, p := range predBy {
+			inc, ok := incOf[id]
+			if !ok {
+				for d := range set(p.Detections) {
+					m := offIncident[d]
+					if m == nil {
+						m = &prf{}
+						offIncident[d] = m
+					}
+					m.fp++
+				}
+				continue
+			}
+			s := incPred[inc]
+			if s == nil {
+				s = map[string]bool{}
+				incPred[inc] = s
+			}
+			for d := range set(p.Detections) {
+				s[d] = true
+			}
+		}
+		for inc, td := range incTruth {
+			pd := incPred[inc]
+			for d := range pd { // alerts inside the incident that it never asks for stay false positives
+				if !td[d] {
+					im := det[d]
+					if im == nil {
+						im = &prf{}
+						det[d] = im
+					}
+					im.fp++
+				}
+			}
+			if len(td) == 0 {
+				continue // no expected detection in this incident (nothing to catch): not in the recall denominator
+			}
+			incTotal++
+			hit := false
+			for d := range td {
+				im := det[d]
+				if im == nil {
+					im = &prf{}
+					det[d] = im
+				}
+				if pd[d] {
+					im.tp++
+					hit = true
+				} else {
+					im.fn++
+				}
+			}
+			if hit {
+				incHit++
+			}
+		}
+		for d, m := range offIncident {
+			im := det[d]
+			if im == nil {
+				im = &prf{}
+				det[d] = im
+			}
+			im.fp += m.fp
 		}
 	}
 
@@ -257,7 +368,8 @@ func Score(truthRows []core.Label, preds []Prediction) Result {
 		unexpl = 100 * ratio(unexplained, n)
 	}
 	res := Result{
-		"events": n,
+		"match":                     match,
+		"events":                    n,
 		"attribution": map[string]any{
 			"accuracy": ratio(okTotal, n), "accuracy_by_confidence": byConf, "unexplained_pct": unexpl, "confusion": conf,
 		},
@@ -268,6 +380,9 @@ func Score(truthRows []core.Label, preds []Prediction) Result {
 		"unknown_predictions":       unknown,
 		"missing_predictions":       n - len(predBy),
 		"visibility_gap":            visibilityGap(gap, gapTotal),
+	}
+	if match == MatchIncident {
+		res["incidents"] = map[string]any{"total": incTotal, "with_detection": incHit, "recall": ratio(incHit, incTotal)}
 	}
 	res["metrics"] = flatMetrics(res)
 	return res
@@ -308,6 +423,9 @@ func flatMetrics(r Result) map[string]float64 {
 	d := sub(r, "detections")
 	for _, k := range []string{"precision", "recall", "f1"} {
 		m["detection_"+k] = sub(d, "micro")[k].(float64)
+	}
+	if inc, ok := r["incidents"]; ok {
+		m["incident_recall"] = inc.(map[string]any)["recall"].(float64)
 	}
 	for id, v := range sub(d, "per_id") {
 		for _, k := range []string{"precision", "recall", "f1"} {
@@ -365,6 +483,7 @@ func Render(r Result) string {
 	a := sub(r, "attribution")
 	var out []string
 	add := func(f string, args ...any) { out = append(out, fmt.Sprintf(f, args...)) }
+	add("match mode: %s", r["match"])
 	add("events scored: %s   missing predictions: %s   unknown predictions: %s", telemetry.Comma(int64(r["events"].(int))),
 		telemetry.Comma(int64(r["missing_predictions"].(int))), telemetry.Comma(int64(r["unknown_predictions"].(int))))
 	add("")
@@ -425,6 +544,11 @@ func Render(r Result) string {
 	add("%-*s precision  recall      f1     tp    fp    fn", dw+2, "DETECTIONS")
 	for _, x := range rows {
 		add("  %-*s  %7.3f %7.3f %7.3f %6d %5d %5d", dw, x.name, x.v["precision"].(float64), x.v["recall"].(float64), x.v["f1"].(float64), x.v["tp"], x.v["fp"], x.v["fn"])
+	}
+	if inc, ok := r["incidents"]; ok {
+		add("")
+		add("INCIDENTS    %d of %s incidents had at least one expected detection fire   recall %.3f   (match mode incident)",
+			inc.(map[string]any)["with_detection"].(int), telemetry.Comma(int64(inc.(map[string]any)["total"].(int))), inc.(map[string]any)["recall"].(float64))
 	}
 	add("")
 	if vg := sub(r, "visibility_gap"); vg["total"].(int) > 0 {

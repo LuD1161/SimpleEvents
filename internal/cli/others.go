@@ -89,10 +89,12 @@ func (g *gateList) Set(s string) error {
 func newScore() *Command {
 	var truth, preds string
 	var asJSON, allowEmpty bool
+	var match string
 	var under, over gateList
 	specs := []Spec{
 		{"truth", "", "PATH", "", "labels JSONL from `generate --labels` (required)"},
 		{"predictions", "", "PATH", "", "predictions JSONL, one row per event_id (required)"},
+		{"match", "", "MODE", "event", "event: score detections per labelled event; incident: a detection counts once per incident, so an alert on any step of an attack counts as one hit (values: "+strings.Join(score.MatchModes, ", ")+")"},
 		{"json", "", "", "", "print machine-readable JSON instead of a table"},
 		{"fail-under", "", "METRIC=VALUE", "", "exit 1 if METRIC is below VALUE, e.g. detection_f1=0.9 (repeatable)"},
 		{"fail-over", "", "METRIC=VALUE", "", "exit 1 if METRIC is above VALUE, e.g. platform_alerts=0 (repeatable)"},
@@ -102,6 +104,7 @@ func newScore() *Command {
 		bind: func(fs *flag.FlagSet) {
 			fs.StringVar(&truth, "truth", "", "")
 			fs.StringVar(&preds, "predictions", "", "")
+			fs.StringVar(&match, "match", score.MatchEvent, "")
 			fs.BoolVar(&asJSON, "json", false, "")
 			fs.Var(&under, "fail-under", "")
 			fs.Var(&over, "fail-over", "")
@@ -110,6 +113,9 @@ func newScore() *Command {
 		run: func(env *Env, _ []string) error {
 			if truth == "" || preds == "" {
 				return &ExitError{Code: 2, Msg: "simple-events score: --truth and --predictions are required"}
+			}
+			if match != score.MatchEvent && match != score.MatchIncident {
+				return &ExitError{Code: 2, Msg: "simple-events score: --match must be one of: " + strings.Join(score.MatchModes, ", ")}
 			}
 			tr, err := readTruth(truth)
 			if err != nil {
@@ -122,7 +128,7 @@ func newScore() *Command {
 			if len(pr) == 0 && !allowEmpty {
 				return fail("score: %s has no predictions; pass --allow-empty-predictions if that is expected", preds)
 			}
-			res := score.Score(tr, pr)
+			res := score.ScoreMode(tr, pr, match)
 			fails := score.CheckGates(res["metrics"].(map[string]float64), under, over)
 			if fails == nil {
 				fails = []string{}

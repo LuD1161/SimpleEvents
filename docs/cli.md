@@ -116,6 +116,7 @@ simple-events score --truth FILE --predictions FILE [flags]
 |---|---|---|
 | `--truth PATH` | none | labels JSONL from `generate --labels` (required) |
 | `--predictions PATH` | none | predictions JSONL, one row per event_id (required) |
+| `--match MODE` | `event` | event: score detections per labelled event; incident: a detection counts once per incident, so an alert on any step of an attack counts as one hit (values: event, incident) |
 | `--json` | none | print machine-readable JSON instead of a table |
 | `--fail-under METRIC=VALUE` | none | exit 1 if METRIC is below VALUE, e.g. detection_f1=0.9 (repeatable) |
 | `--fail-over METRIC=VALUE` | none | exit 1 if METRIC is above VALUE, e.g. platform_alerts=0 (repeatable) |

@@ -227,3 +227,110 @@ func TestVisibilityGapIsReportedApartAndNeverAMiss(t *testing.T) {
 		t.Fatalf("%v", x["visibility_gap"])
 	}
 }
+
+func incLab(id, incident string, det ...string) core.Label {
+	l := lab(id, "person", "a@example.com", "high", false, false, det...)
+	l.Incident = sp(incident)
+	return l
+}
+
+func baseLab(id string, det ...string) core.Label { return lab(id, "person", "b@example.com", "low", false, false, det...) }
+
+func TestIncidentModeMatchesAnywhereInTheIncident(t *testing.T) {
+	// One incident, two events: only the second carries the detection id. The first is the unlabelled step.
+	truth := []core.Label{
+		incLab("i1-a", "s3_bucket_made_public-1"),
+		incLab("i1-b", "s3_bucket_made_public-1", "s3_bucket_public"),
+		baseLab("b1"), // ordinary work before the incident
+	}
+	// The detector fires on the first step (which carries no detection id) and not on the labelled one.
+	preds := []Prediction{
+		{EventID: sp("i1-a"), Detections: []string{"s3_bucket_public"}},
+		{EventID: sp("b1")},
+	}
+
+	ev := ScoreMode(truth, preds, MatchEvent)
+	dm := sub(ev, "detections")
+	if got := sub(dm, "micro"); got["fp"].(int) != 1 || got["fn"].(int) != 1 || got["tp"].(int) != 0 {
+		t.Fatalf("event mode must stay per event: %v", got)
+	}
+
+	inc := ScoreMode(truth, preds, MatchIncident)
+	if inc["match"] != MatchIncident {
+		t.Fatalf("match = %v", inc["match"])
+	}
+	di := sub(inc, "detections")
+	mi := sub(di, "micro")
+	if mi["tp"].(int) != 1 || mi["fp"].(int) != 0 || mi["fn"].(int) != 0 {
+		t.Fatalf("incident mode must count the in-incident hit: %v", mi)
+	}
+	if f1 := mi["f1"].(float64); f1 != 1 {
+		t.Fatalf("f1 = %v, want 1", f1)
+	}
+	ii := inc["incidents"].(map[string]any)
+	if ii["total"].(int) != 1 || ii["with_detection"].(int) != 1 || ii["recall"].(float64) != 1 {
+		t.Fatalf("incidents = %v", ii)
+	}
+	if got := inc["metrics"].(map[string]float64)["incident_recall"]; got != 1 {
+		t.Fatalf("incident_recall = %v", got)
+	}
+	if _, ok := ev["incidents"]; ok {
+		t.Fatal("event mode must not report incidents")
+	}
+}
+
+func TestIncidentModeCountsMissesAndBaselineAlerts(t *testing.T) {
+	truth := []core.Label{
+		incLab("i1-a", "s3_bucket_made_public-1", "s3_bucket_public"),
+		incLab("i2-a", "okta_mfa_factor_reset-1", "okta_mfa_factor_reset"),
+		baseLab("b1"),
+	}
+	// d1 seen on incident 1; incident 2 never alerted; a baseline alert is noise.
+	preds := []Prediction{
+		{EventID: sp("i1-a"), Detections: []string{"s3_bucket_public"}},
+		{EventID: sp("b1"), Detections: []string{"s3_bucket_public"}},
+	}
+	inc := ScoreMode(truth, preds, MatchIncident)
+	mi := sub(sub(inc, "detections"), "micro")
+	if mi["tp"].(int) != 1 || mi["fp"].(int) != 1 || mi["fn"].(int) != 1 {
+		t.Fatalf("micro = %v (want tp 1, fp 1 baseline alert, fn 1 missed incident)", mi)
+	}
+	ii := inc["incidents"].(map[string]any)
+	if ii["total"].(int) != 2 || ii["with_detection"].(int) != 1 || ii["recall"].(float64) != 0.5 {
+		t.Fatalf("incidents = %v", ii)
+	}
+}
+
+func TestIncidentModeUnionsDetectionsAcrossEvents(t *testing.T) {
+	// The two events of one incident expect different detection ids; one alert per id, on different events, hits both.
+	truth := []core.Label{
+		incLab("i1-a", "okta_suspicious_session-1", "okta_impossible_travel"),
+		incLab("i1-b", "okta_suspicious_session-1", "okta_new_country_login"),
+	}
+	preds := []Prediction{
+		{EventID: sp("i1-a"), Detections: []string{"okta_new_country_login"}},
+		{EventID: sp("i1-b"), Detections: []string{"okta_impossible_travel"}},
+	}
+	inc := ScoreMode(truth, preds, MatchIncident)
+	mi := sub(sub(inc, "detections"), "micro")
+	if mi["tp"].(int) != 2 || mi["fp"].(int) != 0 || mi["fn"].(int) != 0 {
+		t.Fatalf("micro = %v", mi)
+	}
+}
+
+func TestIncidentModeUnknownAndDoubleStillCounted(t *testing.T) {
+	truth := []core.Label{incLab("i1-a", "s-1", "d1")}
+	preds := []Prediction{
+		{EventID: sp("i1-a"), Detections: []string{"d1"}},
+		{EventID: sp("i1-a"), Detections: []string{"d1"}}, // double
+		{EventID: sp("nope"), Detections: []string{"d1"}}, // unknown
+	}
+	inc := ScoreMode(truth, preds, MatchIncident)
+	if inc["duplicates_double_counted"].(int) != 1 || inc["unknown_predictions"].(int) != 1 {
+		t.Fatalf("double/unknown = %v/%v", inc["duplicates_double_counted"], inc["unknown_predictions"])
+	}
+	// the unknown event belongs to no incident: no tp was added twice
+	if mi := sub(sub(inc, "detections"), "micro"); mi["tp"].(int) != 1 {
+		t.Fatalf("micro = %v", mi)
+	}
+}

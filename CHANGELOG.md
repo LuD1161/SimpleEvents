@@ -4,6 +4,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+- Per-incident detection scoring: `score --match incident` unions truth and predicted detections across the events of an incident, so an alert on any step of an attack counts as one hit, and reports incident recall; event mode stays the default, and the result and table now name the match mode in use.
+
 ## TL;DR
 
 - **Generate** synthetic audit logs for AWS CloudTrail, Okta, GCP audit, GitHub and Google Workspace from one Go binary, with labelled ground truth.
