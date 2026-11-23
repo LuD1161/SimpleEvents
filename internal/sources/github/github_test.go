@@ -94,7 +94,7 @@ func TestOffboardedScenario(t *testing.T) {
 				continue
 			}
 			found = true
-			if !reflect.DeepEqual(e.Label.Detections, []string{"offboarded_still_active"}) || e.Record.(map[string]any)["actor"] != "mallory" {
+			if !reflect.DeepEqual(e.Label.Detections, []string{"offboarded_still_active"}) || e.Record.(map[string]any)["actor"] != "mateo-rossi" {
 				t.Fatalf("%+v", e)
 			}
 		}

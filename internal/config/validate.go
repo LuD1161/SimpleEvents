@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"regexp"
 	"strings"
+	"time"
+	_ "time/tzdata" // time zones resolve the same on hosts without a zoneinfo database
 )
 
 // Synthetic value rules. Real-looking values are rejected unless Options.AllowReal is set.
@@ -86,9 +88,10 @@ func (v *validator) validate() {
 	} else {
 		v.synthetic("company.domain", SyntheticDomain(c.Company.Domain), "%q is not a reserved example domain (example.com, example.net, example.org, or under .example, .test, .invalid)", c.Company.Domain)
 	}
+	v.validateLocations()
 	v.validatePeople()
 	v.validateNetworks()
-	v.validateLocations()
+	v.validateHours()
 	for i, r := range c.CIRepos {
 		p := fmt.Sprintf("ci_repos[%d]", i)
 		if !repoRe.MatchString(r.Repo) {
@@ -180,6 +183,9 @@ func (v *validator) validatePeople() {
 		if strings.TrimSpace(p.Team) == "" {
 			v.addf(path+".team", "must not be empty")
 		}
+		if !v.locs[p.Home] {
+			v.addf(path+".home", "%q is not a name in locations", p.Home)
+		}
 	}
 	if !v.hasActive(func(Person) bool { return true }) {
 		v.addf("people", "needs at least one active (not offboarded) person")
@@ -223,6 +229,9 @@ func (v *validator) validateLocations() {
 		}
 		if math.IsNaN(l.Lon) || l.Lon < -180 || l.Lon > 180 {
 			v.addf(path+".lon", "must be within [-180, 180], got %v", l.Lon)
+		}
+		if _, err := time.LoadLocation(l.TZ); err != nil || l.TZ == "" || l.TZ == "Local" {
+			v.addf(path+".timezone", "%q is not an IANA time zone", l.TZ)
 		}
 	}
 }
@@ -487,6 +496,85 @@ func (v *validator) validateOkta() {
 		v.synthetic("okta.org", SyntheticDomain(o.Org) || (strings.HasPrefix(o.Org, "example") && strings.HasSuffix(o.Org, ".okta.com")),
 			"%q is neither example*.okta.com nor a reserved example domain", o.Org)
 	}
-	v.locationRefs("okta.sign_in_locations", o.SignInLocations)
 	v.locationRefs("okta.far_locations", o.FarLocations)
+	if math.IsNaN(o.MinTravelKm) || o.MinTravelKm <= 0 {
+		v.addf("okta.min_travel_km", "must be > 0, got %v", o.MinTravelKm)
+		return
+	}
+	byName := map[string]Location{}
+	for _, l := range v.c.Locations {
+		byName[l.Name] = l
+	}
+	for i, p := range v.c.People {
+		home, ok := byName[p.Home]
+		if !ok || p.Offboarded {
+			continue
+		}
+		far := false
+		for _, n := range o.FarLocations {
+			if l, ok := byName[n]; ok && DistanceKm(home, l) >= o.MinTravelKm {
+				far = true
+			}
+		}
+		if !far {
+			v.addf(fmt.Sprintf("people[%d].home", i), "no okta.far_locations entry is at least %v km from %s (impossible travel needs one)", o.MinTravelKm, p.Home)
+		}
+	}
+}
+
+// Weekdays maps the weekday names working_hours.weekdays accepts to time.Weekday.
+var Weekdays = map[string]time.Weekday{"sun": time.Sunday, "mon": time.Monday, "tue": time.Tuesday, "wed": time.Wednesday,
+	"thu": time.Thursday, "fri": time.Friday, "sat": time.Saturday}
+
+// ClockMinutes parses HH:MM into minutes after midnight (24:00 allowed).
+func ClockMinutes(s string) (int, error) {
+	var h, m int
+	if len(s) != 5 || s[2] != ':' {
+		return 0, fmt.Errorf("%q is not HH:MM", s)
+	}
+	if _, err := fmt.Sscanf(s, "%02d:%02d", &h, &m); err != nil || h > 24 || m > 59 || (h == 24 && m != 0) {
+		return 0, fmt.Errorf("%q is not HH:MM", s)
+	}
+	return h*60 + m, nil
+}
+
+func (v *validator) validateHours() {
+	h := v.c.Company.WorkingHours
+	start, err1 := ClockMinutes(h.Start)
+	if err1 != nil {
+		v.addf("company.working_hours.start", "%v", err1)
+	}
+	end, err2 := ClockMinutes(h.End)
+	if err2 != nil {
+		v.addf("company.working_hours.end", "%v", err2)
+	}
+	if err1 == nil && err2 == nil && end <= start {
+		v.addf("company.working_hours.end", "%s is not after start %s", h.End, h.Start)
+	}
+	if len(h.Weekdays) == 0 {
+		v.addf("company.working_hours.weekdays", "needs at least one day")
+	}
+	unique(v, "company.working_hours.weekdays", h.Weekdays, func(s string) string { return s })
+	for i, d := range h.Weekdays {
+		if _, ok := Weekdays[d]; !ok {
+			v.addf(fmt.Sprintf("company.working_hours.weekdays[%d]", i), "%q is not one of mon, tue, wed, thu, fri, sat, sun", d)
+		}
+	}
+	for _, f := range []struct {
+		key string
+		v   float64
+	}{{"outside_hours_weight", h.OutsideWeight}, {"weekend_weight", h.WeekendWeight}} {
+		if math.IsNaN(f.v) || f.v < 0 || f.v > 1 {
+			v.addf("company.working_hours."+f.key, "must be within [0, 1], got %v", f.v)
+		}
+	}
+}
+
+// DistanceKm is the great-circle (haversine) distance between two locations.
+func DistanceKm(a, b Location) float64 {
+	const r = 6371.0
+	rad := math.Pi / 180
+	dlat, dlon := (b.Lat-a.Lat)*rad, (b.Lon-a.Lon)*rad
+	h := math.Sin(dlat/2)*math.Sin(dlat/2) + math.Cos(a.Lat*rad)*math.Cos(b.Lat*rad)*math.Sin(dlon/2)*math.Sin(dlon/2)
+	return 2 * r * math.Asin(math.Min(1, math.Sqrt(h)))
 }

@@ -127,7 +127,7 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 		case who < 0.40:
 			actor = serviceActor(c, core.Pick(c, services), account)
 		case who < 0.75:
-			actor = SSO(c, core.Pick(c, w.ActivePeople), account, core.Pick(c, []string{"ReadOnlyAccess", "PowerUserAccess"}), false)
+			actor = SSO(c, core.PersonAt(c, ts), account, core.Pick(c, []string{"ReadOnlyAccess", "PowerUserAccess"}), false)
 		case who < 0.92:
 			a, assume := ciActor(c, ts, account)
 			if assume != nil {
@@ -155,7 +155,7 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 		kind := core.Pick(c, writableKinds)
 		return change(c, ts, a, core.Pick(c, w.Res(kind, world.Query{Account: account, Managed: world.Managed(true)})), scn{})
 	case roll < 0.97: // an engineer changes an unmanaged resource from the CLI
-		a := SSO(c, core.Pick(c, w.ActivePeople), account, "PowerUserAccess", false)
+		a := SSO(c, core.PersonAt(c, ts), account, "PowerUserAccess", false)
 		var pool []world.Resource
 		for _, r := range w.Resources {
 			if _, ok := resType[r.Kind]; ok && r.Account == account && !r.Managed {
@@ -164,7 +164,7 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 		}
 		return change(c, ts, a, core.Pick(c, pool), scn{})
 	case roll < 0.99:
-		return consoleLogin(c, ts, SSO(c, core.Pick(c, w.ActivePeople), account, "AdministratorAccess", true), account, "", "")
+		return consoleLogin(c, ts, SSO(c, core.PersonAt(c, ts), account, "AdministratorAccess", true), account, "", "")
 	}
 	return scaleOut(c, ts, account)
 }

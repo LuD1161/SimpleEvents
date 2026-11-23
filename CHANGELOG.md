@@ -29,6 +29,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 ### Changed
 
 - Attribution edge cases covered: role chaining, cross-account access, federation and ambiguous users.
+- The fictional company is diverse and spread across time zones: 17 people with home cities on five continents, baseline traffic that follows each person's local working hours instead of one UTC band, and impossible-travel sign-ins from a city at least 5000 km from the person's home.
 - Always-on strict spec conformance for all five sources.
 - AWS `WebIdentityUser` events verified against a real capture.
 - Toolchain moved to Go 1.27.4, with Dependabot for modules and actions.

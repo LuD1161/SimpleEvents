@@ -110,7 +110,7 @@ func loginEvent(c *core.Ctx, ts float64, a actor, name string, o opts) core.Ev {
 func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 	w := c.World
 	if c.Float() < 0.9 {
-		return loginEvent(c, ts, person(c, core.Pick(c, w.ActivePeople)), "login_success", opts{})
+		return loginEvent(c, ts, person(c, core.PersonAt(c, ts)), "login_success", opts{})
 	}
 	// Routine admin-console changes made by the security team.
 	var sec []world.Person

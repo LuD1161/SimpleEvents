@@ -79,9 +79,9 @@ func TestUnknownKeyNamesLineAndSuggests(t *testing.T) {
 }
 
 func TestMissingRequiredKey(t *testing.T) {
-	src := edit(t, "  - {handle: carol, name: Carol Example, team: security}", "  - {handle: carol, name: Carol Example}")
+	src := edit(t, "  - {handle: hana.kim, name: Hana Kim, team: data, home: Seoul}", "  - {handle: hana.kim, name: Hana Kim, home: Seoul}")
 	msg := parseErr(t, src, Options{})
-	if !strings.Contains(msg, `missing required key "team" in people[2]`) || !strings.Contains(msg, ":"+itoa(lineOf(t, src, "handle: carol"))+":") {
+	if !strings.Contains(msg, `missing required key "team" in people[4]`) || !strings.Contains(msg, ":"+itoa(lineOf(t, src, "handle: hana.kim"))+":") {
 		t.Fatalf("got %q", msg)
 	}
 	if msg := parseErr(t, "version: 1\n", Options{}); !strings.Contains(msg, `missing required key "people"`) {
@@ -97,13 +97,18 @@ func TestMissingRequiredKey(t *testing.T) {
 
 func TestBadReferences(t *testing.T) {
 	for _, tc := range []struct{ old, new, want string }{
-		{"{name: deploy-legacy, owner: bob}", "{name: deploy-legacy, owner: nobody}", `aws.iam_users[0].owner: "nobody" is not a handle in people`},
+		{"{name: deploy-legacy, owner: priya.sharma}", "{name: deploy-legacy, owner: nobody}", `aws.iam_users[0].owner: "nobody" is not a handle in people`},
 		{"    - account: staging ", "    - account: qa ", `aws.resources[1].account: "qa" is not an env in aws.accounts`},
-		{"sign_in_locations: [San Francisco,", "sign_in_locations: [Atlantis,", `okta.sign_in_locations[0]: "Atlantis" is not a name in locations`},
-		{"{handle: bob, name: Bob Example", "{handle: alice, name: Bob Example", `people[1].handle: duplicate handle "alice"`},
+		{"far_locations: [Sydney,", "far_locations: [Atlantis,", `okta.far_locations[0]: "Atlantis" is not a name in locations`},
+		{"{handle: arjun.mehta,", "{handle: priya.sharma,", `people[1].handle: duplicate handle "priya.sharma"`},
+		{"team: platform, home: Bengaluru}", "team: platform, home: Atlantis}", `people[0].home: "Atlantis" is not a name in locations`},
+		{"timezone: Asia/Kolkata}", "timezone: Mars/Olympus}", `locations[0].timezone: "Mars/Olympus" is not an IANA time zone`},
+		{"end: \"18:00\"", "end: \"08:00\"", `company.working_hours.end: 08:00 is not after start 09:00`},
+		{"weekdays: [mon,", "weekdays: [mon, funday,", `is not one of mon`},
+		{"min_travel_km: 5000", "min_travel_km: 25000", `no okta.far_locations entry is at least 25000 km`},
 		{"people: 203.0.113.0/24", "people: 203.0.113.7/24", `has host bits set`},
 		{"{id: \"222222222222\", env: staging}", "{id: \"222222222222\", env: prod}", `needs an entry with env staging`},
-		{"{name: mallory-cli, owner: mallory}", "{name: mallory-cli}", `needs a user owned by an offboarded person`},
+		{"{name: mateo-cli, owner: mateo.rossi}", "{name: mateo-cli}", `needs a user owned by an offboarded person`},
 		{"workspace:\n  customer_id: C0a1b2c3d4e", "workspace:\n  customer_id: nope", `workspace.customer_id`},
 	} {
 		msg := parseErr(t, edit(t, tc.old, tc.new), Options{})

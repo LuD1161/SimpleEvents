@@ -102,7 +102,7 @@ func TestScenarios(t *testing.T) {
 		}
 		switch sc.Name {
 		case "workspace_offboarded_login":
-			if last.Record.(map[string]any)["actor"].(map[string]any)["email"] != "mallory@example.com" {
+			if last.Record.(map[string]any)["actor"].(map[string]any)["email"] != "mateo.rossi@example.com" {
 				t.Fatal("wrong actor")
 			}
 		case "workspace_suspicious_login":

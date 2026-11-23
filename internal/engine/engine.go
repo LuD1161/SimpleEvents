@@ -107,18 +107,9 @@ func baselineTimes(c *core.Ctx, n int, p Plan) iter.Seq[float64] {
 	return func(yield func(float64) bool) {
 		span := p.End - p.Start
 		out := make([]float64, 0, n)
-		for len(out) < n { // rejection sampling: weekday working hours are busier
+		for len(out) < n { // rejection sampling: times when more people are in their local working hours are busier
 			t := p.Start + c.Float()*span
-			hour := int(math.Floor(t/3600)) % 24
-			weekday := (int(math.Floor(t/86400)) + 3) % 7 // 1970-01-01 was a Thursday
-			w := 0.3
-			if hour >= 13 && hour <= 23 {
-				w = 1.0
-			}
-			if weekday >= 5 {
-				w *= 0.35
-			}
-			if c.Float() < w {
+			if c.Float() < c.World.Activity(t) {
 				out = append(out, t)
 			}
 		}

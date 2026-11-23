@@ -330,10 +330,48 @@
         "domain": {
           "description": "Email domain: every email is <handle>@<domain>, identical in all sources.",
           "type": "string"
+        },
+        "working_hours": {
+          "additionalProperties": false,
+          "description": "Working hours, applied in each person's local time zone (their home location's).",
+          "properties": {
+            "end": {
+              "description": "Local end time, HH:MM, after start.",
+              "type": "string"
+            },
+            "outside_hours_weight": {
+              "description": "Activity outside working hours, relative to 1 inside them; in [0, 1].",
+              "type": "number"
+            },
+            "start": {
+              "description": "Local start time, HH:MM.",
+              "type": "string"
+            },
+            "weekdays": {
+              "description": "Working days: mon, tue, wed, thu, fri, sat, sun.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "weekend_weight": {
+              "description": "Multiplier for activity on days that are not working days; in [0, 1].",
+              "type": "number"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "weekdays",
+            "outside_hours_weight",
+            "weekend_weight"
+          ],
+          "type": "object"
         }
       },
       "required": [
-        "domain"
+        "domain",
+        "working_hours"
       ],
       "type": "object"
     },
@@ -575,6 +613,10 @@
           "region": {
             "description": "State or region.",
             "type": "string"
+          },
+          "timezone": {
+            "description": "IANA time zone, for example Europe/Berlin.",
+            "type": "string"
           }
         },
         "required": [
@@ -583,7 +625,8 @@
           "country",
           "postal",
           "lat",
-          "lon"
+          "lon",
+          "timezone"
         ],
         "type": "object"
       },
@@ -633,28 +676,25 @@
       "description": "Okta System Log. Left out, the okta source is unavailable.",
       "properties": {
         "far_locations": {
-          "description": "Location names on another continent (impossible travel).",
+          "description": "Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify.",
           "items": {
             "type": "string"
           },
           "type": "array"
+        },
+        "min_travel_km": {
+          "description": "Least great-circle distance, in km, between a person's home and an impossible-travel sign-in.",
+          "type": "number"
         },
         "org": {
           "description": "The Okta org host name.",
           "type": "string"
-        },
-        "sign_in_locations": {
-          "description": "Location names people normally sign in from, assigned to people in order, round robin.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
         }
       },
       "required": [
         "org",
-        "sign_in_locations",
-        "far_locations"
+        "far_locations",
+        "min_travel_km"
       ],
       "type": "object"
     },
@@ -665,6 +705,10 @@
         "properties": {
           "handle": {
             "description": "Email local part, and the key other entries refer to.",
+            "type": "string"
+          },
+          "home": {
+            "description": "Name of the location the person lives and works in; sets their time zone and usual sign-in place.",
             "type": "string"
           },
           "name": {
@@ -683,7 +727,8 @@
         "required": [
           "handle",
           "name",
-          "team"
+          "team",
+          "home"
         ],
         "type": "object"
       },

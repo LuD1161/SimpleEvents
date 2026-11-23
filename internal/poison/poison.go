@@ -229,7 +229,7 @@ func identityStr(_ *core.Ctx, _ *core.Registry, e *core.Ev, rec map[string]any) 
 		rec["userIdentity"] = arn
 		return rec, "user_identity_is_string"
 	case kindOkta:
-		rec["actor"] = "alice@example.com"
+		rec["actor"] = "priya.sharma@example.com"
 		return rec, "actor_is_string"
 	}
 	rec["protoPayload"] = "authenticationInfo"

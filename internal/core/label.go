@@ -10,7 +10,7 @@ type Attribution struct {
 	Confidence       string   `json:"confidence" desc:"high, medium, low or none: how sure a perfect system could be."`
 	Via              []string `json:"via,omitempty" desc:"Role hops walked to reach the person, in order, when the attribution needed a walk through the record chain."`
 	SessionName      string   `json:"session_name,omitempty" desc:"The assumed-role session name when it looks like a username but is not evidence of one."`
-	AmbiguousBetween []string `json:"ambiguous_between,omitempty" desc:"Candidates that cannot be told apart (two untagged IAM users share a display name)."`
+	AmbiguousBetween []string `json:"ambiguous_between,omitempty" desc:"Candidates that cannot be told apart (for example two untagged IAM users whose display names fit the same person)."`
 }
 
 // MarshalJSON writes value as null, not as an empty string, when Value is empty.

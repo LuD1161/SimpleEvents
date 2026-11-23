@@ -289,7 +289,8 @@ func scUsernameSession(c *core.Ctx, ts float64, inc string) []core.Ev {
 	return []core.Ev{first, prodChange(c, ts+30+gap(c, 0, 30), actor, s)}
 }
 
-// scAmbiguousUser: two untagged IAM users share one display name: never guess which person it was.
+// scAmbiguousUser: two untagged IAM users carry only a display-name tag, and both names fit one person (the
+// default has "Wei Chen" and "Chen Wei", the same name in two orders): never guess which person, or which user.
 func scAmbiguousUser(c *core.Ctx, ts float64, inc string) []core.Ev {
 	var twins []world.IamUser
 	var names []string
@@ -329,6 +330,6 @@ func (source) Scenarios() []core.Scenario {
 		sc("federation_token", "GetFederationToken by an owner-tagged IAM user, then a write as FederatedUser: person via the issuer's owner tag, low.", nil, "", "", scFederationToken),
 		sc("console_session_mfa", "Console GetSessionToken with MFA, then ClickOps writes as the IAM user: person low (MFA is not identity).", nil, "", "", scConsoleMFA),
 		sc("username_session", "AssumedRole session named by a username, no mapping: attribution none.", nil, "", "", scUsernameSession),
-		sc("ambiguous_iam_user", "Two untagged IAM users share a display name: attribution none, never guessed.", nil, "", "", scAmbiguousUser),
+		sc("ambiguous_iam_user", "Two untagged IAM users carry display-name tags that fit the same person (Wei Chen, Chen Wei): attribution none, never guessed.", nil, "", "", scAmbiguousUser),
 	}
 }

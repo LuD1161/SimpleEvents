@@ -244,19 +244,26 @@ func TestSourceMixFollowsWeights(t *testing.T) {
 	}
 }
 
-func TestBackfillFavoursWeekdayWorkingHours(t *testing.T) {
+// Baseline times follow the company's activity: when more people are inside their local working hours, more
+// events happen. The mean activity at sampled times must clearly beat the mean over the window.
+func TestBackfillFavoursWorkingHours(t *testing.T) {
 	p := plan(30000)
 	p.Scenarios = nil
-	var busy, quiet int
+	w := core.NewCtx(1).World
+	sampled, n := 0.0, 0
 	for _, x := range collect(t, registry(), 1, p) {
-		if h := int(x.ev.TS/3600) % 24; h >= 13 && h <= 23 {
-			busy++
-		} else {
-			quiet++
-		}
+		sampled += w.Activity(x.ev.TS)
+		n++
 	}
-	if busy < 2*quiet { // 11 busy hours at weight 1 against 13 quiet hours at 0.3
-		t.Fatalf("busy %d quiet %d", busy, quiet)
+	uniform, m := 0.0, 0
+	for ts := p.Start; ts < p.End; ts += 300 {
+		uniform += w.Activity(ts)
+		m++
+	}
+	sampled, uniform = sampled/float64(n), uniform/float64(m)
+	t.Logf("mean activity at event times %.3f, over the window %.3f", sampled, uniform)
+	if sampled < uniform*1.05 {
+		t.Fatalf("mean activity at event times %.3f, over the window %.3f", sampled, uniform)
 	}
 }
 

@@ -131,3 +131,7 @@ func ParseISO(s string) (float64, error) {
 	}
 	return float64(t.UnixNano()) / 1e9, nil
 }
+
+// PersonAt picks an active person to act at ts, weighted by who is inside their local working hours then.
+// Baseline traffic uses it so each person is busiest in their own daytime.
+func PersonAt(c *Ctx, ts float64) world.Person { return c.World.PersonAt(ts, c.Float()) }

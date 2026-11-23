@@ -79,8 +79,12 @@ func stableID(s string) int64 {
 	return 1_000_000 + int64(n%8_000_000)
 }
 
+// login is the person's GitHub username: the handle with dots as dashes (GitHub logins allow only letters,
+// digits and dashes).
+func login(p world.Person) string { return strings.ReplaceAll(p.Handle, ".", "-") }
+
 func userActor(p world.Person) actor {
-	return actor{kind: "user", login: p.Handle, ua: browserUA,
+	return actor{kind: "user", login: login(p), ua: browserUA,
 		attr: core.Attribution{Kind: "person", Value: p.Email(), Confidence: "high"}}
 }
 
@@ -133,7 +137,7 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 	var a actor
 	switch who := c.Float(); {
 	case who < 0.75:
-		a = userActor(core.Pick(c, c.World.ActivePeople))
+		a = userActor(core.PersonAt(c, ts))
 	case who < 0.95:
 		a = ciActor(core.Pick(c, repos(c.World)))
 	default:
@@ -148,7 +152,7 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 		o.data = map[string]any{"visibility": "private"}
 	}
 	if strings.Contains(action, "member") {
-		o.userLogin = core.Pick(c, c.World.ActivePeople).Handle
+		o.userLogin = login(core.Pick(c, c.World.ActivePeople))
 	}
 	return ev(c, ts, a, action, o)
 }

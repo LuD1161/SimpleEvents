@@ -45,7 +45,17 @@ type Config struct {
 
 // Company is company-wide identity.
 type Company struct {
-	Domain string `yaml:"domain" req:"1" doc:"Email domain: every email is <handle>@<domain>, identical in all sources."`
+	Domain       string       `yaml:"domain" req:"1" doc:"Email domain: every email is <handle>@<domain>, identical in all sources."`
+	WorkingHours WorkingHours `yaml:"working_hours" req:"1" doc:"Working hours, applied in each person's local time zone (their home location's)."`
+}
+
+// WorkingHours shapes baseline traffic: a person acts more inside their local working hours.
+type WorkingHours struct {
+	Start         string   `yaml:"start" req:"1" doc:"Local start time, HH:MM."`
+	End           string   `yaml:"end" req:"1" doc:"Local end time, HH:MM, after start."`
+	Weekdays      []string `yaml:"weekdays" req:"1" doc:"Working days: mon, tue, wed, thu, fri, sat, sun."`
+	OutsideWeight float64  `yaml:"outside_hours_weight" req:"1" doc:"Activity outside working hours, relative to 1 inside them; in [0, 1]."`
+	WeekendWeight float64  `yaml:"weekend_weight" req:"1" doc:"Multiplier for activity on days that are not working days; in [0, 1]."`
 }
 
 // Person is someone who works (or worked) at the company.
@@ -53,6 +63,7 @@ type Person struct {
 	Handle     string `yaml:"handle" req:"1" doc:"Email local part, and the key other entries refer to."`
 	Name       string `yaml:"name" req:"1" doc:"Display name in Okta and other directories."`
 	Team       string `yaml:"team" req:"1" doc:"Team. The security team administers Okta and Workspace."`
+	Home       string `yaml:"home" req:"1" doc:"Name of the location the person lives and works in; sets their time zone and usual sign-in place."`
 	Offboarded bool   `yaml:"offboarded,omitempty" doc:"The person has left the company; scenarios use offboarded people whose credentials still work."`
 }
 
@@ -74,6 +85,7 @@ type Location struct {
 	Postal  string  `yaml:"postal" req:"1" doc:"Postal code."`
 	Lat     float64 `yaml:"lat" req:"1" doc:"Latitude, decimal degrees."`
 	Lon     float64 `yaml:"lon" req:"1" doc:"Longitude, decimal degrees."`
+	TZ      string  `yaml:"timezone" req:"1" doc:"IANA time zone, for example Europe/Berlin."`
 }
 
 // CIRepo is a repository whose CI assumes the Terraform role.
@@ -180,9 +192,9 @@ type GCPInstance struct {
 
 // Okta is the Okta org.
 type Okta struct {
-	Org             string   `yaml:"org" req:"1" doc:"The Okta org host name."`
-	SignInLocations []string `yaml:"sign_in_locations" req:"1" doc:"Location names people normally sign in from, assigned to people in order, round robin."`
-	FarLocations    []string `yaml:"far_locations" req:"1" doc:"Location names on another continent (impossible travel)."`
+	Org          string   `yaml:"org" req:"1" doc:"The Okta org host name."`
+	FarLocations []string `yaml:"far_locations" req:"1" doc:"Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify."`
+	MinTravelKm  float64  `yaml:"min_travel_km" req:"1" doc:"Least great-circle distance, in km, between a person's home and an impossible-travel sign-in."`
 }
 
 // GitHub is the GitHub organization.

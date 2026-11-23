@@ -101,7 +101,7 @@ func (source) DefaultWeight() float64 { return 0 } // opt-in, like github and wo
 // Available: the source needs the okta section of the configuration.
 func (source) Available(w *world.World) bool { return w.HasOkta }
 
-// home is where the person normally signs in from. The session id is stable per person, so the everyday
+// home is where the person normally signs in from: their home location. The session id is stable per person, so the everyday
 // events of one person correlate across a run; away sessions mint one per sign-in.
 func home(c *core.Ctx, p world.Person) session {
 	i := 0
@@ -110,13 +110,19 @@ func home(c *core.Ctx, p world.Person) session {
 			i = j
 		}
 	}
-	return session{person: p, ip: c.IPIn(c.World.Net.People), city: c.World.OktaSignIn[i%len(c.World.OktaSignIn)], browser: uas[i%len(uas)],
+	return session{person: p, ip: c.IPIn(c.World.Net.People), city: p.Home, browser: uas[i%len(uas)],
 		managed: true, sessionID: world.OktaID("idx", "session:"+p.Handle)}
 }
 
-// away is a sign-in from another continent, on an unmanaged device, from documentation ranges.
+// away is a sign-in from far from home (at least okta.min_travel_km), on an unmanaged device, from documentation
+// ranges. Validation guarantees every active person has such a place.
 func away(c *core.Ctx, p world.Person, block netip.Prefix) session {
-	return session{person: p, ip: c.IPIn(block), city: core.Pick(c, c.World.OktaFar), browser: uas[1], managed: false,
+	far := c.World.FarFrom(p)
+	city := p.Home
+	if len(far) > 0 {
+		city = core.Pick(c, far)
+	}
+	return session{person: p, ip: c.IPIn(block), city: city, browser: uas[1], managed: false,
 		sessionID: "idx" + lowerB32(c, 21)}
 }
 

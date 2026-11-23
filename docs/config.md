@@ -27,10 +27,17 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `version` | integer | yes | `1` | Format version of this file. Only 1 exists. |
 | `company` | mapping | yes | none | The fictional company every event happens in. |
 | `company.domain` | string | yes | `example.com` | Email domain: every email is <handle>@<domain>, identical in all sources. |
+| `company.working_hours` | mapping | yes | none | Working hours, applied in each person's local time zone (their home location's). |
+| `company.working_hours.start` | string | yes | `09:00` | Local start time, HH:MM. |
+| `company.working_hours.end` | string | yes | `18:00` | Local end time, HH:MM, after start. |
+| `company.working_hours.weekdays` | list of string | yes | `[mon, tue, wed, thu, fri]` | Working days: mon, tue, wed, thu, fri, sat, sun. |
+| `company.working_hours.outside_hours_weight` | number | yes | `0.3` | Activity outside working hours, relative to 1 inside them; in [0, 1]. |
+| `company.working_hours.weekend_weight` | number | yes | `0.35` | Multiplier for activity on days that are not working days; in [0, 1]. |
 | `people` | list of mappings | yes | none | People who work at the company. |
 | `people[].handle` | string | yes | none | Email local part, and the key other entries refer to. |
 | `people[].name` | string | yes | none | Display name in Okta and other directories. |
 | `people[].team` | string | yes | none | Team. The security team administers Okta and Workspace. |
+| `people[].home` | string | yes | none | Name of the location the person lives and works in; sets their time zone and usual sign-in place. |
 | `people[].offboarded` | boolean | no | none | The person has left the company; scenarios use offboarded people whose credentials still work. |
 | `networks` | mapping | yes | none | Address ranges events come from (IPv4 CIDR, /30 or larger). |
 | `networks.people` | string | yes | `203.0.113.0/24` | Employees: office, home and VPN. |
@@ -46,6 +53,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `locations[].postal` | string | yes | none | Postal code. |
 | `locations[].lat` | number | yes | none | Latitude, decimal degrees. |
 | `locations[].lon` | number | yes | none | Longitude, decimal degrees. |
+| `locations[].timezone` | string | yes | none | IANA time zone, for example Europe/Berlin. |
 | `ci_repos` | list of mappings | yes | none | Repositories whose CI deploys with Terraform. |
 | `ci_repos[].repo` | string | yes | none | owner/name on GitHub. |
 | `ci_repos[].ref` | string | yes | none | Git ref the workflow runs on, for example refs/heads/main. |
@@ -123,8 +131,8 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.resources[].log_sinks[].terraform` | string | no | none | Resource name in Terraform state; left out, the resource is not managed in Terraform. |
 | `okta` | mapping | no | none | Okta System Log. Left out, the okta source is unavailable. |
 | `okta.org` | string | yes | `example.okta.com` | The Okta org host name. |
-| `okta.sign_in_locations` | list of string | yes | `[San Francisco, New York, London, Berlin]` | Location names people normally sign in from, assigned to people in order, round robin. |
-| `okta.far_locations` | list of string | yes | `[Singapore, Sao Paulo]` | Location names on another continent (impossible travel). |
+| `okta.far_locations` | list of string | yes | `[Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]` | Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify. |
+| `okta.min_travel_km` | number | yes | `5000` | Least great-circle distance, in km, between a person's home and an impossible-travel sign-in. |
 | `github` | mapping | no | none | GitHub audit log. Left out, the github source is unavailable. |
 | `github.org` | string | yes | `example-org` | The GitHub organization. |
 | `github.repos` | list of string | yes | `[frontend, docs, data-pipeline, internal-tools]` | Repository names besides the ci_repos ones. |
@@ -162,29 +170,37 @@ version: 1
 # The fictional company every event happens in.
 company:
   domain: example.com              # every email is <handle>@<domain>, identical in all sources
+  # Baseline traffic follows each person's local working hours (their home location's time zone).
+  working_hours:
+    start: "09:00"                 # local start, HH:MM
+    end: "18:00"                   # local end, HH:MM
+    weekdays: [mon, tue, wed, thu, fri]  # working days
+    outside_hours_weight: 0.3      # activity outside working hours, relative to 1 inside them
+    weekend_weight: 0.35           # multiplier on days that are not working days
 
 # People who work at the company. handle: the email local part and the key other entries refer to;
 # name: display name in Okta and other directories; team: platform, backend, data, frontend or
-# security (the security team administers Okta and Workspace); offboarded: true means the person has
-# left the company (scenarios use offboarded people whose credentials still work).
+# security (the security team administers Okta and Workspace); home: a name from locations (time zone
+# and usual sign-in place); offboarded: true means the person has left the company (scenarios use
+# offboarded people whose credentials still work).
 people:
-  - {handle: alice, name: Alice Example, team: platform}
-  - {handle: bob, name: Bob Example, team: platform}
-  - {handle: carol, name: Carol Example, team: security}
-  - {handle: dave, name: Dave Example, team: backend}
-  - {handle: erin, name: Erin Example, team: backend}
-  - {handle: frank, name: Frank Example, team: data}
-  - {handle: grace, name: Grace Example, team: security}
-  - {handle: heidi, name: Heidi Example, team: frontend}
-  - {handle: ivan, name: Ivan Example, team: backend}
-  - {handle: judy, name: Judy Example, team: data}
-  - {handle: niaj, name: Niaj Example, team: platform}
-  - {handle: olivia, name: Olivia Example, team: backend}
-  - {handle: peggy, name: Peggy Example, team: frontend}
-  - {handle: rupert, name: Rupert Example, team: data}
-  - {handle: sybil, name: Sybil Example, team: platform}
-  - {handle: trent, name: Trent Example, team: backend}
-  - {handle: mallory, name: Mallory Example, team: backend, offboarded: true}
+  - {handle: priya.sharma, name: Priya Sharma, team: platform, home: Bengaluru}
+  - {handle: arjun.mehta, name: Arjun Mehta, team: backend, home: Pune}
+  - {handle: wei.chen, name: Chen Wei, team: data, home: Singapore}
+  - {handle: aiko.tanaka, name: Aiko Tanaka, team: security, home: Tokyo}
+  - {handle: hana.kim, name: Hana Kim, team: data, home: Seoul}
+  - {handle: seun.adeyemi, name: Oluwaseun Adeyemi, team: backend, home: Lagos}
+  - {handle: kwame.mensah, name: Kwame Mensah, team: platform, home: Accra}
+  - {handle: amara.okafor, name: Amara Okafor, team: security, home: London}
+  - {handle: lena.mueller, name: Lena Müller, team: frontend, home: Berlin}
+  - {handle: sofia.garcia, name: Sofía García, team: platform, home: Madrid}
+  - {handle: mehmet.yilmaz, name: Mehmet Yılmaz, team: backend, home: Istanbul}
+  - {handle: fatima.alsayed, name: Fatima Al-Sayed, team: data, home: Dubai}
+  - {handle: lucas.oliveira, name: Lucas Oliveira, team: frontend, home: São Paulo}
+  - {handle: diego.hernandez, name: Diego Hernández, team: backend, home: Mexico City}
+  - {handle: emily.carter, name: Emily Carter, team: frontend, home: New York}
+  - {handle: noah.johnson, name: Noah Johnson, team: platform, home: San Francisco}
+  - {handle: mateo.rossi, name: Mateo Rossi, team: backend, home: Milan, offboarded: true}
 
 # Address ranges events come from (IPv4 CIDR, /30 or larger). Defaults are RFC 5737 documentation ranges.
 networks:
@@ -195,15 +211,29 @@ networks:
   far_away: 198.51.100.0/24        # sign-ins from another continent or an unknown network
   unfamiliar: 192.0.2.0/24         # an unfamiliar network a person signs in from after an MFA reset
 
-# Places people sign in from, referred to by name. Public city-centre coordinates, no real person's location.
-# name: city; region: state or region; country; postal: postal code; lat, lon: decimal degrees.
+# Places people live and sign in from, referred to by name. Public city-centre coordinates, no real
+# person's location. name: city; region: state or region; country; postal: postal code; lat, lon: decimal
+# degrees; timezone: IANA time zone.
 locations:
-  - {name: San Francisco, region: California, country: United States, postal: "94105", lat: 37.7898, lon: -122.3942}
-  - {name: New York, region: New York, country: United States, postal: "10004", lat: 40.7013, lon: -74.0129}
-  - {name: London, region: England, country: United Kingdom, postal: EC2N, lat: 51.5155, lon: -0.0905}
-  - {name: Berlin, region: Land Berlin, country: Germany, postal: "10117", lat: 52.5170, lon: 13.3888}
-  - {name: Singapore, region: Central Singapore, country: Singapore, postal: "048616", lat: 1.2847, lon: 103.8610}
-  - {name: Sao Paulo, region: Sao Paulo, country: Brazil, postal: "01310", lat: -23.5614, lon: -46.6559}
+  - {name: Bengaluru, region: Karnataka, country: India, postal: "560001", lat: 12.9716, lon: 77.5946, timezone: Asia/Kolkata}
+  - {name: Pune, region: Maharashtra, country: India, postal: "411001", lat: 18.5204, lon: 73.8567, timezone: Asia/Kolkata}
+  - {name: Singapore, region: Central Singapore, country: Singapore, postal: "048616", lat: 1.2847, lon: 103.8610, timezone: Asia/Singapore}
+  - {name: Tokyo, region: Tokyo, country: Japan, postal: 100-0005, lat: 35.6812, lon: 139.7671, timezone: Asia/Tokyo}
+  - {name: Seoul, region: Seoul, country: South Korea, postal: "04524", lat: 37.5665, lon: 126.9780, timezone: Asia/Seoul}
+  - {name: Lagos, region: Lagos, country: Nigeria, postal: "101001", lat: 6.4541, lon: 3.3947, timezone: Africa/Lagos}
+  - {name: Accra, region: Greater Accra, country: Ghana, postal: GA-143, lat: 5.5600, lon: -0.2057, timezone: Africa/Accra}
+  - {name: London, region: England, country: United Kingdom, postal: EC2N, lat: 51.5155, lon: -0.0905, timezone: Europe/London}
+  - {name: Berlin, region: Land Berlin, country: Germany, postal: "10117", lat: 52.5170, lon: 13.3888, timezone: Europe/Berlin}
+  - {name: Madrid, region: Comunidad de Madrid, country: Spain, postal: "28013", lat: 40.4168, lon: -3.7038, timezone: Europe/Madrid}
+  - {name: Istanbul, region: Istanbul, country: Türkiye, postal: "34110", lat: 41.0082, lon: 28.9784, timezone: Europe/Istanbul}
+  - {name: Dubai, region: Dubai, country: United Arab Emirates, postal: "00000", lat: 25.2048, lon: 55.2708, timezone: Asia/Dubai}
+  - {name: São Paulo, region: São Paulo, country: Brazil, postal: "01310", lat: -23.5614, lon: -46.6559, timezone: America/Sao_Paulo}
+  - {name: Mexico City, region: Ciudad de México, country: Mexico, postal: "06000", lat: 19.4326, lon: -99.1332, timezone: America/Mexico_City}
+  - {name: New York, region: New York, country: United States, postal: "10004", lat: 40.7013, lon: -74.0129, timezone: America/New_York}
+  - {name: San Francisco, region: California, country: United States, postal: "94105", lat: 37.7898, lon: -122.3942, timezone: America/Los_Angeles}
+  - {name: Milan, region: Lombardy, country: Italy, postal: "20121", lat: 45.4642, lon: 9.1900, timezone: Europe/Rome}
+  - {name: Sydney, region: New South Wales, country: Australia, postal: "2000", lat: -33.8688, lon: 151.2093, timezone: Australia/Sydney}
+  - {name: Johannesburg, region: Gauteng, country: South Africa, postal: "2001", lat: -26.2041, lon: 28.0473, timezone: Africa/Johannesburg}
 
 # Repositories whose CI deploys with Terraform (AWS through the CI role, GCP through workload identity).
 # repo: owner/name on GitHub; ref: the git ref the workflow runs on.
@@ -231,13 +261,14 @@ aws:
   # Long-lived IAM users. name: user name; owner: handle of the person in the user's `owner` tag (left out:
   # untagged); display_name: the `display-name` tag. The scenarios need one user owned by an active person,
   # one owned by an offboarded person, one untagged user without a display name, and two untagged users that
-  # share a display name (attribution must not guess between them).
+  # carry a display name (here Wei Chen and Chen Wei: both could be the person wei.chen, so attribution
+  # must not guess).
   iam_users:
-    - {name: deploy-legacy, owner: bob}
+    - {name: deploy-legacy, owner: priya.sharma}
     - {name: svc-reporting}
-    - {name: mallory-cli, owner: mallory}
-    - {name: sam.lee, display_name: Sam Lee}
-    - {name: slee-ops, display_name: Sam Lee}
+    - {name: mateo-cli, owner: mateo.rossi}
+    - {name: wei.chen-ops, display_name: Wei Chen}
+    - {name: cwei-admin, display_name: Chen Wei}
   # Resources per account. account: an env from accounts. Every resource has a name (the id for security
   # groups and instances), an optional region (default home_region) and terraform: its resource name in
   # Terraform state. A resource without terraform is not managed in Terraform (changes to it are ClickOps).
@@ -346,9 +377,10 @@ gcp:
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:
   org: example.okta.com            # the Okta org host name
-  # Where people normally sign in from: location names, assigned to people in order, round robin.
-  sign_in_locations: [San Francisco, New York, London, Berlin]
-  far_locations: [Singapore, Sao Paulo]  # sign-ins from another continent (impossible travel)
+  # Where an impossible-travel sign-in comes from: for each person, only the locations at least
+  # min_travel_km from their home qualify.
+  far_locations: [Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]
+  min_travel_km: 5000              # great-circle km between home and the far sign-in
 
 # GitHub audit log. Leave the section out to make the github source unavailable.
 github:

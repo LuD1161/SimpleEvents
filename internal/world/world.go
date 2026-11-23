@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/LuD1161/SimpleEvents/internal/config"
 )
@@ -38,7 +39,8 @@ type Person struct {
 	Name       string // display name
 	Team       string
 	Offboarded bool
-	Domain     string // the company's email domain
+	Domain     string   // the company's email domain
+	Home       Location // where the person lives and usually signs in from
 }
 
 // Email is the person's address, identical in every source.
@@ -76,6 +78,7 @@ type CIRepo struct{ Repo, Ref string }
 type Location struct {
 	Name, Region, Country, Postal string
 	Lat, Lon                      float64
+	TZ                            *time.Location
 }
 
 // Networks are the address ranges events come from.
@@ -115,10 +118,12 @@ type World struct {
 	GCPRegions    []string
 	GCPWifPool    string
 
-	HasOkta    bool
-	OktaOrg    string
-	OktaSignIn []Location // where people normally sign in from, round robin by person
-	OktaFar    []Location // other continents, for impossible travel
+	HasOkta bool
+	OktaOrg string
+	oktaFar map[string][]Location // per handle: far_locations at least min_travel_km from home
+
+	hours hours
+	act   activity
 
 	HasGitHub   bool
 	GithubOrg   string
@@ -148,9 +153,23 @@ func Default() *World {
 // New builds the world from a validated configuration.
 func New(c *config.Config) (*World, error) {
 	w := &World{Domain: c.Company.Domain}
-	for _, p := range c.People {
-		w.People = append(w.People, Person{Handle: p.Handle, Name: p.Name, Team: p.Team, Offboarded: p.Offboarded, Domain: c.Company.Domain})
+	locs := map[string]Location{}
+	for _, l := range c.Locations {
+		tz, err := time.LoadLocation(l.TZ)
+		if err != nil {
+			return nil, fmt.Errorf("world: location %s: %w", l.Name, err)
+		}
+		locs[l.Name] = Location{l.Name, l.Region, l.Country, l.Postal, l.Lat, l.Lon, tz}
 	}
+	for _, p := range c.People {
+		w.People = append(w.People, Person{Handle: p.Handle, Name: p.Name, Team: p.Team, Offboarded: p.Offboarded, Domain: c.Company.Domain,
+			Home: locs[p.Home]})
+	}
+	h, err := newHours(c.Company.WorkingHours)
+	if err != nil {
+		return nil, err
+	}
+	w.hours = h
 	for _, p := range w.People {
 		if p.Offboarded {
 			w.Offboarded = append(w.Offboarded, p)
@@ -158,7 +177,6 @@ func New(c *config.Config) (*World, error) {
 			w.ActivePeople = append(w.ActivePeople, p)
 		}
 	}
-	var err error
 	pfx := func(s string) netip.Prefix {
 		p, perr := netip.ParsePrefix(s)
 		if perr != nil && err == nil {
@@ -173,10 +191,6 @@ func New(c *config.Config) (*World, error) {
 	}
 	for _, r := range c.CIRepos {
 		w.CIRepos = append(w.CIRepos, CIRepo{r.Repo, r.Ref})
-	}
-	locs := map[string]Location{}
-	for _, l := range c.Locations {
-		locs[l.Name] = Location{l.Name, l.Region, l.Country, l.Postal, l.Lat, l.Lon}
 	}
 	if a := c.AWS; a != nil {
 		w.HasAWS = true
@@ -220,11 +234,14 @@ func New(c *config.Config) (*World, error) {
 	}
 	if o := c.Okta; o != nil {
 		w.HasOkta, w.OktaOrg = true, o.Org
-		for _, n := range o.SignInLocations {
-			w.OktaSignIn = append(w.OktaSignIn, locs[n])
-		}
-		for _, n := range o.FarLocations {
-			w.OktaFar = append(w.OktaFar, locs[n])
+		w.oktaFar = map[string][]Location{}
+		for _, p := range c.People {
+			for _, n := range o.FarLocations {
+				a, b := c.Locations[indexOf(c.Locations, p.Home)], c.Locations[indexOf(c.Locations, n)]
+				if config.DistanceKm(a, b) >= o.MinTravelKm {
+					w.oktaFar[p.Handle] = append(w.oktaFar[p.Handle], locs[n])
+				}
+			}
 		}
 	}
 	if g := c.GitHub; g != nil {
@@ -299,6 +316,19 @@ func gcpResources(g *config.GCP, envIDs map[string]string) []Resource {
 	}
 	return out
 }
+
+func indexOf(ls []config.Location, name string) int {
+	for i, l := range ls {
+		if l.Name == name {
+			return i
+		}
+	}
+	return 0
+}
+
+// FarFrom lists the locations an impossible-travel sign-in by p can come from: far_locations at least
+// min_travel_km from p's home.
+func (w *World) FarFrom(p Person) []Location { return w.oktaFar[p.Handle] }
 
 // IamUserOwnedBy returns the first IAM user whose owner tag is email.
 func (w *World) IamUserOwnedBy(email string) (IamUser, bool) {

@@ -44,7 +44,7 @@ func good(kind string) (*core.Ev, map[string]any) {
 	switch kind {
 	case kindAWS:
 		rec = map[string]any{"eventVersion": "1.08", "eventID": id, "eventTime": "2026-11-01T00:00:00Z",
-			"userIdentity":      map[string]any{"type": "IAMUser", "arn": "arn:aws:iam::111111111111:user/alice"},
+			"userIdentity":      map[string]any{"type": "IAMUser", "arn": "arn:aws:iam::111111111111:user/priya.sharma"},
 			"requestParameters": nil, "sourceIPAddress": "203.0.113.5", "userAgent": "aws-cli/2"}
 	case kindGCP:
 		rec = map[string]any{"insertId": id, "timestamp": "2026-11-01T00:00:00Z",
@@ -172,7 +172,7 @@ func TestAWSClasses(t *testing.T) {
 		}
 	}
 	for _, p := range by["user_identity_is_string"] {
-		if p.rec["userIdentity"] != "arn:aws:iam::111111111111:user/alice" {
+		if p.rec["userIdentity"] != "arn:aws:iam::111111111111:user/priya.sharma" {
 			t.Fatal(p.rec["userIdentity"])
 		}
 	}
@@ -254,7 +254,7 @@ func TestOktaClasses(t *testing.T) {
 		}
 	}
 	for _, p := range by["actor_is_string"] {
-		if p.rec["actor"] != "alice@example.com" {
+		if p.rec["actor"] != "priya.sharma@example.com" {
 			t.Fatal(p.rec)
 		}
 	}

@@ -400,7 +400,7 @@ func TestAmbiguousIAMUserIsNeverGuessed(t *testing.T) {
 	}
 	for _, e := range w {
 		a := e.Label.Attribution
-		if a.Kind != "none" || a.Value != "" || a.Confidence != "none" || !slices.Equal(a.AmbiguousBetween, []string{"sam.lee", "slee-ops"}) || !slices.Contains(a.AmbiguousBetween, str0(ident(e), "userName")) {
+		if a.Kind != "none" || a.Value != "" || a.Confidence != "none" || !slices.Equal(a.AmbiguousBetween, []string{"wei.chen-ops", "cwei-admin"}) || !slices.Contains(a.AmbiguousBetween, str0(ident(e), "userName")) {
 			t.Fatalf("%+v", a)
 		}
 	}
@@ -419,7 +419,7 @@ func TestPlatformUnattributedOffboardedAndRoot(t *testing.T) {
 		}
 	}
 	for _, e := range writes(by["offboarded_user_active"]) {
-		if e.Label.Attribution.Value != "mallory@example.com" || e.Label.Attribution.Confidence != "low" {
+		if e.Label.Attribution.Value != "mateo.rossi@example.com" || e.Label.Attribution.Confidence != "low" {
 			t.Fatalf("%+v", e.Label.Attribution)
 		}
 	}
@@ -552,8 +552,8 @@ func TestLookupUsername(t *testing.T) {
 		ident map[string]any
 		want  string
 	}{
-		{map[string]any{"userName": "alice"}, "alice"},
-		{map[string]any{"arn": "arn:aws:sts::1:assumed-role/r/bob@example.com"}, "bob@example.com"},
+		{map[string]any{"userName": "priya.sharma"}, "priya.sharma"},
+		{map[string]any{"arn": "arn:aws:sts::1:assumed-role/r/arjun.mehta@example.com"}, "arjun.mehta@example.com"},
 		{map[string]any{"arn": "arn:aws:iam::1:root"}, "arn:aws:iam::1:root"},
 		{map[string]any{"invokedBy": "config.amazonaws.com"}, "config.amazonaws.com"},
 	}

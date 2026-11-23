@@ -77,7 +77,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Candidates that cannot be told apart (two untagged IAM users share a display name)."
+          "description": "Candidates that cannot be told apart (for example two untagged IAM users whose display names fit the same person)."
         }
       },
       "required": [

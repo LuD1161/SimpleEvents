@@ -106,13 +106,13 @@ func TestOffboardedStoryShape(t *testing.T) {
 			t.Fatalf("event %d is out of order", i)
 		}
 	}
-	mallory := evs[0].Label.Person
-	if !strings.HasSuffix(mallory, "@example.com") {
-		t.Fatalf("person link %q is not a synthetic address", mallory)
+	offboarded := evs[0].Label.Person
+	if !strings.HasSuffix(offboarded, "@example.com") {
+		t.Fatalf("person link %q is not a synthetic address", offboarded)
 	}
 	for _, e := range evs {
-		if e.Label.Person != mallory {
-			t.Fatalf("event %v links %q, want %q", e.Label.EventID, e.Label.Person, mallory)
+		if e.Label.Person != offboarded {
+			t.Fatalf("event %v links %q, want %q", e.Label.EventID, e.Label.Person, offboarded)
 		}
 	}
 	if d := evs[0].Label.Detections; len(d) != 1 || d[0] != "okta_user_deactivated" {
@@ -200,7 +200,7 @@ func TestStoriesThroughEngine(t *testing.T) {
 	if len(story[offboardedStoryName]) != 1 || len(story[escalationStoryName]) != 1 {
 		t.Fatalf("story people: %v", story)
 	}
-	if !story[offboardedStoryName]["mallory@example.com"] || !story[escalationStoryName]["bob@example.com"] {
+	if !story[offboardedStoryName]["mateo.rossi@example.com"] || !story[escalationStoryName]["priya.sharma@example.com"] {
 		t.Fatalf("story people: %v", story)
 	}
 }

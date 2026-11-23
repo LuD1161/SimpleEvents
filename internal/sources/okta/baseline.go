@@ -50,7 +50,7 @@ func signOnPolicy(c *core.Ctx, ts float64, p world.Person, o opts, challenge boo
 
 // baseline is exactly one everyday event for an active person.
 func baseline(c *core.Ctx, ts float64) core.Ev {
-	p := core.Pick(c, c.World.ActivePeople)
+	p := core.PersonAt(c, ts)
 	roll := c.Float()
 	switch {
 	case roll < 0.22:

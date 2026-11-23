@@ -335,7 +335,7 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 		case who < 0.45:
 			a = serviceAgent(c, project)
 		case who < 0.85:
-			a = userActor(c, core.Pick(c, c.World.ActivePeople), false)
+			a = userActor(c, core.PersonAt(c, ts), false)
 		default:
 			a = ciActor(c, project, nil)
 		}
@@ -376,7 +376,7 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 			pool = append(pool, r)
 		}
 	}
-	return change(c, ts, userActor(c, core.Pick(c, c.World.ActivePeople), false), core.Pick(c, pool), "baseline", "")
+	return change(c, ts, userActor(c, core.PersonAt(c, ts), false), core.Pick(c, pool), "baseline", "")
 }
 
 // ---------------------------------------------------------------- scenarios

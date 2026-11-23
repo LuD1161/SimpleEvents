@@ -75,7 +75,7 @@ func TestConfigLineOnStderr(t *testing.T) {
 
 func TestConfigShowAndCheck(t *testing.T) {
 	r := run(t, "config", "show")
-	if r.code != 0 || !strings.Contains(r.out, "handle: alice") {
+	if r.code != 0 || !strings.Contains(r.out, "handle: priya.sharma") {
 		t.Fatalf("%+v", r)
 	}
 	shown := filepath.Join(t.TempDir(), "shown.yaml")

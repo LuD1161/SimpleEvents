@@ -65,7 +65,7 @@ const stratusPage = "# Tech\n\n[View raw detonation logs](x \"View raw detonatio
 
 func record(ip, acct string) string {
 	return fmt.Sprintf(`{"eventVersion":"1.08","eventName":"GetUser","eventSource":"iam.amazonaws.com","sourceIPAddress":%q,
- "userIdentity":{"type":"IAMUser","accountId":%q,"userName":"alice"},"requestParameters":{"userName":"bob","n":1},
+ "userIdentity":{"type":"IAMUser","accountId":%q,"userName":"priya.sharma"},"requestParameters":{"userName":"arjun.mehta","n":1},
  "responseElements":null,"sessionCredentialFromConsole":"true","tlsDetails":{"v":"1.3"},"additionalEventData":{"sessionCredentialFromConsole":"yes"}}`, ip, acct)
 }
 
