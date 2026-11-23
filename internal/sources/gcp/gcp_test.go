@@ -54,7 +54,7 @@ func TestSourceContract(t *testing.T) {
 		t.Fatalf("baseline: %+v", b.Label)
 	}
 	rec := b.Record.(map[string]any)
-	if rec["logName"] != "projects/"+Prod+"/logs/cloudaudit.googleapis.com%2Fdata_access" {
+	if rec["logName"] != "projects/"+prod(c)+"/logs/cloudaudit.googleapis.com%2Fdata_access" {
 		t.Fatalf("baseline logName %v", rec["logName"])
 	}
 	s.Retime(&b, ts0+60, 60)
@@ -95,7 +95,7 @@ func TestProtoJSONFieldNames(t *testing.T) {
 		t.Errorf("severity %v", got)
 	}
 	labels := rec["resource"].(map[string]any)["labels"].(map[string]any)
-	if labels["project_id"] != Prod {
+	if labels["project_id"] != prod(c) {
 		t.Errorf("resource.labels.project_id %v", labels["project_id"])
 	}
 	p := rec["protoPayload"].(map[string]any)

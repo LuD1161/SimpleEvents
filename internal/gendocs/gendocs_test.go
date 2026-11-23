@@ -46,7 +46,7 @@ func TestRendering(t *testing.T) {
 		}
 	}
 	ref := CLIReference(core.Default)
-	for _, want := range []string{"DO NOT EDIT", "## generate", "## replay", "## scenarios", "## world", "## score", "`-n, --count N`", "`--telemetry PATH`", "`--fail-under METRIC=VALUE`"} {
+	for _, want := range []string{"DO NOT EDIT", "## generate", "## replay", "## scenarios", "## world", "## config", "## score", "`-n, --count N`", "`--telemetry PATH`", "`--fail-under METRIC=VALUE`"} {
 		if !strings.Contains(ref, want) {
 			t.Errorf("reference lacks %q", want)
 		}
@@ -70,7 +70,7 @@ func TestCommittedDocsAreFresh(t *testing.T) {
 	if err := run(tmp); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"README.md", "docs/cli.md", "docs/label.schema.json"} {
+	for _, f := range []string{"README.md", "docs/cli.md", "docs/label.schema.json", "docs/config.md", "docs/config.schema.json"} {
 		want, _ := os.ReadFile(filepath.Join(tmp, f))
 		got, err := os.ReadFile(filepath.Join(root, f))
 		if err != nil || string(got) != string(want) {

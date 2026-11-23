@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/LuD1161/SimpleEvents/internal/core"
+	"github.com/LuD1161/SimpleEvents/internal/world"
 )
 
 // Kind is the event source id carried in records and labels.
@@ -25,6 +26,9 @@ func init() { core.Default.Register(source{}) }
 func (source) Name() string           { return "aws" }
 func (source) Kind() string           { return Kind }
 func (source) DefaultWeight() float64 { return 0.7 }
+
+// Available: the source needs the aws section of the configuration.
+func (source) Available(w *world.World) bool { return w.HasAWS }
 
 // Retime moves e to ts. eventTime follows; so do the timestamps that sit a fixed distance from it (session
 // creation and credential expiry), so a session never starts after the call it makes.

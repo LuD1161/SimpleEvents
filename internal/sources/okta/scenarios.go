@@ -24,7 +24,7 @@ func scDeactivated(c *core.Ctx, ts float64, inc string) []core.Ev {
 func scMFAReset(c *core.Ctx, ts float64, inc string) []core.Ev {
 	p := pickNonAdmin(c)
 	admin := core.Pick(c, admins(c.World))
-	sess := away(c, p, "192.0.2")
+	sess := away(c, p, c.World.Net.Unfamiliar)
 	factor := map[string]any{"id": world.OktaID("pfd", "factor:"+p.Handle), "type": "AuthenticatorEnrollment",
 		"alternateId": "unknown", "displayName": "Okta Verify", "detailEntry": nil}
 	return []core.Ev{
@@ -53,7 +53,7 @@ func scAdminGranted(c *core.Ctx, ts float64, inc string) []core.Ev {
 func scSuspicious(c *core.Ctx, ts float64, inc string) []core.Ev {
 	p := core.Pick(c, c.World.ActivePeople)
 	kw := opts{scenario: "okta_suspicious_session", incident: inc}
-	far := away(c, p, "198.51.100")
+	far := away(c, p, c.World.Net.FarAway)
 	out := []core.Ev{sessionStart(c, ts, p, kw)}
 	t2 := ts + c.Uniform(900, 2400) // minutes later, another continent
 	// The policy evaluates the far sign-in, so it reports the same new-geo/new-device facts the sign-in does,

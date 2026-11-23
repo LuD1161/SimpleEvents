@@ -37,20 +37,6 @@ const (
 )
 
 var (
-	extraRepos = func() []string {
-		var out []string
-		for _, n := range []string{"frontend", "docs", "data-pipeline", "internal-tools"} {
-			out = append(out, world.GithubOrg+"/"+n)
-		}
-		return out
-	}()
-	repos = func() []string {
-		var out []string
-		for _, r := range world.CIRepos {
-			out = append(out, r.Repo)
-		}
-		return append(out, extraRepos...)
-	}()
 	// benign day-to-day actions (documented audit-log actions). Audit logs hold no reads, so the baseline is
 	// lower-frequency than the cloud sources; mix weights account for that.
 	benign = []string{"team.add_member", "repo.add_member", "org.invite_member", "repo.create", "team.create",
@@ -64,6 +50,18 @@ func init() { core.Default.Register(source{}) }
 func (source) Name() string           { return "github" }
 func (source) Kind() string           { return Kind }
 func (source) DefaultWeight() float64 { return 0 }
+
+// Available: the source needs the github section of the configuration.
+func (source) Available(w *world.World) bool { return w.HasGitHub }
+
+// repos are the CI repositories (one entry per CI ref, so busy repos come up more often) and then the others.
+func repos(w *world.World) []string {
+	var out []string
+	for _, r := range w.CIRepos {
+		out = append(out, r.Repo)
+	}
+	return append(out, w.GithubRepos...)
+}
 
 type actor struct {
 	kind  string // user | ci | platform
@@ -116,7 +114,7 @@ func ev(c *core.Ctx, ts float64, a actor, action string, o opts) core.Ev {
 	rec := map[string]any{
 		"_document_id": c.Hex(32), "created_at": int64(ts * 1000), "@timestamp": core.ISOMillis(ts),
 		"action": action, "actor": a.login, "actor_id": a.userID(),
-		"org": world.GithubOrg, "org_id": int64(orgID), "ip": c.IP("203.0.113"),
+		"org": c.World.GithubOrg, "org_id": int64(orgID), "ip": c.IPIn(c.World.Net.People),
 		"hashed_ip": c.Hex(64), "user_agent": a.ua, "data": data,
 	}
 	if repo != "" {
@@ -127,7 +125,7 @@ func ev(c *core.Ctx, ts float64, a actor, action string, o opts) core.Ev {
 	}
 	lo := core.LabelOpts{Scenario: o.scenario, Incident: o.incident, Write: true, Attribution: a.attr,
 		Platform: a.kind == "platform", Detections: o.detections}
-	return core.Ev{TS: ts, Source: Kind, Record: rec, Account: world.GithubOrg,
+	return core.Ev{TS: ts, Source: Kind, Record: rec, Account: c.World.GithubOrg,
 		Label: core.NewLabel(rec["_document_id"].(string), Kind, lo)}
 }
 
@@ -137,14 +135,14 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 	case who < 0.75:
 		a = userActor(core.Pick(c, c.World.ActivePeople))
 	case who < 0.95:
-		a = ciActor(core.Pick(c, repos))
+		a = ciActor(core.Pick(c, repos(c.World)))
 	default:
-		a = platformActor(core.Pick(c, extraRepos))
+		a = platformActor(core.Pick(c, c.World.GithubRepos))
 	}
 	action := core.Pick(c, benign)
 	var o opts
 	if strings.HasPrefix(action, "repo.") {
-		o.repo = core.Pick(c, repos)
+		o.repo = core.Pick(c, repos(c.World))
 	}
 	if action == "repo.create" {
 		o.data = map[string]any{"visibility": "private"}
@@ -178,7 +176,7 @@ func (source) Scenarios() []core.Scenario {
 
 func protectedBranchDestroyed(c *core.Ctx, ts float64, inc string) []core.Ev {
 	a := userActor(core.Pick(c, c.World.ActivePeople))
-	return []core.Ev{ev(c, ts, a, "protected_branch.destroy", opts{repo: world.GithubOrg + "/platform-api",
+	return []core.Ev{ev(c, ts, a, "protected_branch.destroy", opts{repo: c.World.GithubOrg + "/platform-api",
 		data: map[string]any{"branch_name": "main"}, scenario: "github_protected_branch_destroyed", incident: inc,
 		detections: []string{"github_protected_branch_destroyed"}})}
 }
@@ -194,7 +192,7 @@ func oauthAppCreated(c *core.Ctx, ts float64, inc string) []core.Ev {
 func offboardedDestroy(c *core.Ctx, ts float64, inc string) []core.Ev {
 	a := userActor(c.World.Offboarded[0])
 	return []core.Ev{ev(c, ts, a, "repo.destroy", opts{
-		repo: world.GithubOrg + "/" + core.Pick(c, []string{"scratch", "old-infra", "poc"}),
+		repo: c.World.GithubOrg + "/" + core.Pick(c, []string{"scratch", "old-infra", "poc"}),
 		data: map[string]any{"visibility": "private"}, scenario: "github_offboarded_repo_destroyed", incident: inc,
 		detections: []string{"offboarded_still_active"}})}
 }

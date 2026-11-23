@@ -1,0 +1,721 @@
+{
+  "$id": "https://github.com/LuD1161/SimpleEvents/docs/config.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The fictional company every generated event happens in. Generated from internal/config; do not edit.",
+  "properties": {
+    "aws": {
+      "additionalProperties": false,
+      "description": "AWS CloudTrail. Left out, the aws and example sources are unavailable.",
+      "properties": {
+        "accounts": {
+          "description": "Accounts. Envs prod and staging are both required.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "env": {
+                "description": "Environment: prod or staging.",
+                "type": "string"
+              },
+              "id": {
+                "description": "12-digit account id.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "env"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "ci_role": {
+          "description": "Role CI assumes through GitHub OIDC.",
+          "type": "string"
+        },
+        "home_region": {
+          "description": "Region of resources that list no region.",
+          "type": "string"
+        },
+        "iam_users": {
+          "description": "Long-lived IAM users.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "display_name": {
+                "description": "The display-name tag.",
+                "type": "string"
+              },
+              "name": {
+                "description": "IAM user name.",
+                "type": "string"
+              },
+              "owner": {
+                "description": "Handle of the person in the user's owner tag; left out, the user is untagged.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "regions": {
+          "description": "Regions baseline traffic and resources use.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "remediation_role": {
+          "description": "Role the platform's own remediation uses.",
+          "type": "string"
+        },
+        "resources": {
+          "description": "Resources per account.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "account": {
+                "description": "Env of the account these resources live in.",
+                "type": "string"
+              },
+              "iam_roles": {
+                "description": "aws_iam_role resources.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Resource name or id.",
+                      "type": "string"
+                    },
+                    "region": {
+                      "description": "Region; default home_region.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the resource is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "instances": {
+                "description": "aws_instance resources; name is the instance id.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Resource name or id.",
+                      "type": "string"
+                    },
+                    "region": {
+                      "description": "Region; default home_region.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the resource is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "lambda_functions": {
+                "description": "aws_lambda_function resources.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Resource name or id.",
+                      "type": "string"
+                    },
+                    "region": {
+                      "description": "Region; default home_region.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the resource is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "s3_buckets": {
+                "description": "aws_s3_bucket resources.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Resource name or id.",
+                      "type": "string"
+                    },
+                    "region": {
+                      "description": "Region; default home_region.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the resource is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "security_groups": {
+                "description": "aws_security_group resources; name is the group id.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Resource name or id.",
+                      "type": "string"
+                    },
+                    "region": {
+                      "description": "Region; default home_region.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the resource is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "ssm_parameters": {
+                "description": "aws_ssm_parameter resources; name is the parameter path.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Resource name or id.",
+                      "type": "string"
+                    },
+                    "region": {
+                      "description": "Region; default home_region.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the resource is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "trails": {
+                "description": "aws_cloudtrail resources.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Resource name or id.",
+                      "type": "string"
+                    },
+                    "region": {
+                      "description": "Region; default home_region.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the resource is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "account"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "sso_permission_sets": {
+          "description": "IAM Identity Center permission sets people sign in with.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "description": "16 hex digits: the suffix of the AWSReservedSSO_<name>_<id> role.",
+                "type": "string"
+              },
+              "name": {
+                "description": "Permission set name.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "accounts",
+        "regions",
+        "home_region",
+        "sso_permission_sets",
+        "ci_role",
+        "remediation_role",
+        "iam_users",
+        "resources"
+      ],
+      "type": "object"
+    },
+    "ci_repos": {
+      "description": "Repositories whose CI deploys with Terraform.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "ref": {
+            "description": "Git ref the workflow runs on, for example refs/heads/main.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "owner/name on GitHub.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "ref"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "company": {
+      "additionalProperties": false,
+      "description": "The fictional company every event happens in.",
+      "properties": {
+        "domain": {
+          "description": "Email domain: every email is <handle>@<domain>, identical in all sources.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "domain"
+      ],
+      "type": "object"
+    },
+    "gcp": {
+      "additionalProperties": false,
+      "description": "GCP Cloud Audit Logs. Left out, the gcp source is unavailable.",
+      "properties": {
+        "projects": {
+          "description": "Projects. Envs prod and staging are both required.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "env": {
+                "description": "Environment: prod or staging.",
+                "type": "string"
+              },
+              "id": {
+                "description": "Project id.",
+                "type": "string"
+              },
+              "number": {
+                "description": "12-digit project number.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "number",
+              "env"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "regions": {
+          "description": "Regions baseline traffic uses.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "resources": {
+          "description": "Resources per project.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "buckets": {
+                "description": "google_storage_bucket resources.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "location": {
+                      "description": "Bucket location, for example us.",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "Bucket name.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the bucket is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "location"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "firewalls": {
+                "description": "google_compute_firewall resources (global).",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Resource name.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the resource is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "instances": {
+                "description": "google_compute_instance resources.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "description": "Numeric instance id.",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "Instance name.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the instance is not managed in Terraform.",
+                      "type": "string"
+                    },
+                    "zone": {
+                      "description": "Compute zone.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "zone",
+                    "id"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "log_sinks": {
+                "description": "google_logging_project_sink resources.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Resource name.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the resource is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "project": {
+                "description": "Env of the project these resources live in.",
+                "type": "string"
+              },
+              "service_accounts": {
+                "description": "google_service_account resources; name is the part before @<project>.iam.gserviceaccount.com.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Resource name.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the resource is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "project"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "workload_identity_pool": {
+          "description": "Workload identity pool CI federates through.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "projects",
+        "regions",
+        "workload_identity_pool",
+        "resources"
+      ],
+      "type": "object"
+    },
+    "github": {
+      "additionalProperties": false,
+      "description": "GitHub audit log. Left out, the github source is unavailable.",
+      "properties": {
+        "org": {
+          "description": "The GitHub organization.",
+          "type": "string"
+        },
+        "repos": {
+          "description": "Repository names besides the ci_repos ones.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "org",
+        "repos"
+      ],
+      "type": "object"
+    },
+    "locations": {
+      "description": "Places people sign in from, referred to by name.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "description": "Country.",
+            "type": "string"
+          },
+          "lat": {
+            "description": "Latitude, decimal degrees.",
+            "type": "number"
+          },
+          "lon": {
+            "description": "Longitude, decimal degrees.",
+            "type": "number"
+          },
+          "name": {
+            "description": "City name; other entries refer to the location by it.",
+            "type": "string"
+          },
+          "postal": {
+            "description": "Postal code.",
+            "type": "string"
+          },
+          "region": {
+            "description": "State or region.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "region",
+          "country",
+          "postal",
+          "lat",
+          "lon"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "networks": {
+      "additionalProperties": false,
+      "description": "Address ranges events come from (IPv4 CIDR, /30 or larger).",
+      "properties": {
+        "ci": {
+          "description": "CI runners (GitHub Actions).",
+          "type": "string"
+        },
+        "far_away": {
+          "description": "Sign-ins from another continent or an unknown network.",
+          "type": "string"
+        },
+        "people": {
+          "description": "Employees: office, home and VPN.",
+          "type": "string"
+        },
+        "platform": {
+          "description": "The Simplified Security platform's own remediation calls.",
+          "type": "string"
+        },
+        "servers": {
+          "description": "Scripts and servers using long-lived IAM user keys.",
+          "type": "string"
+        },
+        "unfamiliar": {
+          "description": "An unfamiliar network a person signs in from after an MFA reset.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "people",
+        "servers",
+        "ci",
+        "platform",
+        "far_away",
+        "unfamiliar"
+      ],
+      "type": "object"
+    },
+    "okta": {
+      "additionalProperties": false,
+      "description": "Okta System Log. Left out, the okta source is unavailable.",
+      "properties": {
+        "far_locations": {
+          "description": "Location names on another continent (impossible travel).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "org": {
+          "description": "The Okta org host name.",
+          "type": "string"
+        },
+        "sign_in_locations": {
+          "description": "Location names people normally sign in from, assigned to people in order, round robin.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "org",
+        "sign_in_locations",
+        "far_locations"
+      ],
+      "type": "object"
+    },
+    "people": {
+      "description": "People who work at the company.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "handle": {
+            "description": "Email local part, and the key other entries refer to.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name in Okta and other directories.",
+            "type": "string"
+          },
+          "offboarded": {
+            "description": "The person has left the company; scenarios use offboarded people whose credentials still work.",
+            "type": "boolean"
+          },
+          "team": {
+            "description": "Team. The security team administers Okta and Workspace.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "handle",
+          "name",
+          "team"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "version": {
+      "description": "Format version of this file. Only 1 exists.",
+      "type": "integer"
+    },
+    "workspace": {
+      "additionalProperties": false,
+      "description": "Google Workspace audit. Left out, the workspace source is unavailable.",
+      "properties": {
+        "customer_id": {
+          "description": "The Workspace customer id carried in every record.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "customer_id"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "version",
+    "company",
+    "people",
+    "networks",
+    "locations",
+    "ci_repos"
+  ],
+  "title": "SimpleEvents configuration",
+  "type": "object"
+}

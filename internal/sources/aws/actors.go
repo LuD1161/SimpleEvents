@@ -48,7 +48,7 @@ func issuer(typ, principalID, arn, account, name string) map[string]any {
 // SSO is a person signed in through IAM Identity Center with a permission set. console selects the browser
 // session (API calls: sessionCredentialFromConsole, no tlsDetails) over the CLI.
 func SSO(c *core.Ctx, person world.Person, account, permset string, console bool) *Actor {
-	role := "AWSReservedSSO_" + permset + "_" + world.PermissionSets[permset]
+	role := "AWSReservedSSO_" + permset + "_" + c.World.PermissionSets[permset]
 	rid, k := roleID(c), key(c, true)
 	ident := map[string]any{
 		"type": "AssumedRole", "principalId": rid + ":" + person.Email(),
@@ -63,7 +63,7 @@ func SSO(c *core.Ctx, person world.Person, account, permset string, console bool
 	if console {
 		ua = consoleUA
 	}
-	return &Actor{Kind: "sso", Identity: ident, IP: c.IP("203.0.113"), UA: ua, Console: console, AccessKey: k,
+	return &Actor{Kind: "sso", Identity: ident, IP: c.IPIn(c.World.Net.People), UA: ua, Console: console, AccessKey: k,
 		Attribution: core.Attribution{Kind: "person", Value: person.Email(), Confidence: "high"}}
 }
 
@@ -73,10 +73,10 @@ func ciSession(c *core.Ctx, ts float64, account string, repo world.CIRepo) (map[
 	sub := "repo:" + repo.Repo + ":ref:" + repo.Ref
 	provider := "arn:aws:iam::" + account + ":oidc-provider/token.actions.githubusercontent.com"
 	rid, k := roleID(c), key(c, true)
-	roleARN := "arn:aws:iam::" + account + ":role/" + world.CIRole
-	sessionARN := "arn:aws:sts::" + account + ":assumed-role/" + world.CIRole + "/GitHubActions"
+	roleARN := "arn:aws:iam::" + account + ":role/" + c.World.CIRole
+	sessionARN := "arn:aws:sts::" + account + ":assumed-role/" + c.World.CIRole + "/GitHubActions"
 	attr := core.Attribution{Kind: "repo", Value: repo.Repo + "@" + repo.Ref, Confidence: "high"}
-	ip := c.IP("198.51.100")
+	ip := c.IPIn(c.World.Net.CI)
 	assume := &Actor{Kind: "ci", IP: ip, UA: jsUA, Attribution: attr, Identity: map[string]any{
 		"type": "WebIdentityUser", "principalId": provider + ":sts.amazonaws.com:" + sub, "userName": sub, "identityProvider": provider}}
 	rec := record(c, ts, assume, &Call{Source: "sts.amazonaws.com", Name: "AssumeRoleWithWebIdentity", Region: "us-east-1", Account: account,
@@ -89,7 +89,7 @@ func ciSession(c *core.Ctx, ts float64, account string, repo world.CIRepo) (map[
 	actor := &Actor{Kind: "ci", IP: ip, UA: tfUA, Attribution: attr, AccessKey: k, Identity: map[string]any{
 		"type": "AssumedRole", "principalId": rid + ":GitHubActions", "arn": sessionARN, "accountId": account, "accessKeyId": k,
 		"sessionContext": map[string]any{
-			"sessionIssuer":       issuer("Role", rid, roleARN, account, world.CIRole),
+			"sessionIssuer":       issuer("Role", rid, roleARN, account, c.World.CIRole),
 			"webIdFederationData": map[string]any{"federatedProvider": provider, "attributes": map[string]any{}},
 			"attributes":          attrs(core.ISO(ts, false), "false"),
 		}}}
@@ -103,7 +103,7 @@ func IAMUser(c *core.Ctx, user world.IamUser, account string) *Actor {
 	if user.Owner != "" {
 		attr = core.Attribution{Kind: "person", Value: user.Owner, Confidence: "low"}
 	}
-	return &Actor{Kind: "iam_user", IP: c.IP("192.0.2"), UA: sdkUA, Attribution: attr, AccessKey: k, Identity: map[string]any{
+	return &Actor{Kind: "iam_user", IP: c.IPIn(c.World.Net.Servers), UA: sdkUA, Attribution: attr, AccessKey: k, Identity: map[string]any{
 		"type": "IAMUser", "principalId": "AIDA" + "EXAMPLE" + c.B32(10), "arn": "arn:aws:iam::" + account + ":user/" + user.Name,
 		"accountId": account, "accessKeyId": k, "userName": user.Name}}
 }
@@ -117,19 +117,19 @@ func Service(svc string) *Actor {
 // platform is the platform's own remediation role: it must never raise alerts.
 func platform(c *core.Ctx, account string) *Actor {
 	rid, k := roleID(c), key(c, true)
-	return &Actor{Kind: "platform", IP: c.IP("198.51.100"), UA: sdkUA, AccessKey: k,
-		Attribution: core.Attribution{Kind: "platform", Value: world.RemediationRole, Confidence: "high"},
+	return &Actor{Kind: "platform", IP: c.IPIn(c.World.Net.Platform), UA: sdkUA, AccessKey: k,
+		Attribution: core.Attribution{Kind: "platform", Value: c.World.RemediationRole, Confidence: "high"},
 		Identity: map[string]any{
 			"type": "AssumedRole", "principalId": rid + ":simplified-respond",
-			"arn":       "arn:aws:sts::" + account + ":assumed-role/" + world.RemediationRole + "/simplified-respond",
+			"arn":       "arn:aws:sts::" + account + ":assumed-role/" + c.World.RemediationRole + "/simplified-respond",
 			"accountId": account, "accessKeyId": k,
 			"sessionContext": map[string]any{
-				"sessionIssuer": issuer("Role", rid, "arn:aws:iam::"+account+":role/"+world.RemediationRole, account, world.RemediationRole),
+				"sessionIssuer": issuer("Role", rid, "arn:aws:iam::"+account+":role/"+c.World.RemediationRole, account, c.World.RemediationRole),
 				"attributes":    attrs("", "false")}}}
 }
 
 func root(c *core.Ctx, account string) *Actor {
-	return &Actor{Kind: "root", IP: c.IP("203.0.113"), UA: consoleUA, Console: true,
+	return &Actor{Kind: "root", IP: c.IPIn(c.World.Net.People), UA: consoleUA, Console: true,
 		Attribution: core.Attribution{Kind: "root", Value: account, Confidence: "high"},
 		Identity:    map[string]any{"type": "Root", "principalId": account, "arn": "arn:aws:iam::" + account + ":root", "accountId": account}}
 }

@@ -629,7 +629,7 @@ func TestOpForCoversEveryKind(t *testing.T) {
 func TestCIPoolPrunesExpiredSessions(t *testing.T) {
 	c := core.NewCtx(1)
 	for i := 0; i < 200; i++ {
-		ciActor(c, end+float64(i)*7200, Prod) // every session has expired before the next one starts
+		ciActor(c, end+float64(i)*7200, prod(c)) // every session has expired before the next one starts
 	}
 	if n := len(pool(c).sessions); n > 65 {
 		t.Fatalf("%d sessions kept", n)

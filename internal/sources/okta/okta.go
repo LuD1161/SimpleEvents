@@ -6,7 +6,7 @@
 // LogTarget, LogTransaction, LogRequest), plus the documented top-level `device` object (Okta System Log API
 // reference, "device"). There is no real Okta capture behind this yet, so conformance is documentation-based
 // (see corpus/SOURCES.md); once issue is unblocked, records are checked against real test-account captures.
-// The org is example.okta.com (world.OktaOrg) and every id is derived from the fictional company, never real.
+// The org comes from the configuration (example.okta.com by default) and every id is derived from the fictional company, never real.
 //
 // Why plain maps and not okta-sdk-golang's LogEvent: the SDK type has the right JSON names for most fields
 // (the spec conformance test in this package checks every emitted name, at every path, against it, and
@@ -25,6 +25,8 @@
 package okta
 
 import (
+	"net/netip"
+
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/world"
 )
@@ -44,25 +46,6 @@ type ua struct{ raw, os, browser, osPlatform, osVersion string }
 var uas = []ua{
 	{chromeMac, "Mac OS X", "CHROME", "macOS", "14.6"},
 	{firefoxWin, "Windows 10", "FIREFOX", "Windows", "10"},
-}
-
-// city is a public place name with approximate coordinates; nothing here is a real person's location.
-type city struct {
-	name, state, country, postal string
-	lat, lon                     float64
-}
-
-var cities = []city{
-	{"San Francisco", "California", "United States", "94105", 37.7898, -122.3942},
-	{"New York", "New York", "United States", "10004", 40.7013, -74.0129},
-	{"London", "England", "United Kingdom", "EC2N", 51.5155, -0.0905},
-	{"Berlin", "Land Berlin", "Germany", "10117", 52.5170, 13.3888},
-}
-
-// farCities are other continents, for the impossible-travel scenario.
-var farCities = []city{
-	{"Singapore", "Central Singapore", "Singapore", "048616", 1.2847, 103.8610},
-	{"Sao Paulo", "Sao Paulo", "Brazil", "01310", -23.5614, -46.6559},
 }
 
 // app is one Okta application instance in the org; ids are synthetic (world.OktaID).
@@ -101,7 +84,7 @@ func admins(w *world.World) []world.Person {
 type session struct {
 	person    world.Person
 	ip        string
-	city      city
+	city      world.Location
 	browser   ua
 	managed   bool
 	sessionID string
@@ -115,6 +98,9 @@ func (source) Name() string           { return "okta" }
 func (source) Kind() string           { return Kind }
 func (source) DefaultWeight() float64 { return 0 } // opt-in, like github and workspace: the default mix is cloud-only
 
+// Available: the source needs the okta section of the configuration.
+func (source) Available(w *world.World) bool { return w.HasOkta }
+
 // home is where the person normally signs in from. The session id is stable per person, so the everyday
 // events of one person correlate across a run; away sessions mint one per sign-in.
 func home(c *core.Ctx, p world.Person) session {
@@ -124,13 +110,13 @@ func home(c *core.Ctx, p world.Person) session {
 			i = j
 		}
 	}
-	return session{person: p, ip: c.IP("203.0.113"), city: cities[i%len(cities)], browser: uas[i%len(uas)],
+	return session{person: p, ip: c.IPIn(c.World.Net.People), city: c.World.OktaSignIn[i%len(c.World.OktaSignIn)], browser: uas[i%len(uas)],
 		managed: true, sessionID: world.OktaID("idx", "session:"+p.Handle)}
 }
 
 // away is a sign-in from another continent, on an unmanaged device, from documentation ranges.
-func away(c *core.Ctx, p world.Person, block string) session {
-	return session{person: p, ip: c.IP(block), city: core.Pick(c, farCities), browser: uas[1], managed: false,
+func away(c *core.Ctx, p world.Person, block netip.Prefix) session {
+	return session{person: p, ip: c.IPIn(block), city: core.Pick(c, c.World.OktaFar), browser: uas[1], managed: false,
 		sessionID: "idx" + lowerB32(c, 21)}
 }
 
@@ -184,8 +170,8 @@ func ev(c *core.Ctx, ts float64, actor *world.Person, eventType, message, legacy
 	var chain []any
 	if sess != nil {
 		ct := sess.city
-		geo := map[string]any{"city": ct.name, "state": ct.state, "country": ct.country, "postalCode": ct.postal,
-			"geolocation": map[string]any{"lat": ct.lat, "lon": ct.lon}}
+		geo := map[string]any{"city": ct.Name, "state": ct.Region, "country": ct.Country, "postalCode": ct.Postal,
+			"geolocation": map[string]any{"lat": ct.Lat, "lon": ct.Lon}}
 		client = map[string]any{"userAgent": map[string]any{"rawUserAgent": sess.browser.raw, "os": sess.browser.os,
 			"browser": sess.browser.browser}, "zone": "null", "device": "Computer", "id": nil, "ipAddress": sess.ip,
 			"geographicalContext": geo}
@@ -270,7 +256,7 @@ func ev(c *core.Ctx, ts float64, actor *world.Person, eventType, message, legacy
 	lab := core.NewLabel(rec["uuid"].(string), Kind, core.LabelOpts{
 		Scenario: o.scenario, Incident: o.incident, Write: o.write, Attribution: *attr,
 		Detections: o.detections, Story: o.story, Person: o.person})
-	return core.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: world.OktaOrg, Region: "global"}
+	return core.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: c.World.OktaOrg, Region: "global"}
 }
 
 // Baseline returns one everyday Okta event for an active person.

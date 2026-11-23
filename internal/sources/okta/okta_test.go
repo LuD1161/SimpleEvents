@@ -210,7 +210,7 @@ func TestRetimeAndSession(t *testing.T) {
 		t.Fatal("published must follow the retime")
 	}
 	// The same session reused keeps one ip and one externalSessionId per sign-in, and away sessions are unmanaged.
-	far := away(c, p, "198.51.100")
+	far := away(c, p, c.World.Net.FarAway)
 	if far.managed {
 		t.Fatal("away sessions are unmanaged")
 	}

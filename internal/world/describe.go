@@ -46,15 +46,15 @@ type ResourceDesc struct {
 
 // Describe returns world.json: people, accounts and resources, with the Terraform-managed flag.
 func (w *World) Describe() Description {
-	d := Description{Domain: Domain, GithubOrg: GithubOrg, OktaOrg: OktaOrg, AWSAccounts: AWSAccounts, AWSRegions: AWSRegions,
-		AWSPermissionSets: PermissionSetNames, CIRole: CIRole, RemediationRole: RemediationRole, GCPProjects: GCPProjects}
+	d := Description{Domain: w.Domain, GithubOrg: w.GithubOrg, OktaOrg: w.OktaOrg, AWSAccounts: w.AWSAccounts, AWSRegions: w.AWSRegions,
+		AWSPermissionSets: w.PermissionSetNames, CIRole: w.CIRole, RemediationRole: w.RemediationRole, GCPProjects: w.GCPProjects}
 	for _, p := range w.People {
 		d.People = append(d.People, PersonDesc{p.Email(), p.OktaID(), p.Team, p.Offboarded})
 	}
-	for _, r := range CIRepos {
+	for _, r := range w.CIRepos {
 		d.CIRepos = append(d.CIRepos, r.Repo+"@"+r.Ref)
 	}
-	for _, u := range IamUsers {
+	for _, u := range w.IamUsers {
 		ud := IamUserDesc{Name: u.Name, DisplayName: u.DisplayName}
 		if u.Owner != "" {
 			o := u.Owner

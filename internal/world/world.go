@@ -1,23 +1,23 @@
 // Package world is the fictional company every generated event happens in.
 //
-// The world is fixed (not seeded) so fixtures derived from it, such as the Terraform state files, stay
-// stable across runs. Only events vary by seed. Every identifier is synthetic: example.com, AWS accounts
-// 111111111111 and 222222222222, documentation IP ranges (RFC 5737).
+// The world comes from the configuration in effect (internal/config: the built-in default.yaml, or the file
+// passed with --config). It is not seeded, so fixtures derived from it, such as the Terraform state files, stay
+// stable across runs. Only events vary by seed. Every identifier in the default is synthetic: example.com, AWS
+// accounts 111111111111 and 222222222222, documentation IP ranges (RFC 5737).
 package world
 
 import (
 	"crypto/sha256"
 	"fmt"
 	"math/big"
+	"net/netip"
 	"strings"
+	"sync"
+
+	"github.com/LuD1161/SimpleEvents/internal/config"
 )
 
-const (
-	Domain    = "example.com"
-	GithubOrg = "example-org"
-	OktaOrg   = "example.okta.com"
-	alnum     = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-)
+const alnum = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
 // OktaID returns an Okta-style 20-character id ("00u..." users, "0oa..." apps), stable for a given seed.
 func OktaID(prefix, seed string) string {
@@ -35,20 +35,20 @@ func OktaID(prefix, seed string) string {
 // Person is someone who works at the fictional company.
 type Person struct {
 	Handle     string
+	Name       string // display name
 	Team       string
 	Offboarded bool
+	Domain     string // the company's email domain
 }
 
 // Email is the person's address, identical in every source.
-func (p Person) Email() string { return p.Handle + "@" + Domain }
+func (p Person) Email() string { return p.Handle + "@" + p.Domain }
 
 // OktaID is the person's Okta user id. The id exists only in Okta.
 func (p Person) OktaID() string { return OktaID("00u", "user:"+p.Handle) }
 
-// DisplayName is "Alice Example".
-func (p Person) DisplayName() string {
-	return strings.ToUpper(p.Handle[:1]) + strings.ToLower(p.Handle[1:]) + " Example"
-}
+// DisplayName is the person's name as directories show it.
+func (p Person) DisplayName() string { return p.Name }
 
 // IamUser is a long-lived AWS IAM user.
 type IamUser struct {
@@ -69,133 +69,284 @@ type Resource struct {
 	Extra   map[string]string
 }
 
-var People = func() []Person {
-	var out []Person
-	for _, p := range [][2]string{
-		{"alice", "platform"}, {"bob", "platform"}, {"carol", "security"}, {"dave", "backend"},
-		{"erin", "backend"}, {"frank", "data"}, {"grace", "security"}, {"heidi", "frontend"},
-		{"ivan", "backend"}, {"judy", "data"}, {"niaj", "platform"}, {"olivia", "backend"},
-		{"peggy", "frontend"}, {"rupert", "data"}, {"sybil", "platform"}, {"trent", "backend"},
-	} {
-		out = append(out, Person{Handle: p[0], Team: p[1]})
-	}
-	return append(out, Person{"mallory", "backend", true})
-}()
-
-// AWSAccounts maps account id to environment, in a fixed order (AWSAccountIDs).
-var (
-	AWSAccountIDs      = []string{"111111111111", "222222222222"}
-	AWSAccounts        = map[string]string{"111111111111": "prod", "222222222222": "staging"}
-	AWSRegions         = []string{"us-east-1", "us-west-2", "eu-west-1"}
-	PermissionSetNames = []string{"AdministratorAccess", "PowerUserAccess", "ReadOnlyAccess"}
-	PermissionSets     = map[string]string{"AdministratorAccess": "0a1b2c3d4e5f6a7b", "PowerUserAccess": "1b2c3d4e5f6a7b8c", "ReadOnlyAccess": "2c3d4e5f6a7b8c9d"}
-	CIRepos            = []CIRepo{{GithubOrg + "/infra", "refs/heads/main"}, {GithubOrg + "/platform-api", "refs/heads/main"}, {GithubOrg + "/infra", "refs/heads/release"}}
-	CIRole             = "github-actions-terraform"
-	RemediationRole    = "simplified-remediation"
-	IamUsers           = []IamUser{
-		{"deploy-legacy", "bob@" + Domain, ""}, {"svc-reporting", "", ""},
-		{"mallory-cli", "mallory@" + Domain, ""},
-		{"sam.lee", "", "Sam Lee"}, {"slee-ops", "", "Sam Lee"},
-	}
-	GCPProjectIDs = []string{"example-prod-111111", "example-staging-222222"}
-	GCPProjects   = map[string]string{"example-prod-111111": "111111111111", "example-staging-222222": "222222222222"}
-	GCPRegions    = []string{"us-central1", "europe-west1"}
-	GCPWifPool    = "github"
-)
-
 // CIRepo is a repository whose CI assumes the Terraform role.
 type CIRepo struct{ Repo, Ref string }
 
-func awsResources() []Resource {
-	var out []Resource
-	for _, acct := range AWSAccountIDs {
-		env := AWSAccounts[acct]
-		for _, b := range []struct {
-			n string
-			m bool
-		}{{"assets", true}, {"logs", true}, {"backups", true}, {"scratch", false}} {
-			name := "example-" + env + "-" + b.n
-			out = append(out, Resource{"aws_s3_bucket", name, "arn:aws:s3:::" + name, "us-east-1", acct, b.m, b.n, nil})
-		}
-		for i, r := range []struct {
-			region string
-			m      bool
-		}{{"us-east-1", true}, {"us-east-1", true}, {"us-west-2", true}, {"eu-west-1", false}} {
-			sg := fmt.Sprintf("sg-0%c%da1b2c3d4e5f6a7", acct[0], i)
-			out = append(out, Resource{"aws_security_group", sg, fmt.Sprintf("arn:aws:ec2:%s:%s:security-group/%s", r.region, acct, sg), r.region, acct, r.m, fmt.Sprintf("sg_%d", i), nil})
-		}
-		for _, r := range []struct {
-			n string
-			m bool
-		}{{"app-api-role", true}, {"data-pipeline-role", true}, {"break-glass", false}} {
-			out = append(out, Resource{"aws_iam_role", r.n, fmt.Sprintf("arn:aws:iam::%s:role/%s", acct, r.n), "us-east-1", acct, r.m, strings.ReplaceAll(r.n, "-", "_"), nil})
-		}
-		for _, f := range [][2]string{{"orders-api", "us-east-1"}, {"thumbnailer", "us-west-2"}} {
-			out = append(out, Resource{"aws_lambda_function", f[0], fmt.Sprintf("arn:aws:lambda:%s:%s:function:%s", f[1], acct, f[0]), f[1], acct, true, strings.ReplaceAll(f[0], "-", "_"), nil})
-		}
-		for _, p := range []string{"/app/db/url", "/app/feature-flags"} {
-			tf := strings.ReplaceAll(strings.ReplaceAll(strings.Trim(p, "/"), "/", "_"), "-", "_")
-			out = append(out, Resource{"aws_ssm_parameter", p, fmt.Sprintf("arn:aws:ssm:us-east-1:%s:parameter%s", acct, p), "us-east-1", acct, true, tf, nil})
-		}
-		out = append(out, Resource{"aws_cloudtrail", "org-trail", fmt.Sprintf("arn:aws:cloudtrail:us-east-1:%s:trail/org-trail", acct), "us-east-1", acct, true, "org_trail", nil})
-		for i, region := range []string{"us-east-1", "us-west-2"} {
-			iid := fmt.Sprintf("i-0%c%df00dbabe1234567", acct[0], i)
-			out = append(out, Resource{"aws_instance", iid, fmt.Sprintf("arn:aws:ec2:%s:%s:instance/%s", region, acct, iid), region, acct, true, fmt.Sprintf("worker_%d", i), nil})
-		}
-	}
-	return out
+// Location is a public place with approximate coordinates; nothing here is a real person's location.
+type Location struct {
+	Name, Region, Country, Postal string
+	Lat, Lon                      float64
 }
 
-func gcpResources() []Resource {
-	var out []Resource
-	for _, proj := range GCPProjectIDs {
-		env := strings.Split(proj, "-")[1]
-		for _, b := range []struct {
-			n string
-			m bool
-		}{{"media", true}, {"exports", true}, {"tmp", false}} {
-			name := "example-" + env + "-" + b.n
-			out = append(out, Resource{"google_storage_bucket", name, "projects/_/buckets/" + name, "us", proj, b.m, b.n, nil})
-		}
-		for _, f := range []struct {
-			n string
-			m bool
-		}{{"allow-internal", true}, {"allow-health-checks", true}, {"debug-temp", false}} {
-			out = append(out, Resource{"google_compute_firewall", f.n, fmt.Sprintf("projects/%s/global/firewalls/%s", proj, f.n), "global", proj, f.m, strings.ReplaceAll(f.n, "-", "_"), nil})
-		}
-		for i, region := range GCPRegions {
-			zone, vm := region+"-b", fmt.Sprintf("worker-%d", i)
-			out = append(out, Resource{"google_compute_instance", vm, fmt.Sprintf("projects/%s/zones/%s/instances/%s", proj, zone, vm), zone, proj, true, strings.ReplaceAll(vm, "-", "_"),
-				map[string]string{"instance_id": fmt.Sprintf("%s%013d", proj[len(proj)-6:], i)}})
-		}
-		for _, sa := range []string{"app-runtime", "etl"} {
-			email := fmt.Sprintf("%s@%s.iam.gserviceaccount.com", sa, proj)
-			out = append(out, Resource{"google_service_account", email, fmt.Sprintf("projects/%s/serviceAccounts/%s", proj, email), "global", proj, true, strings.ReplaceAll(sa, "-", "_"), nil})
-		}
-		out = append(out, Resource{"google_logging_project_sink", "siem-export", fmt.Sprintf("projects/%s/sinks/siem-export", proj), "global", proj, true, "siem_export", nil})
-	}
-	return out
+// Networks are the address ranges events come from.
+type Networks struct {
+	People, Servers, CI, Platform, FarAway, Unfamiliar netip.Prefix
 }
 
-// World holds lookup helpers over the fixed world.
+// World is the fictional company, built from the configuration in effect. It is read-only once built.
 type World struct {
+	Domain       string
 	People       []Person
 	ActivePeople []Person
 	Offboarded   []Person
+	Net          Networks
+	CIRepos      []CIRepo
 	Resources    []Resource
+
+	// AWS. AWSAccountIDs keeps the configured order; AWSAccounts maps id to env.
+	HasAWS             bool
+	AWSAccountIDs      []string
+	AWSAccounts        map[string]string
+	AWSProd            string // account id of env prod
+	AWSStaging         string // account id of env staging
+	AWSRegions         []string
+	PermissionSetNames []string
+	PermissionSets     map[string]string
+	CIRole             string
+	RemediationRole    string
+	IamUsers           []IamUser
+
+	// GCP. GCPProjects maps project id to project number.
+	HasGCP        bool
+	GCPProjectIDs []string
+	GCPProjects   map[string]string
+	GCPProd       string
+	GCPStaging    string
+	GCPRegions    []string
+	GCPWifPool    string
+
+	HasOkta    bool
+	OktaOrg    string
+	OktaSignIn []Location // where people normally sign in from, round robin by person
+	OktaFar    []Location // other continents, for impossible travel
+
+	HasGitHub   bool
+	GithubOrg   string
+	GithubRepos []string // full names (org/name) of repositories besides the CI ones
+
+	HasWorkspace        bool
+	WorkspaceCustomerID string
 }
 
-// New builds the world.
-func New() *World {
-	w := &World{People: People, Resources: append(awsResources(), gcpResources()...)}
-	for _, p := range People {
+var (
+	defaultOnce  sync.Once
+	defaultWorld *World
+)
+
+// Default returns the world of the built-in default configuration. It is built once and must not be modified.
+func Default() *World {
+	defaultOnce.Do(func() {
+		w, err := New(config.Default())
+		if err != nil {
+			panic(err) // the embedded configuration is tested; failing here is a build defect
+		}
+		defaultWorld = w
+	})
+	return defaultWorld
+}
+
+// New builds the world from a validated configuration.
+func New(c *config.Config) (*World, error) {
+	w := &World{Domain: c.Company.Domain}
+	for _, p := range c.People {
+		w.People = append(w.People, Person{Handle: p.Handle, Name: p.Name, Team: p.Team, Offboarded: p.Offboarded, Domain: c.Company.Domain})
+	}
+	for _, p := range w.People {
 		if p.Offboarded {
 			w.Offboarded = append(w.Offboarded, p)
 		} else {
 			w.ActivePeople = append(w.ActivePeople, p)
 		}
 	}
-	return w
+	var err error
+	pfx := func(s string) netip.Prefix {
+		p, perr := netip.ParsePrefix(s)
+		if perr != nil && err == nil {
+			err = fmt.Errorf("world: network %q: %w", s, perr)
+		}
+		return p
+	}
+	n := c.Networks
+	w.Net = Networks{pfx(n.People), pfx(n.Servers), pfx(n.CI), pfx(n.Platform), pfx(n.FarAway), pfx(n.Unfamiliar)}
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range c.CIRepos {
+		w.CIRepos = append(w.CIRepos, CIRepo{r.Repo, r.Ref})
+	}
+	locs := map[string]Location{}
+	for _, l := range c.Locations {
+		locs[l.Name] = Location{l.Name, l.Region, l.Country, l.Postal, l.Lat, l.Lon}
+	}
+	if a := c.AWS; a != nil {
+		w.HasAWS = true
+		w.AWSAccounts = map[string]string{}
+		envIDs := map[string]string{}
+		for _, acct := range a.Accounts {
+			w.AWSAccountIDs = append(w.AWSAccountIDs, acct.ID)
+			w.AWSAccounts[acct.ID] = acct.Env
+			envIDs[acct.Env] = acct.ID
+		}
+		w.AWSProd, w.AWSStaging = envIDs["prod"], envIDs["staging"]
+		w.AWSRegions = a.Regions
+		w.PermissionSets = map[string]string{}
+		for _, p := range a.SSOPermissionSets {
+			w.PermissionSetNames = append(w.PermissionSetNames, p.Name)
+			w.PermissionSets[p.Name] = p.ID
+		}
+		w.CIRole, w.RemediationRole = a.CIRole, a.RemediationRole
+		for _, u := range a.IAMUsers {
+			owner := ""
+			if u.Owner != "" {
+				owner = u.Owner + "@" + w.Domain
+			}
+			w.IamUsers = append(w.IamUsers, IamUser{u.Name, owner, u.DisplayName})
+		}
+		w.Resources = append(w.Resources, awsResources(a, envIDs)...)
+	}
+	if g := c.GCP; g != nil {
+		w.HasGCP = true
+		w.GCPProjects = map[string]string{}
+		envIDs := map[string]string{}
+		for _, p := range g.Projects {
+			w.GCPProjectIDs = append(w.GCPProjectIDs, p.ID)
+			w.GCPProjects[p.ID] = p.Number
+			envIDs[p.Env] = p.ID
+		}
+		w.GCPProd, w.GCPStaging = envIDs["prod"], envIDs["staging"]
+		w.GCPRegions = g.Regions
+		w.GCPWifPool = g.WorkloadIdentityPool
+		w.Resources = append(w.Resources, gcpResources(g, envIDs)...)
+	}
+	if o := c.Okta; o != nil {
+		w.HasOkta, w.OktaOrg = true, o.Org
+		for _, n := range o.SignInLocations {
+			w.OktaSignIn = append(w.OktaSignIn, locs[n])
+		}
+		for _, n := range o.FarLocations {
+			w.OktaFar = append(w.OktaFar, locs[n])
+		}
+	}
+	if g := c.GitHub; g != nil {
+		w.HasGitHub, w.GithubOrg = true, g.Org
+		for _, r := range g.Repos {
+			w.GithubRepos = append(w.GithubRepos, g.Org+"/"+r)
+		}
+	}
+	if ws := c.Workspace; ws != nil {
+		w.HasWorkspace, w.WorkspaceCustomerID = true, ws.CustomerID
+	}
+	return w, nil
+}
+
+func awsResources(a *config.AWS, envIDs map[string]string) []Resource {
+	var out []Resource
+	for _, set := range a.Resources {
+		acct := envIDs[set.Account]
+		add := func(kind string, items []config.AWSResource, arn func(r config.AWSResource, region string) string) {
+			for _, r := range items {
+				region := r.Region
+				if region == "" {
+					region = a.HomeRegion
+				}
+				out = append(out, Resource{kind, r.Name, arn(r, region), region, acct, r.Terraform != "", r.Terraform, nil})
+			}
+		}
+		add("aws_s3_bucket", set.S3Buckets, func(r config.AWSResource, _ string) string { return "arn:aws:s3:::" + r.Name })
+		add("aws_security_group", set.SecurityGroups, func(r config.AWSResource, region string) string {
+			return fmt.Sprintf("arn:aws:ec2:%s:%s:security-group/%s", region, acct, r.Name)
+		})
+		add("aws_iam_role", set.IAMRoles, func(r config.AWSResource, _ string) string {
+			return fmt.Sprintf("arn:aws:iam::%s:role/%s", acct, r.Name)
+		})
+		add("aws_lambda_function", set.LambdaFunctions, func(r config.AWSResource, region string) string {
+			return fmt.Sprintf("arn:aws:lambda:%s:%s:function:%s", region, acct, r.Name)
+		})
+		add("aws_ssm_parameter", set.SSMParameters, func(r config.AWSResource, region string) string {
+			return fmt.Sprintf("arn:aws:ssm:%s:%s:parameter%s", region, acct, r.Name)
+		})
+		add("aws_cloudtrail", set.Trails, func(r config.AWSResource, region string) string {
+			return fmt.Sprintf("arn:aws:cloudtrail:%s:%s:trail/%s", region, acct, r.Name)
+		})
+		add("aws_instance", set.Instances, func(r config.AWSResource, region string) string {
+			return fmt.Sprintf("arn:aws:ec2:%s:%s:instance/%s", region, acct, r.Name)
+		})
+	}
+	return out
+}
+
+func gcpResources(g *config.GCP, envIDs map[string]string) []Resource {
+	var out []Resource
+	for _, set := range g.Resources {
+		proj := envIDs[set.Project]
+		for _, b := range set.Buckets {
+			out = append(out, Resource{"google_storage_bucket", b.Name, "projects/_/buckets/" + b.Name, b.Location, proj, b.Terraform != "", b.Terraform, nil})
+		}
+		for _, f := range set.Firewalls {
+			out = append(out, Resource{"google_compute_firewall", f.Name, fmt.Sprintf("projects/%s/global/firewalls/%s", proj, f.Name), "global", proj, f.Terraform != "", f.Terraform, nil})
+		}
+		for _, in := range set.Instances {
+			out = append(out, Resource{"google_compute_instance", in.Name, fmt.Sprintf("projects/%s/zones/%s/instances/%s", proj, in.Zone, in.Name), in.Zone, proj, in.Terraform != "", in.Terraform,
+				map[string]string{"instance_id": in.ID}})
+		}
+		for _, sa := range set.ServiceAccounts {
+			email := fmt.Sprintf("%s@%s.iam.gserviceaccount.com", sa.Name, proj)
+			out = append(out, Resource{"google_service_account", email, fmt.Sprintf("projects/%s/serviceAccounts/%s", proj, email), "global", proj, sa.Terraform != "", sa.Terraform, nil})
+		}
+		for _, s := range set.LogSinks {
+			out = append(out, Resource{"google_logging_project_sink", s.Name, fmt.Sprintf("projects/%s/sinks/%s", proj, s.Name), "global", proj, s.Terraform != "", s.Terraform, nil})
+		}
+	}
+	return out
+}
+
+// IamUserOwnedBy returns the first IAM user whose owner tag is email.
+func (w *World) IamUserOwnedBy(email string) (IamUser, bool) {
+	for _, u := range w.IamUsers {
+		if u.Owner == email {
+			return u, true
+		}
+	}
+	return IamUser{}, false
+}
+
+func (w *World) offboarded(email string) bool {
+	for _, p := range w.Offboarded {
+		if p.Email() == email {
+			return true
+		}
+	}
+	return false
+}
+
+// OwnedIamUser is the first IAM user owned (by tag) by an active person: attribution through the owner tag, low.
+func (w *World) OwnedIamUser() IamUser {
+	for _, u := range w.IamUsers {
+		if u.Owner != "" && !w.offboarded(u.Owner) {
+			return u
+		}
+	}
+	return IamUser{}
+}
+
+// OffboardedIamUser is the first IAM user owned by an offboarded person.
+func (w *World) OffboardedIamUser() IamUser {
+	for _, u := range w.IamUsers {
+		if u.Owner != "" && w.offboarded(u.Owner) {
+			return u
+		}
+	}
+	return IamUser{}
+}
+
+// UntaggedIamUser is the first IAM user with neither an owner nor a display name: nobody to attribute it to.
+func (w *World) UntaggedIamUser() IamUser {
+	for _, u := range w.IamUsers {
+		if u.Owner == "" && u.DisplayName == "" {
+			return u
+		}
+	}
+	return IamUser{}
 }
 
 // Query filters Res. Zero values match everything.

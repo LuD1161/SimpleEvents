@@ -24,6 +24,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 - Release automation: GoReleaser, signed archives with checksums and SBOMs as a draft release, and this changelog with a CI check.
 - Apache-2.0 licence and a contributing guide.
 - A goroutine-leak check that fails the build (Go 1.27 goroutineleak profile).
+- Configuration file for the fictional company: a built-in `default.yaml`, `--config FILE` on `generate` and `world`, `config default|show|check`, strict validation with line numbers, and a generated reference (`docs/config.md`) and JSON Schema.
 
 ### Changed
 

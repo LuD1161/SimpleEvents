@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/LuD1161/SimpleEvents/internal/world"
 )
 
 // Ev is one generated record plus the truth about it.
@@ -61,6 +63,20 @@ type Source interface {
 	Retime(e *Ev, ts, delta float64)
 }
 
+// Configured is implemented by sources that need a section of the configuration. A source whose section is
+// missing from the configuration in effect is unavailable for that run.
+type Configured interface {
+	Available(w *world.World) bool
+}
+
+// Available reports whether s can run in w.
+func Available(s Source, w *world.World) bool {
+	if cs, ok := s.(Configured); ok {
+		return cs.Available(w)
+	}
+	return true
+}
+
 // Renderer is implemented by sources that can re-shape a record on output (for example AWS EventBridge
 // envelopes). format is the --format value; unknown formats must return e.Record unchanged.
 type Renderer interface {
@@ -91,6 +107,28 @@ func (r *Registry) Register(s Source) {
 func (r *Registry) RegisterStories(sc ...Scenario) {
 	r.stories = append(r.stories, sc...)
 	sort.SliceStable(r.stories, func(i, j int) bool { return r.stories[i].Name < r.stories[j].Name })
+}
+
+// For returns a registry holding only the sources available in w, and the stories whose every source is.
+func (r *Registry) For(w *world.World) *Registry {
+	out := &Registry{}
+	for _, s := range r.sources {
+		if Available(s, w) {
+			out.sources = append(out.sources, s)
+		}
+	}
+	for _, st := range r.stories {
+		ok := true
+		for _, k := range strings.Split(st.Source, "+") {
+			if _, found := out.ByKind(k); !found {
+				ok = false
+			}
+		}
+		if ok {
+			out.stories = append(out.stories, st)
+		}
+	}
+	return out
 }
 
 // Sources returns the sources sorted by name.

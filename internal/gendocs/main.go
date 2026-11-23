@@ -1,5 +1,6 @@
 // Command gendocs writes the generated documentation: docs/cli.md (CLI reference), docs/label.schema.json (the
-// label JSON Schema) and the scenarios table inside README.md. Run it through `go generate ./...`.
+// label JSON Schema), docs/config.md and docs/config.schema.json (the configuration reference and schema, with
+// the built-in default.yaml inside the reference) and the scenarios table inside README.md. Run it through `go generate ./...`.
 // CI fails when the committed files differ from what it writes.
 package main
 
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/LuD1161/SimpleEvents/internal/cli"
+	"github.com/LuD1161/SimpleEvents/internal/config"
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/noevent"
 	_ "github.com/LuD1161/SimpleEvents/internal/sources/all"
@@ -49,6 +51,16 @@ func run(root string) error {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(root, "docs", "label.schema.json"), schema, 0o644); err != nil {
+		return err
+	}
+	cfgSchema, err := config.Schema()
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(root, "docs", "config.schema.json"), cfgSchema, 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(root, "docs", "config.md"), []byte(config.Reference()), 0o644); err != nil {
 		return err
 	}
 	readme := filepath.Join(root, "README.md")

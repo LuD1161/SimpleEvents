@@ -27,10 +27,7 @@ import (
 // Kind is the event source id carried in records and labels.
 const Kind = "google.workspace"
 
-const (
-	customerID    = "C0a1b2c3d4e"                      // synthetic customer id, `C0...` like the real ones
-	profileIDBase = uint64(10_000_000_000_000_000_000) // profileIds are large numeric strings
-)
+const profileIDBase = uint64(10_000_000_000_000_000_000) // profileIds are large numeric strings
 
 var loginTypes = []string{"google_password", "google_password", "reauth"}
 
@@ -41,6 +38,9 @@ func init() { core.Default.Register(source{}) }
 func (source) Name() string           { return "workspace" }
 func (source) Kind() string           { return Kind }
 func (source) DefaultWeight() float64 { return 0 }
+
+// Available: the source needs the workspace section of the configuration.
+func (source) Available(w *world.World) bool { return w.HasWorkspace }
 
 type actor struct {
 	email, ip string
@@ -54,7 +54,7 @@ func (a actor) profileID() string {
 }
 
 func person(c *core.Ctx, p world.Person) actor {
-	return actor{email: p.Email(), ip: c.IP("203.0.113"),
+	return actor{email: p.Email(), ip: c.IPIn(c.World.Net.People),
 		attr: core.Attribution{Kind: "person", Value: p.Email(), Confidence: "high"}}
 }
 
@@ -83,6 +83,7 @@ func plain(a *reports.Activity) map[string]any {
 }
 
 func ev(c *core.Ctx, ts float64, a actor, app string, events []*reports.ActivityEvents, o opts) core.Ev {
+	customerID := c.World.WorkspaceCustomerID
 	uq := c.RNG.Int64N(1 << 62)
 	act := &reports.Activity{
 		Kind: "admin#reports#activity",
@@ -128,7 +129,7 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 		name, etype, p = "RENAME_USER", "USER_SETTINGS", param("USER_NAME", core.Pick(c, w.ActivePeople).Email())
 	default:
 		name, etype, p = "CREATE_GROUP", "GROUP_SETTINGS",
-			param("GROUP_NAME", "team-"+core.Pick(c, []string{"alerts", "oncall", "reviews"})+"@"+world.Domain)
+			param("GROUP_NAME", "team-"+core.Pick(c, []string{"alerts", "oncall", "reviews"})+"@"+w.Domain)
 	}
 	return ev(c, ts, admin, "admin", []*reports.ActivityEvents{{Type: etype, Name: name,
 		Parameters: []*reports.ActivityEventsParameters{p}}}, opts{write: true})
@@ -163,7 +164,7 @@ func suspiciousLogin(c *core.Ctx, ts float64, inc string) []core.Ev {
 	first := loginEvent(c, ts, a, "login_failure", opts{write: true, scenario: "workspace_suspicious_login", incident: inc})
 	t2 := ts + c.Uniform(20, 90)
 	other := a
-	other.ip = c.IP("198.51.100") // a different network than the rest of this person's logins
+	other.ip = c.IPIn(c.World.Net.FarAway) // a different network than the rest of this person's logins
 	second := loginEvent(c, t2, other, "login_success", opts{write: true, scenario: "workspace_suspicious_login",
 		incident: inc, detections: []string{"workspace_suspicious_login"}})
 	return []core.Ev{first, second}

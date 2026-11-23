@@ -17,7 +17,6 @@ import (
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/score"
 	"github.com/LuD1161/SimpleEvents/internal/sinks"
-	"github.com/LuD1161/SimpleEvents/internal/world"
 )
 
 func newScenarios() *Command {
@@ -36,12 +35,21 @@ func newScenarios() *Command {
 }
 
 func newWorld() *Command {
-	var out string
-	specs := []Spec{{"out", "o", "DIR", "world", "directory to write world.json and terraform/<account>.tfstate into"}}
+	var out, cfg string
+	var allowReal bool
+	specs := []Spec{{"out", "o", "DIR", "world", "directory to write world.json and terraform/<account>.tfstate into"}, configSpec, allowRealSpec}
 	return &Command{Name: "world", Summary: "write the fictional company and its Terraform state", Usage: "world [flags]", Specs: specs,
-		bind: func(fs *flag.FlagSet) { stringVar(fs, &out, specs[0]) },
+		bind: func(fs *flag.FlagSet) {
+			stringVar(fs, &out, specs[0])
+			fs.StringVar(&cfg, "config", "", "")
+			fs.BoolVar(&allowReal, "allow-real-values", false, "")
+		},
 		run: func(env *Env, _ []string) error {
-			w := world.New()
+			w, origin, err := loadWorld(cfg, allowReal)
+			if err != nil {
+				return err
+			}
+			say(env.Stderr, origin.Describe())
 			if err := os.MkdirAll(filepath.Join(out, "terraform"), 0o755); err != nil {
 				return fail("%v", err)
 			}

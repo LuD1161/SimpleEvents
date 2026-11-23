@@ -13,6 +13,7 @@ simple-events --version
 | [`replay`](#replay) | re-emit a JSONL(.gz) file byte for byte (poison lines included) |
 | [`scenarios`](#scenarios) | list scenarios and the detections they should trigger |
 | [`world`](#world) | write the fictional company and its Terraform state |
+| [`config`](#config) | print, show or check the configuration (the fictional company) |
 | [`score`](#score) | score predictions against a ground-truth labels file |
 
 Flags may be written `-flag` or `--flag`, with a space or `=` before the value. Flags and positional arguments may be mixed.
@@ -50,6 +51,8 @@ simple-events generate [flags]
 | `--telemetry PATH` | none | write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit |
 | `--cpuprofile PATH` | none | write a pprof CPU profile of the run |
 | `-q, --quiet` | none | no summary line on stderr |
+| `--config FILE` | none | configuration file describing the fictional company; replaces the built-in default entirely (nothing is merged). Without it the built-in default is used: see `simple-events config default` and docs/config.md |
+| `--allow-real-values` | none | accept configuration values that look real (non-example domains, addresses outside the RFC 5737 documentation ranges, account ids that are not obviously synthetic) |
 
 ## replay
 
@@ -85,6 +88,21 @@ simple-events world [flags]
 | Flag | Default | Description |
 |---|---|---|
 | `-o, --out DIR` | `world` | directory to write world.json and terraform/<account>.tfstate into |
+| `--config FILE` | none | configuration file describing the fictional company; replaces the built-in default entirely (nothing is merged). Without it the built-in default is used: see `simple-events config default` and docs/config.md |
+| `--allow-real-values` | none | accept configuration values that look real (non-example domains, addresses outside the RFC 5737 documentation ranges, account ids that are not obviously synthetic) |
+
+## config
+
+Print, show or check the configuration (the fictional company).
+
+```
+simple-events config default | config show [--config FILE] | config check FILE
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--config FILE` | none | configuration file describing the fictional company; replaces the built-in default entirely (nothing is merged). Without it the built-in default is used: see `simple-events config default` and docs/config.md |
+| `--allow-real-values` | none | accept configuration values that look real (non-example domains, addresses outside the RFC 5737 documentation ranges, account ids that are not obviously synthetic) |
 
 ## score
 

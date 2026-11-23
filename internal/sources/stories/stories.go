@@ -4,8 +4,6 @@
 package stories
 
 import (
-	"fmt"
-
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/sources/aws"
 	"github.com/LuD1161/SimpleEvents/internal/sources/okta"
@@ -16,42 +14,27 @@ func init() {
 	core.Default.RegisterStories(offboardedStory(), adminEscalationStory())
 }
 
-// iamUserOf finds the IAM user an email owns, via the user's `owner` tag.
-func iamUserOf(email string) (world.IamUser, bool) {
-	for _, u := range world.IamUsers {
-		if u.Owner == email {
-			return u, true
-		}
-	}
-	return world.IamUser{}, false
-}
-
 // offboardedSubject is the subject of the offboarding story: an offboarded person who still owns an IAM user.
-// The world is fixed data, so a missing subject is a programming error and fails loud.
-func offboardedSubject() (world.Person, world.IamUser) {
-	for _, p := range world.People {
-		if p.Offboarded {
-			u, ok := iamUserOf(p.Email())
-			if !ok {
-				panic(fmt.Sprintf("stories: no IAM user is owned by %s for the offboarding story", p.Email()))
-			}
+// Configuration validation guarantees one exists whenever the aws and okta sources are both available.
+func offboardedSubject(w *world.World) (world.Person, world.IamUser) {
+	for _, p := range w.Offboarded {
+		if u, ok := w.IamUserOwnedBy(p.Email()); ok {
 			return p, u
 		}
 	}
-	panic("stories: the world has no offboarded person for the offboarding story")
+	return world.Person{}, world.IamUser{}
 }
 
 // adminSubject is the subject of the Okta-admin escalation story: an active person who owns an IAM user, so the
-// granted Okta privilege has a long-lived cloud credential to turn into persistence.
-func adminSubject() (world.Person, world.IamUser) {
-	for _, p := range world.People {
-		if !p.Offboarded {
-			if u, ok := iamUserOf(p.Email()); ok {
-				return p, u
-			}
+// granted Okta privilege has a long-lived cloud credential to turn into persistence. Configuration validation
+// guarantees one exists.
+func adminSubject(w *world.World) (world.Person, world.IamUser) {
+	for _, p := range w.ActivePeople {
+		if u, ok := w.IamUserOwnedBy(p.Email()); ok {
+			return p, u
 		}
 	}
-	panic("stories: no active person owns an IAM user for the Okta-admin escalation story")
+	return world.Person{}, world.IamUser{}
 }
 
 // offboardedStory: Okta deactivates an offboarded person and strips the AWS app assignment, but the person's
@@ -59,7 +42,6 @@ func adminSubject() (world.Person, world.IamUser) {
 // AWS half is the damage. Only their correlation (one person, minutes apart) tells the whole story.
 func offboardedStory() core.Scenario {
 	const name = "story_offboarded_still_active"
-	person, user := offboardedSubject()
 	return core.Scenario{
 		Name:       name,
 		Source:     "okta.system_log+aws.cloudtrail",
@@ -67,6 +49,7 @@ func offboardedStory() core.Scenario {
 		Detections: []string{"okta_user_deactivated", "offboarded_still_active"},
 		Attack:     "T1078.004",
 		Gen: func(c *core.Ctx, ts float64, incident string) []core.Ev {
+			person, user := offboardedSubject(c.World)
 			out := okta.OffboardedStoryHalf(c, ts, incident, name, []string{"okta_user_deactivated"})
 			return append(out, aws.OffboardedKeyStoryHalf(c, out[len(out)-1].TS+c.Uniform(60, 900),
 				user, incident, name, person.Email(), []string{"offboarded_still_active"})...)
@@ -78,7 +61,6 @@ func offboardedStory() core.Scenario {
 // create an admin user in AWS: the identity-provider privilege became cloud persistence.
 func adminEscalationStory() core.Scenario {
 	const name = "story_okta_admin_then_aws_admin"
-	person, user := adminSubject()
 	return core.Scenario{
 		Name:       name,
 		Source:     "okta.system_log+aws.cloudtrail",
@@ -87,6 +69,7 @@ func adminEscalationStory() core.Scenario {
 		Stratus:    "aws.persistence.iam-create-admin-user",
 		Attack:     "T1136.003",
 		Gen: func(c *core.Ctx, ts float64, incident string) []core.Ev {
+			person, user := adminSubject(c.World)
 			out := okta.AdminGrantStoryHalf(c, ts, person, incident, name, []string{"okta_admin_role_granted"})
 			return append(out, aws.AdminEscalationStoryHalf(c, out[0].TS+c.Uniform(60, 900),
 				user, incident, name, person.Email(), []string{"iam_privilege_escalation"})...)

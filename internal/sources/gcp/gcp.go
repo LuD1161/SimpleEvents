@@ -30,11 +30,14 @@ import (
 // Kind is the event source id carried in records and labels.
 const Kind = "gcp.audit"
 
-// Prod and Staging are the fictional project ids, in world order.
-var (
-	Prod    = world.GCPProjectIDs[0]
-	Staging = world.GCPProjectIDs[1]
+// prod and staging are the fictional project ids of envs prod and staging.
+func prod(c *core.Ctx) string    { return c.World.GCPProd }
+func staging(c *core.Ctx) string { return c.World.GCPStaging }
 
+// Available: the source needs the gcp section of the configuration.
+func (source) Available(w *world.World) bool { return w.HasGCP }
+
+var (
 	GCloudUA    = "google-cloud-sdk gcloud/498.0.0 command/gcloud.compute.instances.list invocation-id/0 environment/None"
 	TerraformUA = "Terraform/1.9.8 (+https://www.terraform.io) Terraform-Plugin-SDK/2.33.0 terraform-provider-google/6.8.0"
 	ConsoleUA   = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36,gzip(gfe),gzip(gfe)"
@@ -66,29 +69,29 @@ func userActor(c *core.Ctx, p world.Person, console bool) actor {
 	if console {
 		ua = ConsoleUA
 	}
-	return actor{"user", &auditpb.AuthenticationInfo{PrincipalEmail: p.Email()}, c.IP("203.0.113"), ua,
+	return actor{"user", &auditpb.AuthenticationInfo{PrincipalEmail: p.Email()}, c.IPIn(c.World.Net.People), ua,
 		core.Attribution{Kind: "person", Value: p.Email(), Confidence: "high"}, console}
 }
 
 // ciActor is Terraform in GitHub Actions, impersonating a service account through Workload Identity Federation.
 func ciActor(c *core.Ctx, project string, repo *world.CIRepo) actor {
 	if repo == nil {
-		r := core.Pick(c, world.CIRepos)
+		r := core.Pick(c, c.World.CIRepos)
 		repo = &r
 	}
-	num := world.GCPProjects[project]
+	num := c.World.GCPProjects[project]
 	subject := "principal://iam.googleapis.com/projects/" + num + "/locations/global/workloadIdentityPools/" +
-		world.GCPWifPool + "/subject/repo:" + repo.Repo + ":ref:" + repo.Ref
+		c.World.GCPWifPool + "/subject/repo:" + repo.Repo + ":ref:" + repo.Ref
 	email := "terraform@" + project + ".iam.gserviceaccount.com"
 	return actor{"ci",
 		&auditpb.AuthenticationInfo{PrincipalEmail: email, ServiceAccountDelegationInfo: []*auditpb.ServiceAccountDelegationInfo{
 			{PrincipalSubject: subject}}},
-		c.IP("198.51.100"), TerraformUA,
+		c.IPIn(c.World.Net.CI), TerraformUA,
 		core.Attribution{Kind: "repo", Value: repo.Repo + "@" + repo.Ref, Confidence: "high"}, false}
 }
 
 func serviceAgent(c *core.Ctx, project string) actor {
-	num := world.GCPProjects[project]
+	num := c.World.GCPProjects[project]
 	email := core.Pick(c, []string{
 		"service-" + num + "@compute-system.iam.gserviceaccount.com",
 		num + "@cloudservices.gserviceaccount.com",
@@ -99,7 +102,7 @@ func serviceAgent(c *core.Ctx, project string) actor {
 
 func platformActor(c *core.Ctx, project string) actor {
 	email := "simplified-remediation@" + project + ".iam.gserviceaccount.com"
-	return actor{"platform", &auditpb.AuthenticationInfo{PrincipalEmail: email}, c.IP("198.51.100"), "simplified-respond/0.1",
+	return actor{"platform", &auditpb.AuthenticationInfo{PrincipalEmail: email}, c.IPIn(c.World.Net.Platform), "simplified-respond/0.1",
 		core.Attribution{Kind: "platform", Value: email, Confidence: "high"}, false}
 }
 
@@ -320,9 +323,9 @@ var reads = []struct {
 }
 
 func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
-	project := Prod
+	project := prod(c)
 	if c.Float() >= 0.7 {
-		project = Staging
+		project = staging(c)
 	}
 	roll := c.Float()
 	if roll < 0.80 {
@@ -398,33 +401,33 @@ func (source) Scenarios() []core.Scenario {
 }
 
 func scBucketPublic(c *core.Ctx, ts float64, inc string) []core.Ev {
-	b := core.Pick(c, c.World.Res("google_storage_bucket", world.Query{Account: Prod}))
+	b := core.Pick(c, c.World.Res("google_storage_bucket", world.Query{Account: prod(c)}))
 	a := userActor(c, core.Pick(c, c.World.ActivePeople), true)
 	dets := []string{"gcs_bucket_public"}
 	if b.Managed {
 		dets = append(dets, "unplanned_change_managed_resource")
 	}
-	return []core.Ev{ev(c, ts, a, Prod, "storage.googleapis.com", "storage.setIamPermissions", b.ARN, "gcs_bucket",
+	return []core.Ev{ev(c, ts, a, prod(c), "storage.googleapis.com", "storage.setIamPermissions", b.ARN, "gcs_bucket",
 		map[string]string{"bucket_name": b.Name, "location": "us"}, "storage.buckets.setIamPolicy", true, b.Managed,
 		nil, nil, iamAuditData(iampb.BindingDelta_ADD, "roles/storage.objectViewer", "allUsers"), false, //nolint:staticcheck // deprecated google.iam.v1 consts: only home of the real wire shape (see iamAuditData)
 		"gcs_bucket_made_public", inc, dets)}
 }
 
 func scSAKey(c *core.Ctx, ts float64, inc string) []core.Ev {
-	sa := core.Pick(c, c.World.Res("google_service_account", world.Query{Account: Prod}))
+	sa := core.Pick(c, c.World.Res("google_service_account", world.Query{Account: prod(c)}))
 	a := userActor(c, core.Pick(c, c.World.ActivePeople), false)
 	req := mustStruct(map[string]any{"name": sa.ARN, "privateKeyType": "TYPE_GOOGLE_CREDENTIALS_FILE"})
 	key := c.Hex(40)
 	resp := mustStruct(map[string]any{"name": sa.ARN + "/keys/" + key, "keyAlgorithm": "KEY_ALG_RSA_2048",
 		"keyOrigin": "GOOGLE_PROVIDED", "keyType": "USER_MANAGED"})
-	return []core.Ev{ev(c, ts, a, Prod, "iam.googleapis.com", "google.iam.admin.v1.CreateServiceAccountKey",
+	return []core.Ev{ev(c, ts, a, prod(c), "iam.googleapis.com", "google.iam.admin.v1.CreateServiceAccountKey",
 		sa.ARN, "service_account", map[string]string{"email_id": sa.Name, "unique_id": c.Hex(21)},
 		"iam.serviceAccountKeys.create", true, sa.Managed, req, resp, nil, false,
 		"gcp_service_account_key_created", inc, []string{"gcp_sa_key_created"})}
 }
 
 func scFirewallOpen(c *core.Ctx, ts float64, inc string) []core.Ev {
-	project := core.Pick(c, []string{Prod, Staging})
+	project := core.Pick(c, []string{prod(c), staging(c)})
 	name := "allow-debug-" + c.Hex(4)
 	a := userActor(c, core.Pick(c, c.World.ActivePeople), true)
 	rn := "projects/" + project + "/global/firewalls/" + name
@@ -436,19 +439,19 @@ func scFirewallOpen(c *core.Ctx, ts float64, inc string) []core.Ev {
 }
 
 func scSinkDeleted(c *core.Ctx, ts float64, inc string) []core.Ev {
-	sink := c.World.Res("google_logging_project_sink", world.Query{Account: Prod})[0]
+	sink := c.World.Res("google_logging_project_sink", world.Query{Account: prod(c)})[0]
 	a := userActor(c, core.Pick(c, c.World.ActivePeople), false)
 	req := mustStruct(map[string]any{"sinkName": sink.ARN})
-	return []core.Ev{ev(c, ts, a, Prod, "logging.googleapis.com", "google.logging.v2.ConfigServiceV2.DeleteSink",
+	return []core.Ev{ev(c, ts, a, prod(c), "logging.googleapis.com", "google.logging.v2.ConfigServiceV2.DeleteSink",
 		sink.ARN, "logging_sink", map[string]string{"name": sink.Name}, "logging.sinks.delete", true, sink.Managed,
 		req, nil, nil, false, "gcp_logging_sink_deleted", inc, []string{"gcp_logging_sink_deleted"})}
 }
 
 func scCIApply(c *core.Ctx, ts float64, inc string) []core.Ev {
-	a := ciActor(c, Prod, &world.CIRepos[0])
+	a := ciActor(c, prod(c), &c.World.CIRepos[0])
 	var managed []world.Resource
 	for _, r := range c.World.Resources {
-		if r.Account == Prod && r.Managed {
+		if r.Account == prod(c) && r.Managed {
 			managed = append(managed, r)
 		}
 	}
@@ -463,9 +466,9 @@ func scCIApply(c *core.Ctx, ts float64, inc string) []core.Ev {
 }
 
 func scPlatform(c *core.Ctx, ts float64, inc string) []core.Ev {
-	b := core.Pick(c, c.World.Res("google_storage_bucket", world.Query{Account: Prod, Managed: world.Managed(false)}))
-	a := platformActor(c, Prod)
-	return []core.Ev{ev(c, ts, a, Prod, "storage.googleapis.com", "storage.setIamPermissions", b.ARN, "gcs_bucket",
+	b := core.Pick(c, c.World.Res("google_storage_bucket", world.Query{Account: prod(c), Managed: world.Managed(false)}))
+	a := platformActor(c, prod(c))
+	return []core.Ev{ev(c, ts, a, prod(c), "storage.googleapis.com", "storage.setIamPermissions", b.ARN, "gcs_bucket",
 		map[string]string{"bucket_name": b.Name, "location": "us"}, "storage.buckets.setIamPolicy", true, b.Managed,
 		nil, nil, iamAuditData(iampb.BindingDelta_REMOVE, "roles/storage.objectViewer", "allUsers"), false, //nolint:staticcheck // deprecated google.iam.v1 consts: only home of the real wire shape (see iamAuditData)
 		"gcp_platform_remediation", inc, nil)}

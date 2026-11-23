@@ -7,11 +7,9 @@ import (
 	"github.com/LuD1161/SimpleEvents/internal/world"
 )
 
-// Account ids of the fictional company's prod and staging accounts.
-var (
-	Prod    = world.AWSAccountIDs[0]
-	Staging = world.AWSAccountIDs[1]
-)
+// prod and staging are the account ids of the fictional company's prod and staging accounts.
+func prod(c *core.Ctx) string    { return c.World.AWSProd }
+func staging(c *core.Ctx) string { return c.World.AWSStaging }
 
 // op is a plausible change to a resource.
 type op struct {
@@ -117,9 +115,9 @@ var writableKinds = []string{"aws_s3_bucket", "aws_security_group", "aws_iam_rol
 
 func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 	w := c.World
-	account := Prod
+	account := prod(c)
 	if c.Float() >= 0.7 {
-		account = Staging
+		account = staging(c)
 	}
 	roll := c.Float()
 	switch {
@@ -137,12 +135,12 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 			}
 			actor = a
 		default:
-			actor = IAMUser(c, world.IamUsers[0], account)
+			actor = IAMUser(c, w.OwnedIamUser(), account)
 		}
 		r := core.Pick(c, reads)
 		region := "us-east-1"
 		if r.source != "iam.amazonaws.com" && r.source != "sts.amazonaws.com" {
-			region = core.Pick(c, world.AWSRegions)
+			region = core.Pick(c, w.AWSRegions)
 		}
 		var errInfo *ErrInfo
 		if c.Float() < 0.03 {
@@ -180,7 +178,7 @@ func scaleOut(c *core.Ctx, ts float64, account string) core.Ev {
 	id := "i-" + c.Hex(17)
 	itype := core.Pick(c, []string{"m7g.large", "c7g.xlarge", "t4g.medium"})
 	image := "ami-" + c.Hex(17)
-	return Event(c, ts, AutoScaling(c, account), Call{Source: "ec2.amazonaws.com", Name: "RunInstances", Region: core.Pick(c, world.AWSRegions), Account: account,
+	return Event(c, ts, AutoScaling(c, account), Call{Source: "ec2.amazonaws.com", Name: "RunInstances", Region: core.Pick(c, c.World.AWSRegions), Account: account,
 		Params: map[string]any{"instancesSet": map[string]any{"items": []any{map[string]any{"imageId": image, "minCount": 1, "maxCount": 1}}},
 			"instanceType": itype, "subnetId": "subnet-" + c.Hex(17)},
 		Response: map[string]any{"reservationId": "r-" + c.Hex(17), "ownerId": account,
@@ -219,7 +217,7 @@ func ciActor(c *core.Ctx, ts float64, account string) (*Actor, *core.Ev) {
 	if len(live) > 0 && c.Float() < 0.97 {
 		return core.Pick(c, live), nil
 	}
-	rec, actor := ciSession(c, ts, account, core.Pick(c, world.CIRepos))
+	rec, actor := ciSession(c, ts, account, core.Pick(c, c.World.CIRepos))
 	p.sessions = append(p.sessions, liveSession{account, actor, ts + 3600})
 	if len(p.sessions) > 64 {
 		keep := p.sessions[:0]
@@ -256,3 +254,6 @@ func serviceActor(c *core.Ctx, svc, account string) *Actor {
 	}
 	return Service(svc)
 }
+
+// ciRepo is the i-th configured CI repository, wrapping around when fewer are configured.
+func ciRepo(c *core.Ctx, i int) world.CIRepo { return c.World.CIRepos[i%len(c.World.CIRepos)] }

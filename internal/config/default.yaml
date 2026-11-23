@@ -1,0 +1,222 @@
+# SimpleEvents configuration: the built-in default.
+#
+# This exact file is compiled into the binary. It is what loads when you pass no --config.
+#   simple-events config default              print this file, byte for byte
+#   simple-events config default > my.yaml   start your own from it
+#   simple-events generate --config my.yaml   use yours instead
+#   simple-events config check my.yaml        validate a file without generating
+#   simple-events config show                 print the configuration in effect, after validation
+#
+# Rules:
+#   - Exactly one configuration is in effect. A file passed with --config replaces this one entirely:
+#     nothing from this default is merged in, and no other file is ever read implicitly.
+#   - Unknown keys are errors (with a suggestion when a known key is close). A missing required key
+#     is an error. Errors name the file, the line and the key.
+#   - Leaving a whole source section out (for example no `github:`) means that source is unavailable.
+#   - Every value is synthetic: example.com addresses, AWS accounts 111111111111 / 222222222222,
+#     example-* GCP projects, documentation IP ranges (RFC 5737). Values that look real are rejected
+#     unless you pass --allow-real-values.
+# Schema: docs/config.schema.json. Reference for every key: docs/config.md.
+
+# Format version of this file. Only 1 exists.
+version: 1
+
+# The fictional company every event happens in.
+company:
+  domain: example.com              # every email is <handle>@<domain>, identical in all sources
+
+# People who work at the company. handle: the email local part and the key other entries refer to;
+# name: display name in Okta and other directories; team: platform, backend, data, frontend or
+# security (the security team administers Okta and Workspace); offboarded: true means the person has
+# left the company (scenarios use offboarded people whose credentials still work).
+people:
+  - {handle: alice, name: Alice Example, team: platform}
+  - {handle: bob, name: Bob Example, team: platform}
+  - {handle: carol, name: Carol Example, team: security}
+  - {handle: dave, name: Dave Example, team: backend}
+  - {handle: erin, name: Erin Example, team: backend}
+  - {handle: frank, name: Frank Example, team: data}
+  - {handle: grace, name: Grace Example, team: security}
+  - {handle: heidi, name: Heidi Example, team: frontend}
+  - {handle: ivan, name: Ivan Example, team: backend}
+  - {handle: judy, name: Judy Example, team: data}
+  - {handle: niaj, name: Niaj Example, team: platform}
+  - {handle: olivia, name: Olivia Example, team: backend}
+  - {handle: peggy, name: Peggy Example, team: frontend}
+  - {handle: rupert, name: Rupert Example, team: data}
+  - {handle: sybil, name: Sybil Example, team: platform}
+  - {handle: trent, name: Trent Example, team: backend}
+  - {handle: mallory, name: Mallory Example, team: backend, offboarded: true}
+
+# Address ranges events come from (IPv4 CIDR, /30 or larger). Defaults are RFC 5737 documentation ranges.
+networks:
+  people: 203.0.113.0/24           # employees: office, home and VPN
+  servers: 192.0.2.0/24            # scripts and servers using long-lived IAM user keys
+  ci: 198.51.100.0/24              # CI runners (GitHub Actions)
+  platform: 198.51.100.0/24        # the Simplified Security platform's own remediation calls
+  far_away: 198.51.100.0/24        # sign-ins from another continent or an unknown network
+  unfamiliar: 192.0.2.0/24         # an unfamiliar network a person signs in from after an MFA reset
+
+# Places people sign in from, referred to by name. Public city-centre coordinates, no real person's location.
+# name: city; region: state or region; country; postal: postal code; lat, lon: decimal degrees.
+locations:
+  - {name: San Francisco, region: California, country: United States, postal: "94105", lat: 37.7898, lon: -122.3942}
+  - {name: New York, region: New York, country: United States, postal: "10004", lat: 40.7013, lon: -74.0129}
+  - {name: London, region: England, country: United Kingdom, postal: EC2N, lat: 51.5155, lon: -0.0905}
+  - {name: Berlin, region: Land Berlin, country: Germany, postal: "10117", lat: 52.5170, lon: 13.3888}
+  - {name: Singapore, region: Central Singapore, country: Singapore, postal: "048616", lat: 1.2847, lon: 103.8610}
+  - {name: Sao Paulo, region: Sao Paulo, country: Brazil, postal: "01310", lat: -23.5614, lon: -46.6559}
+
+# Repositories whose CI deploys with Terraform (AWS through the CI role, GCP through workload identity).
+# repo: owner/name on GitHub; ref: the git ref the workflow runs on.
+ci_repos:
+  - {repo: example-org/infra, ref: refs/heads/main}
+  - {repo: example-org/platform-api, ref: refs/heads/main}
+  - {repo: example-org/infra, ref: refs/heads/release}
+
+# AWS CloudTrail. Leave the section out to make the aws and example sources unavailable.
+aws:
+  # Accounts. id: 12-digit account id; env: prod or staging (both are required, scenarios target them).
+  accounts:
+    - {id: "111111111111", env: prod}
+    - {id: "222222222222", env: staging}
+  regions: [us-east-1, us-west-2, eu-west-1]   # regions baseline traffic and resources use
+  home_region: us-east-1           # region of resources that list no region (global services, S3, SSM)
+  # IAM Identity Center permission sets people sign in with. name: permission set; id: the 16-hex-digit
+  # suffix of the AWSReservedSSO_<name>_<id> role it creates.
+  sso_permission_sets:
+    - {name: AdministratorAccess, id: 0a1b2c3d4e5f6a7b}
+    - {name: PowerUserAccess, id: 1b2c3d4e5f6a7b8c}
+    - {name: ReadOnlyAccess, id: 2c3d4e5f6a7b8c9d}
+  ci_role: github-actions-terraform  # role CI assumes through GitHub OIDC
+  remediation_role: simplified-remediation  # role the platform's own remediation uses
+  # Long-lived IAM users. name: user name; owner: handle of the person in the user's `owner` tag (left out:
+  # untagged); display_name: the `display-name` tag. The scenarios need one user owned by an active person,
+  # one owned by an offboarded person, one untagged user without a display name, and two untagged users that
+  # share a display name (attribution must not guess between them).
+  iam_users:
+    - {name: deploy-legacy, owner: bob}
+    - {name: svc-reporting}
+    - {name: mallory-cli, owner: mallory}
+    - {name: sam.lee, display_name: Sam Lee}
+    - {name: slee-ops, display_name: Sam Lee}
+  # Resources per account. account: an env from accounts. Every resource has a name (the id for security
+  # groups and instances), an optional region (default home_region) and terraform: its resource name in
+  # Terraform state. A resource without terraform is not managed in Terraform (changes to it are ClickOps).
+  resources:
+    - account: prod                # env of the account these resources live in
+      s3_buckets:                  # aws_s3_bucket
+        - {name: example-prod-assets, terraform: assets}
+        - {name: example-prod-logs, terraform: logs}
+        - {name: example-prod-backups, terraform: backups}
+        - {name: example-prod-scratch}
+      security_groups:             # aws_security_group
+        - {name: sg-010a1b2c3d4e5f6a7, region: us-east-1, terraform: sg_0}
+        - {name: sg-011a1b2c3d4e5f6a7, region: us-east-1, terraform: sg_1}
+        - {name: sg-012a1b2c3d4e5f6a7, region: us-west-2, terraform: sg_2}
+        - {name: sg-013a1b2c3d4e5f6a7, region: eu-west-1}
+      iam_roles:                   # aws_iam_role
+        - {name: app-api-role, terraform: app_api_role}
+        - {name: data-pipeline-role, terraform: data_pipeline_role}
+        - {name: break-glass}
+      lambda_functions:            # aws_lambda_function
+        - {name: orders-api, region: us-east-1, terraform: orders_api}
+        - {name: thumbnailer, region: us-west-2, terraform: thumbnailer}
+      ssm_parameters:              # aws_ssm_parameter
+        - {name: /app/db/url, terraform: app_db_url}
+        - {name: /app/feature-flags, terraform: app_feature_flags}
+      trails:                      # aws_cloudtrail
+        - {name: org-trail, terraform: org_trail}
+      instances:                   # aws_instance
+        - {name: i-010f00dbabe1234567, region: us-east-1, terraform: worker_0}
+        - {name: i-011f00dbabe1234567, region: us-west-2, terraform: worker_1}
+    - account: staging             # the same shapes in the staging account
+      s3_buckets:
+        - {name: example-staging-assets, terraform: assets}
+        - {name: example-staging-logs, terraform: logs}
+        - {name: example-staging-backups, terraform: backups}
+        - {name: example-staging-scratch}
+      security_groups:
+        - {name: sg-020a1b2c3d4e5f6a7, region: us-east-1, terraform: sg_0}
+        - {name: sg-021a1b2c3d4e5f6a7, region: us-east-1, terraform: sg_1}
+        - {name: sg-022a1b2c3d4e5f6a7, region: us-west-2, terraform: sg_2}
+        - {name: sg-023a1b2c3d4e5f6a7, region: eu-west-1}
+      iam_roles:
+        - {name: app-api-role, terraform: app_api_role}
+        - {name: data-pipeline-role, terraform: data_pipeline_role}
+        - {name: break-glass}
+      lambda_functions:
+        - {name: orders-api, region: us-east-1, terraform: orders_api}
+        - {name: thumbnailer, region: us-west-2, terraform: thumbnailer}
+      ssm_parameters:
+        - {name: /app/db/url, terraform: app_db_url}
+        - {name: /app/feature-flags, terraform: app_feature_flags}
+      trails:
+        - {name: org-trail, terraform: org_trail}
+      instances:
+        - {name: i-020f00dbabe1234567, region: us-east-1, terraform: worker_0}
+        - {name: i-021f00dbabe1234567, region: us-west-2, terraform: worker_1}
+
+# GCP Cloud Audit Logs. Leave the section out to make the gcp source unavailable.
+gcp:
+  # Projects. id: project id; number: 12-digit project number; env: prod or staging (both required).
+  projects:
+    - {id: example-prod-111111, number: "111111111111", env: prod}
+    - {id: example-staging-222222, number: "222222222222", env: staging}
+  regions: [us-central1, europe-west1]  # regions baseline traffic uses
+  workload_identity_pool: github   # workload identity pool CI federates through
+  # Resources per project. project: an env from projects. terraform: the resource name in Terraform state;
+  # left out, the resource is not managed in Terraform.
+  resources:
+    - project: prod                # env of the project these resources live in
+      # google_storage_bucket. location: bucket location.
+      buckets:
+        - {name: example-prod-media, location: us, terraform: media}
+        - {name: example-prod-exports, location: us, terraform: exports}
+        - {name: example-prod-tmp, location: us}
+      firewalls:                   # google_compute_firewall (global)
+        - {name: allow-internal, terraform: allow_internal}
+        - {name: allow-health-checks, terraform: allow_health_checks}
+        - {name: debug-temp}
+      # google_compute_instance. zone: compute zone; id: the numeric instance id.
+      instances:
+        - {name: worker-0, zone: us-central1-b, id: "1111110000000000000", terraform: worker_0}
+        - {name: worker-1, zone: europe-west1-b, id: "1111110000000000001", terraform: worker_1}
+      service_accounts:            # google_service_account: the part before @<project>.iam.gserviceaccount.com
+        - {name: app-runtime, terraform: app_runtime}
+        - {name: etl, terraform: etl}
+      log_sinks:                   # google_logging_project_sink
+        - {name: siem-export, terraform: siem_export}
+    - project: staging             # the same shapes in the staging project
+      buckets:
+        - {name: example-staging-media, location: us, terraform: media}
+        - {name: example-staging-exports, location: us, terraform: exports}
+        - {name: example-staging-tmp, location: us}
+      firewalls:
+        - {name: allow-internal, terraform: allow_internal}
+        - {name: allow-health-checks, terraform: allow_health_checks}
+        - {name: debug-temp}
+      instances:
+        - {name: worker-0, zone: us-central1-b, id: "2222220000000000000", terraform: worker_0}
+        - {name: worker-1, zone: europe-west1-b, id: "2222220000000000001", terraform: worker_1}
+      service_accounts:
+        - {name: app-runtime, terraform: app_runtime}
+        - {name: etl, terraform: etl}
+      log_sinks:
+        - {name: siem-export, terraform: siem_export}
+
+# Okta System Log. Leave the section out to make the okta source unavailable.
+okta:
+  org: example.okta.com            # the Okta org host name
+  # Where people normally sign in from: location names, assigned to people in order, round robin.
+  sign_in_locations: [San Francisco, New York, London, Berlin]
+  far_locations: [Singapore, Sao Paulo]  # sign-ins from another continent (impossible travel)
+
+# GitHub audit log. Leave the section out to make the github source unavailable.
+github:
+  org: example-org                 # the GitHub organization
+  repos: [frontend, docs, data-pipeline, internal-tools]  # repositories besides the ci_repos ones
+
+# Google Workspace audit. Leave the section out to make the workspace source unavailable.
+workspace:
+  customer_id: C0a1b2c3d4e         # the Workspace customer id carried in every record

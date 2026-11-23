@@ -36,6 +36,9 @@ type genOpts struct {
 	seed                     int64
 	telemetry, cpuprofile    string
 	quiet                    bool
+	config                   string
+	allowReal                bool
+	sourcesSet               func() bool // whether --sources was given; the default mix depends on the config
 }
 
 func defaultMix(env *Env) string {
@@ -85,6 +88,7 @@ func newGenerate(env *Env) *Command {
 		{"telemetry", "", "PATH", "", "write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit"},
 		{"cpuprofile", "", "PATH", "", "write a pprof CPU profile of the run"},
 		{"quiet", "q", "", "", "no summary line on stderr"},
+		configSpec, allowRealSpec,
 	}
 	c := &Command{Name: "generate", Summary: "generate events (backfill by default, live with --rate)", Usage: "generate [flags]", Specs: specs}
 	c.bind = func(fs *flag.FlagSet) {
@@ -114,6 +118,9 @@ func newGenerate(env *Env) *Command {
 		fs.StringVar(&o.cpuprofile, "cpuprofile", "", "")
 		fs.BoolVar(&o.quiet, "quiet", false, "")
 		fs.BoolVar(&o.quiet, "q", false, "")
+		fs.StringVar(&o.config, "config", "", "")
+		fs.BoolVar(&o.allowReal, "allow-real-values", false, "")
+		o.sourcesSet = func() bool { return isSet(fs, "sources") }
 		c.captureArgs = func() map[string]any {
 			m := map[string]any{}
 			fs.VisitAll(func(f *flag.Flag) {
@@ -234,7 +241,28 @@ func buildPlan(env *Env, o *genOpts, now time.Time) (engine.Plan, []core.Weighte
 }
 
 func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
-	plan, mix, nScen, err := buildPlan(env, o, env.Now())
+	w, origin, err := loadWorld(o.config, o.allowReal)
+	if err != nil {
+		return err
+	}
+	// Only the sources the configuration provides for are available; the default mix follows.
+	cenv := *env
+	cenv.Registry = env.Registry.For(w)
+	if o.sourcesSet == nil || !o.sourcesSet() {
+		o.sources = defaultMix(&cenv)
+	} else {
+		for _, part := range strings.Split(o.sources, ",") {
+			name, _, _ := strings.Cut(strings.TrimSpace(part), "=")
+			_, known := env.Registry.ByName(name)
+			if _, ok := cenv.Registry.ByName(name); known && !ok {
+				return fail("source %q is not available: the configuration (%s) has no section for it", name, origin.Describe()[len("config: "):])
+			}
+		}
+	}
+	if o.noEvents > 0 && (!w.HasAWS || !w.HasGCP) {
+		return fail("--no-events needs the aws and gcp sections in the configuration: NoEvent changes happen to their resources")
+	}
+	plan, mix, nScen, err := buildPlan(&cenv, o, env.Now())
 	if err != nil {
 		var ee *ExitError
 		if errors.As(err, &ee) {
@@ -242,7 +270,11 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		}
 		return fail("%v", err)
 	}
-	c := core.NewCtx(o.seed)
+	if !o.quiet {
+		say(env.Stderr, origin.Describe())
+	}
+	args["config_sha256"] = origin.SHA256
+	c := core.NewCtxWorld(o.seed, w)
 	var inject engine.Injector
 	if o.poison > 0 {
 		if engine.NewInjector == nil {
@@ -292,7 +324,7 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		format = "raw"
 	}
 	wall0, cpu0 := time.Now(), cpuTime()
-	status, runErr := engine.Run(env.Ctx, env.Registry, c, plan, engine.Options{
+	status, runErr := engine.Run(env.Ctx, cenv.Registry, c, plan, engine.Options{
 		Sink: sink, Labels: labels, Format: format, Pace: o.rate > 0, Inject: inject, Counters: cnt})
 	// Close even after a failure: a reader that went away makes the final flush fail the same way.
 	closeErr := sink.Close()

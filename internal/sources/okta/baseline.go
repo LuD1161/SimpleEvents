@@ -27,7 +27,7 @@ func oauthToken(c *core.Ctx, ts float64, p world.Person, app [2]string, kind str
 	o.credential = nil
 	o.uri = "/oauth2/default/v1/token"
 	t := appTarget(app)
-	t["detailEntry"] = map[string]any{"issuer": "https://" + world.OktaOrg + "/oauth2/default"} // unverified against the spec
+	t["detailEntry"] = map[string]any{"issuer": "https://" + c.World.OktaOrg + "/oauth2/default"} // unverified against the spec
 	return ev(c, ts, &p, "app.oauth2.token.grant."+kind, "OAuth2 token granted: "+kind,
 		"app.oauth2.token.grant."+kind, []map[string]any{t, userTarget(p)}, o)
 }

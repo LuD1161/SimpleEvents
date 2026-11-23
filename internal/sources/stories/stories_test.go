@@ -8,6 +8,7 @@ import (
 	"github.com/LuD1161/SimpleEvents/internal/engine"
 	_ "github.com/LuD1161/SimpleEvents/internal/sources/aws"
 	_ "github.com/LuD1161/SimpleEvents/internal/sources/okta"
+	"github.com/LuD1161/SimpleEvents/internal/world"
 )
 
 const (
@@ -18,11 +19,11 @@ const (
 // The subjects must exist: the offboarding story needs an offboarded person with an IAM user, the escalation
 // story an active person with one. A world without them is a broken build, not a runtime surprise.
 func TestSubjectsExist(t *testing.T) {
-	p, u := offboardedSubject()
+	p, u := offboardedSubject(world.Default())
 	if u.Owner != p.Email() {
 		t.Fatalf("offboarded subject %s owns %s", p.Email(), u.Name)
 	}
-	p, u = adminSubject()
+	p, u = adminSubject(world.Default())
 	if p.Offboarded || u.Owner != p.Email() {
 		t.Fatalf("admin subject %s owns %s", p.Email(), u.Name)
 	}

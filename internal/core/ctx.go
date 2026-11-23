@@ -5,6 +5,7 @@ package core
 import (
 	"fmt"
 	"math/rand/v2"
+	"net/netip"
 	"time"
 
 	"github.com/LuD1161/SimpleEvents/internal/world"
@@ -22,11 +23,14 @@ type Ctx struct {
 	Sessions map[string]any
 }
 
-// NewCtx returns a context whose RNG is a PCG seeded from seed.
-func NewCtx(seed int64) *Ctx {
+// NewCtx returns a context over the built-in default world whose RNG is a PCG seeded from seed.
+func NewCtx(seed int64) *Ctx { return NewCtxWorld(seed, world.Default()) }
+
+// NewCtxWorld returns a context over w whose RNG is a PCG seeded from seed.
+func NewCtxWorld(seed int64, w *world.World) *Ctx {
 	return &Ctx{
 		Seed:     seed,
-		World:    world.New(),
+		World:    w,
 		RNG:      rand.New(rand.NewPCG(uint64(seed), 0x53696d706c654576)),
 		Sessions: map[string]any{},
 	}
@@ -37,6 +41,16 @@ func NewCtx(seed int64) *Ctx {
 // draw from a derived context.
 func (c *Ctx) Derive(stream uint64) *Ctx {
 	return &Ctx{Seed: c.Seed, World: c.World, RNG: rand.New(rand.NewPCG(uint64(c.Seed), stream)), Sessions: map[string]any{}}
+}
+
+// IPIn returns a host address in p (never the network or broadcast address). For a /24 it draws exactly as
+// IP does for the same block.
+func (c *Ctx) IPIn(p netip.Prefix) string {
+	size := uint32(1) << (32 - p.Bits())
+	off := 1 + uint32(c.RNG.IntN(int(size-2)))
+	b := p.Addr().As4()
+	n := (uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])) + off
+	return netip.AddrFrom4([4]byte{byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)}).String()
 }
 
 // Float returns a uniform float in [0, 1).

@@ -7,20 +7,20 @@ import (
 )
 
 func TestOktaIDStableAndShaped(t *testing.T) {
-	a := (Person{Handle: "alice"}).OktaID()
+	a := (Person{Handle: "alice", Name: "Alice Example", Domain: "example.com"}).OktaID()
 	if a != (Person{Handle: "alice"}).OktaID() || len(a) != 20 || !strings.HasPrefix(a, "00u") {
 		t.Fatalf("bad okta id %q", a)
 	}
 	if a == (Person{Handle: "bob"}).OktaID() {
 		t.Fatal("ids must differ per person")
 	}
-	if got := (Person{Handle: "alice"}).DisplayName(); got != "Alice Example" {
+	if got := (Person{Handle: "alice", Name: "Alice Example"}).DisplayName(); got != "Alice Example" {
 		t.Fatal(got)
 	}
 }
 
 func TestWorldContents(t *testing.T) {
-	w := New()
+	w := Default()
 	if len(w.People) != 17 || len(w.Offboarded) != 1 || w.Offboarded[0].Handle != "mallory" || len(w.ActivePeople) != 16 {
 		t.Fatalf("people: %d active %d offboarded %d", len(w.People), len(w.ActivePeople), len(w.Offboarded))
 	}
@@ -41,7 +41,7 @@ func TestWorldContents(t *testing.T) {
 }
 
 func TestDescribeAndTerraform(t *testing.T) {
-	w := New()
+	w := Default()
 	b, err := json.Marshal(w.Describe())
 	if err != nil || !strings.Contains(string(b), `"owner_tag":null`) || !strings.Contains(string(b), "mallory@example.com") {
 		t.Fatalf("describe: %v %s", err, b[:200])

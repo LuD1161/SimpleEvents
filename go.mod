@@ -8,6 +8,7 @@ require (
 	cloud.google.com/go/logging v1.21.1
 	github.com/google/go-github/v89 v89.0.0
 	github.com/okta/okta-sdk-golang/v2 v2.20.0
+	go.yaml.in/yaml/v3 v3.0.5
 	google.golang.org/api v0.315.0
 	google.golang.org/genproto v0.0.0-20261110000943-09e21b237f2c
 	google.golang.org/genproto/googleapis/api v0.0.0-20261104224025-d1e00e9f33ab

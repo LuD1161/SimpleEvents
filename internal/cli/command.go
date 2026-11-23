@@ -86,7 +86,7 @@ func (c *Command) parse(args []string, stderr io.Writer) (positional []string, e
 
 // Commands lists the commands in documentation order. The registry decides defaults and help for --sources.
 func Commands(env *Env) []*Command {
-	return []*Command{newGenerate(env), newReplay(), newScenarios(), newWorld(), newScore()}
+	return []*Command{newGenerate(env), newReplay(), newScenarios(), newWorld(), newConfig(), newScore()}
 }
 
 // stringVar registers a string flag and its short alias.
