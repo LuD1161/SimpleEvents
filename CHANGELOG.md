@@ -5,6 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 ## Unreleased
 
 - Per-incident detection scoring: `score --match incident` unions truth and predicted detections across the events of an incident, so an alert on any step of an attack counts as one hit, and reports incident recall; event mode stays the default, and the result and table now name the match mode in use.
+- HTTP sink options: a repeatable `--http-header`, `--http-format splunk-hec` and `elastic-bulk` envelopes with `--elastic-index`, and POST retries with backoff on server errors and connection failures.
 
 ## TL;DR
 

@@ -32,6 +32,8 @@ type genOpts struct {
 	outageMinutes            float64
 	format, out, layout      string
 	batch                    int
+	httpHeaders              headerList
+	httpFormat, elasticIndex string
 	labels                   string
 	seed                     int64
 	telemetry, cpuprofile    string
@@ -83,6 +85,9 @@ func newGenerate(env *Env) *Command {
 		{"out", "o", "PATH", "-", "`-` stdout, file.jsonl or file.jsonl.gz, a directory with --layout bucket, or an http(s):// URL"},
 		{"layout", "", "NAME", "jsonl", "jsonl, or bucket for the CloudTrail S3 and GCP log-export folder layouts"},
 		{"batch", "", "N", "500", "records per HTTP POST"},
+		{"http-header", "", "NAME=VALUE", "", "extra header on every POST when --out is an http(s):// URL, e.g. Authorization=Splunk 1234 (repeatable; Content-Type comes from --http-format)"},
+		{"http-format", "", "NAME", "raw", "HTTP body shape when --out is an http(s):// URL: raw NDJSON records, splunk-hec ({\"time\", \"event\"} per record) or elastic-bulk (an index action per record)"},
+		{"elastic-index", "", "NAME", "simple-events", "target index for --http-format elastic-bulk"},
 		{"labels", "", "PATH", "", "write ground-truth labels (JSONL) here, one per emitted event, same order"},
 		{"seed", "", "N", "1", "same seed and same arguments give byte-identical output; pin --end (--start with --rate); both default to now"},
 		{"telemetry", "", "PATH", "", "write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit"},
@@ -112,6 +117,9 @@ func newGenerate(env *Env) *Command {
 		fs.StringVar(&o.out, "o", "-", "")
 		fs.StringVar(&o.layout, "layout", "jsonl", "")
 		fs.IntVar(&o.batch, "batch", 500, "")
+		fs.Var(&o.httpHeaders, "http-header", "")
+		fs.StringVar(&o.httpFormat, "http-format", "raw", "")
+		fs.StringVar(&o.elasticIndex, "elastic-index", "simple-events", "")
 		fs.StringVar(&o.labels, "labels", "", "")
 		fs.Int64Var(&o.seed, "seed", 1, "")
 		fs.StringVar(&o.telemetry, "telemetry", "", "")
@@ -292,7 +300,10 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	var sink sinks.Sink
 	switch {
 	case isURL(o.out):
-		sink = sinks.NewHTTP(o.out, o.batch, nil)
+		if !slices.Contains(sinks.HTTPFormats, o.httpFormat) {
+			return &ExitError{Code: 2, Msg: "simple-events generate: --http-format must be one of: " + strings.Join(sinks.HTTPFormats, ", ")}
+		}
+		sink = sinks.NewHTTPFormat(o.out, o.batch, o.httpHeaders.kv, o.httpFormat, o.elasticIndex)
 	case o.layout == "bucket":
 		sink = sinks.NewBucket(o.out, o.seed, 0)
 	default:

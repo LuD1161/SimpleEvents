@@ -10,6 +10,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -83,6 +85,36 @@ func (g *gateList) Set(s string) error {
 		return err
 	}
 	*g = append(*g, v)
+	return nil
+}
+
+// headerList collects repeatable --http-header NAME=VALUE flags. Content-Type is rejected: it comes from the
+// chosen --http-format.
+type headerList struct{ kv map[string]string }
+
+func (h *headerList) String() string {
+	parts := make([]string, 0, len(h.kv))
+	for k, v := range h.kv {
+		parts = append(parts, k+"="+v)
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, ", ")
+}
+
+func (h *headerList) Get() any { return h.kv }
+
+func (h *headerList) Set(s string) error {
+	name, value, ok := strings.Cut(s, "=")
+	if !ok || name == "" || value == "" {
+		return errors.New("must be NAME=VALUE")
+	}
+	if strings.EqualFold(name, "Content-Type") {
+		return errors.New("Content-Type comes from --http-format")
+	}
+	if h.kv == nil {
+		h.kv = map[string]string{}
+	}
+	h.kv[name] = value
 	return nil
 }
 
@@ -175,11 +207,16 @@ func newReplay() *Command {
 	var rate float64
 	var out string
 	var batch int
+	var headers headerList
+	var httpFormat, elasticIndex string
 	var quiet bool
 	specs := []Spec{
 		{"rate", "", "N", "", "lines per second (default: as fast as possible)"},
 		{"out", "o", "PATH", "-", "`-` stdout, file.jsonl[.gz], or an http(s):// URL"},
 		{"batch", "", "N", "500", "lines per HTTP POST"},
+		{"http-header", "", "NAME=VALUE", "", "extra header on every POST when --out is an http(s):// URL, e.g. Authorization=ApiKey xyz (repeatable; Content-Type comes from --http-format)"},
+		{"http-format", "", "NAME", "raw", "HTTP body shape when --out is an http(s):// URL: raw NDJSON records, splunk-hec ({\"event\"} per line) or elastic-bulk (an index action per line)"},
+		{"elastic-index", "", "NAME", "simple-events", "target index for --http-format elastic-bulk"},
 		{"quiet", "q", "", "", "no summary line on stderr"},
 	}
 	return &Command{Name: "replay", Summary: "re-emit a JSONL(.gz) file byte for byte (poison lines included)", Usage: "replay FILE [flags]",
@@ -188,13 +225,19 @@ func newReplay() *Command {
 			fs.Float64Var(&rate, "rate", 0, "")
 			stringVar(fs, &out, specs[1])
 			fs.IntVar(&batch, "batch", 500, "")
-			boolVar(fs, &quiet, specs[3])
+			fs.Var(&headers, "http-header", "")
+			fs.StringVar(&httpFormat, "http-format", "raw", "")
+			fs.StringVar(&elasticIndex, "elastic-index", "simple-events", "")
+			boolVar(fs, &quiet, specs[6])
 		},
 		run: func(env *Env, pos []string) error {
 			if len(pos) != 1 {
 				return &ExitError{Code: 2, Msg: "simple-events replay: exactly one FILE is required"}
 			}
-			n, err := replay(env, pos[0], out, rate, batch)
+			if !slices.Contains(sinks.HTTPFormats, httpFormat) {
+				return &ExitError{Code: 2, Msg: "simple-events replay: --http-format must be one of: " + strings.Join(sinks.HTTPFormats, ", ")}
+			}
+			n, err := replay(env, pos[0], out, rate, batch, headers.kv, httpFormat, elasticIndex)
 			if err != nil {
 				return fail("replay: %v", err)
 			}
@@ -206,10 +249,10 @@ func newReplay() *Command {
 }
 
 // replay re-emits file line by line without parsing it, so invalid lines and a missing final newline survive.
-func replay(env *Env, file, out string, rate float64, batch int) (n int, err error) {
+func replay(env *Env, file, out string, rate float64, batch int, headers map[string]string, httpFormat, elasticIndex string) (n int, err error) {
 	var sink sinks.Sink
 	if isURL(out) {
-		sink = sinks.NewHTTP(out, batch, nil)
+		sink = sinks.NewHTTPFormat(out, batch, headers, httpFormat, elasticIndex)
 	} else if sink, err = sinks.NewJSONL(out, env.Stdout); err != nil {
 		return 0, err
 	}

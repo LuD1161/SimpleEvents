@@ -46,6 +46,9 @@ simple-events generate [flags]
 | `-o, --out PATH` | `-` | `-` stdout, file.jsonl or file.jsonl.gz, a directory with --layout bucket, or an http(s):// URL |
 | `--layout NAME` | `jsonl` | jsonl, or bucket for the CloudTrail S3 and GCP log-export folder layouts |
 | `--batch N` | `500` | records per HTTP POST |
+| `--http-header NAME=VALUE` | none | extra header on every POST when --out is an http(s):// URL, e.g. Authorization=Splunk 1234 (repeatable; Content-Type comes from --http-format) |
+| `--http-format NAME` | `raw` | HTTP body shape when --out is an http(s):// URL: raw NDJSON records, splunk-hec ({"time", "event"} per record) or elastic-bulk (an index action per record) |
+| `--elastic-index NAME` | `simple-events` | target index for --http-format elastic-bulk |
 | `--labels PATH` | none | write ground-truth labels (JSONL) here, one per emitted event, same order |
 | `--seed N` | `1` | same seed and same arguments give byte-identical output; pin --end (--start with --rate); both default to now |
 | `--telemetry PATH` | none | write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit |
@@ -67,6 +70,9 @@ simple-events replay FILE [flags]
 | `--rate N` | none | lines per second (default: as fast as possible) |
 | `-o, --out PATH` | `-` | `-` stdout, file.jsonl[.gz], or an http(s):// URL |
 | `--batch N` | `500` | lines per HTTP POST |
+| `--http-header NAME=VALUE` | none | extra header on every POST when --out is an http(s):// URL, e.g. Authorization=ApiKey xyz (repeatable; Content-Type comes from --http-format) |
+| `--http-format NAME` | `raw` | HTTP body shape when --out is an http(s):// URL: raw NDJSON records, splunk-hec ({"event"} per line) or elastic-bulk (an index action per line) |
+| `--elastic-index NAME` | `simple-events` | target index for --http-format elastic-bulk |
 | `-q, --quiet` | none | no summary line on stderr |
 
 ## scenarios

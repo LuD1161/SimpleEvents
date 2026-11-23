@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/LuD1161/SimpleEvents/internal/core"
 )
@@ -94,9 +96,13 @@ func TestHTTPBatches(t *testing.T) {
 		t.Fatalf("bytes %d", s.Bytes())
 	}
 	status = 500
+	saved := httpBackoff
+	httpBackoff = []time.Duration{0, 0, 0}
 	e := NewHTTP(srv.URL, 1, nil)
-	if err := e.Write(nil, 1); err == nil || !strings.Contains(err.Error(), "HTTP 500") {
-		t.Fatalf("want HTTP 500 error, got %v", err)
+	err := e.Write(nil, 1)
+	httpBackoff = saved
+	if err == nil || !strings.Contains(err.Error(), "HTTP 500") || !strings.Contains(err.Error(), "after 4 attempts") {
+		t.Fatalf("want HTTP 500 after the retry chain, got %v", err)
 	}
 	if err := NewHTTP("http://127.0.0.1:1/", 1, nil).Write(nil, 1); err == nil {
 		t.Fatal("connection failure must surface")
@@ -209,4 +215,103 @@ func TestBucketIsDeterministicAndRejectsUnknown(t *testing.T) {
 	if err := b.Close(); err == nil || errors.Is(err, io.EOF) {
 		t.Fatalf("want mkdir error, got %v", err)
 	}
+}
+
+func TestHTTPEnvelopeFormats(t *testing.T) {
+	var mu sync.Mutex
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, r.Header.Get("Content-Type")+"|"+string(b))
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	// splunk-hec: an event with a known time carries it; a replay's raw line wraps without one.
+	h := NewHTTPFormat(srv.URL, 2, nil, FormatSplunkHEC, "")
+	ev := &core.Ev{TS: 1700000000.5}
+	if err := h.Write(ev, map[string]int{"i": 0}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.WriteLine([]byte("{\"raw\":true}\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Close(); err != nil {
+		t.Fatal(err)
+	}
+	want := "application/json|" + `{"time":1700000000.5,"event":{"i":0}}` + "\n" + `{"event":{"raw":true}}` + "\n"
+	if len(bodies) != 1 || bodies[0] != want {
+		t.Fatalf("hec batch: %q", bodies)
+	}
+
+	// elastic-bulk: an index action line before every record, and the default index fills in when none is named.
+	e := NewHTTPFormat(srv.URL, 1, nil, FormatElasticBulk, "sec")
+	if e.index != "sec" || NewHTTPFormat(srv.URL, 1, nil, FormatElasticBulk, "").index != "simple-events" {
+		t.Fatal("elastic index default")
+	}
+	if err := e.Write(nil, map[string]int{"i": 0}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if bodies[1] != "application/x-ndjson|"+`{"index":{"_index":"sec"}}`+"\n"+`{"i":0}`+"\n" {
+		t.Fatalf("bulk batch: %q", bodies[1])
+	}
+}
+
+func TestHTTPRetriesTransientFailures(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		calls := 0
+		srv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			mu.Lock()
+			calls++
+			n := calls
+			mu.Unlock()
+			if n < 3 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+		}))
+		cl := srv.Client() // lazily starts the fake-net server and fills srv.URL
+		s := NewHTTP(srv.URL, 1, nil)
+		s.client = cl
+		if err := s.Write(nil, 1); err != nil {
+			t.Fatalf("two 503s then a 200 must deliver: %v", err)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if calls != 3 {
+			t.Fatalf("calls %d, want 3", calls)
+		}
+	})
+}
+
+func TestHTTPRetryPolicyStopsAtPermanent4xx(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		calls := 0
+		srv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			mu.Lock()
+			calls++
+			mu.Unlock()
+			w.WriteHeader(http.StatusBadRequest)
+		}))
+		cl := srv.Client() // lazily starts the fake-net server and fills srv.URL
+		s := NewHTTP(srv.URL, 1, nil)
+		s.client = cl
+		err := s.Write(nil, 1)
+		mu.Lock()
+		defer mu.Unlock()
+		if err == nil || calls != 1 || !strings.Contains(err.Error(), "HTTP 400") || strings.Contains(err.Error(), "after") {
+			t.Fatalf("calls %d err %v, want a single call and a permanent 400", calls, err)
+		}
+	})
 }

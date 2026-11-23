@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -562,5 +563,52 @@ func TestGenerateNoEvents(t *testing.T) {
 	}
 	if r := gen(t, "-n", "10", "--no-events", "-1", "--labels", off); r.code == 0 {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestHTTPSinkFlagsValidate(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "in.jsonl")
+	if err := os.WriteFile(f, []byte("{\"a\":1}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := gen(t, "-n", "300", "--scenarios", "none", "-o", "http://127.0.0.1:1/x", "--http-format", "bogus"); r.code != 2 || !strings.Contains(r.err, "--http-format must be one of") {
+		t.Fatalf("code %d err %q", r.code, r.err)
+	}
+	if r := gen(t, "-n", "300", "--scenarios", "none", "-o", "http://127.0.0.1:1/x", "--http-header", "nonsense"); r.code != 2 || !strings.Contains(r.err, "NAME=VALUE") {
+		t.Fatalf("code %d err %q", r.code, r.err)
+	}
+	if r := gen(t, "-n", "300", "--scenarios", "none", "-o", "http://127.0.0.1:1/x", "--http-header", "Content-Type=application/json"); r.code != 2 || !strings.Contains(r.err, "Content-Type") {
+		t.Fatalf("code %d err %q", r.code, r.err)
+	}
+	if r := run(t, "replay", f, "-o", "http://127.0.0.1:1/x", "--http-format", "bogus", "-q"); r.code != 2 || !strings.Contains(r.err, "--http-format must be one of") {
+		t.Fatalf("code %d err %q", r.code, r.err)
+	}
+}
+
+func TestReplaySplunkHECFormatEndsToEnd(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "in.jsonl")
+	if err := os.WriteFile(f, []byte("{\"a\":1}\n{\"a\":2}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var got, ct string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		got, ct = string(b), r.Header.Get("Content-Type")
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	if r := run(t, "replay", f, "-o", srv.URL, "--batch", "10", "--http-format", "splunk-hec", "-q"); r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	want := `{"event":{"a":1}}` + "\n" + `{"event":{"a":2}}` + "\n"
+	mu.Lock()
+	defer mu.Unlock()
+	if got != want || ct != "application/json" {
+		t.Fatalf("body %q ct %q", got, ct)
 	}
 }
