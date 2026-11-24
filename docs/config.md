@@ -62,9 +62,9 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `identities.ips_per_person` | integer | yes | `2` | Addresses in networks.people each person uses (home, office, phone), 1 to 16. A person uses one of them per UTC day, the same one in every source. |
 | `identities.ips_per_iam_user` | integer | yes | `1` | Addresses in networks.servers each long-lived IAM user calls from, 1 to 16. |
 | `mix` | mapping | yes | none | The default source mix, used when --sources is not given. Weights are relative. Sources whose section is left out are dropped. |
-| `mix.aws` | number | no | `0.7` | Weight of the aws source. Left out or 0, aws is opt-in (only with --sources). |
-| `mix.gcp` | number | no | `0.3` | Weight of the gcp source. Left out or 0, gcp is opt-in. |
-| `mix.okta` | number | no | `0` | Weight of the okta source. Left out or 0, okta is opt-in. |
+| `mix.aws` | number | no | `0.5` | Weight of the aws source. Left out or 0, aws is opt-in (only with --sources). |
+| `mix.gcp` | number | no | `0.25` | Weight of the gcp source. Left out or 0, gcp is opt-in. |
+| `mix.okta` | number | no | `0.25` | Weight of the okta source. Left out or 0, okta is opt-in. |
 | `mix.github` | number | no | `0` | Weight of the github source. Left out or 0, github is opt-in. |
 | `mix.workspace` | number | no | `0` | Weight of the workspace source. Left out or 0, workspace is opt-in. |
 | `delivery` | mapping | yes | none | How events are delivered; the generate flags of the same names override each key. |
@@ -321,9 +321,9 @@ identities:
 # name=weight in --sources. A source left out (or 0) is opt-in: it runs only when --sources names it.
 # A source whose section below is left out is dropped from the mix.
 mix:
-  aws: 0.7                         # the aws source (CloudTrail)
-  gcp: 0.3                         # the gcp source (Cloud Audit Logs)
-  okta: 0                          # the okta source: opt-in
+  aws: 0.5                         # the aws source (CloudTrail)
+  gcp: 0.25                        # the gcp source (Cloud Audit Logs)
+  okta: 0.25                       # the okta source (System Log)
   github: 0                        # the github source: opt-in
   workspace: 0                     # the workspace source: opt-in
 

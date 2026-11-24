@@ -108,9 +108,9 @@ identities:
 # name=weight in --sources. A source left out (or 0) is opt-in: it runs only when --sources names it.
 # A source whose section below is left out is dropped from the mix.
 mix:
-  aws: 0.7                         # the aws source (CloudTrail)
-  gcp: 0.3                         # the gcp source (Cloud Audit Logs)
-  okta: 0                          # the okta source: opt-in
+  aws: 0.5                         # the aws source (CloudTrail)
+  gcp: 0.25                        # the gcp source (Cloud Audit Logs)
+  okta: 0.25                       # the okta source (System Log)
   github: 0                        # the github source: opt-in
   workspace: 0                     # the workspace source: opt-in
 

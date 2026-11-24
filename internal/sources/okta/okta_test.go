@@ -27,7 +27,7 @@ func TestSourceContract(t *testing.T) {
 	var s core.Source = source{}
 	coretest.AssertSourcePlain(t, s)
 	if s.Name() != "okta" || s.Kind() != "okta.system_log" {
-		t.Fatal("identity or opt-in weight wrong")
+		t.Fatal("identity wrong")
 	}
 	for _, sc := range s.Scenarios() {
 		if sc.Source != Kind || len(sc.Detections) == 0 {

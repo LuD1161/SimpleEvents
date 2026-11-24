@@ -29,7 +29,7 @@ simple-events generate [flags]
 | Flag | Default | Description |
 |---|---|---|
 | `-n, --count N` | `100000` | events to generate, planted scenario events included; --duplicates re-deliveries and --poison records come on top. With the default --scenarios and --per-scenario, an N too small for every incident plants fewer (a note on stderr says so) |
-| `--sources MIX` | `aws=0.7,gcp=0.3` | sources and weights, name=weight pairs separated by commas (default: mix in the configuration). Available: aws, gcp, github, okta, workspace. Opt-in (not in the default mix): github, okta, workspace |
+| `--sources MIX` | `aws=0.5,gcp=0.25,okta=0.25` | sources and weights, name=weight pairs separated by commas (default: mix in the configuration). Available: aws, gcp, github, okta, workspace. Opt-in (not in the default mix): github, workspace |
 | `--scenarios LIST` | `all` | all, none, or comma-separated scenario names (see `simple-events scenarios`) |
 | `--per-scenario N` | `3` | incidents per scenario |
 | `--days D` | `7` | backfill window length in days, ending at --end |

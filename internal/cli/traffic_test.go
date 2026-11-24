@@ -27,9 +27,9 @@ func TestTrafficFromConfigIsDeterministic(t *testing.T) {
 // mix: and delivery: in the configuration set the defaults, and the flags still win.
 func TestMixAndDeliveryComeFromConfig(t *testing.T) {
 	path := writeConfig(t, func(s string) string {
-		s = strings.Replace(s, "  aws: 0.7 ", "  aws: 0   ", 1)
-		s = strings.Replace(s, "  gcp: 0.3 ", "  gcp: 0   ", 1)
-		s = strings.Replace(s, "  okta: 0   ", "  okta: 1   ", 1)
+		s = strings.Replace(s, "  aws: 0.5 ", "  aws: 0   ", 1)
+		s = strings.Replace(s, "  gcp: 0.25 ", "  gcp: 0    ", 1)
+		s = strings.Replace(s, "  okta: 0.25 ", "  okta: 1    ", 1)
 		return strings.Replace(s, "  late: 0.01 ", "  late: 0.5  ", 1)
 	})
 	count := func(extra ...string) (map[string]int, int) {

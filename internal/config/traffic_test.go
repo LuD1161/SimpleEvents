@@ -23,7 +23,7 @@ func TestShareGroupsMustSumToOne(t *testing.T) {
 		{"    session_hours: 8 ", "    session_hours: 24 ", "aws.baseline.session_hours: must be within [1, 12]"},
 		{"  profile: steady ", "  profile: bursty ", `delivery.profile: "bursty" is not one of steady, spiky, outage`},
 		{"  ips_per_person: 2 ", "  ips_per_person: 0 ", "identities.ips_per_person: must be within [1, 16], got 0"},
-		{"  aws: 0.7 ", "  aws: 0 ", ""}, // gcp alone still makes a mix
+		{"  aws: 0.5 ", "  aws: 0 ", ""}, // gcp and okta still make a mix
 	} {
 		_, err := Parse("test.yaml", []byte(edit(t, tc.old, tc.new)), Options{})
 		switch {
@@ -33,8 +33,9 @@ func TestShareGroupsMustSumToOne(t *testing.T) {
 			t.Errorf("%s: got %v, want %q", tc.new, err, tc.want)
 		}
 	}
-	noMix := edit(t, "  aws: 0.7 ", "  aws: 0 ")
-	noMix = strings.Replace(noMix, "  gcp: 0.3 ", "  gcp: 0 ", 1)
+	noMix := edit(t, "  aws: 0.5 ", "  aws: 0 ")
+	noMix = strings.Replace(noMix, "  gcp: 0.25 ", "  gcp: 0 ", 1)
+	noMix = strings.Replace(noMix, "  okta: 0.25 ", "  okta: 0 ", 1)
 	if msg := parseErr(t, noMix, Options{}); !strings.Contains(msg, "mix: needs a weight above 0") {
 		t.Fatalf("got %q", msg)
 	}

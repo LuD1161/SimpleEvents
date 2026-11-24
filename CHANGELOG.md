@@ -38,6 +38,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 - Toolchain moved to Go 1.27.4, with Dependabot for modules and actions.
 - README and diagrams reworked: planted-incident example, architecture and benchmarks, brand palette, logo header and badges.
 - Documentation, help text and comments no longer use em dashes.
+- Okta is in the default source mix (aws 0.5, gcp 0.25, okta 0.25); github and workspace stay opt-in. Seeded output of a run without `--sources` changes.
 
 ### Fixed
 
