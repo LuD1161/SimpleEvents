@@ -72,7 +72,7 @@ func writes(evs []core.Ev) []core.Ev {
 func TestSourceContract(t *testing.T) {
 	s := source{}
 	coretest.AssertSourcePlain(t, s)
-	if s.Name() != "aws" || s.Kind() != "aws.cloudtrail" || s.DefaultWeight() != 0.7 {
+	if s.Name() != "aws" || s.Kind() != "aws.cloudtrail" {
 		t.Fatal("identity of the source changed")
 	}
 	if _, ok := core.Default.ByName("aws"); !ok {

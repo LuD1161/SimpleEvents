@@ -49,7 +49,7 @@ func TestSourceContract(t *testing.T) {
 			}
 		}
 	}
-	if len(names) != 5 || s.Name() != "example" || s.DefaultWeight() != 0 {
+	if len(names) != 5 || s.Name() != "example" {
 		t.Fatal("scenarios", names)
 	}
 	if _, ok := core.Default.ByName("example"); !ok {

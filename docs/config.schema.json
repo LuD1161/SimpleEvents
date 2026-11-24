@@ -30,6 +30,100 @@
           },
           "type": "array"
         },
+        "baseline": {
+          "additionalProperties": false,
+          "description": "Shares that shape everyday CloudTrail traffic.",
+          "properties": {
+            "access_denied": {
+              "description": "Share of reads that fail with AccessDenied, in [0, 1].",
+              "type": "number"
+            },
+            "ci_session_reuse": {
+              "description": "Chance that a CI call reuses a live CI session instead of starting one (AssumeRoleWithWebIdentity), in [0, 1].",
+              "type": "number"
+            },
+            "events": {
+              "additionalProperties": false,
+              "description": "What an event is. Shares that must sum to 1.",
+              "properties": {
+                "autoscaling": {
+                  "description": "Auto Scaling launching an instance (RunInstances by the service-linked role).",
+                  "type": "number"
+                },
+                "ci_changes": {
+                  "description": "Planned changes by CI (Terraform) to resources managed in Terraform.",
+                  "type": "number"
+                },
+                "cli_changes": {
+                  "description": "Changes by a person from the CLI to resources not managed in Terraform (ClickOps).",
+                  "type": "number"
+                },
+                "console_logins": {
+                  "description": "Console sign-ins through IAM Identity Center.",
+                  "type": "number"
+                },
+                "reads": {
+                  "description": "Read-only API calls (real CloudTrail is read-heavy).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "reads",
+                "ci_changes",
+                "cli_changes",
+                "console_logins",
+                "autoscaling"
+              ],
+              "type": "object"
+            },
+            "prod_share": {
+              "description": "Share of events in the prod account; the rest go to staging. In [0, 1].",
+              "type": "number"
+            },
+            "readers": {
+              "additionalProperties": false,
+              "description": "Who makes a read. Shares that must sum to 1.",
+              "properties": {
+                "ci": {
+                  "description": "CI sessions.",
+                  "type": "number"
+                },
+                "iam_users": {
+                  "description": "The long-lived IAM user owned by an active person (a script with an access key).",
+                  "type": "number"
+                },
+                "people": {
+                  "description": "People through IAM Identity Center.",
+                  "type": "number"
+                },
+                "services": {
+                  "description": "AWS services acting for the account.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "services",
+                "people",
+                "ci",
+                "iam_users"
+              ],
+              "type": "object"
+            },
+            "session_hours": {
+              "description": "How long a person's IAM Identity Center session keeps its access key, in hours (AWS allows 1 to 12).",
+              "type": "number"
+            }
+          },
+          "required": [
+            "prod_share",
+            "session_hours",
+            "events",
+            "readers",
+            "access_denied",
+            "ci_session_reuse"
+          ],
+          "type": "object"
+        },
         "ci_role": {
           "description": "Role CI assumes through GitHub OIDC.",
           "type": "string"
@@ -297,7 +391,8 @@
         "ci_role",
         "remediation_role",
         "iam_users",
-        "resources"
+        "resources",
+        "baseline"
       ],
       "type": "object"
     },
@@ -375,10 +470,108 @@
       ],
       "type": "object"
     },
+    "delivery": {
+      "additionalProperties": false,
+      "description": "How events are delivered; the generate flags of the same names override each key.",
+      "properties": {
+        "duplicates": {
+          "description": "Share of events delivered twice, in [0, 1]. --duplicates overrides.",
+          "type": "number"
+        },
+        "late": {
+          "description": "Share of events delivered 1 to 15 minutes late, in [0, 1]. --late overrides.",
+          "type": "number"
+        },
+        "outage_minutes": {
+          "description": "Outage length in minutes for the outage profile, > 0. --outage-minutes overrides.",
+          "type": "number"
+        },
+        "profile": {
+          "description": "Delivery profile: steady, spiky (3 to 5 bursts at 10 to 50 times the rate) or outage (no deliveries for outage_minutes, then the backlog floods out). --profile overrides.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "late",
+        "duplicates",
+        "profile",
+        "outage_minutes"
+      ],
+      "type": "object"
+    },
     "gcp": {
       "additionalProperties": false,
       "description": "GCP Cloud Audit Logs. Left out, the gcp source is unavailable.",
       "properties": {
+        "baseline": {
+          "additionalProperties": false,
+          "description": "Shares that shape everyday Cloud Audit Logs traffic.",
+          "properties": {
+            "events": {
+              "additionalProperties": false,
+              "description": "What an event is. Shares that must sum to 1.",
+              "properties": {
+                "ci_changes": {
+                  "description": "Planned changes by CI (Terraform through workload identity) to managed resources.",
+                  "type": "number"
+                },
+                "reads": {
+                  "description": "Data access reads.",
+                  "type": "number"
+                },
+                "user_changes": {
+                  "description": "Changes by a person with gcloud to resources not managed in Terraform.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "reads",
+                "ci_changes",
+                "user_changes"
+              ],
+              "type": "object"
+            },
+            "permission_denied": {
+              "description": "Share of reads that are denied, in [0, 1].",
+              "type": "number"
+            },
+            "prod_share": {
+              "description": "Share of events in the prod project; the rest go to staging. In [0, 1].",
+              "type": "number"
+            },
+            "readers": {
+              "additionalProperties": false,
+              "description": "Who makes a read. Shares that must sum to 1.",
+              "properties": {
+                "ci": {
+                  "description": "CI through workload identity.",
+                  "type": "number"
+                },
+                "people": {
+                  "description": "People with gcloud.",
+                  "type": "number"
+                },
+                "service_agents": {
+                  "description": "Google-managed service agents of the project.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "service_agents",
+                "people",
+                "ci"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "prod_share",
+            "events",
+            "readers",
+            "permission_denied"
+          ],
+          "type": "object"
+        },
         "projects": {
           "description": "Projects. Envs prod and staging are both required.",
           "items": {
@@ -559,7 +752,8 @@
         "projects",
         "regions",
         "workload_identity_pool",
-        "resources"
+        "resources",
+        "baseline"
       ],
       "type": "object"
     },
@@ -567,6 +761,80 @@
       "additionalProperties": false,
       "description": "GitHub audit log. Left out, the github source is unavailable.",
       "properties": {
+        "baseline": {
+          "additionalProperties": false,
+          "description": "Shares that shape everyday audit log traffic.",
+          "properties": {
+            "actions": {
+              "additionalProperties": false,
+              "description": "Which everyday action. Shares that must sum to 1.",
+              "properties": {
+                "org_invite_member": {
+                  "description": "org.invite_member.",
+                  "type": "number"
+                },
+                "repo_add_member": {
+                  "description": "repo.add_member.",
+                  "type": "number"
+                },
+                "repo_create": {
+                  "description": "repo.create.",
+                  "type": "number"
+                },
+                "team_add_member": {
+                  "description": "team.add_member.",
+                  "type": "number"
+                },
+                "team_create": {
+                  "description": "team.create.",
+                  "type": "number"
+                },
+                "token_requests": {
+                  "description": "personal_access_token.request_created.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "team_add_member",
+                "repo_add_member",
+                "org_invite_member",
+                "repo_create",
+                "team_create",
+                "token_requests"
+              ],
+              "type": "object"
+            },
+            "actors": {
+              "additionalProperties": false,
+              "description": "Who acts. Shares that must sum to 1.",
+              "properties": {
+                "ci": {
+                  "description": "github-actions[bot] in a repository.",
+                  "type": "number"
+                },
+                "people": {
+                  "description": "People of the company.",
+                  "type": "number"
+                },
+                "platform": {
+                  "description": "The platform's own remediation app.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "people",
+                "ci",
+                "platform"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "actors",
+            "actions"
+          ],
+          "type": "object"
+        },
         "org": {
           "description": "The GitHub organization.",
           "type": "string"
@@ -581,7 +849,27 @@
       },
       "required": [
         "org",
-        "repos"
+        "repos",
+        "baseline"
+      ],
+      "type": "object"
+    },
+    "identities": {
+      "additionalProperties": false,
+      "description": "How stable the addresses of baseline traffic are; scenario events always use fresh ones.",
+      "properties": {
+        "ips_per_iam_user": {
+          "description": "Addresses in networks.servers each long-lived IAM user calls from, 1 to 16.",
+          "type": "integer"
+        },
+        "ips_per_person": {
+          "description": "Addresses in networks.people each person uses (home, office, phone), 1 to 16. A person uses one of them per UTC day, the same one in every source.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ips_per_person",
+        "ips_per_iam_user"
       ],
       "type": "object"
     },
@@ -632,6 +920,34 @@
       },
       "type": "array"
     },
+    "mix": {
+      "additionalProperties": false,
+      "description": "The default source mix, used when --sources is not given. Weights are relative. Sources whose section is left out are dropped.",
+      "properties": {
+        "aws": {
+          "description": "Weight of the aws source. Left out or 0, aws is opt-in (only with --sources).",
+          "type": "number"
+        },
+        "gcp": {
+          "description": "Weight of the gcp source. Left out or 0, gcp is opt-in.",
+          "type": "number"
+        },
+        "github": {
+          "description": "Weight of the github source. Left out or 0, github is opt-in.",
+          "type": "number"
+        },
+        "okta": {
+          "description": "Weight of the okta source. Left out or 0, okta is opt-in.",
+          "type": "number"
+        },
+        "workspace": {
+          "description": "Weight of the workspace source. Left out or 0, workspace is opt-in.",
+          "type": "number"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
     "networks": {
       "additionalProperties": false,
       "description": "Address ranges events come from (IPv4 CIDR, /30 or larger).",
@@ -675,6 +991,60 @@
       "additionalProperties": false,
       "description": "Okta System Log. Left out, the okta source is unavailable.",
       "properties": {
+        "baseline": {
+          "additionalProperties": false,
+          "description": "Shares that shape everyday System Log traffic.",
+          "properties": {
+            "events": {
+              "additionalProperties": false,
+              "description": "What an event is. Shares that must sum to 1.",
+              "properties": {
+                "app_sso": {
+                  "description": "Single sign-on into an application (user.authentication.sso).",
+                  "type": "number"
+                },
+                "failed_sign_ins": {
+                  "description": "Sign-ins that fail with invalid credentials.",
+                  "type": "number"
+                },
+                "oauth_tokens": {
+                  "description": "OAuth 2 token grants (app.oauth2.token.grant.*).",
+                  "type": "number"
+                },
+                "policy_evaluations": {
+                  "description": "Sign-on policy evaluations (policy.evaluate_sign_on).",
+                  "type": "number"
+                },
+                "sign_ins": {
+                  "description": "Successful sign-ins (user.session.start).",
+                  "type": "number"
+                },
+                "sign_outs": {
+                  "description": "Sign-outs (user.session.end).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "sign_ins",
+                "failed_sign_ins",
+                "app_sso",
+                "oauth_tokens",
+                "policy_evaluations",
+                "sign_outs"
+              ],
+              "type": "object"
+            },
+            "new_geo_challenge": {
+              "description": "Share of sign-on policy evaluations that see a new location and device and ask for a second factor, in [0, 1].",
+              "type": "number"
+            }
+          },
+          "required": [
+            "events",
+            "new_geo_challenge"
+          ],
+          "type": "object"
+        },
         "far_locations": {
           "description": "Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify.",
           "items": {
@@ -694,7 +1064,8 @@
       "required": [
         "org",
         "far_locations",
-        "min_travel_km"
+        "min_travel_km",
+        "baseline"
       ],
       "type": "object"
     },
@@ -742,13 +1113,43 @@
       "additionalProperties": false,
       "description": "Google Workspace audit. Left out, the workspace source is unavailable.",
       "properties": {
+        "baseline": {
+          "additionalProperties": false,
+          "description": "Shares that shape everyday Workspace audit traffic.",
+          "properties": {
+            "events": {
+              "additionalProperties": false,
+              "description": "What an event is. Shares that must sum to 1.",
+              "properties": {
+                "admin_changes": {
+                  "description": "Routine admin console changes by the security team.",
+                  "type": "number"
+                },
+                "logins": {
+                  "description": "Successful sign-ins by people.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "logins",
+                "admin_changes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "events"
+          ],
+          "type": "object"
+        },
         "customer_id": {
           "description": "The Workspace customer id carried in every record.",
           "type": "string"
         }
       },
       "required": [
-        "customer_id"
+        "customer_id",
+        "baseline"
       ],
       "type": "object"
     }
@@ -759,7 +1160,10 @@
     "people",
     "networks",
     "locations",
-    "ci_repos"
+    "ci_repos",
+    "identities",
+    "mix",
+    "delivery"
   ],
   "title": "SimpleEvents configuration",
   "type": "object"

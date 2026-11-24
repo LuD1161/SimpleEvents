@@ -27,7 +27,7 @@ func baselines(seed int64, n int) []core.Ev {
 func TestSourceContract(t *testing.T) {
 	var s core.Source = source{}
 	coretest.AssertSourcePlain(t, s)
-	if s.Name() != "workspace" || s.Kind() != "google.workspace" || s.DefaultWeight() != 0 {
+	if s.Name() != "workspace" || s.Kind() != "google.workspace" {
 		t.Fatal("identity or opt-in weight wrong")
 	}
 	if _, ok := core.Default.ByName("workspace"); !ok {

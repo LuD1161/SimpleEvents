@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/LuD1161/SimpleEvents/internal/config"
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/engine"
 	"github.com/LuD1161/SimpleEvents/internal/sinks"
@@ -40,14 +41,16 @@ type genOpts struct {
 	quiet                    bool
 	config                   string
 	allowReal                bool
-	sourcesSet               func() bool // whether --sources was given; the default mix depends on the config
+	// set reports whether a flag was given; --sources and the delivery flags default to the configuration in effect
+	set func(name string) bool
 }
 
-func defaultMix(env *Env) string {
+// defaultMix is the configuration's mix (mix:) over the sources available in reg, as a --sources value.
+func defaultMix(reg *core.Registry, m config.Mix) string {
 	var parts []string
-	for _, s := range env.Registry.Sources() {
-		if w := s.DefaultWeight(); w > 0 {
-			parts = append(parts, s.Name()+"="+strconv.FormatFloat(w, 'g', -1, 64))
+	for _, nw := range m.Weights() {
+		if _, ok := reg.ByName(nw.Name); ok && nw.Weight > 0 {
+			parts = append(parts, nw.Name+"="+strconv.FormatFloat(nw.Weight, 'g', -1, 64))
 		}
 	}
 	return strings.Join(parts, ",")
@@ -55,14 +58,18 @@ func defaultMix(env *Env) string {
 
 func newGenerate(env *Env) *Command {
 	o := &genOpts{}
-	mix := defaultMix(env)
+	def := config.Default()
+	mix := defaultMix(env.Registry, def.Mix)
 	optIn := []string{}
 	for _, s := range env.Registry.Sources() {
-		if s.DefaultWeight() == 0 {
+		if !strings.Contains(","+mix, ","+s.Name()+"=") {
 			optIn = append(optIn, s.Name())
 		}
 	}
-	srcHelp := "sources and weights, name=weight pairs separated by commas. Available: " + strings.Join(env.Registry.Names(), ", ")
+	d := def.Delivery
+	ff := func(f float64) string { return strconv.FormatFloat(f, 'g', -1, 64) }
+	fromConfig := func(key string) string { return " (default: " + key + " in the configuration)" }
+	srcHelp := "sources and weights, name=weight pairs separated by commas (default: mix in the configuration). Available: " + strings.Join(env.Registry.Names(), ", ")
 	if len(optIn) > 0 {
 		srcHelp += ". Opt-in (not in the default mix): " + strings.Join(optIn, ", ")
 	}
@@ -75,12 +82,12 @@ func newGenerate(env *Env) *Command {
 		{"start", "", "TIME", "", "window start: RFC 3339 time (2026-11-01T00:00:00Z), a date, or `now`"},
 		{"end", "", "TIME", "now", "window end, same formats as --start"},
 		{"rate", "", "N", "", "stream live at N events/second instead of backfilling"},
-		{"duplicates", "", "F", "0.001", "fraction of events delivered twice"},
-		{"late", "", "F", "0.01", "fraction of events delivered 1-15 minutes late"},
+		{"duplicates", "", "F", ff(d.Duplicates), "fraction of events delivered twice" + fromConfig("delivery.duplicates")},
+		{"late", "", "F", ff(d.Late), "fraction of events delivered 1-15 minutes late" + fromConfig("delivery.late")},
 		{"poison", "", "RATE", "0", "extra labelled poison records per good event, e.g. 0.01 (0 = none)"},
 		{"no-events", "", "RATE", "0", "extra label-only records per emitted event for real changes that leave no audit record, e.g. 0.01 (0 = none). They appear in --labels only, never in the output; needs --labels. See README: Changes with no event"},
-		{"profile", "", "NAME", "steady", "delivery profile: steady, spiky (3-5 bursts at 10-50x rate) or outage (no deliveries for --outage-minutes, then the backlog floods out)"},
-		{"outage-minutes", "", "M", "10", "outage length for --profile outage"},
+		{"profile", "", "NAME", d.Profile, "delivery profile: steady, spiky (3-5 bursts at 10-50x rate) or outage (no deliveries for --outage-minutes, then the backlog floods out)" + fromConfig("delivery.profile")},
+		{"outage-minutes", "", "M", ff(d.OutageMinutes), "outage length for --profile outage" + fromConfig("delivery.outage_minutes")},
 		{"format", "", "NAME", "raw", "record shape for sources that offer several: raw, eventbridge or lookup (AWS)"},
 		{"out", "o", "PATH", "-", "`-` stdout, file.jsonl or file.jsonl.gz, a directory with --layout bucket, or an http(s):// URL"},
 		{"layout", "", "NAME", "jsonl", "jsonl, or bucket for the CloudTrail S3 and GCP log-export folder layouts"},
@@ -106,12 +113,12 @@ func newGenerate(env *Env) *Command {
 		fs.StringVar(&o.start, "start", "", "")
 		fs.StringVar(&o.end, "end", "", "")
 		fs.Float64Var(&o.rate, "rate", 0, "")
-		fs.Float64Var(&o.duplicates, "duplicates", 0.001, "")
-		fs.Float64Var(&o.late, "late", 0.01, "")
+		fs.Float64Var(&o.duplicates, "duplicates", d.Duplicates, "")
+		fs.Float64Var(&o.late, "late", d.Late, "")
 		fs.Float64Var(&o.poison, "poison", 0, "")
 		fs.Float64Var(&o.noEvents, "no-events", 0, "")
-		fs.StringVar(&o.profile, "profile", "steady", "")
-		fs.Float64Var(&o.outageMinutes, "outage-minutes", 10, "")
+		fs.StringVar(&o.profile, "profile", d.Profile, "")
+		fs.Float64Var(&o.outageMinutes, "outage-minutes", d.OutageMinutes, "")
 		fs.StringVar(&o.format, "format", "raw", "")
 		fs.StringVar(&o.out, "out", "-", "")
 		fs.StringVar(&o.out, "o", "-", "")
@@ -128,7 +135,7 @@ func newGenerate(env *Env) *Command {
 		fs.BoolVar(&o.quiet, "q", false, "")
 		fs.StringVar(&o.config, "config", "", "")
 		fs.BoolVar(&o.allowReal, "allow-real-values", false, "")
-		o.sourcesSet = func() bool { return isSet(fs, "sources") }
+		o.set = func(name string) bool { return isSet(fs, name) }
 		c.captureArgs = func() map[string]any {
 			m := map[string]any{}
 			fs.VisitAll(func(f *flag.Flag) {
@@ -256,8 +263,25 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	// Only the sources the configuration provides for are available; the default mix follows.
 	cenv := *env
 	cenv.Registry = env.Registry.For(w)
-	if o.sourcesSet == nil || !o.sourcesSet() {
-		o.sources = defaultMix(&cenv)
+	given := func(name string) bool { return o.set != nil && o.set(name) }
+	// Delivery flags that were not given take their values from the configuration in effect.
+	if !given("late") {
+		o.late = w.Delivery.Late
+	}
+	if !given("duplicates") {
+		o.duplicates = w.Delivery.Duplicates
+	}
+	if !given("profile") {
+		o.profile = w.Delivery.Profile
+	}
+	if !given("outage-minutes") {
+		o.outageMinutes = w.Delivery.OutageMinutes
+	}
+	// The telemetry records the values in effect, not the flag defaults.
+	args["late"], args["duplicates"], args["profile"], args["outage-minutes"] = o.late, o.duplicates, o.profile, o.outageMinutes
+	if !given("sources") {
+		o.sources = defaultMix(cenv.Registry, w.Mix)
+		args["sources"] = o.sources
 	} else {
 		for _, part := range strings.Split(o.sources, ",") {
 			name, _, _ := strings.Cut(strings.TrimSpace(part), "=")

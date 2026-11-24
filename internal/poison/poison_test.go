@@ -22,7 +22,6 @@ type stub struct{ kind string }
 
 func (s stub) Name() string                    { return strings.Split(s.kind, ".")[0] }
 func (s stub) Kind() string                    { return s.kind }
-func (stub) DefaultWeight() float64            { return 0 }
 func (stub) Scenarios() []core.Scenario        { return nil }
 func (stub) Retime(*core.Ev, float64, float64) {}
 func (s stub) Baseline(_ *core.Ctx, ts float64) core.Ev {

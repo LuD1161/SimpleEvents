@@ -4,6 +4,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+- The configuration now shapes the traffic too: the default source mix (`mix`), delivery defaults (`delivery`, still overridden by the flags), and every share behind each source's baseline (`<source>.baseline`), validated so share groups sum to 1. Baseline identities are stable: a person uses a few addresses (`identities.ips_per_person`, one per day in every source), an IAM user keeps one access key for the run, and an IAM Identity Center session keeps its key for `aws.baseline.session_hours`; scenario events keep fresh ones. Seeded output changes.
 - Per-incident detection scoring: `score --match incident` unions truth and predicted detections across the events of an incident, so an alert on any step of an attack counts as one hit, and reports incident recall; event mode stays the default, and the result and table now name the match mode in use.
 - HTTP sink options: a repeatable `--http-header`, `--http-format splunk-hec` and `elastic-bulk` envelopes with `--elastic-index`, and POST retries with backoff on server errors and connection failures.
 

@@ -3,11 +3,16 @@
 package core
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"net/netip"
+	"strconv"
 	"time"
 
+	"github.com/LuD1161/SimpleEvents/internal/config"
 	"github.com/LuD1161/SimpleEvents/internal/world"
 )
 
@@ -47,7 +52,52 @@ func (c *Ctx) Derive(stream uint64) *Ctx {
 // IP does for the same block.
 func (c *Ctx) IPIn(p netip.Prefix) string {
 	size := uint32(1) << (32 - p.Bits())
-	off := 1 + uint32(c.RNG.IntN(int(size-2)))
+	return hostAt(p, 1+uint32(c.RNG.IntN(int(size-2))))
+}
+
+// Stable returns a number derived only from the run seed and parts. The same seed and parts always give the
+// same number, and drawing it does not move the RNG, so stable identities (a person's addresses, an IAM user's
+// access key) stay the same however much other traffic is generated around them.
+func (c *Ctx) Stable(parts ...string) uint64 {
+	h := sha256.New()
+	var b [8]byte
+	binary.BigEndian.PutUint64(b[:], uint64(c.Seed))
+	h.Write(b[:])
+	for _, p := range parts {
+		h.Write([]byte(p))
+		h.Write([]byte{0})
+	}
+	return binary.BigEndian.Uint64(h.Sum(nil))
+}
+
+// StableB32 returns n base32 characters (n <= 12) derived from the seed and parts, like Stable.
+func (c *Ctx) StableB32(n int, parts ...string) string {
+	v := c.Stable(parts...)
+	out := make([]byte, n)
+	for i := range out {
+		out[i] = b32[v&31]
+		v >>= 5
+	}
+	return string(out)
+}
+
+// StableIPIn returns a host address in p derived from the seed and parts, like Stable.
+func (c *Ctx) StableIPIn(p netip.Prefix, parts ...string) string {
+	size := uint64(1) << (32 - p.Bits())
+	return hostAt(p, 1+uint32(c.Stable(parts...)%(size-2)))
+}
+
+// HomeIP is the address person p uses at ts in baseline traffic: one of identities.ips_per_person addresses in
+// networks.people, the same one all UTC day and in every source.
+func HomeIP(c *Ctx, p world.Person, ts float64) string {
+	n := uint64(max(1, c.World.Identities.PersonIPs))
+	day := strconv.FormatInt(int64(math.Floor(ts/86400)), 10)
+	i := c.Stable("home-ip-day", p.Handle, day) % n
+	return c.StableIPIn(c.World.Net.People, "home-ip", p.Handle, strconv.FormatUint(i, 10))
+}
+
+// hostAt is the address off hosts above the network address of p.
+func hostAt(p netip.Prefix, off uint32) string {
 	b := p.Addr().As4()
 	n := (uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])) + off
 	return netip.AddrFrom4([4]byte{byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)}).String()
@@ -135,3 +185,7 @@ func ParseISO(s string) (float64, error) {
 // PersonAt picks an active person to act at ts, weighted by who is inside their local working hours then.
 // Baseline traffic uses it so each person is busiest in their own daytime.
 func PersonAt(c *Ctx, ts float64) world.Person { return c.World.PersonAt(ts, c.Float()) }
+
+// Choose draws one uniform number and returns the index of the share it falls in; shares are laid end to end
+// from 0 (config.Choose). Baseline generators use it for the share groups of the configuration.
+func Choose(c *Ctx, shares ...float64) int { return config.Choose(c.Float(), shares...) }

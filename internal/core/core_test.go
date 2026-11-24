@@ -137,7 +137,6 @@ type fakeSource struct{ name, kind string }
 
 func (f fakeSource) Name() string                 { return f.name }
 func (f fakeSource) Kind() string                 { return f.kind }
-func (f fakeSource) DefaultWeight() float64       { return 0 }
 func (f fakeSource) Baseline(*Ctx, float64) Ev    { return Ev{} }
 func (f fakeSource) Retime(*Ev, float64, float64) {}
 func (f fakeSource) Scenarios() []Scenario {

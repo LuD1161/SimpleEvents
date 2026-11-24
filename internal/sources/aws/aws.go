@@ -23,9 +23,8 @@ type source struct{}
 
 func init() { core.Default.Register(source{}) }
 
-func (source) Name() string           { return "aws" }
-func (source) Kind() string           { return Kind }
-func (source) DefaultWeight() float64 { return 0.7 }
+func (source) Name() string { return "aws" }
+func (source) Kind() string { return Kind }
 
 // Available: the source needs the aws section of the configuration.
 func (source) Available(w *world.World) bool { return w.HasAWS }

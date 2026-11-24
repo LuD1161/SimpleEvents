@@ -135,6 +135,7 @@ func (v *validator) validate() {
 			v.addf("people", "the okta and workspace sources need at least one active person in team security (their admins)")
 		}
 	}
+	v.validateTraffic()
 	if c.Okta != nil && !v.hasActive(func(p Person) bool { return p.Team != "security" }) {
 		v.addf("people", "the okta source needs at least one active person outside team security")
 	}

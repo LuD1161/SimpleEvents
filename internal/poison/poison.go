@@ -256,16 +256,17 @@ func oversizedFn(c *core.Ctx, _ *core.Registry, e *core.Ev, rec map[string]any) 
 	return rec, "oversized_request"
 }
 
+// sameID replays a record with the same id but a changed body, from networks.far_away.
 func sameID(c *core.Ctx, _ *core.Registry, e *core.Ev, rec map[string]any) (any, string) {
 	switch e.Source {
 	case kindOkta:
-		sub(rec, "client")["ipAddress"] = c.IP("198.51.100")
+		sub(rec, "client")["ipAddress"] = c.IPIn(c.World.Net.FarAway)
 		rec["displayMessage"] = "mutated replay"
 	case kindAWS:
-		rec["sourceIPAddress"], rec["userAgent"] = c.IP("198.51.100"), "mutated-replay/1.0"
+		rec["sourceIPAddress"], rec["userAgent"] = c.IPIn(c.World.Net.FarAway), "mutated-replay/1.0"
 	case kindGCP:
 		pp := sub(rec, "protoPayload")
-		sub(pp, "requestMetadata")["callerIp"] = c.IP("198.51.100")
+		sub(pp, "requestMetadata")["callerIp"] = c.IPIn(c.World.Net.FarAway)
 		m, _ := pp["methodName"].(string)
 		pp["methodName"] = m + ".mutated"
 	default: // unknown source: change something without assuming its shape

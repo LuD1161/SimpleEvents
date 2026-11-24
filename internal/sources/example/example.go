@@ -18,9 +18,6 @@ func init() { core.Default.Register(source{}) }
 func (source) Name() string { return "example" }
 func (source) Kind() string { return Kind }
 
-// DefaultWeight is 0: the example is a test fixture and is not linked into the binary (see internal/sources/all).
-func (source) DefaultWeight() float64 { return 0 }
-
 // Available: the example writes to S3 buckets, so it needs the aws section of the configuration.
 func (source) Available(w *world.World) bool { return w.HasAWS }
 

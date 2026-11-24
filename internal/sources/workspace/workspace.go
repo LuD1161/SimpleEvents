@@ -35,9 +35,8 @@ type source struct{}
 
 func init() { core.Default.Register(source{}) }
 
-func (source) Name() string           { return "workspace" }
-func (source) Kind() string           { return Kind }
-func (source) DefaultWeight() float64 { return 0 }
+func (source) Name() string { return "workspace" }
+func (source) Kind() string { return Kind }
 
 // Available: the source needs the workspace section of the configuration.
 func (source) Available(w *world.World) bool { return w.HasWorkspace }
@@ -53,9 +52,18 @@ func (a actor) profileID() string {
 	return strconv.FormatUint(profileIDBase+n%10_000_000_000, 10)
 }
 
+// person is p acting from a fresh address in networks.people: what scenarios use.
 func person(c *core.Ctx, p world.Person) actor {
-	return actor{email: p.Email(), ip: c.IPIn(c.World.Net.People),
-		attr: core.Attribution{Kind: "person", Value: p.Email(), Confidence: "high"}}
+	return personAt(p, c.IPIn(c.World.Net.People))
+}
+
+// baselinePerson is p acting from their address of the day (core.HomeIP): everyday traffic.
+func baselinePerson(c *core.Ctx, ts float64, p world.Person) actor {
+	return personAt(p, core.HomeIP(c, p, ts))
+}
+
+func personAt(p world.Person, ip string) actor {
+	return actor{email: p.Email(), ip: ip, attr: core.Attribution{Kind: "person", Value: p.Email(), Confidence: "high"}}
 }
 
 func param(name, value string) *reports.ActivityEventsParameters {
@@ -107,10 +115,12 @@ func loginEvent(c *core.Ctx, ts float64, a actor, name string, o opts) core.Ev {
 	return ev(c, ts, a, "login", evts, o)
 }
 
+// Baseline is one everyday activity record, shaped by workspace.baseline in the configuration.
 func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 	w := c.World
-	if c.Float() < 0.9 {
-		return loginEvent(c, ts, person(c, core.PersonAt(c, ts)), "login_success", opts{})
+	e := w.WorkspaceBaseline.Events
+	if core.Choose(c, e.Logins, e.AdminChanges) == 0 {
+		return loginEvent(c, ts, baselinePerson(c, ts, core.PersonAt(c, ts)), "login_success", opts{})
 	}
 	// Routine admin-console changes made by the security team.
 	var sec []world.Person
@@ -119,7 +129,7 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 			sec = append(sec, p)
 		}
 	}
-	admin := person(c, core.Pick(c, sec))
+	admin := baselinePerson(c, ts, core.Pick(c, sec))
 	var name, etype string
 	var p *reports.ActivityEventsParameters
 	switch c.Intn(3) {

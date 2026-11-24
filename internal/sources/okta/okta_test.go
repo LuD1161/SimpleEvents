@@ -26,7 +26,7 @@ func gen(c *core.Ctx, n int) []core.Ev {
 func TestSourceContract(t *testing.T) {
 	var s core.Source = source{}
 	coretest.AssertSourcePlain(t, s)
-	if s.Name() != "okta" || s.Kind() != "okta.system_log" || s.DefaultWeight() != 0 {
+	if s.Name() != "okta" || s.Kind() != "okta.system_log" {
 		t.Fatal("identity or opt-in weight wrong")
 	}
 	for _, sc := range s.Scenarios() {
@@ -80,11 +80,11 @@ func TestSpecConformance(t *testing.T) {
 
 // Sessions: every event of one sign-in shares externalSessionId and rootSessionId (the spec says future
 // events of a sign-in share the id; the example carries the same value in both), a baseline person keeps one
-// id across events, and the events of a scenario share the session they belong to.
+// id across the events of a day, and the events of a scenario share the session they belong to.
 func TestSessionCorrelation(t *testing.T) {
 	c := core.NewCtx(6)
 	p := c.World.ActivePeople[0]
-	s := home(c, p)
+	s := home(c, p, t0)
 	ids := map[string]bool{}
 	for i := 0; i < 5; i++ {
 		e := sessionStart(c, t0+float64(i), p, opts{sess: &s})
@@ -199,7 +199,7 @@ func TestAttributionShapes(t *testing.T) {
 func TestRetimeAndSession(t *testing.T) {
 	c := core.NewCtx(3)
 	p := c.World.ActivePeople[0]
-	s := home(c, p)
+	s := home(c, p, t0)
 	e := sessionStart(c, t0, p, opts{sess: &s})
 	r := e.Record.(map[string]any)
 	if r["published"] != core.ISOMillis(t0) {

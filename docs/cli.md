@@ -29,19 +29,19 @@ simple-events generate [flags]
 | Flag | Default | Description |
 |---|---|---|
 | `-n, --count N` | `100000` | total events, scenario events included |
-| `--sources MIX` | `aws=0.7,gcp=0.3` | sources and weights, name=weight pairs separated by commas. Available: aws, gcp, github, okta, workspace. Opt-in (not in the default mix): github, okta, workspace |
+| `--sources MIX` | `aws=0.7,gcp=0.3` | sources and weights, name=weight pairs separated by commas (default: mix in the configuration). Available: aws, gcp, github, okta, workspace. Opt-in (not in the default mix): github, okta, workspace |
 | `--scenarios LIST` | `all` | all, none, or comma-separated scenario names (see `simple-events scenarios`) |
 | `--per-scenario N` | `3` | incidents per scenario |
 | `--days D` | `7` | backfill window length in days, ending at --end |
 | `--start TIME` | none | window start: RFC 3339 time (2026-11-01T00:00:00Z), a date, or `now` |
 | `--end TIME` | `now` | window end, same formats as --start |
 | `--rate N` | none | stream live at N events/second instead of backfilling |
-| `--duplicates F` | `0.001` | fraction of events delivered twice |
-| `--late F` | `0.01` | fraction of events delivered 1-15 minutes late |
+| `--duplicates F` | `0.001` | fraction of events delivered twice (default: delivery.duplicates in the configuration) |
+| `--late F` | `0.01` | fraction of events delivered 1-15 minutes late (default: delivery.late in the configuration) |
 | `--poison RATE` | `0` | extra labelled poison records per good event, e.g. 0.01 (0 = none) |
 | `--no-events RATE` | `0` | extra label-only records per emitted event for real changes that leave no audit record, e.g. 0.01 (0 = none). They appear in --labels only, never in the output; needs --labels. See README: Changes with no event |
-| `--profile NAME` | `steady` | delivery profile: steady, spiky (3-5 bursts at 10-50x rate) or outage (no deliveries for --outage-minutes, then the backlog floods out) |
-| `--outage-minutes M` | `10` | outage length for --profile outage |
+| `--profile NAME` | `steady` | delivery profile: steady, spiky (3-5 bursts at 10-50x rate) or outage (no deliveries for --outage-minutes, then the backlog floods out) (default: delivery.profile in the configuration) |
+| `--outage-minutes M` | `10` | outage length for --profile outage (default: delivery.outage_minutes in the configuration) |
 | `--format NAME` | `raw` | record shape for sources that offer several: raw, eventbridge or lookup (AWS) |
 | `-o, --out PATH` | `-` | `-` stdout, file.jsonl or file.jsonl.gz, a directory with --layout bucket, or an http(s):// URL |
 | `--layout NAME` | `jsonl` | jsonl, or bucket for the CloudTrail S3 and GCP log-export folder layouts |

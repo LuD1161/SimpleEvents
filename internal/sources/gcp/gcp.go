@@ -58,18 +58,27 @@ type source struct{}
 
 func init() { core.Default.Register(source{}) }
 
-func (source) Name() string           { return "gcp" }
-func (source) Kind() string           { return Kind }
-func (source) DefaultWeight() float64 { return 0.3 }
+func (source) Name() string { return "gcp" }
+func (source) Kind() string { return Kind }
 
 // ---------------------------------------------------------------- actors
 
+// userActor is a person calling from a fresh address: what scenarios use. Baseline traffic uses baselineUser.
 func userActor(c *core.Ctx, p world.Person, console bool) actor {
+	return personActor(p, console, c.IPIn(c.World.Net.People))
+}
+
+// baselineUser is a person's everyday gcloud caller, from their address of the day (core.HomeIP).
+func baselineUser(c *core.Ctx, ts float64, p world.Person) actor {
+	return personActor(p, false, core.HomeIP(c, p, ts))
+}
+
+func personActor(p world.Person, console bool, ip string) actor {
 	ua := GCloudUA
 	if console {
 		ua = ConsoleUA
 	}
-	return actor{"user", &auditpb.AuthenticationInfo{PrincipalEmail: p.Email()}, c.IPIn(c.World.Net.People), ua,
+	return actor{"user", &auditpb.AuthenticationInfo{PrincipalEmail: p.Email()}, ip, ua,
 		core.Attribution{Kind: "person", Value: p.Email(), Confidence: "high"}, console}
 }
 
@@ -322,20 +331,21 @@ var reads = []struct {
 	{"cloudresourcemanager.googleapis.com", "GetIamPolicy", "resourcemanager.projects.getIamPolicy", "project"},
 }
 
+// Baseline is one everyday audit log entry, shaped by gcp.baseline in the configuration.
 func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
+	b := c.World.GCPBaseline
 	project := prod(c)
-	if c.Float() >= 0.7 {
+	if c.Float() >= b.ProdShare {
 		project = staging(c)
 	}
-	roll := c.Float()
-	if roll < 0.80 {
+	kind := core.Choose(c, b.Events.Reads, b.Events.CIChanges, b.Events.UserChanges)
+	if kind == 0 {
 		var a actor
-		who := c.Float()
-		switch {
-		case who < 0.45:
+		switch core.Choose(c, b.Readers.ServiceAgents, b.Readers.People, b.Readers.CI) {
+		case 0:
 			a = serviceAgent(c, project)
-		case who < 0.85:
-			a = userActor(c, core.PersonAt(c, ts), false)
+		case 1:
+			a = baselineUser(c, ts, core.PersonAt(c, ts))
 		default:
 			a = ciActor(c, project, nil)
 		}
@@ -359,9 +369,9 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 			labels = map[string]string{}
 		}
 		return ev(c, ts, a, project, r.service, r.method, name, r.rtype, labels, r.permission, false, false,
-			nil, nil, nil, c.Float() < 0.02, "baseline", "", nil)
+			nil, nil, nil, c.Float() < b.PermissionDenied, "baseline", "", nil)
 	}
-	if roll < 0.94 {
+	if kind == 1 {
 		var pool []world.Resource
 		for _, r := range c.World.Resources {
 			if r.Account == project && r.Managed {
@@ -376,7 +386,7 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 			pool = append(pool, r)
 		}
 	}
-	return change(c, ts, userActor(c, core.PersonAt(c, ts), false), core.Pick(c, pool), "baseline", "")
+	return change(c, ts, baselineUser(c, ts, core.PersonAt(c, ts)), core.Pick(c, pool), "baseline", "")
 }
 
 // ---------------------------------------------------------------- scenarios

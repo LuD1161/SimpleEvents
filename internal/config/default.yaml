@@ -96,6 +96,31 @@ ci_repos:
   - {repo: example-org/platform-api, ref: refs/heads/main}
   - {repo: example-org/infra, ref: refs/heads/release}
 
+# How stable the identities of everyday (baseline) traffic are. A person keeps a few addresses and uses one
+# per UTC day in every source; an IAM user keeps one access key for the whole run; an IAM Identity Center
+# session keeps its access key for aws.baseline.session_hours. Scenario events always use fresh addresses
+# and keys, so detections of an unfamiliar address or key fire on them and not on routine traffic.
+identities:
+  ips_per_person: 2                # addresses in networks.people per person (home and office), 1 to 16
+  ips_per_iam_user: 1              # addresses in networks.servers per long-lived IAM user, 1 to 16
+
+# The default source mix: what `generate` uses when --sources is not given. Weights are relative, like
+# name=weight in --sources. A source left out (or 0) is opt-in: it runs only when --sources names it.
+# A source whose section below is left out is dropped from the mix.
+mix:
+  aws: 0.7                         # the aws source (CloudTrail)
+  gcp: 0.3                         # the gcp source (Cloud Audit Logs)
+  okta: 0                          # the okta source: opt-in
+  github: 0                        # the github source: opt-in
+  workspace: 0                     # the workspace source: opt-in
+
+# How events are delivered. Each key is the default of the generate flag of the same name; the flag wins.
+delivery:
+  late: 0.01                       # share of events delivered 1 to 15 minutes late (--late)
+  duplicates: 0.001                # share of events delivered twice (--duplicates)
+  profile: steady                  # steady, spiky or outage (--profile)
+  outage_minutes: 10               # outage length for the outage profile (--outage-minutes)
+
 # AWS CloudTrail. Leave the section out to make the aws and example sources unavailable.
 aws:
   # Accounts. id: 12-digit account id; env: prod or staging (both are required, scenarios target them).
@@ -179,6 +204,23 @@ aws:
       instances:
         - {name: i-020f00dbabe1234567, region: us-east-1, terraform: worker_0}
         - {name: i-021f00dbabe1234567, region: us-west-2, terraform: worker_1}
+  # Everyday CloudTrail traffic. Groups marked "sum to 1" are shares of one choice and must add up to 1.
+  baseline:
+    prod_share: 0.7                # share of events in the prod account; the rest go to staging
+    session_hours: 8               # a person's IAM Identity Center session keeps its access key this long (1 to 12)
+    events:                        # what an event is (sum to 1)
+      reads: 0.80                  # read-only calls; real CloudTrail is read-heavy
+      ci_changes: 0.12             # CI (Terraform) changes a resource managed in Terraform
+      cli_changes: 0.05            # a person changes an unmanaged resource from the CLI (ClickOps)
+      console_logins: 0.02         # console sign-in through IAM Identity Center
+      autoscaling: 0.01            # Auto Scaling launches an instance
+    readers:                       # who makes a read (sum to 1)
+      services: 0.40               # AWS services acting for the account
+      people: 0.35                 # people through IAM Identity Center
+      ci: 0.17                     # CI sessions
+      iam_users: 0.08              # the IAM user owned by an active person (a script with an access key)
+    access_denied: 0.03            # share of reads that fail with AccessDenied
+    ci_session_reuse: 0.97         # chance a CI call reuses a live session instead of starting one
 
 # GCP Cloud Audit Logs. Leave the section out to make the gcp source unavailable.
 gcp:
@@ -227,6 +269,18 @@ gcp:
         - {name: etl, terraform: etl}
       log_sinks:
         - {name: siem-export, terraform: siem_export}
+  # Everyday Cloud Audit Logs traffic. Groups marked "sum to 1" must add up to 1.
+  baseline:
+    prod_share: 0.7                # share of events in the prod project; the rest go to staging
+    events:                        # what an event is (sum to 1)
+      reads: 0.80                  # data access reads
+      ci_changes: 0.14             # CI (Terraform through workload identity) changes a managed resource
+      user_changes: 0.06           # a person changes an unmanaged resource with gcloud
+    readers:                       # who makes a read (sum to 1)
+      service_agents: 0.45         # Google-managed service agents of the project
+      people: 0.40                 # people with gcloud
+      ci: 0.15                     # CI through workload identity
+    permission_denied: 0.02        # share of reads that are denied
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:
@@ -235,12 +289,40 @@ okta:
   # min_travel_km from their home qualify.
   far_locations: [Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]
   min_travel_km: 5000              # great-circle km between home and the far sign-in
+  # Everyday System Log traffic.
+  baseline:
+    events:                        # what an event is (sum to 1)
+      sign_ins: 0.22               # user.session.start, success
+      failed_sign_ins: 0.08        # user.session.start, invalid credentials
+      app_sso: 0.25                # user.authentication.sso into an application
+      oauth_tokens: 0.20           # app.oauth2.token.grant.*
+      policy_evaluations: 0.17     # policy.evaluate_sign_on
+      sign_outs: 0.08              # user.session.end
+    new_geo_challenge: 0.10        # share of policy evaluations that see a new place and device and ask for MFA
 
 # GitHub audit log. Leave the section out to make the github source unavailable.
 github:
   org: example-org                 # the GitHub organization
   repos: [frontend, docs, data-pipeline, internal-tools]  # repositories besides the ci_repos ones
+  # Everyday audit log traffic.
+  baseline:
+    actors:                        # who acts (sum to 1)
+      people: 0.75                 # people of the company
+      ci: 0.20                     # github-actions[bot]
+      platform: 0.05               # the platform's own remediation app
+    actions:                       # which everyday action (sum to 1)
+      team_add_member: 0.17        # team.add_member
+      repo_add_member: 0.17        # repo.add_member
+      org_invite_member: 0.17      # org.invite_member
+      repo_create: 0.17            # repo.create
+      team_create: 0.16            # team.create
+      token_requests: 0.16         # personal_access_token.request_created
 
 # Google Workspace audit. Leave the section out to make the workspace source unavailable.
 workspace:
   customer_id: C0a1b2c3d4e         # the Workspace customer id carried in every record
+  # Everyday Workspace audit traffic.
+  baseline:
+    events:                        # what an event is (sum to 1)
+      logins: 0.90                 # successful sign-ins by people
+      admin_changes: 0.10          # routine admin console changes by the security team

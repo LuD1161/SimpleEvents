@@ -2,7 +2,7 @@
 
 # Configuration reference
 
-The configuration describes the fictional company every event happens in: its people, networks, cloud accounts, projects and resources, and the identity and collaboration tenants. Generated events, labels, `world.json` and the Terraform state files all come from it.
+The configuration describes the fictional company every event happens in: its people, networks, cloud accounts, projects and resources, and the identity and collaboration tenants. It also shapes the traffic: the default source mix (`mix`), delivery defaults (`delivery`), how stable baseline identities are (`identities`, `aws.baseline.session_hours`) and the shares behind each source's everyday events (`<source>.baseline`). Generated events, labels, `world.json` and the Terraform state files all come from it.
 
 ## Rules
 
@@ -12,6 +12,7 @@ The configuration describes the fictional company every event happens in: its pe
 - `simple-events config check FILE` validates a file; `simple-events config show [--config FILE]` prints the configuration in effect, after validation, as YAML.
 - Unknown keys are errors (with a suggestion when a known key is close). A missing required key is an error. Every error names the file, the line and the key.
 - References must resolve: IAM user owners are people, resource accounts and projects are configured envs, Okta locations are names in `locations`. Handles, ids and names must be unique.
+- Shares are in [0, 1]. A group of shares marked "sum to 1" in the default (for example `aws.baseline.events`) must add up to 1, within 0.001; the error names the group, its keys and the sum.
 - Leaving a whole source section out (`aws`, `gcp`, `okta`, `github`, `workspace`) makes that source unavailable: it drops out of the default mix and naming it in `--sources` is an error.
 - Values must be synthetic: email domains reserved for examples (example.com, example.net, example.org, or under .example, .test, .invalid), addresses inside the RFC 5737 documentation ranges, AWS account ids and GCP project numbers made of one repeated digit, GCP project ids starting with `example-`, GitHub organizations starting with `example`. `--allow-real-values` accepts values that look real.
 - Each `generate` and `world` run prints one line to stderr naming the configuration and the first 12 hex digits of its SHA-256, for example `config: built-in default (sha256 0123456789ab)`. `--quiet` suppresses it for `generate`. The run telemetry records the full digest as `config_sha256`.
@@ -57,6 +58,20 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `ci_repos` | list of mappings | yes | none | Repositories whose CI deploys with Terraform. |
 | `ci_repos[].repo` | string | yes | none | owner/name on GitHub. |
 | `ci_repos[].ref` | string | yes | none | Git ref the workflow runs on, for example refs/heads/main. |
+| `identities` | mapping | yes | none | How stable the addresses of baseline traffic are; scenario events always use fresh ones. |
+| `identities.ips_per_person` | integer | yes | `2` | Addresses in networks.people each person uses (home, office, phone), 1 to 16. A person uses one of them per UTC day, the same one in every source. |
+| `identities.ips_per_iam_user` | integer | yes | `1` | Addresses in networks.servers each long-lived IAM user calls from, 1 to 16. |
+| `mix` | mapping | yes | none | The default source mix, used when --sources is not given. Weights are relative. Sources whose section is left out are dropped. |
+| `mix.aws` | number | no | `0.7` | Weight of the aws source. Left out or 0, aws is opt-in (only with --sources). |
+| `mix.gcp` | number | no | `0.3` | Weight of the gcp source. Left out or 0, gcp is opt-in. |
+| `mix.okta` | number | no | `0` | Weight of the okta source. Left out or 0, okta is opt-in. |
+| `mix.github` | number | no | `0` | Weight of the github source. Left out or 0, github is opt-in. |
+| `mix.workspace` | number | no | `0` | Weight of the workspace source. Left out or 0, workspace is opt-in. |
+| `delivery` | mapping | yes | none | How events are delivered; the generate flags of the same names override each key. |
+| `delivery.late` | number | yes | `0.01` | Share of events delivered 1 to 15 minutes late, in [0, 1]. --late overrides. |
+| `delivery.duplicates` | number | yes | `0.001` | Share of events delivered twice, in [0, 1]. --duplicates overrides. |
+| `delivery.profile` | string | yes | `steady` | Delivery profile: steady, spiky (3 to 5 bursts at 10 to 50 times the rate) or outage (no deliveries for outage_minutes, then the backlog floods out). --profile overrides. |
+| `delivery.outage_minutes` | number | yes | `10` | Outage length in minutes for the outage profile, > 0. --outage-minutes overrides. |
 | `aws` | mapping | no | none | AWS CloudTrail. Left out, the aws and example sources are unavailable. |
 | `aws.accounts` | list of mappings | yes | none | Accounts. Envs prod and staging are both required. |
 | `aws.accounts[].id` | string | yes | none | 12-digit account id. |
@@ -102,6 +117,22 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.resources[].instances[].name` | string | yes | none | Resource name or id. |
 | `aws.resources[].instances[].region` | string | no | none | Region; default home_region. |
 | `aws.resources[].instances[].terraform` | string | no | none | Resource name in Terraform state; left out, the resource is not managed in Terraform. |
+| `aws.baseline` | mapping | yes | none | Shares that shape everyday CloudTrail traffic. |
+| `aws.baseline.prod_share` | number | yes | `0.7` | Share of events in the prod account; the rest go to staging. In [0, 1]. |
+| `aws.baseline.session_hours` | number | yes | `8` | How long a person's IAM Identity Center session keeps its access key, in hours (AWS allows 1 to 12). |
+| `aws.baseline.events` | mapping | yes | none | What an event is. Shares that must sum to 1. |
+| `aws.baseline.events.reads` | number | yes | `0.80` | Read-only API calls (real CloudTrail is read-heavy). |
+| `aws.baseline.events.ci_changes` | number | yes | `0.12` | Planned changes by CI (Terraform) to resources managed in Terraform. |
+| `aws.baseline.events.cli_changes` | number | yes | `0.05` | Changes by a person from the CLI to resources not managed in Terraform (ClickOps). |
+| `aws.baseline.events.console_logins` | number | yes | `0.02` | Console sign-ins through IAM Identity Center. |
+| `aws.baseline.events.autoscaling` | number | yes | `0.01` | Auto Scaling launching an instance (RunInstances by the service-linked role). |
+| `aws.baseline.readers` | mapping | yes | none | Who makes a read. Shares that must sum to 1. |
+| `aws.baseline.readers.services` | number | yes | `0.40` | AWS services acting for the account. |
+| `aws.baseline.readers.people` | number | yes | `0.35` | People through IAM Identity Center. |
+| `aws.baseline.readers.ci` | number | yes | `0.17` | CI sessions. |
+| `aws.baseline.readers.iam_users` | number | yes | `0.08` | The long-lived IAM user owned by an active person (a script with an access key). |
+| `aws.baseline.access_denied` | number | yes | `0.03` | Share of reads that fail with AccessDenied, in [0, 1]. |
+| `aws.baseline.ci_session_reuse` | number | yes | `0.97` | Chance that a CI call reuses a live CI session instead of starting one (AssumeRoleWithWebIdentity), in [0, 1]. |
 | `gcp` | mapping | no | none | GCP Cloud Audit Logs. Left out, the gcp source is unavailable. |
 | `gcp.projects` | list of mappings | yes | none | Projects. Envs prod and staging are both required. |
 | `gcp.projects[].id` | string | yes | none | Project id. |
@@ -129,15 +160,51 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.resources[].log_sinks` | list of mappings | no | none | google_logging_project_sink resources. |
 | `gcp.resources[].log_sinks[].name` | string | yes | none | Resource name. |
 | `gcp.resources[].log_sinks[].terraform` | string | no | none | Resource name in Terraform state; left out, the resource is not managed in Terraform. |
+| `gcp.baseline` | mapping | yes | none | Shares that shape everyday Cloud Audit Logs traffic. |
+| `gcp.baseline.prod_share` | number | yes | `0.7` | Share of events in the prod project; the rest go to staging. In [0, 1]. |
+| `gcp.baseline.events` | mapping | yes | none | What an event is. Shares that must sum to 1. |
+| `gcp.baseline.events.reads` | number | yes | `0.80` | Data access reads. |
+| `gcp.baseline.events.ci_changes` | number | yes | `0.14` | Planned changes by CI (Terraform through workload identity) to managed resources. |
+| `gcp.baseline.events.user_changes` | number | yes | `0.06` | Changes by a person with gcloud to resources not managed in Terraform. |
+| `gcp.baseline.readers` | mapping | yes | none | Who makes a read. Shares that must sum to 1. |
+| `gcp.baseline.readers.service_agents` | number | yes | `0.45` | Google-managed service agents of the project. |
+| `gcp.baseline.readers.people` | number | yes | `0.40` | People with gcloud. |
+| `gcp.baseline.readers.ci` | number | yes | `0.15` | CI through workload identity. |
+| `gcp.baseline.permission_denied` | number | yes | `0.02` | Share of reads that are denied, in [0, 1]. |
 | `okta` | mapping | no | none | Okta System Log. Left out, the okta source is unavailable. |
 | `okta.org` | string | yes | `example.okta.com` | The Okta org host name. |
 | `okta.far_locations` | list of string | yes | `[Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]` | Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify. |
 | `okta.min_travel_km` | number | yes | `5000` | Least great-circle distance, in km, between a person's home and an impossible-travel sign-in. |
+| `okta.baseline` | mapping | yes | none | Shares that shape everyday System Log traffic. |
+| `okta.baseline.events` | mapping | yes | none | What an event is. Shares that must sum to 1. |
+| `okta.baseline.events.sign_ins` | number | yes | `0.22` | Successful sign-ins (user.session.start). |
+| `okta.baseline.events.failed_sign_ins` | number | yes | `0.08` | Sign-ins that fail with invalid credentials. |
+| `okta.baseline.events.app_sso` | number | yes | `0.25` | Single sign-on into an application (user.authentication.sso). |
+| `okta.baseline.events.oauth_tokens` | number | yes | `0.20` | OAuth 2 token grants (app.oauth2.token.grant.*). |
+| `okta.baseline.events.policy_evaluations` | number | yes | `0.17` | Sign-on policy evaluations (policy.evaluate_sign_on). |
+| `okta.baseline.events.sign_outs` | number | yes | `0.08` | Sign-outs (user.session.end). |
+| `okta.baseline.new_geo_challenge` | number | yes | `0.10` | Share of sign-on policy evaluations that see a new location and device and ask for a second factor, in [0, 1]. |
 | `github` | mapping | no | none | GitHub audit log. Left out, the github source is unavailable. |
 | `github.org` | string | yes | `example-org` | The GitHub organization. |
 | `github.repos` | list of string | yes | `[frontend, docs, data-pipeline, internal-tools]` | Repository names besides the ci_repos ones. |
+| `github.baseline` | mapping | yes | none | Shares that shape everyday audit log traffic. |
+| `github.baseline.actors` | mapping | yes | none | Who acts. Shares that must sum to 1. |
+| `github.baseline.actors.people` | number | yes | `0.75` | People of the company. |
+| `github.baseline.actors.ci` | number | yes | `0.20` | github-actions[bot] in a repository. |
+| `github.baseline.actors.platform` | number | yes | `0.05` | The platform's own remediation app. |
+| `github.baseline.actions` | mapping | yes | none | Which everyday action. Shares that must sum to 1. |
+| `github.baseline.actions.team_add_member` | number | yes | `0.17` | team.add_member. |
+| `github.baseline.actions.repo_add_member` | number | yes | `0.17` | repo.add_member. |
+| `github.baseline.actions.org_invite_member` | number | yes | `0.17` | org.invite_member. |
+| `github.baseline.actions.repo_create` | number | yes | `0.17` | repo.create. |
+| `github.baseline.actions.team_create` | number | yes | `0.16` | team.create. |
+| `github.baseline.actions.token_requests` | number | yes | `0.16` | personal_access_token.request_created. |
 | `workspace` | mapping | no | none | Google Workspace audit. Left out, the workspace source is unavailable. |
 | `workspace.customer_id` | string | yes | `C0a1b2c3d4e` | The Workspace customer id carried in every record. |
+| `workspace.baseline` | mapping | yes | none | Shares that shape everyday Workspace audit traffic. |
+| `workspace.baseline.events` | mapping | yes | none | What an event is. Shares that must sum to 1. |
+| `workspace.baseline.events.logins` | number | yes | `0.90` | Successful sign-ins by people. |
+| `workspace.baseline.events.admin_changes` | number | yes | `0.10` | Routine admin console changes by the security team. |
 
 ## The built-in default
 
@@ -242,6 +309,31 @@ ci_repos:
   - {repo: example-org/platform-api, ref: refs/heads/main}
   - {repo: example-org/infra, ref: refs/heads/release}
 
+# How stable the identities of everyday (baseline) traffic are. A person keeps a few addresses and uses one
+# per UTC day in every source; an IAM user keeps one access key for the whole run; an IAM Identity Center
+# session keeps its access key for aws.baseline.session_hours. Scenario events always use fresh addresses
+# and keys, so detections of an unfamiliar address or key fire on them and not on routine traffic.
+identities:
+  ips_per_person: 2                # addresses in networks.people per person (home and office), 1 to 16
+  ips_per_iam_user: 1              # addresses in networks.servers per long-lived IAM user, 1 to 16
+
+# The default source mix: what `generate` uses when --sources is not given. Weights are relative, like
+# name=weight in --sources. A source left out (or 0) is opt-in: it runs only when --sources names it.
+# A source whose section below is left out is dropped from the mix.
+mix:
+  aws: 0.7                         # the aws source (CloudTrail)
+  gcp: 0.3                         # the gcp source (Cloud Audit Logs)
+  okta: 0                          # the okta source: opt-in
+  github: 0                        # the github source: opt-in
+  workspace: 0                     # the workspace source: opt-in
+
+# How events are delivered. Each key is the default of the generate flag of the same name; the flag wins.
+delivery:
+  late: 0.01                       # share of events delivered 1 to 15 minutes late (--late)
+  duplicates: 0.001                # share of events delivered twice (--duplicates)
+  profile: steady                  # steady, spiky or outage (--profile)
+  outage_minutes: 10               # outage length for the outage profile (--outage-minutes)
+
 # AWS CloudTrail. Leave the section out to make the aws and example sources unavailable.
 aws:
   # Accounts. id: 12-digit account id; env: prod or staging (both are required, scenarios target them).
@@ -325,6 +417,23 @@ aws:
       instances:
         - {name: i-020f00dbabe1234567, region: us-east-1, terraform: worker_0}
         - {name: i-021f00dbabe1234567, region: us-west-2, terraform: worker_1}
+  # Everyday CloudTrail traffic. Groups marked "sum to 1" are shares of one choice and must add up to 1.
+  baseline:
+    prod_share: 0.7                # share of events in the prod account; the rest go to staging
+    session_hours: 8               # a person's IAM Identity Center session keeps its access key this long (1 to 12)
+    events:                        # what an event is (sum to 1)
+      reads: 0.80                  # read-only calls; real CloudTrail is read-heavy
+      ci_changes: 0.12             # CI (Terraform) changes a resource managed in Terraform
+      cli_changes: 0.05            # a person changes an unmanaged resource from the CLI (ClickOps)
+      console_logins: 0.02         # console sign-in through IAM Identity Center
+      autoscaling: 0.01            # Auto Scaling launches an instance
+    readers:                       # who makes a read (sum to 1)
+      services: 0.40               # AWS services acting for the account
+      people: 0.35                 # people through IAM Identity Center
+      ci: 0.17                     # CI sessions
+      iam_users: 0.08              # the IAM user owned by an active person (a script with an access key)
+    access_denied: 0.03            # share of reads that fail with AccessDenied
+    ci_session_reuse: 0.97         # chance a CI call reuses a live session instead of starting one
 
 # GCP Cloud Audit Logs. Leave the section out to make the gcp source unavailable.
 gcp:
@@ -373,6 +482,18 @@ gcp:
         - {name: etl, terraform: etl}
       log_sinks:
         - {name: siem-export, terraform: siem_export}
+  # Everyday Cloud Audit Logs traffic. Groups marked "sum to 1" must add up to 1.
+  baseline:
+    prod_share: 0.7                # share of events in the prod project; the rest go to staging
+    events:                        # what an event is (sum to 1)
+      reads: 0.80                  # data access reads
+      ci_changes: 0.14             # CI (Terraform through workload identity) changes a managed resource
+      user_changes: 0.06           # a person changes an unmanaged resource with gcloud
+    readers:                       # who makes a read (sum to 1)
+      service_agents: 0.45         # Google-managed service agents of the project
+      people: 0.40                 # people with gcloud
+      ci: 0.15                     # CI through workload identity
+    permission_denied: 0.02        # share of reads that are denied
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:
@@ -381,13 +502,41 @@ okta:
   # min_travel_km from their home qualify.
   far_locations: [Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]
   min_travel_km: 5000              # great-circle km between home and the far sign-in
+  # Everyday System Log traffic.
+  baseline:
+    events:                        # what an event is (sum to 1)
+      sign_ins: 0.22               # user.session.start, success
+      failed_sign_ins: 0.08        # user.session.start, invalid credentials
+      app_sso: 0.25                # user.authentication.sso into an application
+      oauth_tokens: 0.20           # app.oauth2.token.grant.*
+      policy_evaluations: 0.17     # policy.evaluate_sign_on
+      sign_outs: 0.08              # user.session.end
+    new_geo_challenge: 0.10        # share of policy evaluations that see a new place and device and ask for MFA
 
 # GitHub audit log. Leave the section out to make the github source unavailable.
 github:
   org: example-org                 # the GitHub organization
   repos: [frontend, docs, data-pipeline, internal-tools]  # repositories besides the ci_repos ones
+  # Everyday audit log traffic.
+  baseline:
+    actors:                        # who acts (sum to 1)
+      people: 0.75                 # people of the company
+      ci: 0.20                     # github-actions[bot]
+      platform: 0.05               # the platform's own remediation app
+    actions:                       # which everyday action (sum to 1)
+      team_add_member: 0.17        # team.add_member
+      repo_add_member: 0.17        # repo.add_member
+      org_invite_member: 0.17      # org.invite_member
+      repo_create: 0.17            # repo.create
+      team_create: 0.16            # team.create
+      token_requests: 0.16         # personal_access_token.request_created
 
 # Google Workspace audit. Leave the section out to make the workspace source unavailable.
 workspace:
   customer_id: C0a1b2c3d4e         # the Workspace customer id carried in every record
+  # Everyday Workspace audit traffic.
+  baseline:
+    events:                        # what an event is (sum to 1)
+      logins: 0.90                 # successful sign-ins by people
+      admin_changes: 0.10          # routine admin console changes by the security team
 ```

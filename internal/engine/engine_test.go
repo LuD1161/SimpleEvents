@@ -16,9 +16,8 @@ const end = 1_793_491_200.0 // 2026-11-01T00:00:00Z
 // fake is a minimal source: baseline events carry their time in "time"; its scenario spans 0, 10 and 500 s.
 type fake struct{ name, kind string }
 
-func (f fake) Name() string           { return f.name }
-func (f fake) Kind() string           { return f.kind }
-func (f fake) DefaultWeight() float64 { return 1 }
+func (f fake) Name() string { return f.name }
+func (f fake) Kind() string { return f.kind }
 func (f fake) mk(c *core.Ctx, ts float64, scenario, inc string) core.Ev {
 	id := c.UUID()
 	l := core.NewLabel(id, f.kind, core.LabelOpts{Scenario: scenario, Incident: inc})

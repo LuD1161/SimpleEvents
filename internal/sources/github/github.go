@@ -47,9 +47,8 @@ type source struct{}
 
 func init() { core.Default.Register(source{}) }
 
-func (source) Name() string           { return "github" }
-func (source) Kind() string           { return Kind }
-func (source) DefaultWeight() float64 { return 0 }
+func (source) Name() string { return "github" }
+func (source) Kind() string { return Kind }
 
 // Available: the source needs the github section of the configuration.
 func (source) Available(w *world.World) bool { return w.HasGitHub }
@@ -69,6 +68,7 @@ type actor struct {
 	ua    string
 	attr  core.Attribution
 	repo  string
+	ip    string // "" draws a fresh address in networks.people
 }
 
 func (a actor) userID() int64 { return stableID(a.login) }
@@ -111,6 +111,10 @@ func ev(c *core.Ctx, ts float64, a actor, action string, o opts) core.Ev {
 	if repo == "" {
 		repo = a.repo
 	}
+	ip := a.ip
+	if ip == "" {
+		ip = c.IPIn(c.World.Net.People)
+	}
 	data := o.data
 	if data == nil {
 		data = map[string]any{}
@@ -118,7 +122,7 @@ func ev(c *core.Ctx, ts float64, a actor, action string, o opts) core.Ev {
 	rec := map[string]any{
 		"_document_id": c.Hex(32), "created_at": int64(ts * 1000), "@timestamp": core.ISOMillis(ts),
 		"action": action, "actor": a.login, "actor_id": a.userID(),
-		"org": c.World.GithubOrg, "org_id": int64(orgID), "ip": c.IPIn(c.World.Net.People),
+		"org": c.World.GithubOrg, "org_id": int64(orgID), "ip": ip,
 		"hashed_ip": c.Hex(64), "user_agent": a.ua, "data": data,
 	}
 	if repo != "" {
@@ -133,17 +137,23 @@ func ev(c *core.Ctx, ts float64, a actor, action string, o opts) core.Ev {
 		Label: core.NewLabel(rec["_document_id"].(string), Kind, lo)}
 }
 
+// Baseline is one everyday audit log entry, shaped by github.baseline in the configuration. People act from
+// their address of the day (core.HomeIP).
 func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 	var a actor
-	switch who := c.Float(); {
-	case who < 0.75:
-		a = userActor(core.PersonAt(c, ts))
-	case who < 0.95:
+	who := c.World.GitHubBaseline.Actors
+	switch core.Choose(c, who.People, who.CI, who.Platform) {
+	case 0:
+		p := core.PersonAt(c, ts)
+		a = userActor(p)
+		a.ip = core.HomeIP(c, p, ts)
+	case 1:
 		a = ciActor(core.Pick(c, repos(c.World)))
 	default:
 		a = platformActor(core.Pick(c, c.World.GithubRepos))
 	}
-	action := core.Pick(c, benign)
+	x := c.World.GitHubBaseline.Actions
+	action := benign[core.Choose(c, x.TeamAddMember, x.RepoAddMember, x.OrgInviteMember, x.RepoCreate, x.TeamCreate, x.TokenRequests)]
 	var o opts
 	if strings.HasPrefix(action, "repo.") {
 		o.repo = core.Pick(c, repos(c.World))

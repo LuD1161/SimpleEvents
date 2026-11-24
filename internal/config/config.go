@@ -1,4 +1,5 @@
-// Package config loads the fictional company every event happens in.
+// Package config loads the fictional company every event happens in, and the shape of its traffic: the default
+// source mix, delivery defaults, identity stability and each source's baseline shares (traffic.go).
 //
 // Exactly one configuration is in effect for a run: the built-in default (default.yaml, embedded in the
 // binary) when no --config is given, or the one file passed with --config, which replaces the default
@@ -30,17 +31,20 @@ func DefaultYAML() []byte { return bytes.Clone(defaultYAML) }
 
 // Config is the whole configuration file.
 type Config struct {
-	Version   int        `yaml:"version" req:"1" doc:"Format version of this file. Only 1 exists."`
-	Company   Company    `yaml:"company" req:"1" doc:"The fictional company every event happens in."`
-	People    []Person   `yaml:"people" req:"1" doc:"People who work at the company."`
-	Networks  Networks   `yaml:"networks" req:"1" doc:"Address ranges events come from (IPv4 CIDR, /30 or larger)."`
-	Locations []Location `yaml:"locations" req:"1" doc:"Places people sign in from, referred to by name."`
-	CIRepos   []CIRepo   `yaml:"ci_repos" req:"1" doc:"Repositories whose CI deploys with Terraform."`
-	AWS       *AWS       `yaml:"aws,omitempty" doc:"AWS CloudTrail. Left out, the aws and example sources are unavailable."`
-	GCP       *GCP       `yaml:"gcp,omitempty" doc:"GCP Cloud Audit Logs. Left out, the gcp source is unavailable."`
-	Okta      *Okta      `yaml:"okta,omitempty" doc:"Okta System Log. Left out, the okta source is unavailable."`
-	GitHub    *GitHub    `yaml:"github,omitempty" doc:"GitHub audit log. Left out, the github source is unavailable."`
-	Workspace *Workspace `yaml:"workspace,omitempty" doc:"Google Workspace audit. Left out, the workspace source is unavailable."`
+	Version    int        `yaml:"version" req:"1" doc:"Format version of this file. Only 1 exists."`
+	Company    Company    `yaml:"company" req:"1" doc:"The fictional company every event happens in."`
+	People     []Person   `yaml:"people" req:"1" doc:"People who work at the company."`
+	Networks   Networks   `yaml:"networks" req:"1" doc:"Address ranges events come from (IPv4 CIDR, /30 or larger)."`
+	Locations  []Location `yaml:"locations" req:"1" doc:"Places people sign in from, referred to by name."`
+	CIRepos    []CIRepo   `yaml:"ci_repos" req:"1" doc:"Repositories whose CI deploys with Terraform."`
+	Identities Identities `yaml:"identities" req:"1" doc:"How stable the addresses of baseline traffic are; scenario events always use fresh ones."`
+	Mix        Mix        `yaml:"mix" req:"1" doc:"The default source mix, used when --sources is not given. Weights are relative. Sources whose section is left out are dropped."`
+	Delivery   Delivery   `yaml:"delivery" req:"1" doc:"How events are delivered; the generate flags of the same names override each key."`
+	AWS        *AWS       `yaml:"aws,omitempty" doc:"AWS CloudTrail. Left out, the aws and example sources are unavailable."`
+	GCP        *GCP       `yaml:"gcp,omitempty" doc:"GCP Cloud Audit Logs. Left out, the gcp source is unavailable."`
+	Okta       *Okta      `yaml:"okta,omitempty" doc:"Okta System Log. Left out, the okta source is unavailable."`
+	GitHub     *GitHub    `yaml:"github,omitempty" doc:"GitHub audit log. Left out, the github source is unavailable."`
+	Workspace  *Workspace `yaml:"workspace,omitempty" doc:"Google Workspace audit. Left out, the workspace source is unavailable."`
 }
 
 // Company is company-wide identity.
@@ -104,6 +108,7 @@ type AWS struct {
 	RemediationRole   string          `yaml:"remediation_role" req:"1" doc:"Role the platform's own remediation uses."`
 	IAMUsers          []IAMUser       `yaml:"iam_users" req:"1" doc:"Long-lived IAM users."`
 	Resources         []AWSAccountRes `yaml:"resources" req:"1" doc:"Resources per account."`
+	Baseline          AWSBaseline     `yaml:"baseline" req:"1" doc:"Shares that shape everyday CloudTrail traffic."`
 }
 
 // AWSAccount is one AWS account.
@@ -150,6 +155,7 @@ type GCP struct {
 	Regions              []string        `yaml:"regions" req:"1" doc:"Regions baseline traffic uses."`
 	WorkloadIdentityPool string          `yaml:"workload_identity_pool" req:"1" doc:"Workload identity pool CI federates through."`
 	Resources            []GCPProjectRes `yaml:"resources" req:"1" doc:"Resources per project."`
+	Baseline             GCPBaseline     `yaml:"baseline" req:"1" doc:"Shares that shape everyday Cloud Audit Logs traffic."`
 }
 
 // GCPProject is one GCP project.
@@ -192,20 +198,23 @@ type GCPInstance struct {
 
 // Okta is the Okta org.
 type Okta struct {
-	Org          string   `yaml:"org" req:"1" doc:"The Okta org host name."`
-	FarLocations []string `yaml:"far_locations" req:"1" doc:"Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify."`
-	MinTravelKm  float64  `yaml:"min_travel_km" req:"1" doc:"Least great-circle distance, in km, between a person's home and an impossible-travel sign-in."`
+	Org          string       `yaml:"org" req:"1" doc:"The Okta org host name."`
+	FarLocations []string     `yaml:"far_locations" req:"1" doc:"Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify."`
+	MinTravelKm  float64      `yaml:"min_travel_km" req:"1" doc:"Least great-circle distance, in km, between a person's home and an impossible-travel sign-in."`
+	Baseline     OktaBaseline `yaml:"baseline" req:"1" doc:"Shares that shape everyday System Log traffic."`
 }
 
 // GitHub is the GitHub organization.
 type GitHub struct {
-	Org   string   `yaml:"org" req:"1" doc:"The GitHub organization."`
-	Repos []string `yaml:"repos" req:"1" doc:"Repository names besides the ci_repos ones."`
+	Org      string         `yaml:"org" req:"1" doc:"The GitHub organization."`
+	Repos    []string       `yaml:"repos" req:"1" doc:"Repository names besides the ci_repos ones."`
+	Baseline GitHubBaseline `yaml:"baseline" req:"1" doc:"Shares that shape everyday audit log traffic."`
 }
 
 // Workspace is the Google Workspace tenant.
 type Workspace struct {
-	CustomerID string `yaml:"customer_id" req:"1" doc:"The Workspace customer id carried in every record."`
+	CustomerID string            `yaml:"customer_id" req:"1" doc:"The Workspace customer id carried in every record."`
+	Baseline   WorkspaceBaseline `yaml:"baseline" req:"1" doc:"Shares that shape everyday Workspace audit traffic."`
 }
 
 // Options change how strictly a file is checked.

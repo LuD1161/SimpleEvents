@@ -48,21 +48,22 @@ func signOnPolicy(c *core.Ctx, ts float64, p world.Person, o opts, challenge boo
 		[]map[string]any{policy, rule}, o)
 }
 
-// baseline is exactly one everyday event for an active person.
+// baseline is exactly one everyday event for an active person, shaped by okta.baseline in the configuration.
 func baseline(c *core.Ctx, ts float64) core.Ev {
 	p := core.PersonAt(c, ts)
-	roll := c.Float()
-	switch {
-	case roll < 0.22:
+	b := c.World.OktaBaseline
+	e := b.Events
+	switch core.Choose(c, e.SignIns, e.FailedSignIns, e.AppSSO, e.OAuthTokens, e.PolicyEvaluations, e.SignOuts) {
+	case 0:
 		return sessionStart(c, ts, p, opts{})
-	case roll < 0.30:
+	case 1:
 		return sessionStart(c, ts, p, opts{result: "FAILURE", reason: "INVALID_CREDENTIALS", severity: "WARN"})
-	case roll < 0.55:
+	case 2:
 		return sso(c, ts, p, core.Pick(c, appList), opts{})
-	case roll < 0.75:
+	case 3:
 		return oauthToken(c, ts, p, core.Pick(c, appList), core.Pick(c, []string{"access_token", "refresh_token"}), opts{})
-	case roll < 0.92:
-		return signOnPolicy(c, ts, p, opts{}, c.Float() < 0.1)
+	case 4:
+		return signOnPolicy(c, ts, p, opts{}, c.Float() < b.NewGeoChallenge)
 	default:
 		return ev(c, ts, &p, "user.session.end", "User logout from Okta", "core.user_auth.logout_success", nil,
 			opts{provider: "OKTA_AUTHENTICATION_PROVIDER", uri: "/api/v1/session"})

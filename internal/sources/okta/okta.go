@@ -25,7 +25,9 @@
 package okta
 
 import (
+	"math"
 	"net/netip"
+	"strconv"
 
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/world"
@@ -78,8 +80,8 @@ func admins(w *world.World) []world.Person {
 	return out
 }
 
-// session is where a person signs in from: a fixed city and browser per person, a fresh address each time,
-// and one session id shared by every event of that sign-in session (the spec: future events of a sign-in
+// session is where a person signs in from: a fixed city and browser per person, at home their address of the
+// day, and one session id shared by every event of that sign-in session (the spec: future events of a sign-in
 // share the externalSessionId). The id doubles as rootSessionId, as in the spec's ListLogs example.
 type session struct {
 	person    world.Person
@@ -94,24 +96,25 @@ type source struct{}
 
 func init() { core.Default.Register(source{}) }
 
-func (source) Name() string           { return "okta" }
-func (source) Kind() string           { return Kind }
-func (source) DefaultWeight() float64 { return 0 } // opt-in, like github and workspace: the default mix is cloud-only
+func (source) Name() string { return "okta" }
+func (source) Kind() string { return Kind }
 
 // Available: the source needs the okta section of the configuration.
 func (source) Available(w *world.World) bool { return w.HasOkta }
 
-// home is where the person normally signs in from: their home location. The session id is stable per person, so the everyday
-// events of one person correlate across a run; away sessions mint one per sign-in.
-func home(c *core.Ctx, p world.Person) session {
+// home is where the person normally signs in from: their home location, from their address of the day
+// (core.HomeIP). The session id is stable per person and UTC day, so the everyday events of one person correlate
+// within a day; away sessions mint a fresh address and id per sign-in.
+func home(c *core.Ctx, p world.Person, ts float64) session {
 	i := 0
 	for j, q := range c.World.People {
 		if q.Handle == p.Handle {
 			i = j
 		}
 	}
-	return session{person: p, ip: c.IPIn(c.World.Net.People), city: p.Home, browser: uas[i%len(uas)],
-		managed: true, sessionID: world.OktaID("idx", "session:"+p.Handle)}
+	day := strconv.FormatInt(int64(math.Floor(ts/86400)), 10)
+	return session{person: p, ip: core.HomeIP(c, p, ts), city: p.Home, browser: uas[i%len(uas)],
+		managed: true, sessionID: world.OktaID("idx", "session:"+p.Handle+":"+day)}
 }
 
 // away is a sign-in from far from home (at least okta.min_travel_km), on an unmanaged device, from documentation
@@ -169,7 +172,7 @@ func ev(c *core.Ctx, ts float64, actor *world.Person, eventType, message, legacy
 	req := c.B32(24)
 	sess := o.sess
 	if sess == nil && actor != nil {
-		s := home(c, *actor)
+		s := home(c, *actor, ts)
 		sess = &s
 	}
 	var client, device any

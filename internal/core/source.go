@@ -52,8 +52,6 @@ type Source interface {
 	Name() string
 	// Kind is the event source id carried in Ev.Source and labels, for example "aws.cloudtrail".
 	Kind() string
-	// DefaultWeight is the weight in the default --sources mix. 0 means opt-in.
-	DefaultWeight() float64
 	// Baseline returns one routine event at ts (an unlabelled-by-scenario background record).
 	Baseline(c *Ctx, ts float64) Ev
 	// Scenarios lists this source's single-source scenarios, in documentation order.

@@ -1,6 +1,9 @@
 package aws
 
 import (
+	"math"
+	"strconv"
+
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/world"
 )
@@ -45,11 +48,40 @@ func issuer(typ, principalID, arn, account, name string) map[string]any {
 	return map[string]any{"type": typ, "principalId": principalID, "arn": arn, "accountId": account, "userName": name}
 }
 
-// SSO is a person signed in through IAM Identity Center with a permission set. console selects the browser
-// session (API calls: sessionCredentialFromConsole, no tlsDetails) over the CLI.
+// SSO is a person signed in through IAM Identity Center with a permission set, in a fresh session from a fresh
+// address: what scenarios use. console selects the browser session (API calls: sessionCredentialFromConsole, no
+// tlsDetails) over the CLI. Baseline traffic uses baselineSSO.
 func SSO(c *core.Ctx, person world.Person, account, permset string, console bool) *Actor {
-	role := "AWSReservedSSO_" + permset + "_" + c.World.PermissionSets[permset]
 	rid, k := roleID(c), key(c, true)
+	return ssoActor(person, account, permset, console, rid, k, c.IPIn(c.World.Net.People), c.World.PermissionSets[permset])
+}
+
+// baselineSSO is a person's everyday IAM Identity Center session. The role id belongs to the role and never
+// changes; the access key lasts one session (aws.baseline.session_hours, offset per person so sessions do not
+// all roll over at once), and the address is the person's address of the day (core.HomeIP). So routine traffic
+// does not look like a new key or a new address every call.
+func baselineSSO(c *core.Ctx, ts float64, person world.Person, account, permset string, console bool) *Actor {
+	role := ssoRole(c, permset)
+	length := c.World.AWSBaseline.SessionHours * 3600
+	offset := float64(c.Stable("sso-offset", person.Handle) % uint64(length))
+	n := math.Floor((ts + offset) / length)
+	mode := "cli"
+	if console {
+		mode = "console"
+	}
+	rid := "AROA" + "EXAMPLE" + c.StableB32(10, "role-id", account, role)
+	k := "ASIA" + "EXAMPLE" + c.StableB32(9, "sso-key", person.Handle, account, permset, mode, strconv.FormatFloat(n, 'f', 0, 64))
+	a := ssoActor(person, account, permset, console, rid, k, core.HomeIP(c, person, ts), c.World.PermissionSets[permset])
+	a.started = core.ISO(n*length-offset, false)
+	return a
+}
+
+func ssoRole(c *core.Ctx, permset string) string {
+	return "AWSReservedSSO_" + permset + "_" + c.World.PermissionSets[permset]
+}
+
+func ssoActor(person world.Person, account, permset string, console bool, rid, k, ip, setID string) *Actor {
+	role := "AWSReservedSSO_" + permset + "_" + setID
 	ident := map[string]any{
 		"type": "AssumedRole", "principalId": rid + ":" + person.Email(),
 		"arn":       "arn:aws:sts::" + account + ":assumed-role/" + role + "/" + person.Email(),
@@ -63,7 +95,7 @@ func SSO(c *core.Ctx, person world.Person, account, permset string, console bool
 	if console {
 		ua = consoleUA
 	}
-	return &Actor{Kind: "sso", Identity: ident, IP: c.IPIn(c.World.Net.People), UA: ua, Console: console, AccessKey: k,
+	return &Actor{Kind: "sso", Identity: ident, IP: ip, UA: ua, Console: console, AccessKey: k,
 		Attribution: core.Attribution{Kind: "person", Value: person.Email(), Confidence: "high"}}
 }
 
@@ -96,15 +128,31 @@ func ciSession(c *core.Ctx, ts float64, account string, repo world.CIRepo) (map[
 	return rec, actor
 }
 
-// IAMUser is a long-lived IAM user with an access key. An owner tag gives low-confidence attribution to a person.
+// IAMUser is a long-lived IAM user calling with a fresh access key from a fresh address: what scenarios use
+// (a key nobody has seen). An owner tag gives low-confidence attribution to a person. Baseline traffic uses
+// baselineIAMUser.
 func IAMUser(c *core.Ctx, user world.IamUser, account string) *Actor {
 	k := key(c, false)
+	return iamUserActor(user, account, k, c.IPIn(c.World.Net.Servers), "AIDA"+"EXAMPLE"+c.B32(10))
+}
+
+// baselineIAMUser is the everyday caller behind a long-lived IAM user: one access key and one user id for the
+// whole run, from one of identities.ips_per_iam_user addresses in networks.servers.
+func baselineIAMUser(c *core.Ctx, user world.IamUser, account string) *Actor {
+	k := "AKIA" + "EXAMPLE" + c.StableB32(9, "iam-key", user.Name)
+	n := uint64(max(1, c.World.Identities.IAMUserIPs))
+	i := strconv.FormatUint(uint64(c.Intn(int(n))), 10)
+	return iamUserActor(user, account, k, c.StableIPIn(c.World.Net.Servers, "iam-ip", user.Name, i),
+		"AIDA"+"EXAMPLE"+c.StableB32(10, "iam-user-id", user.Name))
+}
+
+func iamUserActor(user world.IamUser, account, k, ip, userID string) *Actor {
 	attr := core.Attribution{Kind: "none", Confidence: "none"}
 	if user.Owner != "" {
 		attr = core.Attribution{Kind: "person", Value: user.Owner, Confidence: "low"}
 	}
-	return &Actor{Kind: "iam_user", IP: c.IPIn(c.World.Net.Servers), UA: sdkUA, Attribution: attr, AccessKey: k, Identity: map[string]any{
-		"type": "IAMUser", "principalId": "AIDA" + "EXAMPLE" + c.B32(10), "arn": "arn:aws:iam::" + account + ":user/" + user.Name,
+	return &Actor{Kind: "iam_user", IP: ip, UA: sdkUA, Attribution: attr, AccessKey: k, Identity: map[string]any{
+		"type": "IAMUser", "principalId": userID, "arn": "arn:aws:iam::" + account + ":user/" + user.Name,
 		"accountId": account, "accessKeyId": k, "userName": user.Name}}
 }
 
@@ -169,7 +217,9 @@ const autoScalingRole = "AWSServiceRoleForAutoScaling"
 // suggested as one option; the corpus agrees with AssumedRole, whose real records carry invokedBy. The session
 // name is the one part resting on that single community record alone.
 func AutoScaling(c *core.Ctx, account string) *Actor {
-	rid, k := roleID(c), key(c, true)
+	// The service-linked role's id belongs to the role, so it is the same in every call; each launch is its own
+	// short session with its own key.
+	rid, k := "AROA"+"EXAMPLE"+c.StableB32(10, "role-id", account, autoScalingRole), key(c, true)
 	const svc = "autoscaling.amazonaws.com"
 	return &Actor{Kind: "service", IP: svc, UA: svc, AccessKey: k,
 		Attribution: core.Attribution{Kind: "aws_service", Value: svc, Confidence: "high"},

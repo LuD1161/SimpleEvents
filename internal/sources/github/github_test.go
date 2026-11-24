@@ -27,7 +27,7 @@ func gen(c *core.Ctx, n int) []core.Ev {
 func TestSourceContract(t *testing.T) {
 	var s core.Source = source{}
 	coretest.AssertSourcePlain(t, s)
-	if s.Name() != "github" || s.Kind() != "github.audit" || s.DefaultWeight() != 0 {
+	if s.Name() != "github" || s.Kind() != "github.audit" {
 		t.Fatal("identity or opt-in weight wrong")
 	}
 	if _, ok := core.Default.ByName("github"); !ok {

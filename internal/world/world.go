@@ -131,6 +131,17 @@ type World struct {
 
 	HasWorkspace        bool
 	WorkspaceCustomerID string
+
+	// Traffic shape: the default mix, delivery defaults, identity stability and each source's baseline shares,
+	// as configured. A source's baseline is the zero value when its section is left out.
+	Mix               config.Mix
+	Delivery          config.Delivery
+	Identities        config.Identities
+	AWSBaseline       config.AWSBaseline
+	GCPBaseline       config.GCPBaseline
+	OktaBaseline      config.OktaBaseline
+	GitHubBaseline    config.GitHubBaseline
+	WorkspaceBaseline config.WorkspaceBaseline
 }
 
 var (
@@ -152,7 +163,7 @@ func Default() *World {
 
 // New builds the world from a validated configuration.
 func New(c *config.Config) (*World, error) {
-	w := &World{Domain: c.Company.Domain}
+	w := &World{Domain: c.Company.Domain, Mix: c.Mix, Delivery: c.Delivery, Identities: c.Identities}
 	locs := map[string]Location{}
 	for _, l := range c.Locations {
 		tz, err := time.LoadLocation(l.TZ)
@@ -217,6 +228,7 @@ func New(c *config.Config) (*World, error) {
 			w.IamUsers = append(w.IamUsers, IamUser{u.Name, owner, u.DisplayName})
 		}
 		w.Resources = append(w.Resources, awsResources(a, envIDs)...)
+		w.AWSBaseline = a.Baseline
 	}
 	if g := c.GCP; g != nil {
 		w.HasGCP = true
@@ -231,9 +243,10 @@ func New(c *config.Config) (*World, error) {
 		w.GCPRegions = g.Regions
 		w.GCPWifPool = g.WorkloadIdentityPool
 		w.Resources = append(w.Resources, gcpResources(g, envIDs)...)
+		w.GCPBaseline = g.Baseline
 	}
 	if o := c.Okta; o != nil {
-		w.HasOkta, w.OktaOrg = true, o.Org
+		w.HasOkta, w.OktaOrg, w.OktaBaseline = true, o.Org, o.Baseline
 		w.oktaFar = map[string][]Location{}
 		for _, p := range c.People {
 			for _, n := range o.FarLocations {
@@ -245,13 +258,13 @@ func New(c *config.Config) (*World, error) {
 		}
 	}
 	if g := c.GitHub; g != nil {
-		w.HasGitHub, w.GithubOrg = true, g.Org
+		w.HasGitHub, w.GithubOrg, w.GitHubBaseline = true, g.Org, g.Baseline
 		for _, r := range g.Repos {
 			w.GithubRepos = append(w.GithubRepos, g.Org+"/"+r)
 		}
 	}
 	if ws := c.Workspace; ws != nil {
-		w.HasWorkspace, w.WorkspaceCustomerID = true, ws.CustomerID
+		w.HasWorkspace, w.WorkspaceCustomerID, w.WorkspaceBaseline = true, ws.CustomerID, ws.Baseline
 	}
 	return w, nil
 }

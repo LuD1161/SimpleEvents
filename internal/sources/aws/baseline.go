@@ -113,29 +113,32 @@ var services = []string{"lambda.amazonaws.com", "autoscaling.amazonaws.com", "ec
 
 var writableKinds = []string{"aws_s3_bucket", "aws_security_group", "aws_iam_role", "aws_lambda_function", "aws_lambda_function", "aws_ssm_parameter", "aws_instance"}
 
+// Baseline is one everyday CloudTrail event, shaped by aws.baseline in the configuration.
 func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 	w := c.World
+	b := w.AWSBaseline
 	account := prod(c)
-	if c.Float() >= 0.7 {
+	if c.Float() >= b.ProdShare {
 		account = staging(c)
 	}
-	roll := c.Float()
-	switch {
-	case roll < 0.80: // reads (real CloudTrail is read-heavy)
+	e := b.Events
+	switch core.Choose(c, e.Reads, e.CIChanges, e.CLIChanges, e.ConsoleLogins, e.AutoScaling) {
+	case 0: // reads
 		var actor *Actor
-		switch who := c.Float(); {
-		case who < 0.40:
+		rd := b.Readers
+		switch core.Choose(c, rd.Services, rd.People, rd.CI, rd.IAMUsers) {
+		case 0:
 			actor = serviceActor(c, core.Pick(c, services), account)
-		case who < 0.75:
-			actor = SSO(c, core.PersonAt(c, ts), account, core.Pick(c, []string{"ReadOnlyAccess", "PowerUserAccess"}), false)
-		case who < 0.92:
+		case 1:
+			actor = baselineSSO(c, ts, core.PersonAt(c, ts), account, core.Pick(c, []string{"ReadOnlyAccess", "PowerUserAccess"}), false)
+		case 2:
 			a, assume := ciActor(c, ts, account)
 			if assume != nil {
 				return *assume
 			}
 			actor = a
 		default:
-			actor = IAMUser(c, w.OwnedIamUser(), account)
+			actor = baselineIAMUser(c, w.OwnedIamUser(), account)
 		}
 		r := core.Pick(c, reads)
 		region := "us-east-1"
@@ -143,19 +146,19 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 			region = core.Pick(c, w.AWSRegions)
 		}
 		var errInfo *ErrInfo
-		if c.Float() < 0.03 {
+		if c.Float() < b.AccessDenied {
 			errInfo = &ErrInfo{"AccessDenied", "User is not authorized to perform: " + hostPrefix(r.source) + ":" + r.name}
 		}
 		return Event(c, ts, actor, Call{Source: r.source, Name: r.name, Region: region, Account: account, Params: r.params(c), ReadOnly: true, Err: errInfo})
-	case roll < 0.92: // planned change from CI on a Terraform-managed resource
+	case 1: // planned change from CI on a Terraform-managed resource
 		a, assume := ciActor(c, ts, account)
 		if assume != nil {
 			return *assume
 		}
 		kind := core.Pick(c, writableKinds)
 		return change(c, ts, a, core.Pick(c, w.Res(kind, world.Query{Account: account, Managed: world.Managed(true)})), scn{})
-	case roll < 0.97: // an engineer changes an unmanaged resource from the CLI
-		a := SSO(c, core.PersonAt(c, ts), account, "PowerUserAccess", false)
+	case 2: // an engineer changes an unmanaged resource from the CLI
+		a := baselineSSO(c, ts, core.PersonAt(c, ts), account, "PowerUserAccess", false)
 		var pool []world.Resource
 		for _, r := range w.Resources {
 			if _, ok := resType[r.Kind]; ok && r.Account == account && !r.Managed {
@@ -163,8 +166,8 @@ func (source) Baseline(c *core.Ctx, ts float64) core.Ev {
 			}
 		}
 		return change(c, ts, a, core.Pick(c, pool), scn{})
-	case roll < 0.99:
-		return consoleLogin(c, ts, SSO(c, core.PersonAt(c, ts), account, "AdministratorAccess", true), account, "", "")
+	case 3:
+		return consoleLogin(c, ts, baselineSSO(c, ts, core.PersonAt(c, ts), account, "AdministratorAccess", true), account, "", "")
 	}
 	return scaleOut(c, ts, account)
 }
@@ -214,7 +217,7 @@ func ciActor(c *core.Ctx, ts float64, account string) (*Actor, *core.Ev) {
 			live = append(live, s.actor)
 		}
 	}
-	if len(live) > 0 && c.Float() < 0.97 {
+	if len(live) > 0 && c.Float() < c.World.AWSBaseline.CISessionReuse {
 		return core.Pick(c, live), nil
 	}
 	rec, actor := ciSession(c, ts, account, core.Pick(c, c.World.CIRepos))
