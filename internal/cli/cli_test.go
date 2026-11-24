@@ -360,7 +360,8 @@ func TestScenariosWorldVersionHelp(t *testing.T) {
 func TestScoreCommandRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	labels := filepath.Join(dir, "l.jsonl")
-	if r := gen(t, "-n", "800", "--labels", labels, "--duplicates", "0.02", "-q"); r.code != 0 {
+	events := filepath.Join(dir, "e.jsonl")
+	if r := gen(t, "-n", "800", "--labels", labels, "--duplicates", "0.02", "-q", "-o", events); r.code != 0 {
 		t.Fatal(r)
 	}
 	raw, _ := os.ReadFile(labels)
@@ -395,9 +396,30 @@ func TestScoreCommandRoundTrip(t *testing.T) {
 		t.Fatal(r)
 	}
 	silent := filepath.Join(dir, "s.jsonl")
-	_ = os.WriteFile(silent, []byte(`{"event_id":"nothing"}`+"\n"), 0o644)
+	var first core.Label
+	_ = json.Unmarshal([]byte(lines(string(raw))[0]), &first)
+	_ = os.WriteFile(silent, []byte(`{"event_id":"`+*first.EventID+`"}`+"\n"), 0o644)
 	if r := run(t, "score", "--truth", labels, "--predictions", silent, "--fail-under", "detection_recall=0.5", "--json"); r.code != 1 || !strings.Contains(r.err, "FAIL: detection_recall") {
 		t.Fatalf("%+v", r)
+	}
+	// A silent predictor claims nothing, so its precision has no denominator: n/a, null in JSON, and a gate on it fails.
+	if r := run(t, "score", "--truth", labels, "--predictions", silent, "--fail-under", "clickops_precision=0.5"); r.code != 1 ||
+		!strings.Contains(r.out, "CLICKOPS     precision n/a") || !strings.Contains(r.err, "FAIL: clickops_precision is n/a") {
+		t.Fatalf("an n/a metric must not pass a gate: %+v", r)
+	}
+	j = run(t, "score", "--truth", labels, "--predictions", silent, "--json")
+	doc = nil
+	if json.Unmarshal([]byte(j.out), &doc) != nil || doc["clickops"].(map[string]any)["precision"] != nil {
+		t.Fatalf("n/a must be null in JSON: %s", j.out)
+	}
+	// The events file passed as truth, and predictions that match no labelled event, are refused.
+	if r := run(t, "score", "--truth", events, "--predictions", pf); r.code != 1 || !strings.Contains(r.err, "has no label rows") {
+		t.Fatalf("events as truth: %+v", r)
+	}
+	ghost := filepath.Join(dir, "g.jsonl")
+	_ = os.WriteFile(ghost, []byte(`{"event_id":"nothing"}`+"\n"), 0o644)
+	if r := run(t, "score", "--truth", labels, "--predictions", ghost); r.code != 1 || !strings.Contains(r.err, "swapped") {
+		t.Fatalf("no matching prediction: %+v", r)
 	}
 	for _, args := range [][]string{{"score"}, {"score", "--truth", "/nope", "--predictions", pf}, {"score", "--truth", labels, "--predictions", "/nope"}} {
 		if r := run(t, args...); r.code == 0 {

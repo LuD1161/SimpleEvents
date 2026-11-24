@@ -161,7 +161,14 @@ func newScore() *Command {
 				return fail("score: %s has no predictions; pass --allow-empty-predictions if that is expected", preds)
 			}
 			res := score.ScoreMode(tr, pr, match)
-			fails := score.CheckGates(res["metrics"].(map[string]float64), under, over)
+			// Refuse inputs that cannot be what the caller meant, instead of printing a confident score of nothing.
+			if res["events"].(int) == 0 && res["visibility_gap"].(map[string]any)["total"].(int) == 0 {
+				return fail("score: %s has no label rows (no row has an event_id or a no_event block); pass the labels file written by `generate --labels`, not the events file", truth)
+			}
+			if n := len(pr); n > 0 && res["unknown_predictions"].(int) == n {
+				return fail("score: none of the %d predictions in %s has an event_id that is in %s; are --truth and --predictions swapped, or from different runs?", n, preds, truth)
+			}
+			fails := score.CheckGates(res["metrics"].(map[string]float64), res["metrics_na"].([]string), under, over)
 			if fails == nil {
 				fails = []string{}
 			}

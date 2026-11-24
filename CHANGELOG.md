@@ -47,6 +47,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 - Stream mode memory use: generate baseline times and cap the CI session pool.
 - Out-of-range flags are rejected, and `score` refuses empty predictions.
 - Docs state that byte-identical runs need a pinned `--end`.
+- `score` reports a ratio with an empty denominator as `n/a` (`null` in JSON) instead of 1.000, and a `--fail-under` gate on it fails; it refuses a truth file with no label rows and predictions that match no labelled event.
 - `version` reports the module version for a `go install ...@vX.Y.Z` build instead of a hard-coded development version.
 
 ### Security

@@ -2,6 +2,7 @@ package score
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -81,16 +82,25 @@ func TestSilentAndEmptyPredictors(t *testing.T) {
 		silent = append(silent, Prediction{EventID: p.EventID})
 	}
 	m := metrics(Score(truth(), silent))
-	if m["detection_recall"] != 0 || m["clickops_recall"] != 0 || m["clickops_precision"] != 1 || m["unexplained_pct"] != 100 || m["attribution_accuracy_high"] != 0 {
+	if m["detection_recall"] != 0 || m["clickops_recall"] != 0 || m["unexplained_pct"] != 100 || m["attribution_accuracy_high"] != 0 {
 		t.Fatalf("silent: %v", m)
+	}
+	// Nothing claimed: precision has no denominator, so it is n/a, not 1.
+	sr := Score(truth(), silent)
+	if _, ok := m["clickops_precision"]; ok || !slices.Contains(sr["metrics_na"].([]string), "clickops_precision") ||
+		sr["clickops"].(map[string]any)["precision"] != nil || !strings.Contains(Render(sr), "precision n/a") {
+		t.Fatalf("silent precision must be n/a: %v", sr["metrics_na"])
 	}
 	r := Score(truth(), nil)
 	if r["missing_predictions"].(int) != 5 {
 		t.Fatal("empty predictions are all missing")
 	}
 	empty := Score(nil, nil)
-	if empty["events"].(int) != 0 || metrics(empty)["attribution_accuracy"] != 1 || metrics(empty)["unexplained_pct"] != 0 {
-		t.Fatal("empty truth is vacuous")
+	if _, ok := metrics(empty)["attribution_accuracy"]; empty["events"].(int) != 0 || ok || metrics(empty)["unexplained_pct"] != 0 {
+		t.Fatal("empty truth has no accuracy")
+	}
+	if f := CheckGates(metrics(empty), empty["metrics_na"].([]string), []Gate{{"detection_f1", 0.5}}, nil); len(f) != 1 || !strings.Contains(f[0], "is n/a") {
+		t.Fatalf("a gate on an n/a metric must fail: %v", f)
 	}
 }
 
@@ -129,13 +139,13 @@ func TestWrongPredictions(t *testing.T) {
 func TestGates(t *testing.T) {
 	m := map[string]float64{"detection_f1": 0.8, "platform_alerts": 2}
 	g := func(n string, v float64) []Gate { return []Gate{{n, v}} }
-	if f := CheckGates(m, g("detection_f1", 0.9), g("platform_alerts", 0)); len(f) != 2 {
+	if f := CheckGates(m, nil, g("detection_f1", 0.9), g("platform_alerts", 0)); len(f) != 2 {
 		t.Fatalf("both should fail: %v", f)
 	}
-	if f := CheckGates(m, g("detection_f1", 0.5), g("platform_alerts", 5)); len(f) != 0 {
+	if f := CheckGates(m, nil, g("detection_f1", 0.5), g("platform_alerts", 5)); len(f) != 0 {
 		t.Fatalf("both should pass: %v", f)
 	}
-	if f := CheckGates(m, g("typo", 1), nil); len(f) != 1 || !strings.Contains(f[0], "unknown metric") {
+	if f := CheckGates(m, nil, g("typo", 1), nil); len(f) != 1 || !strings.Contains(f[0], "unknown metric") {
 		t.Fatalf("typo must fail: %v", f)
 	}
 	for _, bad := range []string{"x", "x=", "=1", "x=abc"} {
