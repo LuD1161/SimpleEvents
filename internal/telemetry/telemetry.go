@@ -139,7 +139,7 @@ type Inputs struct {
 
 // NewInputs fills the environment fields.
 func NewInputs(seed int64, args map[string]any) Inputs {
-	in := Inputs{PackageVersion: version.Version, Seed: seed, Args: args, Go: runtime.Version(),
+	in := Inputs{PackageVersion: version.String(), Seed: seed, Args: args, Go: runtime.Version(),
 		Platform: runtime.GOOS + "/" + runtime.GOARCH, CPUCount: runtime.NumCPU()}
 	if c := version.Commit(); c != "" {
 		in.GitCommit = &c

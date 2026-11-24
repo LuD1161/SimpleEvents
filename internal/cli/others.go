@@ -126,7 +126,7 @@ func newScore() *Command {
 	specs := []Spec{
 		{"truth", "", "PATH", "", "labels JSONL from `generate --labels` (required)"},
 		{"predictions", "", "PATH", "", "predictions JSONL, one row per event_id (required)"},
-		{"match", "", "MODE", "event", "event: score detections per labelled event; incident: a detection counts once per incident, so an alert on any step of an attack counts as one hit (values: "+strings.Join(score.MatchModes, ", ")+")"},
+		{"match", "", "MODE", "event", "event: score detections per labelled event; incident: a detection counts once per incident, so an alert on any step of an attack counts as one hit (values: " + strings.Join(score.MatchModes, ", ") + ")"},
 		{"json", "", "", "", "print machine-readable JSON instead of a table"},
 		{"fail-under", "", "METRIC=VALUE", "", "exit 1 if METRIC is below VALUE, e.g. detection_f1=0.9 (repeatable)"},
 		{"fail-over", "", "METRIC=VALUE", "", "exit 1 if METRIC is above VALUE, e.g. platform_alerts=0 (repeatable)"},

@@ -51,7 +51,7 @@ We are big on telemetry. These rules apply to every change, PR, ADR and README i
 
 - Every user-visible pull request adds one line under `## Unreleased` in `CHANGELOG.md` (group: Added, Changed, Fixed or Security; link the PR number). A change nobody can see (CI, refactor, tests only) gets the `skip-changelog` label instead. The `changelog` workflow fails a PR that does neither.
 - Cutting a release (the maintainer approves each step that publishes):
-  1. Move the `## Unreleased` content to `## vX.Y.Z - YYYY-MM-DD`, with a `## TL;DR` of 2-4 one-sentence bullets, each starting with a verb, above the `### Added / Changed / Fixed / Security` entries. Leave an empty `## Unreleased` on top.
+  1. Move the `## Unreleased` content to `## vX.Y.Z - YYYY-MM-DD`, with a `### TL;DR` of 2-4 one-sentence bullets, each starting with a verb, above the `### Added / Changed / Fixed / Security` entries. Leave an empty `## Unreleased` on top.
   2. Optional: add a release summary SVG under `docs/releases/` in the `docs/brand/` style.
   3. Run `goreleaser check`. For a local dry run: `goreleaser release --snapshot --clean --skip=sign,sbom,publish`, then delete `dist/`.
   4. Tag `vX.Y.Z` and push the tag, only with the maintainer's approval.

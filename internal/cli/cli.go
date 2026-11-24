@@ -65,7 +65,7 @@ func Run(env *Env, args []string) error {
 		return nil
 	}
 	if args[0] == "--version" || args[0] == "version" {
-		say(env.Stdout, version.Version)
+		say(env.Stdout, version.String())
 		return nil
 	}
 	for _, c := range cmds {

@@ -234,7 +234,9 @@ func incLab(id, incident string, det ...string) core.Label {
 	return l
 }
 
-func baseLab(id string, det ...string) core.Label { return lab(id, "person", "b@example.com", "low", false, false, det...) }
+func baseLab(id string, det ...string) core.Label {
+	return lab(id, "person", "b@example.com", "low", false, false, det...)
+}
 
 func TestIncidentModeMatchesAnywhereInTheIncident(t *testing.T) {
 	// One incident, two events: only the second carries the detection id. The first is the unlabelled step.

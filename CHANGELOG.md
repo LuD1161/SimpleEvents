@@ -4,11 +4,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
-- The configuration now shapes the traffic too: the default source mix (`mix`), delivery defaults (`delivery`, still overridden by the flags), and every share behind each source's baseline (`<source>.baseline`), validated so share groups sum to 1. Baseline identities are stable: a person uses a few addresses (`identities.ips_per_person`, one per day in every source), an IAM user keeps one access key for the run, and an IAM Identity Center session keeps its key for `aws.baseline.session_hours`; scenario events keep fresh ones. Seeded output changes.
-- Per-incident detection scoring: `score --match incident` unions truth and predicted detections across the events of an incident, so an alert on any step of an attack counts as one hit, and reports incident recall; event mode stays the default, and the result and table now name the match mode in use.
-- HTTP sink options: a repeatable `--http-header`, `--http-format splunk-hec` and `elastic-bulk` envelopes with `--elastic-index`, and POST retries with backoff on server errors and connection failures.
-
-## TL;DR
+### TL;DR
 
 - **Generate** synthetic audit logs for AWS CloudTrail, Okta, GCP audit, GitHub and Google Workspace from one Go binary, with labelled ground truth.
 - **Score** detector output against the labels, and check accuracy, reliability and throughput with the built-in evaluation harness.
@@ -29,6 +25,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 - Apache-2.0 licence and a contributing guide.
 - A goroutine-leak check that fails the build (Go 1.27 goroutineleak profile).
 - Configuration file for the fictional company: a built-in `default.yaml`, `--config FILE` on `generate` and `world`, `config default|show|check`, strict validation with line numbers, and a generated reference (`docs/config.md`) and JSON Schema.
+- The configuration now shapes the traffic too: the default source mix (`mix`), delivery defaults (`delivery`, still overridden by the flags), and every share behind each source's baseline (`<source>.baseline`), validated so share groups sum to 1. Baseline identities are stable: a person uses a few addresses (`identities.ips_per_person`, one per day in every source), an IAM user keeps one access key for the run, and an IAM Identity Center session keeps its key for `aws.baseline.session_hours`; scenario events keep fresh ones. Seeded output changes.
+- Per-incident detection scoring: `score --match incident` unions truth and predicted detections across the events of an incident, so an alert on any step of an attack counts as one hit, and reports incident recall; event mode stays the default, and the result and table now name the match mode in use.
+- HTTP sink options: a repeatable `--http-header`, `--http-format splunk-hec` and `elastic-bulk` envelopes with `--elastic-index`, and POST retries with backoff on server errors and connection failures.
 
 ### Changed
 
@@ -48,6 +47,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 - Stream mode memory use: generate baseline times and cap the CI session pool.
 - Out-of-range flags are rejected, and `score` refuses empty predictions.
 - Docs state that byte-identical runs need a pinned `--end`.
+- `version` reports the module version for a `go install ...@vX.Y.Z` build instead of a hard-coded development version.
 
 ### Security
 

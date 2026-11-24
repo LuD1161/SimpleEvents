@@ -368,8 +368,8 @@ func ScoreMode(truthRows []core.Label, preds []Prediction, match string) Result 
 		unexpl = 100 * ratio(unexplained, n)
 	}
 	res := Result{
-		"match":                     match,
-		"events":                    n,
+		"match":  match,
+		"events": n,
 		"attribution": map[string]any{
 			"accuracy": ratio(okTotal, n), "accuracy_by_confidence": byConf, "unexplained_pct": unexpl, "confusion": conf,
 		},

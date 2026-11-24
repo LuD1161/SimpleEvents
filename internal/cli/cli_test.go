@@ -21,6 +21,7 @@ import (
 	"github.com/LuD1161/SimpleEvents/internal/engine"
 	_ "github.com/LuD1161/SimpleEvents/internal/sources/all"
 	_ "github.com/LuD1161/SimpleEvents/internal/sources/example"
+	"github.com/LuD1161/SimpleEvents/internal/version"
 )
 
 type result struct {
@@ -339,7 +340,7 @@ func TestScenariosWorldVersionHelp(t *testing.T) {
 	if r := run(t, "world", "-o", filepath.Join(dir, "world.json", "x")); r.code != 1 {
 		t.Fatal("world into a file path must fail")
 	}
-	if r := run(t, "--version"); r.code != 0 || !strings.HasPrefix(r.out, "0.") {
+	if r := run(t, "--version"); r.code != 0 || strings.TrimSpace(r.out) != version.String() {
 		t.Fatal(r)
 	}
 	if r := run(t); r.code != 2 || !strings.Contains(r.err, "Commands:") {
