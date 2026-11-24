@@ -48,6 +48,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 - Out-of-range flags are rejected, and `score` refuses empty predictions.
 - Docs state that byte-identical runs need a pinned `--end`.
 - `score` reports a ratio with an empty denominator as `n/a` (`null` in JSON) instead of 1.000, and a `--fail-under` gate on it fails; it refuses a truth file with no label rows and predictions that match no labelled event.
+- `generate -n` smaller than the default scenarios plants fewer incidents (or none) with a note on stderr instead of failing; with explicit `--scenarios` or `--per-scenario` the error says how large `-n` must be.
+- `generate` exits 2 with a message naming the flag for every unusable flag value (`--profile`, `--format`, `--layout`, `--sources`, `--scenarios`, `--start`, `--end`), for `--layout bucket` without `-o DIR`, and for an unexpected argument; `scenarios`, `world` and `score` reject unexpected arguments the same way.
 - `version` reports the module version for a `go install ...@vX.Y.Z` build instead of a hard-coded development version.
 
 ### Security

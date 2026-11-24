@@ -144,6 +144,16 @@ func retime(reg *core.Registry, e *core.Ev, ts float64) {
 	}
 }
 
+// CountTooSmallError reports a plan whose planted scenario events alone exceed its event count.
+type CountTooSmallError struct {
+	Count, ScenarioEvents, PerScenario, Scenarios int
+}
+
+func (e *CountTooSmallError) Error() string {
+	return fmt.Sprintf("--count %d is smaller than the %d scenario events (%d scenarios, --per-scenario %d); raise -n to at least %d, lower --per-scenario or choose fewer --scenarios",
+		e.Count, e.ScenarioEvents, e.Scenarios, e.PerScenario, e.ScenarioEvents)
+}
+
 // Generate returns the events of plan in delivery order as (delivery time, event) pairs: plan.Count events plus
 // any duplicates. Incidents are placed before iteration starts, so a plan that cannot fit fails here.
 func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core.Ev], error) {
@@ -272,7 +282,7 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 		}
 	}
 	if len(injected) > p.Count {
-		return nil, fmt.Errorf("--count %d is smaller than the %d scenario events; raise --count or lower --per-scenario", p.Count, len(injected))
+		return nil, &CountTooSmallError{Count: p.Count, ScenarioEvents: len(injected), PerScenario: p.PerScenario, Scenarios: len(p.Scenarios)}
 	}
 	for _, e := range injected {
 		push(e)

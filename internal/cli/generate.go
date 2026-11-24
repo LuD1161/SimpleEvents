@@ -74,7 +74,7 @@ func newGenerate(env *Env) *Command {
 		srcHelp += ". Opt-in (not in the default mix): " + strings.Join(optIn, ", ")
 	}
 	specs := []Spec{
-		{"count", "n", "N", "100000", "total events, scenario events included"},
+		{"count", "n", "N", "100000", "events to generate, planted scenario events included; --duplicates re-deliveries and --poison records come on top. With the default --scenarios and --per-scenario, an N too small for every incident plants fewer (a note on stderr says so)"},
 		{"sources", "", "MIX", mix, srcHelp},
 		{"scenarios", "", "LIST", "all", "all, none, or comma-separated scenario names (see `simple-events scenarios`)"},
 		{"per-scenario", "", "N", "3", "incidents per scenario"},
@@ -155,7 +155,7 @@ func parseMix(reg *core.Registry, s string) ([]core.Weighted, error) {
 	for _, part := range strings.Split(s, ",") {
 		name, w, hasW := strings.Cut(strings.TrimSpace(part), "=")
 		if _, ok := reg.ByName(name); !ok {
-			return nil, fmt.Errorf("unknown source %q; choose from %s", name, strings.Join(reg.Names(), ", "))
+			return nil, fmt.Errorf("--sources: unknown source %q; choose from %s", name, strings.Join(reg.Names(), ", "))
 		}
 		weight := 1.0
 		if hasW {
@@ -209,16 +209,16 @@ func buildPlan(env *Env, o *genOpts, now time.Time) (engine.Plan, []core.Weighte
 		}
 	}
 	if len(unknown) > 0 {
-		return zero, nil, 0, fmt.Errorf("unknown scenario(s): %s. Run `simple-events scenarios`", strings.Join(unknown, ", "))
+		return zero, nil, 0, fmt.Errorf("--scenarios: unknown scenario(s): %s. Run `simple-events scenarios`", strings.Join(unknown, ", "))
 	}
 	if !slices.Contains(engine.Profiles, o.profile) {
-		return zero, nil, 0, fmt.Errorf("--profile must be one of %s", strings.Join(engine.Profiles, ", "))
+		return zero, nil, 0, fmt.Errorf("--profile must be one of %s, got %q", strings.Join(engine.Profiles, ", "), o.profile)
 	}
 	if !slices.Contains([]string{"raw", "eventbridge", "lookup"}, o.format) {
-		return zero, nil, 0, fmt.Errorf("--format must be raw, eventbridge or lookup")
+		return zero, nil, 0, fmt.Errorf("--format must be raw, eventbridge or lookup, got %q", o.format)
 	}
 	if o.layout != "jsonl" && o.layout != "bucket" {
-		return zero, nil, 0, fmt.Errorf("--layout must be jsonl or bucket")
+		return zero, nil, 0, fmt.Errorf("--layout must be jsonl or bucket, got %q", o.layout)
 	}
 	if err := checkRanges(o); err != nil {
 		return zero, nil, 0, err
@@ -228,20 +228,20 @@ func buildPlan(env *Env, o *genOpts, now time.Time) (engine.Plan, []core.Weighte
 		if o.start == "" {
 			start = float64(now.UnixNano()) / 1e9
 		} else if start, err = parseTime(o.start, now); err != nil {
-			return zero, nil, 0, err
+			return zero, nil, 0, fmt.Errorf("--start: %w", err)
 		}
 		end = start + float64(o.count)/o.rate
 	} else {
 		end = float64(now.UnixNano()) / 1e9
 		if o.end != "" {
 			if end, err = parseTime(o.end, now); err != nil {
-				return zero, nil, 0, err
+				return zero, nil, 0, fmt.Errorf("--end: %w", err)
 			}
 		}
 		start = end - o.days*86400
 		if o.start != "" {
 			if start, err = parseTime(o.start, now); err != nil {
-				return zero, nil, 0, err
+				return zero, nil, 0, fmt.Errorf("--start: %w", err)
 			}
 		}
 	}
@@ -300,25 +300,35 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		if errors.As(err, &ee) {
 			return err
 		}
-		return fail("%v", err)
+		// Every buildPlan error is a flag value it cannot use: a usage error, like an unparsable flag.
+		return usageErr("%v", err)
+	}
+	if o.layout == "bucket" && !isURL(o.out) && (o.out == "-" || o.out == "") {
+		return usageErr("--layout bucket writes a folder tree: give the directory with -o DIR")
 	}
 	if !o.quiet {
 		say(env.Stderr, origin.Describe())
 	}
 	args["config_sha256"] = origin.SHA256
-	c := core.NewCtxWorld(o.seed, w)
-	var inject engine.Injector
-	if o.poison > 0 {
+	// newCtx returns a fresh seeded context and poison injector, so a retried plan starts from the same state.
+	newCtx := func() (*core.Ctx, engine.Injector, error) {
+		c := core.NewCtxWorld(o.seed, w)
+		if o.poison <= 0 {
+			return c, nil, nil
+		}
 		if engine.NewInjector == nil {
-			return fail("--poison is not available in this build yet")
+			return nil, nil, errors.New("--poison is not available in this build yet")
 		}
 		names := make([]string, len(mix))
 		for i, m := range mix {
 			names[i] = m.Name
 		}
-		if inject, err = engine.NewInjector(c, o.poison, names); err != nil {
-			return fail("%v", err)
-		}
+		inject, err := engine.NewInjector(c, o.poison, names)
+		return c, inject, err
+	}
+	c, inject, err := newCtx()
+	if err != nil {
+		return fail("%v", err)
 	}
 
 	var sink sinks.Sink
@@ -361,6 +371,36 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	wall0, cpu0 := time.Now(), cpuTime()
 	status, runErr := engine.Run(env.Ctx, cenv.Registry, c, plan, engine.Options{
 		Sink: sink, Labels: labels, Format: format, Pace: o.rate > 0, Inject: inject, Counters: cnt})
+	// A small -n with the default scenarios plants fewer incidents instead of failing. The plan fails before any
+	// event is written, so the run can start over with the same sinks. Explicit --scenarios or --per-scenario keep
+	// the error: the caller asked for exactly that.
+	var small *engine.CountTooSmallError
+	if errors.As(runErr, &small) && !given("scenarios") && !given("per-scenario") {
+		first := *small
+		for errors.As(runErr, &small) && plan.PerScenario > 0 {
+			if plan.PerScenario--; plan.PerScenario == 0 {
+				plan.Scenarios, nScen = nil, 0
+			}
+			if c, inject, err = newCtx(); err != nil {
+				return fail("%v", err)
+			}
+			status, runErr = engine.Run(env.Ctx, cenv.Registry, c, plan, engine.Options{
+				Sink: sink, Labels: labels, Format: format, Pace: o.rate > 0, Inject: inject, Counters: cnt})
+		}
+		planted := "planted no scenarios"
+		if plan.PerScenario > 0 {
+			planted = fmt.Sprintf("planted %d per scenario instead", plan.PerScenario)
+		}
+		sayf(env.Stderr, "simple-events: note: -n %d is smaller than the %d events of %d incidents per scenario, so %s; raise -n, or set --per-scenario or --scenarios to choose\n",
+			first.Count, first.ScenarioEvents, first.PerScenario, planted)
+		args["per-scenario"] = plan.PerScenario
+		if plan.PerScenario == 0 {
+			args["scenarios"] = "none"
+		}
+	} else if small != nil {
+		closeSinks(sink, labels)
+		return usageErr("%v", runErr)
+	}
 	// Close even after a failure: a reader that went away makes the final flush fail the same way.
 	closeErr := sink.Close()
 	if labels != nil {
@@ -393,6 +433,14 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		say(env.Stderr, s)
 	}
 	return nil
+}
+
+// closeSinks closes the sinks of a run that never started; there is nothing to flush and no error to report.
+func closeSinks(sink, labels sinks.Sink) {
+	_ = sink.Close()
+	if labels != nil {
+		_ = labels.Close()
+	}
 }
 
 func labelBytes(s sinks.Sink) int64 {

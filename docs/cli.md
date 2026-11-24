@@ -28,7 +28,7 @@ simple-events generate [flags]
 
 | Flag | Default | Description |
 |---|---|---|
-| `-n, --count N` | `100000` | total events, scenario events included |
+| `-n, --count N` | `100000` | events to generate, planted scenario events included; --duplicates re-deliveries and --poison records come on top. With the default --scenarios and --per-scenario, an N too small for every incident plants fewer (a note on stderr says so) |
 | `--sources MIX` | `aws=0.7,gcp=0.3` | sources and weights, name=weight pairs separated by commas (default: mix in the configuration). Available: aws, gcp, github, okta, workspace. Opt-in (not in the default mix): github, okta, workspace |
 | `--scenarios LIST` | `all` | all, none, or comma-separated scenario names (see `simple-events scenarios`) |
 | `--per-scenario N` | `3` | incidents per scenario |

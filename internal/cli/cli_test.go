@@ -215,22 +215,46 @@ func TestGenerateRejectsBadInput(t *testing.T) {
 		"bad time":           {"--end", "yesterday"},
 		"bad start":          {"--start", "x"},
 		"negative":           {"--late", "-1"},
-		"count too small":    {"-n", "3"},
+		"count too small":    {"-n", "3", "--per-scenario", "3"},
+		"bucket to stdout":   {"--layout", "bucket"},
+		"stray argument":     {"-n", "3", "stray"},
 		"poison with bucket": {"--poison", "0.1", "--layout", "bucket"},
 		"poison not built":   {"--poison", "0.1"},
 		"unknown flag":       {"--frobnicate"},
 		"bad int":            {"-n", "many"},
 	}
 	for name, args := range cases {
-		code := 2
-		if name != "unknown flag" && name != "bad int" && name != "negative" {
+		code := 2 // a flag value the generator cannot use is a usage error
+		if name == "poison not built" {
 			code = 1
 		}
 		if r := gen(t, args...); r.code != code || r.err == "" {
 			t.Errorf("%s: code %d err %q", name, r.code, r.err)
 		}
 	}
-	if r := run(t, "generate", "--rate", "100", "--start", "bad", "-n", "5"); r.code != 1 {
+	// The usage errors name the flag and say what to change.
+	for args, want := range map[string]string{
+		"--profile wild":                 `--profile must be one of steady, spiky, outage, got "wild"`,
+		"--end yesterday":                `--end: cannot parse time "yesterday"`,
+		"--sources zzz":                  `--sources: unknown source "zzz"`,
+		"-n 3 --per-scenario 3":          "raise -n to at least",
+		"--layout bucket":                "give the directory with -o DIR",
+		"-n 3 stray":                     `unexpected argument "stray"`,
+		"--scenarios nope --days 1 -n 9": "--scenarios: unknown scenario(s): nope",
+	} {
+		if r := gen(t, strings.Fields(args)...); r.code != 2 || !strings.Contains(r.err, want) {
+			t.Errorf("%s: code %d err %q, want %q", args, r.code, r.err, want)
+		}
+	}
+	if r := run(t, "scenarios", "extra"); r.code != 2 || !strings.Contains(r.err, `unexpected argument "extra"`) {
+		t.Errorf("scenarios with an argument: %+v", r)
+	}
+	// With the default scenarios, a small -n plants what fits and says so, instead of failing.
+	if r := gen(t, "-n", "3"); r.code != 0 || len(lines(r.out)) != 3 || !strings.Contains(r.err, "note: -n 3 is smaller than the") ||
+		!strings.Contains(r.err, "planted no scenarios") {
+		t.Errorf("small -n with default scenarios: %+v", r)
+	}
+	if r := run(t, "generate", "--rate", "100", "--start", "bad", "-n", "5"); r.code != 2 || !strings.Contains(r.err, "--start:") {
 		t.Fatal("bad --start with --rate")
 	}
 }

@@ -77,6 +77,9 @@ func Run(env *Env, args []string) error {
 				}
 				return &ExitError{Code: 2, Msg: "simple-events: " + err.Error()}
 			}
+			if len(c.Positional) == 0 && len(pos) > 0 {
+				return &ExitError{Code: 2, Msg: fmt.Sprintf("simple-events %s: unexpected argument %q: this command takes flags only (see `simple-events %s --help`)", c.Name, pos[0], c.Name)}
+			}
 			return c.run(env, pos)
 		}
 	}
