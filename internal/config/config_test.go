@@ -93,6 +93,25 @@ func TestMissingRequiredKey(t *testing.T) {
 	if msg := parseErr(t, edit(t, "version: 1", "version: one"), Options{}); !strings.Contains(msg, "test.yaml:") {
 		t.Fatalf("type errors name the file: %q", msg)
 	}
+	// A type error names the file, the line and the key path, like every other error.
+	src = edit(t, "version: 1", "version: one")
+	want := "test.yaml:" + itoa(lineOf(t, src, "version: one")) + `: version: expected a whole number, got "one"`
+	if msg := parseErr(t, src, Options{}); msg != want {
+		t.Fatalf("got %q, want %q", msg, want)
+	}
+	src = edit(t, "{handle: hana.kim, name: Hana Kim, team: data, home: Seoul}", "{handle: hana.kim, name: Hana Kim, team: data, home: Seoul, offboarded: lots}")
+	if msg := parseErr(t, src, Options{}); !strings.Contains(msg, `people[4].offboarded: expected true or false, got "lots"`) {
+		t.Fatalf("got %q", msg)
+	}
+	src = edit(t, "outside_hours_weight: 0.3", "outside_hours_weight: lots")
+	if msg := parseErr(t, src, Options{}); !strings.Contains(msg, `outside_hours_weight: expected a number, got "lots"`) || strings.Contains(msg, "unmarshal") {
+		t.Fatalf("got %q", msg)
+	}
+	// A misspelled required key is one problem (the unknown key and its suggestion), not two.
+	src = edit(t, "{handle: hana.kim, name: Hana Kim, team: data,", "{handle: hana.kim, name: Hana Kim, taem: data,")
+	if msg := parseErr(t, src, Options{}); !strings.Contains(msg, `unknown key "taem" in people[4] (did you mean "team"?)`) || strings.Contains(msg, "missing required") {
+		t.Fatalf("got %q", msg)
+	}
 }
 
 func TestBadReferences(t *testing.T) {
