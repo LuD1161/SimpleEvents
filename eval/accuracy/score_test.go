@@ -23,7 +23,7 @@ package accuracy
 //	platform alerts 0
 //
 // "empty" (no rows): missing 8; only e4 (truth none) counts as correct = 1/8 = 0.125; unexplained 100%;
-// clickops precision 1 (nothing claimed), recall 0, f1 0; detections precision 1, recall 0, f1 0 (tp 0 fn 5).
+// clickops precision n/a (nothing claimed, so null), recall 0, f1 0; detections precision n/a, recall 0, f1 0 (tp 0 fn 5).
 
 import (
 	"encoding/json"
@@ -92,6 +92,8 @@ func path(doc map[string]any, p string) float64 {
 	return f
 }
 
+// expect is one checked value of a score document. A NaN want expects null: a ratio over an empty denominator,
+// which score reports as n/a.
 type expect struct {
 	path string
 	want float64
@@ -121,7 +123,14 @@ func (h *harness) checkScoreSanity(fail func(string, ...any)) map[string]any {
 	record := func(name string, doc map[string]any, exp []expect) {
 		var bad []string
 		for _, e := range exp {
-			if got := path(doc, e.path); math.IsNaN(got) || math.Abs(got-e.want) > 1e-9 {
+			got := path(doc, e.path)
+			if math.IsNaN(e.want) {
+				if !math.IsNaN(got) {
+					bad = append(bad, fmt.Sprintf("%s = %v, want null (n/a)", e.path, got))
+				}
+				continue
+			}
+			if math.IsNaN(got) || math.Abs(got-e.want) > 1e-9 {
 				bad = append(bad, fmt.Sprintf("%s = %v, want %v", e.path, got, e.want))
 			}
 		}
@@ -179,8 +188,8 @@ func (h *harness) checkScoreSanity(fail func(string, ...any)) map[string]any {
 		{"platform_alerts", 0}})
 	record("hand_fixture_empty", run("empty"), []expect{{"events", 8}, {"missing_predictions", 8}, {"unknown_predictions", 0},
 		{"attribution.accuracy", 0.125}, {"attribution.unexplained_pct", 100},
-		{"clickops.precision", 1}, {"clickops.recall", 0}, {"clickops.f1", 0},
-		{"detections.micro.precision", 1}, {"detections.micro.recall", 0}, {"detections.micro.f1", 0},
+		{"clickops.precision", math.NaN()}, {"clickops.recall", 0}, {"clickops.f1", 0},
+		{"detections.micro.precision", math.NaN()}, {"detections.micro.recall", 0}, {"detections.micro.f1", 0},
 		{"detections.micro.tp", 0}, {"detections.micro.fn", 5}, {"platform_alerts", 0}})
 
 	// Large generated set: perfect and empty prediction files built from the labels themselves.
@@ -239,10 +248,14 @@ func (h *harness) checkScoreSanity(fail func(string, ...any)) map[string]any {
 	return res
 }
 
-func exp2map(e []expect) map[string]float64 {
-	m := map[string]float64{}
+func exp2map(e []expect) map[string]any {
+	m := map[string]any{}
 	for _, x := range e {
-		m[x.path] = x.want
+		if math.IsNaN(x.want) {
+			m[x.path] = nil // JSON has no NaN; null is what score reports
+		} else {
+			m[x.path] = x.want
+		}
 	}
 	return m
 }
