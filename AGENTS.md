@@ -1,6 +1,6 @@
 # AGENTS.md: SimpleEvents
 
-**Scope:** Synthetic security events (CloudTrail, GCP Cloud Audit Logs, more later) with ground-truth labels, used to test every Simplified Security module.
+**Scope:** Synthetic security events (AWS CloudTrail, GCP Cloud Audit Logs, Okta System Log, the GitHub audit log and Google Workspace) with ground-truth labels, used to test every Simplified Security module.
 **Boundary (fixed):** A test tool. It produces data; it never reads from or writes to a real cloud account, and no module depends on it at runtime.
 
 ## Rules for this repo
@@ -55,7 +55,7 @@ We are big on telemetry. These rules apply to every change, PR, ADR and README i
   2. Optional: add a release summary SVG under `docs/releases/` in the `docs/brand/` style.
   3. Run `goreleaser check`. For a local dry run: `goreleaser release --snapshot --clean --skip=sign,sbom,publish`, then delete `dist/`.
   4. Tag `vX.Y.Z` and push the tag, only with the maintainer's approval.
-  5. The `release` workflow runs CI, then GoReleaser builds archives, `checksums.txt`, SBOMs and a keyless cosign signature, and creates a DRAFT GitHub release with the CHANGELOG section as notes. the maintainer reviews and publishes it by hand.
+  5. The `release` workflow runs CI, then GoReleaser builds archives, `checksums.txt`, SBOMs and a keyless cosign signature, and creates a DRAFT GitHub release with the CHANGELOG section as notes. The maintainer reviews and publishes it by hand.
 - Verify a download (with `checksums.txt`, `checksums.txt.sig` and `checksums.txt.pem` from the release):
 
 ```sh

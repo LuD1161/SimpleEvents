@@ -27,7 +27,7 @@ gofmt -l .                                   # must print nothing
 go vet ./...
 golangci-lint run ./...                      # config in .golangci.yml
 go test -race -cover ./...                   # CI gates total coverage at 90%
-go generate ./... && git diff --exit-code    # docs/cli.md, docs/config.md, docs/*.schema.json and the README scenario table
+go generate ./... && git diff --exit-code    # docs/cli.md, docs/config.md, docs/events.md, docs/*.schema.json and the README scenario table
 SIMPLE_EVENTS_BENCH=1 go test ./internal/engine -run TestTelemetryOverhead -v   # telemetry on vs off
 go test ./internal/engine -run '^$' -bench BenchmarkGenerate
 eval/accuracy/run.sh                         # accuracy against real-world references (SIMPLE_EVENTS_EVAL=1; writes eval/results/accuracy.*)
@@ -116,7 +116,7 @@ A claim of speed or accuracy in a PR links to measurements: the command, the mac
   2. Optional: add a release summary SVG under `docs/releases/` in the `docs/brand/` style.
   3. Run `goreleaser check`. For a local dry run: `goreleaser release --snapshot --clean --skip=sign,sbom,publish`, then delete `dist/`.
   4. Tag `vX.Y.Z` and push the tag, only with the maintainer's approval.
-  5. The `release` workflow runs CI, then GoReleaser builds archives, `checksums.txt`, SBOMs and a keyless cosign signature, and creates a DRAFT GitHub release with the CHANGELOG section as notes. the maintainer reviews and publishes it by hand.
+  5. The `release` workflow runs CI, then GoReleaser builds archives, `checksums.txt`, SBOMs and a keyless cosign signature, and creates a DRAFT GitHub release with the CHANGELOG section as notes. The maintainer reviews and publishes it by hand.
 - Verify a download (with `checksums.txt`, `checksums.txt.sig` and `checksums.txt.pem` from the release):
 
 ```sh

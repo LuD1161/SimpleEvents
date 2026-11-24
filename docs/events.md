@@ -91,7 +91,7 @@ Action descriptions follow GitHub's organization audit-log events reference. An 
 | `protected_branch.destroy` | The `github_protected_branch_destroyed` scenario removes branch protection. | Repository → Settings → Branches → protection rule → Delete. | Force pushes and branch deletions on that branch become possible; pushes themselves are not audit events in our model. |
 | `repo.add_member` | A collaborator is added to a repository (baseline ops grants). | Repository → Settings → Collaborators and teams → Add people. | None modelled. |
 | `repo.create` | Baseline ops create repositories (also the setup step of several scenarios). | GitHub org page → New repository. | The repo starts receiving the member and permission events that follow. |
-| `repo.destroy` | The `github_repo_destroyed` scenario deletes a repository. | Repository → Settings → Danger Zone → Delete this repository. | The repo and its content are gone; restores are out of band and would carry the same actor. |
+| `repo.destroy` | The `github_offboarded_repo_destroyed` scenario deletes a repository. | Repository → Settings → Danger Zone → Delete this repository. | The repo and its content are gone; restores are out of band and would carry the same actor. |
 | `team.add_member` | An organization member is added to a team (baseline ops grants). | Org → Teams → team → Members → Add a member. | Immediate for existing org members, so no acceptance step. |
 | `team.create` | Baseline ops create teams. | GitHub org page → Teams → New team. | The team starts receiving the member events that follow. |
 

@@ -5,7 +5,7 @@
 // LogEvent schema (LogEvent, LogActor, LogClient, LogAuthenticationContext, LogSecurityContext, LogOutcome,
 // LogTarget, LogTransaction, LogRequest), plus the documented top-level `device` object (Okta System Log API
 // reference, "device"). There is no real Okta capture behind this yet, so conformance is documentation-based
-// (see corpus/SOURCES.md); once issue is unblocked, records are checked against real test-account captures.
+// (see corpus/SOURCES.md); records will be checked against real test-account captures when those exist.
 // The org comes from the configuration (example.okta.com by default) and every id is derived from the fictional company, never real.
 //
 // Why plain maps and not okta-sdk-golang's LogEvent: the SDK type has the right JSON names for most fields

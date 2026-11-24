@@ -40,7 +40,7 @@ type Config struct {
 	Identities Identities `yaml:"identities" req:"1" doc:"How stable the addresses of baseline traffic are; scenario events always use fresh ones."`
 	Mix        Mix        `yaml:"mix" req:"1" doc:"The default source mix, used when --sources is not given. Weights are relative. Sources whose section is left out are dropped."`
 	Delivery   Delivery   `yaml:"delivery" req:"1" doc:"How events are delivered; the generate flags of the same names override each key."`
-	AWS        *AWS       `yaml:"aws,omitempty" doc:"AWS CloudTrail. Left out, the aws and example sources are unavailable."`
+	AWS        *AWS       `yaml:"aws,omitempty" doc:"AWS CloudTrail. Left out, the aws source is unavailable."`
 	GCP        *GCP       `yaml:"gcp,omitempty" doc:"GCP Cloud Audit Logs. Left out, the gcp source is unavailable."`
 	Okta       *Okta      `yaml:"okta,omitempty" doc:"Okta System Log. Left out, the okta source is unavailable."`
 	GitHub     *GitHub    `yaml:"github,omitempty" doc:"GitHub audit log. Left out, the github source is unavailable."`

@@ -6,7 +6,7 @@
   "properties": {
     "aws": {
       "additionalProperties": false,
-      "description": "AWS CloudTrail. Left out, the aws and example sources are unavailable.",
+      "description": "AWS CloudTrail. Left out, the aws source is unavailable.",
       "properties": {
         "accounts": {
           "description": "Accounts. Envs prod and staging are both required.",

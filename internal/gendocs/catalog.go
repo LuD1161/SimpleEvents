@@ -280,7 +280,7 @@ var catalogRows = []struct {
 		Transitive: "Force pushes and branch deletions on that branch become possible; pushes themselves are not audit events in our model.",
 	}},
 	{"github.audit", "repo.destroy", eventDoc{
-		When:       "The `github_repo_destroyed` scenario deletes a repository.",
+		When:       "The `github_offboarded_repo_destroyed` scenario deletes a repository.",
 		UI:         "Repository → Settings → Danger Zone → Delete this repository.",
 		Transitive: "The repo and its content are gone; restores are out of band and would carry the same actor.",
 	}},

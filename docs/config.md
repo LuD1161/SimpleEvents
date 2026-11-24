@@ -72,7 +72,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `delivery.duplicates` | number | yes | `0.001` | Share of events delivered twice, in [0, 1]. --duplicates overrides. |
 | `delivery.profile` | string | yes | `steady` | Delivery profile: steady, spiky (3 to 5 bursts at 10 to 50 times the rate) or outage (no deliveries for outage_minutes, then the backlog floods out). --profile overrides. |
 | `delivery.outage_minutes` | number | yes | `10` | Outage length in minutes for the outage profile, > 0. --outage-minutes overrides. |
-| `aws` | mapping | no | none | AWS CloudTrail. Left out, the aws and example sources are unavailable. |
+| `aws` | mapping | no | none | AWS CloudTrail. Left out, the aws source is unavailable. |
 | `aws.accounts` | list of mappings | yes | none | Accounts. Envs prod and staging are both required. |
 | `aws.accounts[].id` | string | yes | none | 12-digit account id. |
 | `aws.accounts[].env` | string | yes | none | Environment: prod or staging. |
@@ -334,7 +334,7 @@ delivery:
   profile: steady                  # steady, spiky or outage (--profile)
   outage_minutes: 10               # outage length for the outage profile (--outage-minutes)
 
-# AWS CloudTrail. Leave the section out to make the aws and example sources unavailable.
+# AWS CloudTrail. Leave the section out to make the aws source unavailable.
 aws:
   # Accounts. id: 12-digit account id; env: prod or staging (both are required, scenarios target them).
   accounts:

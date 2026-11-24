@@ -121,7 +121,7 @@ delivery:
   profile: steady                  # steady, spiky or outage (--profile)
   outage_minutes: 10               # outage length for the outage profile (--outage-minutes)
 
-# AWS CloudTrail. Leave the section out to make the aws and example sources unavailable.
+# AWS CloudTrail. Leave the section out to make the aws source unavailable.
 aws:
   # Accounts. id: 12-digit account id; env: prod or staging (both are required, scenarios target them).
   accounts:
