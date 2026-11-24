@@ -183,7 +183,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `okta.baseline.events.oauth_tokens` | number | yes | `0.20` | OAuth 2 token grants (app.oauth2.token.grant.*). |
 | `okta.baseline.events.policy_evaluations` | number | yes | `0.17` | Sign-on policy evaluations (policy.evaluate_sign_on). |
 | `okta.baseline.events.sign_outs` | number | yes | `0.08` | Sign-outs (user.session.end). |
-| `okta.baseline.new_geo_challenge` | number | yes | `0.10` | Share of sign-on policy evaluations that see a new location and device and ask for a second factor, in [0, 1]. |
+| `okta.baseline.mfa_challenge` | number | yes | `0.10` | Share of sign-on policy evaluations that ask for a second factor again, from the usual place and device, in [0, 1]. |
 | `github` | mapping | no | none | GitHub audit log. Left out, the github source is unavailable. |
 | `github.org` | string | yes | `example-org` | The GitHub organization. |
 | `github.repos` | list of string | yes | `[frontend, docs, data-pipeline, internal-tools]` | Repository names besides the ci_repos ones. |
@@ -511,7 +511,7 @@ okta:
       oauth_tokens: 0.20           # app.oauth2.token.grant.*
       policy_evaluations: 0.17     # policy.evaluate_sign_on
       sign_outs: 0.08              # user.session.end
-    new_geo_challenge: 0.10        # share of policy evaluations that see a new place and device and ask for MFA
+    mfa_challenge: 0.10            # share of policy evaluations that ask for MFA again (usual place and device)
 
 # GitHub audit log. Leave the section out to make the github source unavailable.
 github:

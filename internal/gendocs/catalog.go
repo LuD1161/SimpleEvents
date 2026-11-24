@@ -328,7 +328,7 @@ var catalogRows = []struct {
 	{"okta.system_log", "policy.evaluate_sign_on", eventDoc{
 		When:       "Okta evaluates its sign-on policies to decide whether the user meets the assurance criteria (baseline; the middle event of the suspicious-session scenario).",
 		UI:         "None: Okta itself, riding the signing-in user's session.",
-		Transitive: "Documented outcomes: ALLOW (access granted), CHALLENGE (more verification needed), DENY. In the impossible-travel scenario it reports the same new-geo/new-device facts as the sign-in it evaluates.",
+		Transitive: "Documented outcomes: ALLOW (access granted), CHALLENGE (more verification needed), DENY. In the impossible-travel scenario it reports the same new-geo/new-device facts and proxy flag as the sign-in it evaluates, and allows it; baseline evaluations come from home and report neither.",
 	}},
 	{"okta.system_log", "user.session.end", eventDoc{
 		When:       "A person logs out (baseline).",

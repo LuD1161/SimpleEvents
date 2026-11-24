@@ -54,16 +54,16 @@ func scSuspicious(c *core.Ctx, ts float64, inc string) []core.Ev {
 	p := core.Pick(c, c.World.ActivePeople)
 	kw := opts{scenario: "okta_suspicious_session", incident: inc}
 	far := away(c, p, c.World.Net.FarAway)
+	far.proxy = true
 	out := []core.Ev{sessionStart(c, ts, p, kw)}
 	t2 := ts + c.Uniform(900, 2400) // minutes later, another continent
-	// The policy evaluates the far sign-in, so it reports the same new-geo/new-device facts the sign-in does,
-	// and it allows rather than challenges: there is no MFA-verify event between them to answer a challenge.
-	out = append(out, signOnPolicy(c, t2, p, opts{scenario: kw.scenario, incident: inc, sess: &far}, true))
+	// The policy evaluates the far sign-in from the same session, so it reports the same new-geo/new-device
+	// facts and the same proxy the sign-in does, and it allows rather than challenges: there is no MFA-verify
+	// event between them to answer a challenge.
+	out = append(out, signOnPolicy(c, t2, p, opts{scenario: kw.scenario, incident: inc, sess: &far}, false))
 	s := sessionStart(c, t2+5, p, opts{scenario: kw.scenario, incident: inc, sess: &far,
 		detections: []string{"okta_impossible_travel", "okta_new_country_login"}})
-	r := s.Record.(map[string]any)
-	r["securityContext"].(map[string]any)["isProxy"] = true
-	r["debugContext"].(map[string]any)["debugData"].(map[string]any)["behaviors"] =
+	s.Record.(map[string]any)["debugContext"].(map[string]any)["debugData"].(map[string]any)["behaviors"] =
 		"{New Geo-Location=POSITIVE, New Device=POSITIVE}"
 	out = append(out, s)
 	return out

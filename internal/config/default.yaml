@@ -298,7 +298,7 @@ okta:
       oauth_tokens: 0.20           # app.oauth2.token.grant.*
       policy_evaluations: 0.17     # policy.evaluate_sign_on
       sign_outs: 0.08              # user.session.end
-    new_geo_challenge: 0.10        # share of policy evaluations that see a new place and device and ask for MFA
+    mfa_challenge: 0.10            # share of policy evaluations that ask for MFA again (usual place and device)
 
 # GitHub audit log. Leave the section out to make the github source unavailable.
 github:

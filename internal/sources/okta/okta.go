@@ -90,6 +90,8 @@ type session struct {
 	browser   ua
 	managed   bool
 	sessionID string
+	away      bool // far from home (see away): every event of the session reports a new place and device
+	proxy     bool // the address is a known proxy: every event of the session says so in securityContext
 }
 
 type source struct{}
@@ -126,7 +128,7 @@ func away(c *core.Ctx, p world.Person, block netip.Prefix) session {
 		city = core.Pick(c, far)
 	}
 	return session{person: p, ip: c.IPIn(block), city: city, browser: uas[1], managed: false,
-		sessionID: "idx" + lowerB32(c, 21)}
+		sessionID: "idx" + lowerB32(c, 21), away: true}
 }
 
 func userActor(p world.Person) map[string]any {
@@ -244,7 +246,7 @@ func ev(c *core.Ctx, ts float64, actor *world.Person, eventType, message, legacy
 		"displayMessage": message, "eventType": eventType,
 		"outcome":         map[string]any{"result": resultOr(o.result), "reason": o.reason},
 		"published":       core.ISOMillis(ts),
-		"securityContext": map[string]any{"asNumber": asn, "asOrg": "example-isp", "isp": "example-isp", "domain": "example.net", "isProxy": false},
+		"securityContext": map[string]any{"asNumber": asn, "asOrg": "example-isp", "isp": "example-isp", "domain": "example.net", "isProxy": sess != nil && sess.proxy},
 		"severity":        sevOr(o.severity),
 		"debugContext": map[string]any{"debugData": merge(map[string]any{"requestId": req, "requestUri": uri,
 			"threatSuspected": "false", "url": uri}, o.extraDebug)},

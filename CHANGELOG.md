@@ -51,6 +51,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 - `generate -n` smaller than the default scenarios plants fewer incidents (or none) with a note on stderr instead of failing; with explicit `--scenarios` or `--per-scenario` the error says how large `-n` must be.
 - `generate` exits 2 with a message naming the flag for every unusable flag value (`--profile`, `--format`, `--layout`, `--sources`, `--scenarios`, `--start`, `--end`), for `--layout bucket` without `-o DIR`, and for an unexpected argument; `scenarios`, `world` and `score` reject unexpected arguments the same way.
 - Configuration type errors name the file, line and key path (`c.yaml:32: company.working_hours.outside_hours_weight: expected a number, got "lots"`) instead of the YAML decoder's message, and a misspelled required key is reported once, as the unknown key with its suggestion.
+- Okta impossible travel: the sign-on policy event now allows the far sign-in (no MFA event answers a challenge) and carries the same proxy flag as the sign-in; baseline policy evaluations come from home and no longer report a new location and device. The baseline share `okta.baseline.new_geo_challenge` is renamed `okta.baseline.mfa_challenge` (a re-verification from the usual place). Seeded Okta output changes.
 - `version` reports the module version for a `go install ...@vX.Y.Z` build instead of a hard-coded development version.
 
 ### Security

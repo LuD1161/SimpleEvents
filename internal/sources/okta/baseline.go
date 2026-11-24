@@ -32,18 +32,23 @@ func oauthToken(c *core.Ctx, ts float64, p world.Person, app [2]string, kind str
 		"app.oauth2.token.grant."+kind, []map[string]any{t, userTarget(p)}, o)
 }
 
-// signOnPolicy is the org's session policy evaluating a sign-in; challenge asks for a second factor.
+// signOnPolicy is the org's session policy evaluating a sign-in; challenge asks for a second factor. The
+// behaviors report whether the session's place and device are new: NEGATIVE from home on the person's managed
+// device, POSITIVE from a far-away session.
 func signOnPolicy(c *core.Ctx, ts float64, p world.Person, o opts, challenge bool) core.Ev {
 	policy := map[string]any{"id": world.OktaID("00p", "policy:global-session"), "type": "PolicyEntity",
 		"alternateId": "unknown", "displayName": "Default Policy", "detailEntry": nil}
 	rule := map[string]any{"id": world.OktaID("0pr", "rule:default"), "type": "PolicyRule",
 		"alternateId": "unknown", "displayName": "Default Rule", "detailEntry": nil}
 	o.result = "ALLOW"
-	o.extraDebug = map[string]any{"behaviors": "{New Geo-Location=NEGATIVE, New Device=NEGATIVE}", "risk": "{level=LOW}"}
 	if challenge {
 		o.result = "CHALLENGE"
-		o.extraDebug = map[string]any{"behaviors": "{New Geo-Location=POSITIVE, New Device=POSITIVE}", "risk": "{level=LOW}"}
 	}
+	behaviors := "{New Geo-Location=NEGATIVE, New Device=NEGATIVE}"
+	if o.sess != nil && o.sess.away {
+		behaviors = "{New Geo-Location=POSITIVE, New Device=POSITIVE}"
+	}
+	o.extraDebug = map[string]any{"behaviors": behaviors, "risk": "{level=LOW}"}
 	return ev(c, ts, &p, "policy.evaluate_sign_on", "Evaluation of sign-on policy", "app.auth.policy",
 		[]map[string]any{policy, rule}, o)
 }
@@ -63,7 +68,7 @@ func baseline(c *core.Ctx, ts float64) core.Ev {
 	case 3:
 		return oauthToken(c, ts, p, core.Pick(c, appList), core.Pick(c, []string{"access_token", "refresh_token"}), opts{})
 	case 4:
-		return signOnPolicy(c, ts, p, opts{}, c.Float() < b.NewGeoChallenge)
+		return signOnPolicy(c, ts, p, opts{}, c.Float() < b.MFAChallenge)
 	default:
 		return ev(c, ts, &p, "user.session.end", "User logout from Okta", "core.user_auth.logout_success", nil,
 			opts{provider: "OKTA_AUTHENTICATION_PROVIDER", uri: "/api/v1/session"})

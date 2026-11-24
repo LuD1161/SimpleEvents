@@ -19,7 +19,7 @@ func TestShareGroupsMustSumToOne(t *testing.T) {
 	for _, tc := range []struct{ old, new, want string }{
 		{"      people: 0.75 ", "      people: 1.75 ", "github.baseline.actors.people: must be within [0, 1], got 1.75"},
 		{"      logins: 0.90 ", "      logins: 0.80 ", "workspace.baseline.events: the shares logins + admin_changes must sum to 1, got 0.9"},
-		{"    new_geo_challenge: 0.10 ", "    new_geo_challenge: -0.1 ", "okta.baseline.new_geo_challenge: must be within [0, 1]"},
+		{"    mfa_challenge: 0.10 ", "    mfa_challenge: -0.1 ", "okta.baseline.mfa_challenge: must be within [0, 1]"},
 		{"    session_hours: 8 ", "    session_hours: 24 ", "aws.baseline.session_hours: must be within [1, 12]"},
 		{"  profile: steady ", "  profile: bursty ", `delivery.profile: "bursty" is not one of steady, spiky, outage`},
 		{"  ips_per_person: 2 ", "  ips_per_person: 0 ", "identities.ips_per_person: must be within [1, 16], got 0"},

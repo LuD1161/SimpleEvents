@@ -97,8 +97,8 @@ type GCPReaders struct {
 
 // OktaBaseline shapes everyday Okta System Log traffic.
 type OktaBaseline struct {
-	Events          OktaEvents `yaml:"events" req:"1" doc:"What an event is. Shares that must sum to 1."`
-	NewGeoChallenge float64    `yaml:"new_geo_challenge" req:"1" doc:"Share of sign-on policy evaluations that see a new location and device and ask for a second factor, in [0, 1]."`
+	Events       OktaEvents `yaml:"events" req:"1" doc:"What an event is. Shares that must sum to 1."`
+	MFAChallenge float64    `yaml:"mfa_challenge" req:"1" doc:"Share of sign-on policy evaluations that ask for a second factor again, from the usual place and device, in [0, 1]."`
 }
 
 // OktaEvents are the shares of each kind of Okta baseline event.
@@ -237,7 +237,7 @@ func (v *validator) validateTraffic() {
 	if o := c.Okta; o != nil {
 		b := o.Baseline
 		e := b.Events
-		v.shares("okta.baseline", false, share{"new_geo_challenge", b.NewGeoChallenge})
+		v.shares("okta.baseline", false, share{"mfa_challenge", b.MFAChallenge})
 		v.shares("okta.baseline.events", true, share{"sign_ins", e.SignIns}, share{"failed_sign_ins", e.FailedSignIns},
 			share{"app_sso", e.AppSSO}, share{"oauth_tokens", e.OAuthTokens}, share{"policy_evaluations", e.PolicyEvaluations},
 			share{"sign_outs", e.SignOuts})

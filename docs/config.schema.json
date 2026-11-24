@@ -1034,14 +1034,14 @@
               ],
               "type": "object"
             },
-            "new_geo_challenge": {
-              "description": "Share of sign-on policy evaluations that see a new location and device and ask for a second factor, in [0, 1].",
+            "mfa_challenge": {
+              "description": "Share of sign-on policy evaluations that ask for a second factor again, from the usual place and device, in [0, 1].",
               "type": "number"
             }
           },
           "required": [
             "events",
-            "new_geo_challenge"
+            "mfa_challenge"
           ],
           "type": "object"
         },

@@ -146,6 +146,17 @@ func TestScenarios(t *testing.T) {
 				if got := evs[len(evs)-1].Label.Detections; len(got) != 2 {
 					t.Fatalf("impossible-travel detections: %v", got)
 				}
+				// The policy evaluates the far sign-in: same session facts (proxy, new place and device), and it
+				// allows, since no MFA event answers a challenge before the sign-in succeeds.
+				pol := evs[1].Record.(map[string]any)
+				dbg := func(r map[string]any) any {
+					return r["debugContext"].(map[string]any)["debugData"].(map[string]any)["behaviors"]
+				}
+				if pol["eventType"] != "policy.evaluate_sign_on" || pol["outcome"].(map[string]any)["result"] != "ALLOW" ||
+					pol["securityContext"].(map[string]any)["isProxy"] != true || dbg(pol) != dbg(last) ||
+					dbg(pol) != "{New Geo-Location=POSITIVE, New Device=POSITIVE}" {
+					t.Fatalf("policy event disagrees with the far sign-in: %v %v %v", pol["outcome"], pol["securityContext"], dbg(pol))
+				}
 				if evs[len(evs)-1].Record.(map[string]any)["client"].(map[string]any)["ipAddress"] ==
 					evs[0].Record.(map[string]any)["client"].(map[string]any)["ipAddress"] {
 					t.Fatal("the far sign-in must come from a different address")
@@ -172,6 +183,24 @@ func TestBaselineMix(t *testing.T) {
 		if kinds[want] == 0 {
 			t.Fatalf("baseline never produced %s: %v", want, kinds)
 		}
+	}
+	// Baseline sign-ins come from home on the person's managed device: the policy never reports a new place or device.
+	c = core.NewCtx(8)
+	challenged := 0
+	for i := 0; i < 2000; i++ {
+		r := gen(c, 1)[0].Record.(map[string]any)
+		if r["eventType"] != "policy.evaluate_sign_on" {
+			continue
+		}
+		if b := r["debugContext"].(map[string]any)["debugData"].(map[string]any)["behaviors"]; b != "{New Geo-Location=NEGATIVE, New Device=NEGATIVE}" {
+			t.Fatalf("baseline policy event claims a new place or device: %v", b)
+		}
+		if r["outcome"].(map[string]any)["result"] == "CHALLENGE" {
+			challenged++
+		}
+	}
+	if challenged == 0 {
+		t.Fatal("okta.baseline.mfa_challenge never challenged")
 	}
 	if kinds["user.authentication.sso"] < 50 || kinds["policy.evaluate_sign_on"] < 50 {
 		t.Fatalf("baseline mix weights drifted: %v", kinds)
