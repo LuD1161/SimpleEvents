@@ -24,7 +24,7 @@ func TestOktaIDStableAndShaped(t *testing.T) {
 
 func TestWorldContents(t *testing.T) {
 	w := Default()
-	if len(w.People) != 17 || len(w.Offboarded) != 1 || w.Offboarded[0].Handle != "mateo.rossi" || len(w.ActivePeople) != 16 {
+	if len(w.People) != 22 || len(w.Offboarded) != 6 || w.Offboarded[0].Handle != "mateo.rossi" || len(w.ActivePeople) != 16 {
 		t.Fatalf("people: %d active %d offboarded %d", len(w.People), len(w.ActivePeople), len(w.Offboarded))
 	}
 	if n := len(w.Res("aws_s3_bucket", Query{})); n != 8 {

@@ -125,9 +125,8 @@ func TestBadReferences(t *testing.T) {
 		{"end: \"18:00\"", "end: \"08:00\"", `company.working_hours.end: 08:00 is not after start 09:00`},
 		{"weekdays: [mon,", "weekdays: [mon, funday,", `is not one of mon`},
 		{"min_travel_km: 5000", "min_travel_km: 25000", `no okta.far_locations entry is at least 25000 km`},
-		{"people: 203.0.113.0/24", "people: 203.0.113.7/24", `has host bits set`},
+		{"people: 203.0.113.0/25", "people: 203.0.113.7/25", `has host bits set`},
 		{"{id: \"222222222222\", env: staging}", "{id: \"222222222222\", env: prod}", `needs an entry with env staging`},
-		{"{name: mateo-cli, owner: mateo.rossi}", "{name: mateo-cli}", `needs a user owned by an offboarded person`},
 		{"workspace:\n  customer_id: C0a1b2c3d4e", "workspace:\n  customer_id: nope", `workspace.customer_id`},
 	} {
 		msg := parseErr(t, edit(t, tc.old, tc.new), Options{})
@@ -135,12 +134,24 @@ func TestBadReferences(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", tc.new, msg, tc.want)
 		}
 	}
+	// Without an IAM user owned by an offboarded person (the default has several), the offboarding scenarios have
+	// no key to use.
+	src := string(defaultYAML)
+	for _, owned := range []string{"mateo-cli, owner: mateo.rossi", "grace-terraform, owner: grace.mwangi", "ravi-cli, owner: ravi.iyer"} {
+		if !strings.Contains(src, owned) {
+			t.Fatalf("default.yaml lacks %q", owned)
+		}
+		src = strings.Replace(src, owned, strings.Split(owned, ",")[0], 1)
+	}
+	if msg := parseErr(t, src, Options{}); !strings.Contains(msg, "needs a user owned by an offboarded person") {
+		t.Errorf("no offboarded owner: got %q", msg)
+	}
 }
 
 func TestRealLookingValuesNeedTheFlag(t *testing.T) {
 	for _, tc := range []struct{ old, new, key string }{
 		{"domain: example.com", "domain: acme.io", "company.domain"},
-		{"people: 203.0.113.0/24", "people: 10.20.0.0/16", "networks.people"},
+		{"people: 203.0.113.0/25", "people: 10.20.0.0/16", "networks.people"},
 		{`{id: "111111111111", env: prod}`, `{id: "123412341234", env: prod}`, "aws.accounts[0].id"},
 		{"{id: example-prod-111111,", "{id: acme-prod-111111,", "gcp.projects[0].id"},
 		{"org: example.okta.com", "org: acme.okta.com", "okta.org"},

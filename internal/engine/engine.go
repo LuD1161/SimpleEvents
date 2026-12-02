@@ -90,6 +90,9 @@ func spikyStreamTimes(c *core.Ctx, n int, p Plan) iter.Seq[float64] {
 	}
 }
 
+// minPeak is the peak activity below which backfill times are scaled to the window's peak (see baselineTimes).
+const minPeak = 0.05
+
 func baselineTimes(c *core.Ctx, n int, p Plan) iter.Seq[float64] {
 	if p.Rate > 0 {
 		if p.Profile == "spiky" {
@@ -107,9 +110,17 @@ func baselineTimes(c *core.Ctx, n int, p Plan) iter.Seq[float64] {
 	return func(yield func(float64) bool) {
 		span := p.End - p.Start
 		out := make([]float64, 0, n)
-		for len(out) < n { // rejection sampling: times when more people are in their local working hours are busier
+		// Rejection sampling: times when more people are in their local working hours are busier. A window where
+		// nobody is active at all (peak 0) gets uniform times instead of a loop that never ends, and a nearly idle
+		// one (peak under minPeak, over 20 draws per event) is scaled to its peak. Above that the acceptance is
+		// the activity itself, so ordinary windows keep their exact output.
+		scale := c.World.ActivityPeak(p.Start, p.End)
+		if scale >= minPeak {
+			scale = 1
+		}
+		for len(out) < n {
 			t := p.Start + c.Float()*span
-			if c.Float() < c.World.Activity(t) {
+			if scale <= 0 || c.Float()*scale < c.World.Activity(t) {
 				out = append(out, t)
 			}
 		}
@@ -160,6 +171,7 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 	if p.OutageMinutes == 0 {
 		p.OutageMinutes = 10
 	}
+	c.Start, c.End = p.Start, p.End // clock-driven planners count what they plan inside the window
 	if len(p.Mix) == 0 {
 		return nil, fmt.Errorf("no sources in the mix")
 	}
@@ -276,6 +288,7 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 					t := *tech
 					e.Label.Technique = &t
 				}
+				core.StampScenario(e, sc) // class and anchor_for, from the scenario's declaration
 				retime(reg, e, begin+offsets[j]*squeeze)
 				injected = append(injected, e)
 			}

@@ -12,6 +12,7 @@
 //	SE_GO_SRC      source tree to build and to run the engine tests in (default: the repo root)
 //	MATRIX         standard (default), full or smoke; see plan
 //	RUNS, WARMUP   measured runs per cell (3) and warm-up runs (1)
+//	OVERHEAD_RUNS  runs each, telemetry off and on, in the telemetry overhead phase (20)
 //	PROBE_SECONDS  stream-mode probe length (10)
 //	SKIP           comma list of phases to skip: matrix, overhead, stream, gotest
 //
@@ -113,11 +114,18 @@ func stdev(x []float64) float64 {
 	return math.Sqrt(v / float64(len(x)-1))
 }
 
-// fmtCmd shows a command as a user would type it: the temporary build path becomes `simple-events`.
+// fmtCmd shows a command as a user would type it: the temporary build path becomes `simple-events` and a file in
+// the harness's temporary directory becomes its bare name, so the results never record a local path.
 func fmtCmd(c []string) string {
 	out := slices.Clone(c)
 	if len(out) > 0 && out[0] == goBin {
 		out[0] = "simple-events"
+	}
+	tmp := filepath.Clean(os.TempDir()) + string(filepath.Separator)
+	for i, a := range out {
+		if strings.HasPrefix(a, tmp) {
+			out[i] = filepath.Base(a)
+		}
 	}
 	return strings.Join(out, " ")
 }
@@ -383,7 +391,7 @@ func machine(src string) map[string]any {
 			}
 		}
 	}
-	uname, _ := sh("", nil, "uname", "-a")
+	uname, _ := sh("", nil, "uname", "-srm")
 	gv, _ := sh(src, nil, "go", "version")
 	return map[string]any{"uname": uname, "cpu_model": cpu, "cores": runtime.NumCPU(), "ram_gib": round1(mem["MemTotal"]),
 		"ram_available_gib_at_start": round1(mem["MemAvailable"]), "load_avg_1m_at_start": load(), "go_version": gv}
@@ -394,6 +402,7 @@ func round1(x float64) float64 { return float64(int(x*10+0.5)) / 10 }
 type overhead struct {
 	RunsEach   int       `json:"runs_each"`
 	Events     int       `json:"events"`
+	Order      string    `json:"order"`
 	Off        []float64 `json:"off_s"`
 	On         []float64 `json:"on_s"`
 	MedianOff  float64   `json:"median_off_s"`
@@ -404,27 +413,51 @@ type overhead struct {
 	StdevOn    float64   `json:"stdev_on_s"`
 	NoisePct   float64   `json:"noise_pct"`
 	AboveNoise bool      `json:"above_noise"`
-	LoadBefore float64   `json:"load_before"`
-	LoadAfter  float64   `json:"load_after"`
-	CommandOff string    `json:"command_off"`
-	CommandOn  string    `json:"command_on"`
-	Verdict    string    `json:"verdict"`
+	// CPU time (user + sys) of the same runs. It moves less with other jobs on the machine than wall time does,
+	// so it is a second view of the same comparison.
+	CPUOff        []float64 `json:"cpu_off_s"`
+	CPUOn         []float64 `json:"cpu_on_s"`
+	MedianCPUOff  float64   `json:"median_cpu_off_s"`
+	MedianCPUOn   float64   `json:"median_cpu_on_s"`
+	CPUDeltaPct   float64   `json:"cpu_delta_pct"`
+	StdevCPUOff   float64   `json:"stdev_cpu_off_s"`
+	CPUNoisePct   float64   `json:"cpu_noise_pct"`
+	CPUAboveNoise bool      `json:"cpu_above_noise"`
+	LoadBefore    float64   `json:"load_before"`
+	LoadAfter     float64   `json:"load_after"`
+	CommandOff    string    `json:"command_off"`
+	CommandOn     string    `json:"command_on"`
+	Verdict       string    `json:"verdict"`
+	// When the phase ran and on what tree: it may be re-run alone (SKIP), after the matrix above was measured.
+	GeneratedUTC string         `json:"generated_utc,omitempty"`
+	Git          map[string]any `json:"git,omitempty"`
 }
 
-// telemetryOverhead compares `generate --telemetry PATH` with and without, 5 interleaved runs each.
+// telemetryOverhead compares `generate --telemetry PATH` with and without, OVERHEAD_RUNS (default 20) runs each.
+// Pairs alternate their order (off then on, then on then off) so a drift or a warm cache that favours the first
+// or the second run of a pair hits both modes alike. The run-to-run spread on a shared machine is several percent,
+// so a few runs cannot separate a small overhead from noise: with 5 runs the difference of the two medians alone
+// varies by about as much as one run does.
 func telemetryOverhead() *overhead {
 	tdir, err := os.MkdirTemp("", "se-eval-tel-")
 	check(err)
 	defer func() { _ = os.RemoveAll(tdir) }()
 	base := []string{goBin, "generate", "-n", "100000", "--seed", seed, "--end", endTime, "-q", "-o", "/dev/null"}
 	on := append(slices.Clone(base), "--telemetry", filepath.Join(tdir, "t.json"))
-	o := &overhead{RunsEach: 5, Events: 100_000, CommandOff: fmtCmd(base), CommandOn: "simple-events " + strings.Join(on[1:len(on)-1], " ") + " PATH"}
+	o := &overhead{RunsEach: max(envInt("OVERHEAD_RUNS", 20), 2), Events: 100_000, Order: "alternating pairs: off,on then on,off",
+		CommandOff: fmtCmd(base), CommandOn: "simple-events " + strings.Join(on[1:len(on)-1], " ") + " PATH"}
 	runOnce(base)
 	runOnce(on)
 	o.LoadBefore = load()
-	for range o.RunsEach {
-		o.Off = append(o.Off, runOnce(base).Wall)
-		o.On = append(o.On, runOnce(on).Wall)
+	for i := range o.RunsEach {
+		var rOff, rOn result
+		if i%2 == 0 {
+			rOff, rOn = runOnce(base), runOnce(on)
+		} else {
+			rOn, rOff = runOnce(on), runOnce(base)
+		}
+		o.Off, o.On = append(o.Off, rOff.Wall), append(o.On, rOn.Wall)
+		o.CPUOff, o.CPUOn = append(o.CPUOff, rOff.User+rOff.Sys), append(o.CPUOn, rOn.User+rOn.Sys)
 	}
 	o.LoadAfter = load()
 	o.MedianOff, o.MedianOn = median(o.Off), median(o.On)
@@ -433,6 +466,11 @@ func telemetryOverhead() *overhead {
 	o.DeltaPct = o.Delta / o.MedianOff * 100
 	o.NoisePct = o.StdevOff / o.MedianOff * 100
 	o.AboveNoise = o.Delta > o.StdevOff
+	o.MedianCPUOff, o.MedianCPUOn = median(o.CPUOff), median(o.CPUOn)
+	o.StdevCPUOff = stdev(o.CPUOff)
+	o.CPUDeltaPct = (o.MedianCPUOn/o.MedianCPUOff - 1) * 100
+	o.CPUNoisePct = o.StdevCPUOff / o.MedianCPUOff * 100
+	o.CPUAboveNoise = o.MedianCPUOn-o.MedianCPUOff > o.StdevCPUOff
 	o.Verdict = "within noise (delta <= run-to-run stdev)"
 	if o.AboveNoise {
 		o.Verdict = "OVERHEAD ABOVE NOISE"
@@ -602,6 +640,8 @@ func main() {
 		Cells    []cell            `json:"cells"`
 		Overhead *overhead         `json:"telemetry_overhead"`
 		GoTests  map[string]goTest `json:"go_tests"`
+		Stream   *streamRes        `json:"stream"`
+		Info     map[string]any    `json:"info"`
 	}
 	resPath := filepath.Join(repoRoot, "eval", "results", "throughput.json")
 	if pb, err := os.ReadFile(resPath); err == nil {
@@ -625,6 +665,12 @@ func main() {
 	}
 	startup := median(ws)
 	info["startup_s_median"] = startup
+	// Without a new matrix, the environment section keeps describing the run that measured the matrix. The
+	// phases re-run now carry their own commit, time and load.
+	cur := info
+	if skip["matrix"] && prev.Info != nil {
+		info = prev.Info
+	}
 	res := map[string]any{"info": info, "cells": cells}
 	mixArg := []string{}
 	if def == "" {
@@ -633,6 +679,7 @@ func main() {
 	oh := prev.Overhead
 	if !skip["overhead"] {
 		oh = telemetryOverhead()
+		oh.GeneratedUTC, oh.Git = cur["generated_utc"].(string), cur["git"].(map[string]any)
 	}
 	if oh != nil {
 		res["telemetry_overhead"] = oh
@@ -644,12 +691,15 @@ func main() {
 	if gt != nil {
 		res["go_tests"] = gt
 	}
-	var st *streamRes
+	st := prev.Stream
+	if st != nil {
+		res["stream"] = st
+	}
 	if !skip["stream"] {
 		st = streamMode(startup, mixArg)
 		res["stream"] = st
 	}
-	info["load_avg_1m_at_end"] = load()
+	cur["load_avg_1m_at_end"] = load()
 
 	dir := filepath.Join(repoRoot, "eval", "results")
 	check(os.MkdirAll(dir, 0o755))
@@ -717,7 +767,7 @@ func markdown(info map[string]any, cells []cell, o *overhead, gt map[string]goTe
 	p("* Load average (1 min) at start %.2f, at end %.2f. The machine is shared with other jobs: per-run load averages are in the CSV, the worst per cell in the table. Treat absolute numbers as indicative.",
 		m["load_avg_1m_at_start"], info["load_avg_1m_at_end"])
 	p("* Matrix mode `%v`, %v measured runs after %v warm-up, seed %v, `--end %v`", info["matrix"], info["runs"], info["warmup"], info["seed"], info["end"])
-	p("* Sources registered: %v; default mix (no --sources): `%v`", strings.Join(src["go"].([]string), ", "), src["go_default"])
+	p("* Sources registered: %v; default mix (no --sources): `%v`", joinAny(src["go"]), src["go_default"])
 	p("* Process start-up (`--version`, median): %.0f ms. Cell timings are end to end wall clock and include it.", info["startup_s_median"].(float64)*1000)
 	p("* events/s = requested `-n` / wall seconds (a run emits slightly more because of duplicates and scenarios). MB/s = uncompressed JSONL bytes of a seeded file run / wall seconds, for every sink. Peak RSS is rusage ru_maxrss, as `/usr/bin/time -v` reports it.\n")
 	p("## Results\n")
@@ -746,11 +796,21 @@ func markdown(info map[string]any, cells []cell, o *overhead, gt map[string]goTe
 	}
 	if o != nil {
 		p("\n## Telemetry overhead (CLI, `--telemetry` on vs off)\n")
-		p("%s events, %d runs each, interleaved off/on after one warm-up pair.\n", num(float64(o.Events), 0), o.RunsEach)
+		order := o.Order
+		if order == "" {
+			order = "off,on in every pair"
+		}
+		p("%s events, %d runs each after one warm-up pair, interleaved (%s).\n", num(float64(o.Events), 0), o.RunsEach, order)
+		if o.Git != nil {
+			p("Measured %s on `%v`, dirty tree: %v.\n", o.GeneratedUTC, o.Git["describe"], o.Git["dirty"])
+		}
 		p("| | median (s) | stdev (s) | runs (s) |\n|---|---|---|---|")
 		p("| off | %.4f | %.4f | %s |", o.MedianOff, o.StdevOff, list(o.Off))
 		p("| on | %.4f | %.4f | %s |\n", o.MedianOn, o.StdevOn, list(o.On))
 		p("Delta %+.1f ms (%+.2f%%), run-to-run stdev %.1f ms (%.2f%%). **Verdict: %s.** Load %.2f to %.2f.\n", o.Delta*1000, o.DeltaPct, o.StdevOff*1000, o.NoisePct, o.Verdict, o.LoadBefore, o.LoadAfter)
+		if len(o.CPUOff) > 0 {
+			p("CPU time (user + sys) of the same runs: median off %.4f s, on %.4f s, delta %+.2f%%, run-to-run stdev %.2f%%, above noise: %v.\n", o.MedianCPUOff, o.MedianCPUOn, o.CPUDeltaPct, o.CPUNoisePct, o.CPUAboveNoise)
+		}
 		p("`%s`\n`%s`", o.CommandOff, o.CommandOn)
 	}
 	for _, k := range []string{"TestTelemetryOverhead", "BenchmarkGenerate"} {
@@ -800,4 +860,19 @@ func waitQuiet(maxWait time.Duration, threshold float64) {
 		log.Printf("waiting for load average < %.0f (now %.1f)", threshold, load())
 		time.Sleep(15 * time.Second)
 	}
+}
+
+// joinAny joins a string list that is either fresh ([]string) or read back from throughput.json ([]any).
+func joinAny(v any) string {
+	switch l := v.(type) {
+	case []string:
+		return strings.Join(l, ", ")
+	case []any:
+		s := make([]string, len(l))
+		for i, x := range l {
+			s[i] = fmt.Sprint(x)
+		}
+		return strings.Join(s, ", ")
+	}
+	return fmt.Sprint(v)
 }

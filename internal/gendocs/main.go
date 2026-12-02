@@ -5,17 +5,21 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/LuD1161/SimpleEvents/internal/cli"
 	"github.com/LuD1161/SimpleEvents/internal/config"
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/noevent"
-	_ "github.com/LuD1161/SimpleEvents/internal/sources/all"
+	_ "github.com/LuD1161/SimpleEvents/sources/all"
 )
 
 const (
@@ -26,21 +30,36 @@ const (
 	neEnd   = "<!-- END GENERATED: no-event reasons -->"
 )
 
-func main() {
-	root := flag.String("root", ".", "repository root")
-	flag.Parse()
-	if err := run(*root); err != nil {
-		fmt.Fprintln(os.Stderr, "gendocs:", err)
-		os.Exit(1)
+func main() { os.Exit(gendocs(os.Args[1:], os.Stderr)) }
+
+// gendocs runs the command with its arguments and returns the exit code: 0 on success, 1 when generation fails,
+// 2 for bad flags.
+func gendocs(args []string, stderr io.Writer) int {
+	fs := flag.NewFlagSet("gendocs", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	root := fs.String("root", ".", "repository root")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
 	}
+	if err := run(*root); err != nil {
+		_, _ = fmt.Fprintln(stderr, "gendocs:", err)
+		return 1
+	}
+	return 0
 }
+
+// checkCatalog is CatalogCoverage; tests of run's file handling replace it to skip the slow emission sweep.
+var checkCatalog = CatalogCoverage
 
 func run(root string) error {
 	reg := core.Default
 	if err := os.WriteFile(filepath.Join(root, "docs", "cli.md"), []byte(CLIReference(reg)), 0o644); err != nil {
 		return err
 	}
-	if err := CatalogCoverage(reg); err != nil {
+	if err := checkCatalog(reg); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(root, "docs", "events.md"), []byte(EventsDoc(reg)), 0o644); err != nil {
@@ -89,16 +108,103 @@ func replaceBetween(doc, begin, end, body string) (string, error) {
 	return doc[:i+len(begin)] + "\n" + body + doc[j:], nil
 }
 
+// labelledOn draws a scenario several times and returns, per detection, the events that carry it, so the table
+// says which step a detector is expected to flag. Events labelled in every draw are joined with "and"; when draws
+// differ (a scenario that picks a variant, for example StopLogging or DeleteTrail) they are joined with "or".
+func labelledOn(s core.Scenario) (on map[string]string, always map[string]bool) {
+	union := map[string]map[string]bool{}
+	every := map[string]map[string]bool{}
+	always = map[string]bool{}
+	const runs = 8
+	seenIn := map[string]int{}
+	c := core.NewCtx(17)
+	for run := 0; run < runs; run++ {
+		this := map[string]map[string]bool{}
+		for _, e := range s.Gen(c, 1793491200, s.Name+"-doc") {
+			rec, ok := e.Record.(map[string]any)
+			if !ok {
+				continue
+			}
+			id, ok := eventID(e.Source, rec)
+			if !ok {
+				continue
+			}
+			id = "`" + strings.TrimPrefix(strings.TrimPrefix(id, "AwsApiCall/"), "AwsConsoleSignIn/") + "`"
+			for _, d := range e.Label.Detections {
+				for _, m := range []map[string]map[string]bool{union, this} {
+					if m[d] == nil {
+						m[d] = map[string]bool{}
+					}
+					m[d][id] = true
+				}
+			}
+		}
+		for d := range this {
+			seenIn[d]++
+		}
+		for d, ids := range union {
+			if run == 0 {
+				every[d] = maps.Clone(ids)
+				continue
+			}
+			for id := range every[d] {
+				if !this[d][id] {
+					delete(every[d], id)
+				}
+			}
+		}
+	}
+	on = map[string]string{}
+	for d, n := range seenIn {
+		always[d] = n == runs
+	}
+	for d, ids := range union {
+		names := slices.Sorted(maps.Keys(ids))
+		sep := " or "
+		if len(every[d]) == len(ids) {
+			sep = " and "
+		}
+		on[d] = strings.Join(names, sep)
+	}
+	return on, always
+}
+
 func esc(s string) string { return strings.ReplaceAll(s, "|", "\\|") }
 
 // ScenarioTable renders every registered scenario.
 func ScenarioTable(reg *core.Registry) string {
 	var sb strings.Builder
-	sb.WriteString("| Scenario | Source | What happens | Should trigger | Technique |\n|---|---|---|---|---|\n")
+	sb.WriteString("| Scenario | Class | Source | What happens | Should trigger, on which event | Technique |\n|---|---|---|---|---|---|\n")
 	for _, s := range reg.Scenarios() {
 		det := "none"
-		if len(s.Detections) > 0 {
-			det = "`" + strings.Join(s.Detections, "`, `") + "`"
+		on, always := labelledOn(s)
+		var parts []string
+		for _, d := range s.Detections {
+			part := "`" + d + "`"
+			if evs := on[d]; evs != "" {
+				part += " on " + evs
+			}
+			if a := s.Anchors[d]; len(a) > 0 {
+				var names []string
+				for _, n := range a {
+					names = append(names, "`"+strings.TrimPrefix(strings.TrimPrefix(n, "AwsApiCall/"), "AwsConsoleSignIn/")+"`")
+				}
+				part += " (also accepted on " + strings.Join(names, ", ") + ")"
+			}
+			parts = append(parts, part)
+		}
+		// A detection the scenario adds only for some resources (for example a managed one) is listed too, marked.
+		for _, d := range slices.Sorted(maps.Keys(on)) {
+			if !slices.Contains(s.Detections, d) {
+				part := "`" + d + "` on " + on[d]
+				if !always[d] {
+					part += " (in some incidents, depending on the resource picked)"
+				}
+				parts = append(parts, part)
+			}
+		}
+		if len(parts) > 0 {
+			det = strings.Join(parts, "; ")
 		}
 		var tech []string
 		if s.Stratus != "" {
@@ -111,7 +217,7 @@ func ScenarioTable(reg *core.Registry) string {
 		if len(tech) > 0 {
 			t = strings.Join(tech, ", ")
 		}
-		fmt.Fprintf(&sb, "| `%s` | `%s` | %s | %s | %s |\n", s.Name, strings.ReplaceAll(s.Source, "+", "` + `"), esc(s.Summary), det, esc(t))
+		fmt.Fprintf(&sb, "| `%s` | %s | `%s` | %s | %s | %s |\n", s.Name, s.Class, strings.ReplaceAll(s.Source, "+", "` + `"), esc(s.Summary), det, esc(t))
 	}
 	return sb.String()
 }
@@ -126,22 +232,32 @@ func CLIReference(reg *core.Registry) string {
 	for _, c := range cmds {
 		fmt.Fprintf(&sb, "| [`%s`](#%s) | %s |\n", c.Name, c.Name, esc(c.Summary))
 	}
-	sb.WriteString("\nFlags may be written `-flag` or `--flag`, with a space or `=` before the value. Flags and positional arguments may be mixed.\n")
+	sb.WriteString("\nLong flags take two dashes (`--seed 1` or `--seed=1`) and one-letter aliases one (`-n 100`). Flags and positional arguments may be mixed. " +
+		"`simple-events <command> -h` prints one line per flag; `--help` prints the full descriptions below.\n")
+	sb.WriteString("\n## Global flags\n\nEvery command takes these, before or after its name, as in `simple-events -q generate`.\n")
+	specTable(&sb, cli.GlobalSpecs())
 	for _, c := range cmds {
 		fmt.Fprintf(&sb, "\n## %s\n\n%s.\n\n```\nsimple-events %s\n```\n", c.Name, strings.ToUpper(c.Summary[:1])+c.Summary[1:], c.Usage)
-		if len(c.Specs) == 0 {
-			continue
-		}
-		sb.WriteString("\n| Flag | Default | Description |\n|---|---|---|\n")
-		for _, s := range c.Specs {
-			def := "none"
-			if s.Default != "" {
-				def = "`" + s.Default + "`"
+		for _, sec := range c.Sections() {
+			if sec.Title != "" {
+				fmt.Fprintf(&sb, "\n%s:\n", sec.Title)
 			}
-			fmt.Fprintf(&sb, "| `%s` | %s | %s |\n", s.Flag(), esc(def), esc(s.Help))
+			specTable(&sb, sec.Specs)
 		}
 	}
 	return sb.String()
+}
+
+// specTable renders flags as a Markdown table.
+func specTable(sb *strings.Builder, specs []cli.Spec) {
+	sb.WriteString("\n| Flag | Default | Description |\n|---|---|---|\n")
+	for _, s := range specs {
+		def := "none"
+		if s.Default != "" {
+			def = "`" + s.Default + "`"
+		}
+		fmt.Fprintf(sb, "| `%s` | %s | %s |\n", s.Flag(), esc(def), esc(s.Help))
+	}
 }
 
 // NoEventTable renders the README table of NoEvent reasons with the documentation behind each.

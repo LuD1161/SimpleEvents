@@ -60,15 +60,17 @@ func TestExplicitDefaultEqualsBuiltin(t *testing.T) {
 
 func TestConfigLineOnStderr(t *testing.T) {
 	r := run(t, "generate", "-n", "50", "--end", fixed, "--scenarios", "none")
-	if r.code != 0 || !strings.HasPrefix(r.err, "config: built-in default (sha256 ") {
+	if r.code != 0 || !strings.HasPrefix(r.err, "simple-events: config: built-in default (sha256 ") {
 		t.Fatalf("%+v", r)
 	}
 	path := writeConfig(t, nil)
 	r = run(t, "generate", "-n", "50", "--end", fixed, "--scenarios", "none", "--config", path)
-	if r.code != 0 || !strings.HasPrefix(r.err, "config: "+path+" (sha256 ") {
+	if r.code != 0 || !strings.HasPrefix(r.err, "simple-events: config: "+path+" (sha256 ") {
 		t.Fatalf("%+v", r)
 	}
-	if r := run(t, "generate", "-n", "50", "--end", fixed, "--scenarios", "none", "-q"); r.err != "" {
+	// Quiet keeps warnings (at -n 50 a week the planned changes do not fit, and the run says so) but not the
+	// config line.
+	if r := run(t, "generate", "-n", "50", "--end", fixed, "--scenarios", "none", "-q"); strings.Contains(r.err, "config:") {
 		t.Fatalf("quiet run wrote %q", r.err)
 	}
 }

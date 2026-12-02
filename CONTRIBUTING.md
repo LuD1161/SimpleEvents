@@ -6,12 +6,12 @@ Read [AGENTS.md](AGENTS.md) first: the rules there (synthetic data only, determi
 
 Everything below is wanted. Open an issue before the big ones so we can agree the shape first.
 
-- **New scenarios**: the incident stories are the product: today there are 34 across the five sources. A good one is a realistic attack path (evasion, persistence, privilege escalation, insider actions), labelled with what a perfect detection system would conclude (attribution, confidence, `planned_in_code`, `clickops`), with Stratus Red Team and ATT&CK ids where they exist. See "Add a scenario" below.
-- **New sources**: anything with a real audit-log format: Azure Activity Logs, Kubernetes audit logs, CloudTrail data events, SaaS audit logs. The engine, mixing and scoring are source-agnostic; a source is one package implementing `core.Source`. See "Add a source" below.
-- **Record accuracy**: value-free shapes from real environments for [`corpus/`](corpus/SOURCES.md) (keys, types and nesting only, never values, never tenant data), and tighter `speccheck` coverage so generated records stay vendor-exact.
+- **New scenarios**: the incident stories are the product: today there are 35 across the five sources. A good one is a realistic attack path (evasion, persistence, privilege escalation, insider actions), labelled with what a perfect detection system would conclude (attribution, confidence, `planned_in_code`, `clickops`), with Stratus Red Team and ATT&CK ids where they exist. See "Add a scenario" below.
+- **New sources**: anything with a real audit-log format: Azure Activity Logs, Kubernetes audit logs, CloudTrail data events, SaaS audit logs. The engine, mixing and scoring are source-agnostic; a source is one folder under `sources/` implementing `sdk.Source`. See "Add a source" below and the step-by-step guide in [docs/adding-a-source.md](docs/adding-a-source.md).
+- **Record accuracy**: value-free shapes from real environments for [`corpus/`](corpus/SOURCES.md) (keys, types and nesting only, never values, never tenant data), and tighter conformance coverage (`sources/<name>/conformance`) so generated records stay vendor-exact.
 - **Attack and baseline realism**: richer baseline traffic (more roles, tools, timing patterns), more believable user agents, IPs (synthetic ranges only) and session patterns, more cross-source stories (one incident, several logs).
 - **Example detections**: rules that fire on the planted incidents: Sigma rules, SPL/ECS/KQL queries, one per scenario, validated against a generated file. These make the answer key concrete instead of a label list.
-- **Performance**: backfill generate is ≈26k events/s, so there is known headroom. Profile, don't guess; the telemetry harness gates regressions.
+- **Performance**: backfill generate of the default mix is ≈34k events/s, so there is known headroom. Profile, don't guess; the telemetry harness gates regressions.
 - **Scoring and integrations**: more output formats for `score`, adapters that turn the ground-truth labels into inputs your SIEM/detection pipeline actually consumes.
 - **Docs and developer experience**: tutorials, a walkthrough video script, clearer errors, good-first-issue cleanups.
 - **Bug fixes**: always welcome; include a generated file that reproduces the bug when you can.
@@ -27,6 +27,7 @@ gofmt -l .                                   # must print nothing
 go vet ./...
 golangci-lint run ./...                      # config in .golangci.yml
 go test -race -cover ./...                   # CI gates total coverage at 90%
+scripts/coverage-floor.sh                    # every package with statements at >= 80% by its own tests (COVERAGE_FLOOR to change)
 go generate ./... && git diff --exit-code    # docs/cli.md, docs/config.md, docs/events.md, docs/*.schema.json and the README scenario table
 SIMPLE_EVENTS_BENCH=1 go test ./internal/engine -run TestTelemetryOverhead -v   # telemetry on vs off
 go test ./internal/engine -run '^$' -bench BenchmarkGenerate
@@ -49,7 +50,7 @@ Never regenerate to make a failure go away without understanding it. Resolve reb
 
 ## Records are plain JSON
 
-`core.Ev.Record` must hold plain JSON values only: maps, slices, strings, numbers, bools, nil or `json.RawMessage`. `encoding/json` does not follow vendor conventions (a protobuf `Timestamp` becomes `{"seconds":..,"nanos":..}` instead of RFC 3339). A source that builds records from protobuf or SDK types marshals them with the vendor's own marshaller (`protojson` and so on) into a `json.RawMessage` or a decoded `map[string]any` first. `internal/sources/all` tests every linked source with `coretest.AssertSourcePlain`; call `coretest.AssertPlainJSON(t, ev)` in your own tests for finer checks.
+`sdk.Ev.Record` must hold plain JSON values only: maps, slices, strings, numbers, bools, nil or `json.RawMessage`. `encoding/json` does not follow vendor conventions (a protobuf `Timestamp` becomes `{"seconds":..,"nanos":..}` instead of RFC 3339). A source that builds records from protobuf or SDK types marshals them with the vendor's own marshaller (`protojson` and so on) into a `json.RawMessage` or a decoded `map[string]any` first. `sources/all` tests every linked source with `sdktest.AssertSourcePlain`; call `sdktest.AssertPlainJSON(t, ev)` in your own tests for finer checks.
 
 ## Layout
 
@@ -62,13 +63,14 @@ Never regenerate to make a failure go away without understanding it. Resolve reb
 | `internal/sinks` | JSONL, HTTP and bucket-layout sinks |
 | `internal/telemetry` | Counters, phase sampling, the telemetry document |
 | `internal/score` | The `score` command's metrics and gates |
-| `internal/speccheck` | Field-by-field checks of generated records against vendor types and corpus shapes (shared by the source tests and `eval/accuracy`) |
 | `internal/noevent` | Label-only records for real changes that leave no audit event |
 | `internal/poison` | The injector behind `--poison`: deliberately broken records |
 | `internal/fixtures` | Exporter for the curated ground-truth fixture set (`cmd/export-fixtures`) |
 | `internal/config` | The configuration file: the embedded `default.yaml`, strict loading, validation and the generated reference |
 | `internal/world` | The fictional company built from the configuration, and its Terraform state |
-| `internal/sources/<name>` | One package per event source |
+| `sdk`, `sdk/...` | The public, experimental API a source is written against: types, registration hooks, configuration, cadence, sanity and conformance helpers, test helpers |
+| `sources/<name>` | One folder per event source: generator, sanity rules (`sanity.go`), event catalog (`catalog.go`) and, where there is a vendor type, its check (`conformance/`, shared by the source tests and `eval/accuracy`) |
+| `sources/all` | Links every source; layout and whole-generator tests |
 | `internal/gendocs` | The generator behind `go generate` |
 | `eval/accuracy`, `eval/reliability` | Measurement harnesses; results land in `eval/results/` |
 | `cmd/corpus-tools` | Dev command that rebuilds `corpus/` (needs the network) |
@@ -78,16 +80,21 @@ Never regenerate to make a failure go away without understanding it. Resolve reb
 
 ## Add a source
 
-1. Create `internal/sources/<name>` with a type that implements `core.Source` (see `internal/sources/example` for the smallest one). Register it with `core.Default.Register(...)` in `init`.
-2. Implement `Baseline`, `Scenarios` and `Retime`. `Retime` must keep every timestamp in the record consistent. Cross-source stories go through `core.Default.RegisterStories`. Sources that re-shape records on output also implement `core.Renderer`.
-3. Add one blank import to `internal/sources/all/all.go`.
-4. Run `go generate ./...` and commit the regenerated docs.
-5. Test record shapes (and conformance with `corpus/` where a public corpus exists).
+Start from the template: copy `sources/_template` and follow [docs/adding-a-source.md](docs/adding-a-source.md).
+
+A source is a self-contained folder, `sources/<name>`, written against the public `sdk/...` packages (`sdk`, `sdk/cfg`, `sdk/cadence`, `sdk/sanity`, `sdk/conformance`, `sdk/sdktest`), the standard library and its vendor SDKs. It never imports `internal/...`; `sources/all` enforces this with a test. The `sdk` packages are experimental and may change before v1.0.
+
+1. Create `sources/<name>` with a type that implements `sdk.Source` (see `sources/example` for the smallest one). Register it with `sdk.Register(...)` in `init`.
+2. Implement `Baseline`, `Scenarios` and `Retime`. `Retime` must keep every timestamp in the record consistent. Cross-source stories go through `sdk.RegisterStories`. Sources that re-shape records on output also implement `sdk.Renderer`.
+3. Register the source's parts from its own folder: its event catalog for docs/events.md (`sdk.RegisterEventCatalog`), its record-value rules (`sanity.Register` from `sdk/sanity`), the call catalogs its configuration may name (`cfg.RegisterCatalog`), and its vendor-typed check (`conformance.Register` from `sdk/conformance`, in the test-only subpackage `sources/<name>/conformance`).
+4. Add one blank import to `sources/all/all.go` (and, for a vendor check, to `sources/all/conformance/conformance.go`).
+5. Run `go generate ./...` and commit the regenerated docs.
+6. Test record shapes (and conformance with `corpus/` where a public corpus exists).
 
 ## Add a scenario
 
-1. Write a `Gen` function returning the events of one incident, built with `core.NewLabel` so `planned_in_code` and `clickops` follow the definitions `score` expects. The first event must be the earliest.
-2. Add a `core.Scenario` to the source's `Scenarios()`, listing the detections it should trigger and, when they exist, its Stratus and ATT&CK ids.
+1. Write a `Gen` function returning the events of one incident, built with `sdk.NewLabel` so `planned_in_code` and `clickops` follow the definitions `score` expects. The first event must be the earliest.
+2. Add an `sdk.Scenario` to the source's `Scenarios()`, listing the detections it should trigger and, when they exist, its Stratus and ATT&CK ids.
 3. Label what a perfect system would conclude: attribution and confidence, `planned_in_code`, `clickops`, `actor_is_platform`.
 4. Run `go generate ./...`.
 
@@ -105,6 +112,10 @@ git diff --stat corpus                               # explain every change in t
 Upstream docs and datasets change, so a rebuild can legitimately differ. Say what moved and why in the PR. `go test ./internal/corpus` fails if any committed corpus file contains an IP, account id, ARN, access key or email.
 
 ## Evidence
+
+Choices that are not obvious from the code (a default rate, a dependency, a format) are recorded in [docs/decisions.md](docs/decisions.md): the decision, why, and the evidence or source. Add an entry when you make one, and read the existing ones before changing such a value.
+
+The generator's code encodes mechanics; the configuration encodes realism. A new rate, weight, count, gap, network or behaviour rule is a key in `internal/config` (a doc tag, validation and its default in `default.yaml`), never a literal in a source. `TestNoMagicRates` in `sources/all` fails on a literal that looks like one; its allowlist names the few literals that are mechanics, each with the reason.
 
 A claim of speed or accuracy in a PR links to measurements: the command, the machine, before and after, from the same harness. See "Evidence and telemetry" in AGENTS.md. Run telemetry (`generate --telemetry`) records inputs and counters for exactly this.
 

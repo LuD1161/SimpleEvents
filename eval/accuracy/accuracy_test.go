@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/LuD1161/SimpleEvents/internal/core"
-	_ "github.com/LuD1161/SimpleEvents/internal/sources/all"
+	_ "github.com/LuD1161/SimpleEvents/sources/all"
 )
 
 // TestAccuracy is the whole accuracy evaluation. It is off unless SIMPLE_EVENTS_EVAL=1 (run eval/accuracy/run.sh).

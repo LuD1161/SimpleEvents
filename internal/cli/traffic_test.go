@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/LuD1161/SimpleEvents/internal/config"
+	"github.com/LuD1161/SimpleEvents/internal/core"
+	"github.com/LuD1161/SimpleEvents/internal/world"
 )
 
 // Same configuration and seed, same bytes: with the explicit default file and with the built-in one, when the
@@ -96,9 +98,24 @@ func TestPersonAddressesAreStableAcrossSources(t *testing.T) {
 		t.Fatalf("person events with an address in %d sources, want 5: %v", len(sources), sources)
 	}
 	want := config.Default().Identities.PersonIPs
+	c := core.NewCtx(1)
+	end, _ := core.ParseISO(fixed)
 	for p, set := range ips {
-		if len(set) > want {
-			t.Errorf("%s: %d baseline addresses, want at most %d", p, len(set), want)
+		var person world.Person
+		for _, q := range c.World.People {
+			if q.Email() == p {
+				person = q
+			}
+		}
+		away := core.AwayAddresses(c, person, end-3*86400, end) // VPN, carrier and travel days have their own address
+		usual := 0
+		for ip := range set {
+			if !away[ip] {
+				usual++
+			}
+		}
+		if usual > want {
+			t.Errorf("%s: %d usual baseline addresses, want at most %d", p, usual, want)
 		}
 	}
 }
@@ -115,7 +132,7 @@ func addressOf(source string, r map[string]any) string {
 	case "okta.system_log":
 		v = get(r["client"], "ipAddress")
 	case "github.audit":
-		v = r["ip"]
+		v = r["actor_ip"]
 	case "google.workspace":
 		v = r["ipAddress"]
 	default:

@@ -128,8 +128,8 @@ func TestLabelSchemaMatchesStruct(t *testing.T) {
 	if len(doc.Properties) != rt.NumField() || len(doc.Required) != rt.NumField()-optional {
 		t.Errorf("schema has %d properties, %d required; struct has %d fields, %d optional", len(doc.Properties), len(doc.Required), rt.NumField(), optional)
 	}
-	if !strings.Contains(string(b), `"additionalProperties": false`) {
-		t.Error("schema should be closed")
+	if strings.Contains(string(b), `"additionalProperties"`) {
+		t.Error("schema should be open: later minor versions may add optional fields")
 	}
 }
 

@@ -64,8 +64,8 @@ func TestHTTPBatchFlushesOverTheInMemoryNetwork(t *testing.T) {
 }
 
 // The sink's 30 s client timeout runs on virtual time too: a handler that answers only after 45 s produces a
-// timeout error, and the flush gives up after exactly the 30 s the client was configured with, all in no wall
-// time at all.
+// timeout error, and with retries off the flush gives up after exactly the 30 s the client was configured with,
+// all in no wall time at all.
 func TestHTTPClientTimeoutUsesVirtualTime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		srv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -74,7 +74,7 @@ func TestHTTPClientTimeoutUsesVirtualTime(t *testing.T) {
 		}))
 		cl := srv.Client()
 		cl.Timeout = 30 * time.Second
-		s := NewHTTP(srv.URL, 1, nil)
+		s := NewHTTPOptions(srv.URL, 1, nil, FormatRaw, "", HTTPOptions{Limits: &Limits{MaxRetries: 0, MaxRetryWait: time.Minute}})
 		s.client = cl
 		start := time.Now()
 		err := s.Write(nil, 1)

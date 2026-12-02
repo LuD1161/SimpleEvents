@@ -1,0 +1,675 @@
+package aws
+
+import (
+	"fmt"
+	"net/netip"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/LuD1161/SimpleEvents/sdk/sanity"
+)
+
+const (
+	citeARN        = "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference-arns.html"
+	citeUserID     = "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html"
+	citeRecord     = "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html"
+	citeUniqueIDs  = "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html#identifiers-unique-ids"
+	citeGlobal     = "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-concepts.html#cloudtrail-concepts-global-service-events"
+	citeS3Entries  = "https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-understanding-s3-entries.html"
+	citeRegions    = "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html"
+	citeKMSLogging = "https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html"
+	// citeGoUA: aws-sdk-go-v2's user agent middleware (os, lang, md, then exec-env when AWS_EXECUTION_ENV is set)
+	// and each service client's api/<id>#<module version> key (for example "cloudwatchlogs" for CloudWatch Logs).
+	citeGoUA = "https://github.com/aws/aws-sdk-go-v2/blob/v1.32.2/aws/middleware/user_agent.go"
+	// citeEC2Errors: EC2 reports client and server errors; in CloudTrail the code carries a Client. or Server.
+	// prefix (corpus/flaws_stats.json: Client.UnauthorizedOperation, Client.RequestLimitExceeded,
+	// Server.InsufficientInstanceCapacity).
+	citeEC2Errors = "https://docs.aws.amazon.com/AWSEC2/latest/APIReference/errors-overview.html"
+	// citeGetCallerIdentity: "No permissions are required to perform this operation."
+	citeGetCallerIdentity = "https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html"
+	// citeReadOnlyAccess and citePowerUserAccess: the AWS managed policies (ReadOnlyAccess v192, PowerUserAccess v12).
+	citeReadOnlyAccess  = "https://docs.aws.amazon.com/aws-managed-policy/latest/reference/ReadOnlyAccess.html"
+	citePowerUserAccess = "https://docs.aws.amazon.com/aws-managed-policy/latest/reference/PowerUserAccess.html"
+	// citeIAMHost: the IAM CloudTrail examples carry tlsDetails.clientProvidedHostHeader "iam.amazonaws.com", IAM's
+	// one (global) endpoint.
+	citeIAMHost = "https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html"
+	// citeIAMUser and citeIAMAccessKey: the User (Arn, CreateDate, Path, UserId, UserName required) and AccessKey
+	// (AccessKeyId, Status, UserName required; CreateDate) types CreateUser and CreateAccessKey return.
+	citeIAMUser      = "https://docs.aws.amazon.com/IAM/latest/APIReference/API_User.html"
+	citeIAMAccessKey = "https://docs.aws.amazon.com/IAM/latest/APIReference/API_AccessKey.html"
+	// citeSGIngress: AuthorizeSecurityGroupIngress returns return and securityGroupRuleSet, the rules added.
+	citeSGIngress = "https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_AuthorizeSecurityGroupIngress.html"
+)
+
+// awsCallOK reports whether r is a successful AwsApiCall of eventName name.
+func awsCallOK(r *sanity.Rec, name string) bool {
+	return sanity.Str(r.M, "eventType") == "AwsApiCall" && sanity.Str(r.M, "eventName") == name && sanity.Str(r.M, "errorCode") == ""
+}
+
+// awsMissing returns "<what> without <field>" for each field absent from obj.
+func awsMissing(what string, obj map[string]any, fields ...string) []string {
+	var out []string
+	for _, f := range fields {
+		if v, ok := obj[f]; !ok || v == nil || v == "" {
+			out = append(out, what+" without "+f)
+		}
+	}
+	return out
+}
+
+// shapeRules keep the response and request shapes of the calls attack and baseline records share identical, so a
+// planted record is never thinner than a benign one of the same API.
+func shapeRules() []sanity.Rule {
+	return []sanity.Rule{
+		{
+			ID: "aws.iam_host", Source: Kind, Citation: citeIAMHost,
+			Description: "An IAM call that records tlsDetails names the host iam.amazonaws.com: IAM is a global service with one endpoint, never iam.<region>.amazonaws.com.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				if sanity.Str(r.M, "eventSource") != "iam.amazonaws.com" || !sanity.Has(r.M, "tlsDetails") {
+					return nil
+				}
+				if h := sanity.Str(r.M, "tlsDetails.clientProvidedHostHeader"); h != "iam.amazonaws.com" {
+					return []string{fmt.Sprintf("IAM call to host %q, want iam.amazonaws.com", h)}
+				}
+				return nil
+			},
+		},
+		{
+			ID: "aws.create_user_response", Source: Kind, Citation: citeIAMUser,
+			Description: "A successful CreateUser's responseElements.user carries every field the IAM User type requires: arn, createDate, path, userId and userName, the userName being the one requested.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				if !awsCallOK(r, "CreateUser") {
+					return nil
+				}
+				u := sanity.Obj(r.M, "responseElements.user")
+				out := awsMissing("CreateUser response user", u, "arn", "createDate", "path", "userId", "userName")
+				if n := sanity.Str(r.M, "requestParameters.userName"); len(out) == 0 && u["userName"] != n {
+					out = append(out, fmt.Sprintf("CreateUser response userName %v, requested %q", u["userName"], n))
+				}
+				return out
+			},
+		},
+		{
+			ID: "aws.create_access_key_response", Source: Kind, Citation: citeIAMAccessKey,
+			Description: "A successful CreateAccessKey's responseElements.accessKey carries accessKeyId, status and createDate, and the requested userName when the call names an IAM user (a root user's own key names none). CloudTrail never logs the secret.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				if !awsCallOK(r, "CreateAccessKey") {
+					return nil
+				}
+				k := sanity.Obj(r.M, "responseElements.accessKey")
+				out := awsMissing("CreateAccessKey response accessKey", k, "accessKeyId", "status", "createDate")
+				if n := sanity.Str(r.M, "requestParameters.userName"); n != "" && k["userName"] != n {
+					out = append(out, fmt.Sprintf("CreateAccessKey response userName %v, requested %q", k["userName"], n))
+				}
+				if _, ok := k["secretAccessKey"]; ok {
+					out = append(out, "CreateAccessKey response logs the secret access key")
+				}
+				return out
+			},
+		},
+		{
+			ID: "aws.list_buckets_host", Source: Kind, Citation: citeS3Entries,
+			Description: "ListBuckets requestParameters names the host the call was sent to (the S3 CloudTrail example logs it); it is never null.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				if sanity.Str(r.M, "eventSource") != "s3.amazonaws.com" || sanity.Str(r.M, "eventName") != "ListBuckets" {
+					return nil
+				}
+				if !sanity.Has(r.M, "requestParameters.Host") && !sanity.Has(r.M, "requestParameters.host") {
+					return []string{"ListBuckets requestParameters without the host"}
+				}
+				return nil
+			},
+		},
+		{
+			ID: "aws.sg_ingress_rule_set", Source: Kind, Citation: citeSGIngress,
+			Description: "A successful AuthorizeSecurityGroupIngress responds with _return and a securityGroupRuleSet listing the rules added, each in the security group the request names.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				if !awsCallOK(r, "AuthorizeSecurityGroupIngress") {
+					return nil
+				}
+				items := sanity.Arr(r.M, "responseElements.securityGroupRuleSet.items")
+				if len(items) == 0 || sanity.Get(r.M, "responseElements._return") != true {
+					return []string{"AuthorizeSecurityGroupIngress response without _return true and a securityGroupRuleSet"}
+				}
+				g := sanity.Str(r.M, "requestParameters.groupId")
+				for _, it := range items {
+					if sanity.Str(it, "groupId") != g || sanity.Str(it, "securityGroupRuleId") == "" {
+						return []string{fmt.Sprintf("securityGroupRuleSet item %v is not a rule of %s", it, g)}
+					}
+				}
+				return nil
+			},
+		},
+	}
+}
+
+// sdkAPIID is the api/<id> an AWS SDK names for an eventSource host prefix where the two differ (the
+// aws-sdk-go-v2 and JavaScript v3 clients both use the service id; CloudWatch Logs is cloudwatchlogs).
+var sdkAPIID = map[string]string{"logs": "cloudwatchlogs"}
+
+// cliCommands are the AWS CLI top-level commands that call a service, where they differ from the host prefix
+// (aws-cli v2 records the command lineage as md/command#<command>.<subcommand>).
+var cliCommands = map[string][]string{"s3": {"s3", "s3api"}}
+
+var (
+	uaAPIRe     = regexp.MustCompile(` api/([a-z0-9-]+)#`)
+	uaCommandRe = regexp.MustCompile(`md/command#([a-z0-9-]+)\.`)
+)
+
+// readOnlyAccessLacks are actions of the read catalog's services the ReadOnlyAccess managed policy does not grant:
+// its KMS statement is kms:Describe*, kms:Get*, kms:List*, and its Secrets Manager statement is
+// secretsmanager:Describe*, secretsmanager:GetResourcePolicy, secretsmanager:List*.
+func readOnlyAccessLacks(action string) bool {
+	switch {
+	case action == "kms:Decrypt" || action == "kms:Encrypt" || strings.HasPrefix(action, "kms:GenerateDataKey") ||
+		strings.HasPrefix(action, "kms:ReEncrypt"):
+		return true
+	case action == "secretsmanager:GetSecretValue" || action == "secretsmanager:BatchGetSecretValue":
+		return true
+	}
+	return false
+}
+
+// powerUserAccessLacks: PowerUserAccess allows everything but iam:*, organizations:* and account:*, then adds
+// back iam:CreateServiceLinkedRole, iam:DeleteServiceLinkedRole, iam:ListRoles, organizations:DescribeOrganization,
+// organizations:DescribeEffectivePolicy and four account: reads.
+func powerUserAccessLacks(action string) bool {
+	svc, name, _ := strings.Cut(action, ":")
+	switch svc {
+	case "iam":
+		return name != "CreateServiceLinkedRole" && name != "DeleteServiceLinkedRole" && name != "ListRoles"
+	case "organizations":
+		return name != "DescribeOrganization" && name != "DescribeEffectivePolicy"
+	case "account":
+		return !slices.Contains([]string{"GetAccountInformation", "GetGovCloudAccountInformation", "GetPrimaryEmail", "ListRegions"}, name)
+	}
+	return false
+}
+
+// iamAction is the IAM action of a CloudTrail record: the host prefix and the event name without the API
+// version suffix some services log (Lambda's ListFunctions20150331, GetFunction20150331v2).
+func iamAction(r *sanity.Rec) string {
+	name := sanity.Str(r.M, "eventName")
+	if i := strings.IndexAny(name, "0123456789"); i > 0 {
+		name = name[:i]
+	}
+	return hostPrefix(sanity.Str(r.M, "eventSource")) + ":" + name
+}
+
+// authzError reports whether an errorCode is an authorization failure.
+func authzError(code string) bool {
+	return strings.Contains(code, "AccessDenied") || strings.Contains(code, "UnauthorizedOperation") ||
+		strings.Contains(code, "NotAuthorized")
+}
+
+// awsARNFields are the record fields that hold an ARN.
+var awsARNFields = []string{
+	"userIdentity.arn", "userIdentity.sessionContext.sessionIssuer.arn",
+	"requestParameters.roleArn", "requestParameters.policyArn", "requestParameters.principalArn",
+	"requestParameters.SAMLProviderArn", "requestParameters.providerId",
+	"responseElements.assumedRoleUser.arn", "responseElements.federatedUser.arn",
+	"userIdentity.identityProvider",
+}
+
+// awsARNs returns every ARN in r: the ARN fields and resources[].ARN.
+func awsARNs(r *sanity.Rec) map[string]string {
+	out := map[string]string{}
+	for _, f := range awsARNFields {
+		if s := sanity.Str(r.M, f); strings.HasPrefix(s, "arn:") {
+			out[f] = s
+		}
+	}
+	for i, res := range sanity.Arr(r.M, "resources") {
+		if s := sanity.Str(res, "ARN"); s != "" {
+			out[fmt.Sprintf("resources.%d.ARN", i)] = s
+		}
+	}
+	return out
+}
+
+// awsAccountOK reports whether id is one of the configured AWS accounts.
+func awsAccountOK(x *sanity.Env, id string) bool { return slices.Contains(x.World.AWSAccountIDs, id) }
+
+// stsCredentialCalls return temporary credentials: STS logs them as read-only calls whose responseElements
+// still carry the issued (redacted) credentials.
+var stsCredentialCalls = map[string]bool{
+	"AssumeRole": true, "AssumeRoleWithSAML": true, "AssumeRoleWithWebIdentity": true,
+	"GetSessionToken": true, "GetFederationToken": true,
+}
+
+// awsReadOnly is the read/write nature of an API by name, or ok false when the name does not say.
+// Describe/List/Get/Head/Lookup are reads. Documented exceptions: STS credential calls are logged readOnly true,
+// and KMS cryptographic operations (Decrypt, Encrypt, GenerateDataKey*, Sign, Verify) are reads; a console
+// sign-in is logged readOnly false.
+func awsReadOnly(source, name string) (readOnly, ok bool) {
+	switch {
+	case stsCredentialCalls[name] || name == "GetCallerIdentity":
+		return true, true
+	case source == "kms.amazonaws.com" && (name == "Decrypt" || name == "Encrypt" || strings.HasPrefix(name, "GenerateDataKey") ||
+		name == "Sign" || name == "Verify" || name == "ReEncrypt"):
+		return true, true
+	case name == "ConsoleLogin":
+		return false, true
+	}
+	for _, p := range []string{"Describe", "List", "Get", "Head", "Lookup", "Filter"} {
+		if strings.HasPrefix(name, p) {
+			return true, true
+		}
+	}
+	for _, p := range []string{"Create", "Delete", "Put", "Update", "Attach", "Detach", "Authorize", "Revoke", "Modify",
+		"Run", "Stop", "Start", "Terminate", "Tag", "Untag", "Enable", "Disable", "Set", "Add", "Remove", "Associate",
+		"Disassociate", "Replace", "Reset", "Upload", "Restore", "Import", "Copy", "Register", "Deregister"} {
+		if strings.HasPrefix(name, p) {
+			return false, true
+		}
+	}
+	return false, false
+}
+
+var (
+	s3RequestIDRe = regexp.MustCompile(`^[0-9A-F]{16}$`)
+	awsTimeRe     = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$`)
+	awsServiceRe  = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)*\.amazonaws\.com$`)
+)
+
+// AWSRules are the CloudTrail value rules.
+func init() { sanity.Register(Kind, AWSRules) }
+
+func AWSRules() []sanity.Rule {
+	return append(shapeRules(), []sanity.Rule{
+		{
+			ID: "aws.arn_syntax", Source: Kind, Citation: citeARN,
+			Description: "Every ARN (userIdentity, sessionIssuer, resources, role/policy parameters, assumed-role user) follows the documented resource syntax of its service: IAM and STS have no region, S3 has neither region nor account, regional services have both, AWS managed policies live under account aws.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				var out []string
+				for f, a := range awsARNs(r) {
+					if err := sanity.ValidARN(a); err != nil {
+						out = append(out, f+": "+err.Error())
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID: "aws.arn_account", Source: Kind, Citation: citeRecord,
+			Description: "The account in every ARN is a configured account (or aws for managed policies), and resources[].accountId equals the account in that resource's ARN.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				var out []string
+				for f, s := range awsARNs(r) {
+					a, err := sanity.ParseARN(s)
+					if err != nil || a.Account == "" || a.Account == "aws" {
+						continue
+					}
+					if !awsAccountOK(x, a.Account) {
+						out = append(out, fmt.Sprintf("%s: account %s is not a configured AWS account", f, a.Account))
+					}
+				}
+				for i, res := range sanity.Arr(r.M, "resources") {
+					a, err := sanity.ParseARN(sanity.Str(res, "ARN"))
+					if acct := sanity.Str(res, "accountId"); err == nil && a.Account != "" && acct != "" && acct != a.Account {
+						out = append(out, fmt.Sprintf("resources.%d: accountId %s but the ARN names %s", i, acct, a.Account))
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID: "aws.identity_account", Source: Kind, Citation: citeRecord,
+			Description: "userIdentity.accountId equals the account in userIdentity.arn; recipientAccountId and userIdentity.accountId are configured accounts. They may differ (documented cross-account access).",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				var out []string
+				rcpt := sanity.Str(r.M, "recipientAccountId")
+				if !awsAccountOK(x, rcpt) {
+					out = append(out, fmt.Sprintf("recipientAccountId %q is not a configured AWS account", rcpt))
+				}
+				acct := sanity.Str(r.M, "userIdentity.accountId")
+				if acct != "" && !awsAccountOK(x, acct) {
+					out = append(out, fmt.Sprintf("userIdentity.accountId %q is not a configured AWS account", acct))
+				}
+				if a, err := sanity.ParseARN(sanity.Str(r.M, "userIdentity.arn")); err == nil && acct != "" && a.Account != acct {
+					out = append(out, fmt.Sprintf("userIdentity.accountId %s but userIdentity.arn names %s", acct, a.Account))
+				}
+				return out
+			},
+		},
+		{
+			ID: "aws.region", Source: Kind, Citation: citeRegions,
+			Description: "awsRegion is a real AWS Region code and, for regional services, one of the configured regions (us-east-1 is always allowed: global services log there).",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				reg := sanity.Str(r.M, "awsRegion")
+				if err := sanity.ValidRegion(reg); err != nil {
+					return []string{"awsRegion: " + err.Error()}
+				}
+				if reg != "us-east-1" && !slices.Contains(x.World.AWSRegions, reg) {
+					return []string{fmt.Sprintf("awsRegion %s is not a configured region %v", reg, x.World.AWSRegions)}
+				}
+				return nil
+			},
+		},
+		{
+			ID: "aws.global_service_region", Source: Kind, Citation: citeGlobal,
+			Description: "IAM events are logged in us-east-1; STS events through the global endpoint (sts.amazonaws.com) are logged in us-east-1, and through a regional endpoint in that endpoint's region.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				reg, src := sanity.Str(r.M, "awsRegion"), sanity.Str(r.M, "eventSource")
+				switch src {
+				case "iam.amazonaws.com":
+					if reg != "us-east-1" {
+						return []string{fmt.Sprintf("IAM event logged in %s, want us-east-1", reg)}
+					}
+				case "sts.amazonaws.com":
+					host := sanity.Str(r.M, "tlsDetails.clientProvidedHostHeader")
+					if host == "sts.amazonaws.com" && reg != "us-east-1" {
+						return []string{fmt.Sprintf("STS global endpoint event logged in %s, want us-east-1", reg)}
+					}
+					if h, ok := strings.CutPrefix(host, "sts."); ok && h != "amazonaws.com" {
+						if want := strings.TrimSuffix(h, ".amazonaws.com"); want != reg {
+							return []string{fmt.Sprintf("STS regional endpoint %s but awsRegion %s", host, reg)}
+						}
+					}
+				}
+				return nil
+			},
+		},
+		{
+			ID: "aws.access_key_prefix", Source: Kind, Citation: citeUniqueIDs,
+			Description: "accessKeyId is AKIA (long-term IAM user or root key) or ASIA (temporary credentials) plus 16 base32 characters; AssumedRole and FederatedUser sessions use ASIA; an IAMUser uses AKIA unless the call carries a sessionContext (temporary credentials from GetSessionToken or a console session).",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				k := sanity.Str(r.M, "userIdentity.accessKeyId")
+				if k == "" {
+					return nil
+				}
+				if err := sanity.ValidAccessKeyID(k); err != nil {
+					return []string{err.Error()}
+				}
+				typ, temp := sanity.Str(r.M, "userIdentity.type"), strings.HasPrefix(k, "ASIA")
+				switch typ {
+				case "AssumedRole", "FederatedUser":
+					if !temp {
+						return []string{fmt.Sprintf("%s session signed with long-term key %s", typ, k)}
+					}
+				case "IAMUser":
+					if temp && sanity.Obj(r.M, "userIdentity.sessionContext") == nil {
+						return []string{fmt.Sprintf("IAMUser with temporary key %s but no sessionContext", k)}
+					}
+				}
+				return nil
+			},
+		},
+		{
+			ID: "aws.user_identity_type", Source: Kind, Citation: citeUserID,
+			Description: "userIdentity fields agree with its type: AssumedRole has an sts assumed-role ARN, a sessionIssuer of type Role naming the same role and principalId <issuer principalId>:<session>; Root has an arn ending :root and no userName; IAMUser has an iam :user/ ARN whose name is userName; FederatedUser has an sts federated-user ARN and an IAMUser issuer; AWSService has invokedBy and no ARN.",
+			Event:       awsIdentity,
+		},
+		{
+			ID: "aws.event_id_uuid", Source: Kind, Citation: citeRecord,
+			Description: "eventID is a GUID (lowercase hyphenated UUID) and unique in the run.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				if err := sanity.ValidUUID(sanity.Str(r.M, "eventID")); err != nil {
+					return []string{"eventID: " + err.Error()}
+				}
+				return nil
+			},
+			Run: func(x *sanity.Env, rs []*sanity.Rec) []sanity.Violation {
+				return sanity.UniqueBy("aws.event_id_uuid", rs, func(r *sanity.Rec) string { return sanity.Str(r.M, "eventID") })
+			},
+		},
+		{
+			ID: "aws.request_id_format", Source: Kind, Citation: citeS3Entries,
+			Description: "requestID, when present, is a UUID for API services, and for Amazon S3 the 16-character uppercase hexadecimal request id S3 returns (x-amz-request-id), as in the S3 CloudTrail examples.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				id := sanity.Str(r.M, "requestID")
+				if id == "" {
+					return nil
+				}
+				if sanity.Str(r.M, "eventSource") == "s3.amazonaws.com" {
+					if !s3RequestIDRe.MatchString(id) {
+						return []string{fmt.Sprintf("S3 requestID %q is not 16 uppercase hex characters", id)}
+					}
+					return nil
+				}
+				if err := sanity.ValidUUID(id); err != nil {
+					return []string{"requestID: " + err.Error()}
+				}
+				return nil
+			},
+		},
+		{
+			ID: "aws.read_only", Source: Kind, Citation: citeRecord,
+			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter are true, Create/Delete/Put/Update/Attach/... are false; documented exceptions: STS credential calls and KMS cryptographic operations are read-only, ConsoleLogin is not.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				want, ok := awsReadOnly(sanity.Str(r.M, "eventSource"), sanity.Str(r.M, "eventName"))
+				got, isBool := sanity.Get(r.M, "readOnly").(bool)
+				if !ok || !sanity.Has(r.M, "readOnly") {
+					return nil
+				}
+				if !isBool || got != want {
+					return []string{fmt.Sprintf("%s readOnly %v, want %v", sanity.Str(r.M, "eventName"), sanity.Get(r.M, "readOnly"), want)}
+				}
+				return nil
+			},
+		},
+		{
+			ID: "aws.error_fields", Source: Kind, Citation: citeRecord,
+			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				code, msg := sanity.Str(r.M, "errorCode"), sanity.Str(r.M, "errorMessage")
+				var out []string
+				if (code == "") != (msg == "") {
+					out = append(out, fmt.Sprintf("errorCode %q with errorMessage %q", code, msg))
+				}
+				if code != "" && sanity.Get(r.M, "responseElements") != nil {
+					out = append(out, fmt.Sprintf("failed call (%s) has non-null responseElements", code))
+				}
+				return out
+			},
+		},
+		{
+			ID: "aws.read_response_null", Source: Kind, Citation: citeRecord,
+			Description: "A read-only call has responseElements null, except the STS calls that return temporary credentials.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				ro, _ := sanity.Get(r.M, "readOnly").(bool)
+				if ro && sanity.Get(r.M, "responseElements") != nil && !stsCredentialCalls[sanity.Str(r.M, "eventName")] {
+					return []string{fmt.Sprintf("read-only %s has responseElements", sanity.Str(r.M, "eventName"))}
+				}
+				return nil
+			},
+		},
+		{
+			ID: "aws.event_time", Source: Kind, Citation: citeRecord,
+			Description: "eventTime is RFC 3339 UTC to the second (yyyy-mm-ddThh:mm:ssZ) and is the event's own time.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				s := sanity.Str(r.M, "eventTime")
+				if !awsTimeRe.MatchString(s) {
+					return []string{fmt.Sprintf("eventTime %q is not yyyy-mm-ddThh:mm:ssZ", s)}
+				}
+				t, err := sanity.RFC3339UTC(s, 0)
+				if err != nil {
+					return []string{err.Error()}
+				}
+				if !sanity.Near(t, r.Ev.TS, 1) {
+					return []string{fmt.Sprintf("eventTime %s is not the event time %.3f", s, r.Ev.TS)}
+				}
+				return nil
+			},
+		},
+		{
+			ID: "aws.user_agent_service", Source: Kind, Citation: citeGoUA,
+			Description: "An AWS SDK user agent names the service it called: api/<id> is the eventSource's service (cloudwatchlogs for logs), and an AWS CLI user agent's md/command#<command>. is that service's command. In an aws-sdk-go-v2 user agent exec-env/ comes before api/, and no Lambda function on an OS-only runtime reports one (AWS_EXECUTION_ENV \"is not defined for OS-only runtimes (the provided runtime family)\", https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars.html).",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				ua, src := sanity.Str(r.M, "userAgent"), hostPrefix(sanity.Str(r.M, "eventSource"))
+				var out []string
+				if m := uaAPIRe.FindStringSubmatch(ua); m != nil {
+					want := src
+					if id, ok := sdkAPIID[src]; ok {
+						want = id
+					}
+					if m[1] != want {
+						out = append(out, fmt.Sprintf("user agent names api/%s for a %s call, want api/%s", m[1], sanity.Str(r.M, "eventSource"), want))
+					}
+					if i := strings.Index(ua, " exec-env/"); i > strings.Index(ua, " api/") && strings.HasPrefix(ua, "aws-sdk-go-v2/") {
+						out = append(out, "aws-sdk-go-v2 user agent has exec-env/ after api/")
+					}
+				}
+				if strings.Contains(ua, "exec-env/AWS_Lambda_provided") {
+					out = append(out, "user agent reports exec-env/AWS_Lambda_provided*, which OS-only Lambda runtimes do not set")
+				}
+				if m := uaCommandRe.FindStringSubmatch(ua); m != nil {
+					want := cliCommands[src]
+					if want == nil {
+						want = []string{src}
+					}
+					if !slices.Contains(want, m[1]) {
+						out = append(out, fmt.Sprintf("CLI user agent names command %s for a %s call", m[1], sanity.Str(r.M, "eventSource")))
+					}
+				}
+				return out
+			},
+		},
+		{
+			ID: "aws.error_code_family", Source: Kind, Citation: citeEC2Errors,
+			Description: "EC2 error codes in CloudTrail carry a Client. or Server. prefix (Client.UnauthorizedOperation, Client.RequestLimitExceeded; see corpus/flaws_stats.json) and other services' codes do not.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				code := sanity.Str(r.M, "errorCode")
+				if code == "" {
+					return nil
+				}
+				prefixed := strings.HasPrefix(code, "Client.") || strings.HasPrefix(code, "Server.")
+				ec2 := sanity.Str(r.M, "eventSource") == "ec2.amazonaws.com"
+				if ec2 && !prefixed {
+					return []string{fmt.Sprintf("EC2 error code %q has no Client. or Server. prefix", code)}
+				}
+				if !ec2 && prefixed {
+					return []string{fmt.Sprintf("%s error code %q has EC2's Client./Server. prefix", sanity.Str(r.M, "eventSource"), code)}
+				}
+				return nil
+			},
+		},
+		{
+			ID: "aws.get_caller_identity_allowed", Source: Kind, Citation: citeGetCallerIdentity,
+			Description: "sts:GetCallerIdentity is never denied: no permissions are required to perform it.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				if sanity.Str(r.M, "eventName") == "GetCallerIdentity" && authzError(sanity.Str(r.M, "errorCode")) {
+					return []string{fmt.Sprintf("GetCallerIdentity denied with %s", sanity.Str(r.M, "errorCode"))}
+				}
+				return nil
+			},
+		},
+		{
+			ID: "aws.permission_set_grants", Source: Kind, Citation: citeReadOnlyAccess,
+			Description: "A call that succeeds in an IAM Identity Center session of the AWS managed ReadOnlyAccess or PowerUserAccess permission set is one the managed policy grants: ReadOnlyAccess makes no writes and has no kms:Decrypt, kms:Encrypt, kms:GenerateDataKey*, kms:ReEncrypt* or secretsmanager:GetSecretValue; PowerUserAccess has no iam:* besides ListRoles and the service-linked-role calls (" + citePowerUserAccess + ").",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				if sanity.Str(r.M, "errorCode") != "" || sanity.Str(r.M, "eventType") != "AwsApiCall" {
+					return nil
+				}
+				role := sanity.Str(r.M, "userIdentity.sessionContext.sessionIssuer.userName")
+				action := iamAction(r)
+				switch {
+				case strings.HasPrefix(role, "AWSReservedSSO_ReadOnlyAccess_"):
+					if ro, _ := sanity.Get(r.M, "readOnly").(bool); !ro || readOnlyAccessLacks(action) {
+						return []string{fmt.Sprintf("%s succeeded in a ReadOnlyAccess session, which does not grant it", action)}
+					}
+				case strings.HasPrefix(role, "AWSReservedSSO_PowerUserAccess_"):
+					if powerUserAccessLacks(action) {
+						return []string{fmt.Sprintf("%s succeeded in a PowerUserAccess session, which does not grant it", action)}
+					}
+				}
+				return nil
+			},
+		},
+		{
+			ID: "aws.source_ip", Source: Kind, Citation: citeRecord,
+			Description: "sourceIPAddress is an IP address, an AWS service DNS name (for calls an AWS service makes) or AWS Internal/<n>; an AWSService identity's sourceIPAddress is its invokedBy service.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				ip := sanity.Str(r.M, "sourceIPAddress")
+				_, err := netip.ParseAddr(ip)
+				svc := awsServiceRe.MatchString(ip)
+				if err != nil && !svc && !strings.HasPrefix(ip, "AWS Internal/") {
+					return []string{fmt.Sprintf("sourceIPAddress %q is neither an IP nor an AWS service name", ip)}
+				}
+				if sanity.Str(r.M, "userIdentity.type") == "AWSService" && ip != sanity.Str(r.M, "userIdentity.invokedBy") {
+					return []string{fmt.Sprintf("AWSService call from %q but invokedBy %q", ip, sanity.Str(r.M, "userIdentity.invokedBy"))}
+				}
+				return nil
+			},
+		},
+	}...)
+}
+
+func awsIdentity(x *sanity.Env, r *sanity.Rec) []string {
+	u := sanity.Obj(r.M, "userIdentity")
+	if u == nil {
+		return []string{"no userIdentity"}
+	}
+	typ, arn := sanity.Str(u, "type"), sanity.Str(u, "arn")
+	a, _ := sanity.ParseARN(arn)
+	switch typ {
+	case "AssumedRole":
+		parts := strings.Split(a.Resource, "/")
+		if a.Service != "sts" || len(parts) != 3 || parts[0] != "assumed-role" {
+			return []string{fmt.Sprintf("AssumedRole arn %q is not arn:aws:sts::<account>:assumed-role/<role>/<session>", arn)}
+		}
+		is := sanity.Obj(u, "sessionContext.sessionIssuer")
+		if is == nil || sanity.Str(is, "type") != "Role" {
+			return []string{"AssumedRole without a sessionIssuer of type Role"}
+		}
+		ia, err := sanity.ParseARN(sanity.Str(is, "arn"))
+		if err != nil || ia.Service != "iam" || !strings.HasPrefix(ia.Resource, "role/") {
+			return []string{fmt.Sprintf("sessionIssuer.arn %q is not an IAM role ARN", sanity.Str(is, "arn"))}
+		}
+		var out []string
+		if name := ia.Resource[strings.LastIndexByte(ia.Resource, '/')+1:]; name != parts[1] || sanity.Str(is, "userName") != name {
+			out = append(out, fmt.Sprintf("session role %q, issuer role %q, issuer userName %q differ", parts[1], name, sanity.Str(is, "userName")))
+		}
+		if ia.Account != a.Account || sanity.Str(is, "accountId") != a.Account {
+			out = append(out, "sessionIssuer account differs from the session's")
+		}
+		if pid := sanity.Str(u, "principalId"); pid != sanity.Str(is, "principalId")+":"+parts[2] {
+			out = append(out, fmt.Sprintf("principalId %q is not <issuer principalId>:<session name> (%s:%s)", pid, sanity.Str(is, "principalId"), parts[2]))
+		}
+		return out
+	case "Root":
+		var out []string
+		if a.Service != "iam" || a.Resource != "root" {
+			out = append(out, fmt.Sprintf("Root arn %q does not end in :root", arn))
+		}
+		if sanity.Has(u, "userName") {
+			out = append(out, "Root identity carries a userName")
+		}
+		if sanity.Str(u, "principalId") != sanity.Str(u, "accountId") {
+			out = append(out, "Root principalId is not the account id")
+		}
+		return out
+	case "IAMUser":
+		if a.Service != "iam" || !strings.HasPrefix(a.Resource, "user/") {
+			return []string{fmt.Sprintf("IAMUser arn %q is not an iam :user/ ARN", arn)}
+		}
+		if name := a.Resource[strings.LastIndexByte(a.Resource, '/')+1:]; name != sanity.Str(u, "userName") {
+			return []string{fmt.Sprintf("IAMUser userName %q but arn names %q", sanity.Str(u, "userName"), name)}
+		}
+		if !strings.HasPrefix(sanity.Str(u, "principalId"), "AIDA") {
+			return []string{fmt.Sprintf("IAMUser principalId %q is not an AIDA user id", sanity.Str(u, "principalId"))}
+		}
+	case "FederatedUser":
+		if a.Service != "sts" || !strings.HasPrefix(a.Resource, "federated-user/") {
+			return []string{fmt.Sprintf("FederatedUser arn %q is not an sts federated-user ARN", arn)}
+		}
+		if t := sanity.Str(u, "sessionContext.sessionIssuer.type"); t != "IAMUser" && t != "Root" {
+			return []string{fmt.Sprintf("FederatedUser sessionIssuer type %q, want IAMUser or Root", t)}
+		}
+	case "AWSService":
+		if sanity.Str(u, "invokedBy") == "" {
+			return []string{"AWSService identity without invokedBy"}
+		}
+		if arn != "" || sanity.Str(u, "accessKeyId") != "" {
+			return []string{"AWSService identity carries an arn or access key"}
+		}
+	case "SAMLUser", "WebIdentityUser":
+		if sanity.Str(u, "userName") == "" || sanity.Str(u, "identityProvider") == "" {
+			return []string{typ + " without userName or identityProvider"}
+		}
+	default:
+		return []string{fmt.Sprintf("unknown userIdentity.type %q", typ)}
+	}
+	return nil
+}

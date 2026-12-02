@@ -40,7 +40,7 @@ func TestEventsDocRenders(t *testing.T) {
 
 func TestRendering(t *testing.T) {
 	tbl := ScenarioTable(core.Default)
-	for _, want := range []string{"| `clickops_managed_resource` | `aws.cloudtrail` |", "`unplanned_change_managed_resource`", "Stratus `aws.exposure.public-bucket`, ATT&CK T1530"} {
+	for _, want := range []string{"| `clickops_managed_resource` | misconfiguration | `aws.cloudtrail` |", "`unplanned_change_managed_resource`", "Stratus `aws.exposure.public-bucket`, ATT&CK T1530"} {
 		if !strings.Contains(tbl, want) {
 			t.Errorf("table lacks %q", want)
 		}

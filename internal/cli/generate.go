@@ -1,8 +1,8 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
-	"flag"
 	"fmt"
 	"math"
 	"os"
@@ -13,11 +13,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/LuD1161/SimpleEvents/internal/cadence"
 	"github.com/LuD1161/SimpleEvents/internal/config"
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/engine"
 	"github.com/LuD1161/SimpleEvents/internal/sinks"
 	"github.com/LuD1161/SimpleEvents/internal/telemetry"
+	"github.com/spf13/pflag"
 )
 
 type genOpts struct {
@@ -35,10 +37,12 @@ type genOpts struct {
 	batch                    int
 	httpHeaders              headerList
 	httpFormat, elasticIndex string
+	httpRPS                  float64
+	httpMaxBytes             int
+	httpTimeout, httpFlush   time.Duration
 	labels                   string
 	seed                     int64
 	telemetry, cpuprofile    string
-	quiet                    bool
 	config                   string
 	allowReal                bool
 	// set reports whether a flag was given; --sources and the delivery flags default to the configuration in effect
@@ -68,18 +72,18 @@ func newGenerate(env *Env) *Command {
 	}
 	d := def.Delivery
 	ff := func(f float64) string { return strconv.FormatFloat(f, 'g', -1, 64) }
-	fromConfig := func(key string) string { return " (default: " + key + " in the configuration)" }
+	fromConfig := func(key string) string { return "; the default comes from " + key + " in the configuration" }
 	srcHelp := "sources and weights, name=weight pairs separated by commas (default: mix in the configuration). Available: " + strings.Join(env.Registry.Names(), ", ")
 	if len(optIn) > 0 {
 		srcHelp += ". Opt-in (not in the default mix): " + strings.Join(optIn, ", ")
 	}
 	specs := []Spec{
-		{"count", "n", "N", "100000", "events to generate, planted scenario events included; --duplicates re-deliveries and --poison records come on top. With the default --scenarios and --per-scenario, an N too small for every incident plants fewer (a note on stderr says so)"},
+		{"count", "n", "N", "100000", "events to generate, planted scenario events included; --duplicates re-deliveries and --poison records come on top. With the default --scenarios and --per-scenario, an N too small for every incident plants fewer (a warning on stderr says so)"},
 		{"sources", "", "MIX", mix, srcHelp},
-		{"scenarios", "", "LIST", "all", "all, none, or comma-separated scenario names (see `simple-events scenarios`)"},
+		{"scenarios", "", "LIST", "all", "all, none, or comma-separated scenario names (see `simple-events scenarios`). A scenario named here is planted even when its source is not in --sources"},
 		{"per-scenario", "", "N", "3", "incidents per scenario"},
 		{"days", "", "D", "7", "backfill window length in days, ending at --end"},
-		{"start", "", "TIME", "", "window start: RFC 3339 time (2026-11-01T00:00:00Z), a date, or `now`"},
+		{"start", "", "TIME", "", "window start: RFC 3339 time (2026-11-01T00:00:00Z), a date, or `now`. The window must lie between " + windowMinText + " and " + windowMaxText + ". With --rate, a start in the future waits until then (an info line on stderr says so)"},
 		{"end", "", "TIME", "now", "window end, same formats as --start"},
 		{"rate", "", "N", "", "stream live at N events/second instead of backfilling"},
 		{"duplicates", "", "F", ff(d.Duplicates), "fraction of events delivered twice" + fromConfig("delivery.duplicates")},
@@ -92,20 +96,17 @@ func newGenerate(env *Env) *Command {
 		{"out", "o", "PATH", "-", "`-` stdout, file.jsonl or file.jsonl.gz, a directory with --layout bucket, or an http(s):// URL"},
 		{"layout", "", "NAME", "jsonl", "jsonl, or bucket for the CloudTrail S3 and GCP log-export folder layouts"},
 		{"batch", "", "N", "500", "records per HTTP POST"},
-		{"http-header", "", "NAME=VALUE", "", "extra header on every POST when --out is an http(s):// URL, e.g. Authorization=Splunk 1234 (repeatable; Content-Type comes from --http-format)"},
-		{"http-format", "", "NAME", "raw", "HTTP body shape when --out is an http(s):// URL: raw NDJSON records, splunk-hec ({\"time\", \"event\"} per record) or elastic-bulk (an index action per record)"},
-		{"elastic-index", "", "NAME", "simple-events", "target index for --http-format elastic-bulk"},
+		{"http-header", "", "NAME=VALUE", "", "extra header on every POST, e.g. Authorization=Splunk <token> (repeatable; Content-Type comes from --http-format)"},
+		httpFormatSpec, httpRPSSpec, httpMaxBytesSpec, httpTimeoutSpec, httpFlushIntervalSpec,
 		{"labels", "", "PATH", "", "write ground-truth labels (JSONL) here, one per emitted event, same order"},
 		{"seed", "", "N", "1", "same seed and same arguments give byte-identical output; pin --end (--start with --rate); both default to now"},
 		{"telemetry", "", "PATH", "", "write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit"},
 		{"cpuprofile", "", "PATH", "", "write a pprof CPU profile of the run"},
-		{"quiet", "q", "", "", "no summary line on stderr"},
 		configSpec, allowRealSpec,
 	}
 	c := &Command{Name: "generate", Summary: "generate events (backfill by default, live with --rate)", Usage: "generate [flags]", Specs: specs}
-	c.bind = func(fs *flag.FlagSet) {
+	c.bind = func(fs *pflag.FlagSet) {
 		fs.IntVar(&o.count, "count", 100000, "")
-		fs.IntVar(&o.count, "n", 100000, "")
 		fs.StringVar(&o.sources, "sources", mix, "")
 		fs.StringVar(&o.scenarios, "scenarios", "all", "")
 		fs.IntVar(&o.perScenario, "per-scenario", 3, "")
@@ -121,33 +122,60 @@ func newGenerate(env *Env) *Command {
 		fs.Float64Var(&o.outageMinutes, "outage-minutes", d.OutageMinutes, "")
 		fs.StringVar(&o.format, "format", "raw", "")
 		fs.StringVar(&o.out, "out", "-", "")
-		fs.StringVar(&o.out, "o", "-", "")
 		fs.StringVar(&o.layout, "layout", "jsonl", "")
 		fs.IntVar(&o.batch, "batch", 500, "")
 		fs.Var(&o.httpHeaders, "http-header", "")
-		fs.StringVar(&o.httpFormat, "http-format", "raw", "")
-		fs.StringVar(&o.elasticIndex, "elastic-index", "simple-events", "")
+		fs.StringVar(&o.httpFormat, "http-format", httpFormatAuto, "")
+		fs.Float64Var(&o.httpRPS, "http-rps", 0, "")
+		fs.IntVar(&o.httpMaxBytes, "http-max-bytes", 0, "")
+		fs.DurationVar(&o.httpTimeout, "http-timeout", sinks.DefaultRequestTimeout, "")
+		fs.DurationVar(&o.httpFlush, "http-flush-interval", time.Second, "")
 		fs.StringVar(&o.labels, "labels", "", "")
 		fs.Int64Var(&o.seed, "seed", 1, "")
 		fs.StringVar(&o.telemetry, "telemetry", "", "")
 		fs.StringVar(&o.cpuprofile, "cpuprofile", "", "")
-		fs.BoolVar(&o.quiet, "quiet", false, "")
-		fs.BoolVar(&o.quiet, "q", false, "")
 		fs.StringVar(&o.config, "config", "", "")
 		fs.BoolVar(&o.allowReal, "allow-real-values", false, "")
-		o.set = func(name string) bool { return isSet(fs, name) }
+		o.set = fs.Changed
+		// The telemetry records every flag, the shared logging flags included, by its long name with its typed value.
 		c.captureArgs = func() map[string]any {
 			m := map[string]any{}
-			fs.VisitAll(func(f *flag.Flag) {
-				if len(f.Name) > 1 { // skip one-letter aliases
-					m[f.Name] = f.Value.(flag.Getter).Get()
-				}
-			})
+			fs.VisitAll(func(f *pflag.Flag) { m[f.Name] = flagValue(fs, f) })
+			if c.root != nil {
+				pf := c.root.PersistentFlags()
+				pf.VisitAll(func(f *pflag.Flag) { m[f.Name] = flagValue(pf, f) })
+			}
+			redactArgs(m)
 			return m
 		}
 	}
 	c.run = func(env *Env, _ []string) error { return runGenerate(env, o, c.captureArgs()) }
 	return c
+}
+
+// flagValue is a flag's value with its Go type (int, int64, float64, bool, string, or a custom value's Get).
+func flagValue(fs *pflag.FlagSet, f *pflag.Flag) any {
+	var v any
+	var err error
+	switch f.Value.Type() {
+	case "int":
+		v, err = fs.GetInt(f.Name)
+	case "int64":
+		v, err = fs.GetInt64(f.Name)
+	case "float64":
+		v, err = fs.GetFloat64(f.Name)
+	case "bool":
+		v, err = fs.GetBool(f.Name)
+	default:
+		if g, ok := f.Value.(interface{ Get() any }); ok {
+			return g.Get()
+		}
+		return f.Value.String()
+	}
+	if err != nil {
+		return f.Value.String()
+	}
+	return v
 }
 
 func parseMix(reg *core.Registry, s string) ([]core.Weighted, error) {
@@ -160,24 +188,64 @@ func parseMix(reg *core.Registry, s string) ([]core.Weighted, error) {
 		weight := 1.0
 		if hasW {
 			f, err := strconv.ParseFloat(w, 64)
-			if err != nil || f < 0 {
-				return nil, fmt.Errorf("bad weight in --sources %q", part)
+			if err != nil || f < 0 || math.IsNaN(f) || math.IsInf(f, 0) {
+				return nil, fmt.Errorf("bad weight in --sources %q: a weight is a finite number >= 0", part)
 			}
 			weight = f
 		}
 		out = append(out, core.Weighted{Name: name, Weight: weight})
 	}
+	total := 0.0
+	for _, w := range out {
+		total += w.Weight
+	}
+	if math.IsInf(total, 0) {
+		return nil, fmt.Errorf("--sources %q: the weights add up to more than the largest number; use smaller weights (only their ratios matter)", s)
+	}
+	if total <= 0 {
+		return nil, fmt.Errorf("--sources %q: the weights must add up to more than zero", s)
+	}
 	return out, nil
+}
+
+// The generation window is bounded so every timestamp is representable everywhere it goes: times are handled as
+// int64 nanoseconds in places, which only covers 1678 to 2262, and protobuf timestamps (GCP) start at year 1.
+// The bounds leave room on both sides for late delivery and incident spread.
+var (
+	windowMin     = time.Date(1900, 1, 1, 0, 0, 0, 0, time.UTC)
+	windowMax     = time.Date(2200, 1, 1, 0, 0, 0, 0, time.UTC)
+	windowMinText = "1900-01-01"
+	windowMaxText = "2200-01-01"
+)
+
+// inWindow reports whether sec (Unix seconds) lies in the allowed window. NaN and infinities do not.
+func inWindow(sec float64) bool {
+	return sec >= float64(windowMin.Unix()) && sec <= float64(windowMax.Unix())
+}
+
+// unixSec is t as Unix seconds, without the int64 nanosecond overflow of t.UnixNano outside 1678-2262.
+func unixSec(t time.Time) float64 { return float64(t.Unix()) + float64(t.Nanosecond())/1e9 }
+
+// timeFlag parses the time flag name (--start or --end) and checks it lies in the allowed window.
+func timeFlag(name, s string, now time.Time) (float64, error) {
+	sec, err := parseTime(s, now)
+	if err != nil {
+		return 0, fmt.Errorf("--%s: %w", name, err)
+	}
+	if !inWindow(sec) {
+		return 0, fmt.Errorf("--%s %s is outside the supported window %s to %s", name, s, windowMinText, windowMaxText)
+	}
+	return sec, nil
 }
 
 // parseTime accepts RFC 3339, a bare date, a time without zone (read as UTC), or "now".
 func parseTime(s string, now time.Time) (float64, error) {
 	if s == "now" {
-		return float64(now.UnixNano()) / 1e9, nil
+		return unixSec(now), nil
 	}
 	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02"} {
 		if t, err := time.ParseInLocation(layout, s, time.UTC); err == nil {
-			return float64(t.UnixNano()) / 1e9, nil
+			return unixSec(t), nil
 		}
 	}
 	return 0, fmt.Errorf("cannot parse time %q (use 2026-11-01T00:00:00Z, 2026-11-01 or now)", s)
@@ -223,26 +291,35 @@ func buildPlan(env *Env, o *genOpts, now time.Time) (engine.Plan, []core.Weighte
 	if err := checkRanges(o); err != nil {
 		return zero, nil, 0, err
 	}
+	// The window is checked before anything is generated: a timestamp outside it would be wrong or fail to encode.
 	var start, end float64
 	if o.rate > 0 {
-		if o.start == "" {
-			start = float64(now.UnixNano()) / 1e9
-		} else if start, err = parseTime(o.start, now); err != nil {
-			return zero, nil, 0, fmt.Errorf("--start: %w", err)
+		start = unixSec(now)
+		if o.start != "" {
+			if start, err = timeFlag("start", o.start, now); err != nil {
+				return zero, nil, 0, err
+			}
 		}
 		end = start + float64(o.count)/o.rate
+		if !inWindow(end) {
+			return zero, nil, 0, fmt.Errorf("--rate %v: streaming -n %d events at that rate would run past %s; raise --rate or lower -n", o.rate, o.count, windowMaxText)
+		}
 	} else {
-		end = float64(now.UnixNano()) / 1e9
+		end = unixSec(now)
 		if o.end != "" {
-			if end, err = parseTime(o.end, now); err != nil {
-				return zero, nil, 0, fmt.Errorf("--end: %w", err)
+			if end, err = timeFlag("end", o.end, now); err != nil {
+				return zero, nil, 0, err
 			}
 		}
-		start = end - o.days*86400
 		if o.start != "" {
-			if start, err = parseTime(o.start, now); err != nil {
-				return zero, nil, 0, fmt.Errorf("--start: %w", err)
+			if start, err = timeFlag("start", o.start, now); err != nil {
+				return zero, nil, 0, err
 			}
+			if start >= end {
+				return zero, nil, 0, fmt.Errorf("--start %s is not before --end %s: the window is empty or reversed", o.start, cmp.Or(o.end, "now"))
+			}
+		} else if start = end - o.days*86400; !inWindow(start) {
+			return zero, nil, 0, fmt.Errorf("--days %v reaches back before %s from --end; lower --days or set --start", o.days, windowMinText)
 		}
 	}
 	if o.noEvents > 0 && o.labels == "" {
@@ -294,7 +371,25 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	if o.noEvents > 0 && (!w.HasAWS || !w.HasGCP) {
 		return fail("--no-events needs the aws and gcp sections in the configuration: NoEvent changes happen to their resources")
 	}
-	plan, mix, nScen, err := buildPlan(&cenv, o, env.Now())
+	lg := env.log()
+	dupNote := ""
+	if given("scenarios") && o.scenarios != "all" && o.scenarios != "none" {
+		var names, dups []string
+		for _, n := range strings.Split(o.scenarios, ",") {
+			if slices.Contains(names, n) {
+				dups = append(dups, n)
+				continue
+			}
+			names = append(names, n)
+		}
+		if len(dups) > 0 {
+			dupNote = "--scenarios names " + strings.Join(dups, ", ") + " more than once; each scenario is planted --per-scenario times"
+			o.scenarios = strings.Join(names, ",")
+			args["scenarios"] = o.scenarios
+		}
+	}
+	now := env.Now()
+	plan, mix, nScen, err := buildPlan(&cenv, o, now)
 	if err != nil {
 		var ee *ExitError
 		if errors.As(err, &ee) {
@@ -306,8 +401,62 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	if o.layout == "bucket" && !isURL(o.out) && (o.out == "-" || o.out == "") {
 		return usageErr("--layout bucket writes a folder tree: give the directory with -o DIR")
 	}
-	if !o.quiet {
-		say(env.Stderr, origin.Describe())
+	if o.layout == "bucket" {
+		// Checked before any file is written: a source without a layout would otherwise fail the run at its first
+		// event, with files already on disk.
+		if err := checkBucketSources(cenv.Registry, plan); err != nil {
+			return err
+		}
+	}
+	if err := checkOut("generate", o.out); err != nil {
+		return err
+	}
+	if o.httpFormat, o.elasticIndex, err = checkHTTPFlags("generate", o.httpFormat, o.batch, o.out); err != nil {
+		return err
+	}
+	if err := checkHTTPLimitFlags("generate", o.httpRPS, o.httpMaxBytes, given); err != nil {
+		return err
+	}
+	if err := checkHTTPTimingFlags("generate", o.httpTimeout, o.httpFlush); err != nil {
+		return err
+	}
+	// The telemetry records the HTTP limits in effect (flag, else configuration, else built-in), like the delivery flags.
+	httpLim := resolveHTTPLimits(o.httpFormat, w.Delivery.HTTP, o.httpRPS, o.httpMaxBytes, given)
+	args["http-rps"], args["http-max-bytes"] = httpLim.RequestsPerSecond, httpLim.MaxRequestBytes
+	// Every output is checked before any is opened, so a usage error never truncates or leaves behind a file.
+	var outs []output
+	if !isURL(o.out) && o.layout != "bucket" {
+		outs = append(outs, output{"out", o.out, true})
+	}
+	for _, f := range []output{{"labels", o.labels, true}, {"telemetry", o.telemetry, false}, {"cpuprofile", o.cpuprofile, false}} {
+		if f.path != "" {
+			outs = append(outs, f)
+		}
+	}
+	if err := checkOutputs(outs); err != nil {
+		return err
+	}
+	lg.Info(origin.Describe())
+	if dupNote != "" {
+		lg.Warn(dupNote)
+	}
+	// Flags that the chosen mode does not use are named, instead of being dropped silently.
+	if o.rate > 0 {
+		for _, name := range []string{"end", "days"} {
+			if given(name) {
+				lg.Warn(fmt.Sprintf("--%s is ignored with --rate: the stream starts at --start (default now) and lasts -n/--rate seconds", name))
+			}
+		}
+		if wait := time.Duration((plan.Start - unixSec(now)) * float64(time.Second)); wait >= time.Second {
+			lg.Info(fmt.Sprintf("waiting until --start %s (%s from now) before streaming", unixTime(plan.Start), wait.Round(time.Second)))
+		}
+	} else if given("start") && given("days") {
+		lg.Warn("--days is ignored when --start is given: the window runs from --start to --end")
+	}
+	if !isURL(o.out) {
+		warnIgnoredHTTPFlags(env, o.out, given)
+	} else if !given("http-format") {
+		lg.Info(fmt.Sprintf("sending to %s as %s (from the URL; --http-format overrides)", sinks.RedactURL(o.out), o.httpFormat))
 	}
 	args["config_sha256"] = origin.SHA256
 	// newCtx returns a fresh seeded context and poison injector, so a retried plan starts from the same state.
@@ -326,38 +475,132 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		inject, err := engine.NewInjector(c, o.poison, names)
 		return c, inject, err
 	}
+	// A small -n with the default scenarios plants fewer incidents instead of failing. Incidents are placed before
+	// any event is generated, so the plan is fitted here, before any output is opened. Explicit --scenarios or
+	// --per-scenario keep the error: the caller asked for exactly that.
+	fits := func() error {
+		c, _, err := newCtx()
+		if err != nil {
+			return err
+		}
+		_, err = engine.Generate(cenv.Registry, c, plan)
+		return err
+	}
+	var small *engine.CountTooSmallError
+	if err := fits(); errors.As(err, &small) {
+		if given("scenarios") || given("per-scenario") {
+			return usageErr("%v", err)
+		}
+		first := *small
+		var leftOut []string
+		// Shrinking aims at planted events of at most half of -n, so the run still holds routine traffic to tell the
+		// incidents apart from, instead of nothing but attacks.
+		count := plan.Count
+		plan.Count = max(count/2, 1)
+		err = fits()
+		for errors.As(err, &small) && plan.PerScenario > 1 {
+			plan.PerScenario--
+			err = fits()
+		}
+		// One incident each still does not fit: keep, in registry order, every scenario that still fits next to the
+		// ones kept so far, so a small run plants some incidents instead of none, and a large scenario does not
+		// crowd out the small ones after it. Each check generates a run this small, which takes milliseconds.
+		all := plan.Scenarios
+		if errors.As(err, &small) {
+			var kept, left []string
+			for _, name := range all {
+				plan.Scenarios = append(slices.Clone(kept), name)
+				if errors.As(fits(), &small) {
+					left = append(left, name)
+				} else {
+					kept = append(kept, name)
+				}
+			}
+			plan.Scenarios, nScen = kept, len(kept)
+			if len(kept) == 0 {
+				plan.PerScenario = 0
+			}
+			leftOut = left
+		}
+		plan.Count = count
+		planted := "planted no scenarios"
+		switch {
+		case plan.PerScenario > 0 && len(plan.Scenarios) < len(all):
+			// Name whichever list is shorter, so a tiny -n does not print every scenario.
+			which := "left out: " + strings.Join(leftOut, ", ")
+			if len(plan.Scenarios) < len(leftOut) {
+				which = "only " + strings.Join(plan.Scenarios, ", ")
+			}
+			planted = fmt.Sprintf("planted 1 incident each of %d of the %d scenarios (%s)", len(plan.Scenarios), len(all), which)
+		case plan.PerScenario > 0:
+			planted = fmt.Sprintf("planted %d per scenario instead", plan.PerScenario)
+		}
+		lg.Warn(fmt.Sprintf("-n %d is smaller than the %d events of %d incidents per scenario, so %s; raise -n to at least %d for all of them, or set --per-scenario or --scenarios to choose",
+			first.Count, first.ScenarioEvents, first.PerScenario, planted, first.ScenarioEvents))
+		if len(plan.Scenarios) < len(all) {
+			args["scenarios"] = strings.Join(plan.Scenarios, ",")
+		}
+		args["per-scenario"] = plan.PerScenario
+		if plan.PerScenario == 0 {
+			plan.Scenarios = nil
+			args["scenarios"] = "none"
+		}
+	}
 	c, inject, err := newCtx()
 	if err != nil {
 		return fail("%v", err)
 	}
 
+	// Files this run creates are removed again if it fails before generating anything.
+	var created []string
+	started := false
+	defer func() {
+		if !started {
+			removeCreated(created)
+		}
+	}()
+	openJSONL := func(path string) (*sinks.JSONL, error) {
+		if path != "-" && willCreate(path) {
+			created = append(created, path)
+		}
+		return sinks.NewJSONL(path, env.Stdout)
+	}
 	var sink sinks.Sink
 	switch {
 	case isURL(o.out):
-		if !slices.Contains(sinks.HTTPFormats, o.httpFormat) {
-			return &ExitError{Code: 2, Msg: "simple-events generate: --http-format must be one of: " + strings.Join(sinks.HTTPFormats, ", ")}
+		var flush time.Duration
+		if o.rate > 0 { // a backfill sends full batches only
+			flush = o.httpFlush
 		}
-		sink = sinks.NewHTTPFormat(o.out, o.batch, o.httpHeaders.kv, o.httpFormat, o.elasticIndex)
+		sink = sinks.NewHTTPOptions(o.out, o.batch, o.httpHeaders.kv, o.httpFormat, o.elasticIndex,
+			sinks.HTTPOptions{Limits: &httpLim, Seed: o.seed, Logger: lg, Ctx: env.Ctx, Timeout: o.httpTimeout, FlushInterval: flush,
+				HECSourcetypes: w.Delivery.HTTP.HECSourcetypes().BySource()})
 	case o.layout == "bucket":
 		sink = sinks.NewBucket(o.out, o.seed, 0)
 	default:
-		if sink, err = sinks.NewJSONL(o.out, env.Stdout); err != nil {
+		if sink, err = openJSONL(o.out); err != nil {
 			return fail("%v", err)
 		}
 	}
 	var labels sinks.Sink
 	if o.labels != "" {
-		if labels, err = sinks.NewJSONL(o.labels, env.Stdout); err != nil {
+		if labels, err = openJSONL(o.labels); err != nil {
+			closeSinks(sink, nil)
 			return fail("%v", err)
 		}
 	}
 	if o.cpuprofile != "" {
+		if willCreate(o.cpuprofile) {
+			created = append(created, o.cpuprofile)
+		}
 		f, err := os.Create(o.cpuprofile)
 		if err != nil {
+			closeSinks(sink, labels)
 			return fail("%v", err)
 		}
 		defer func() { _ = f.Close() }()
 		if err := pprof.StartCPUProfile(f); err != nil {
+			closeSinks(sink, labels)
 			return fail("%v", err)
 		}
 		defer pprof.StopCPUProfile()
@@ -368,39 +611,22 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	if o.layout == "bucket" {
 		format = "raw"
 	}
+	// Debug detail is logged once, before the run: never per event.
+	lg.Debug("run", "seed", o.seed, "count", plan.Count, "rate", o.rate, "profile", o.profile)
+	lg.Debug("window", "start", unixTime(plan.Start), "end", unixTime(plan.End))
+	lg.Debug("sources", "mix", o.sources)
+	lg.Debug("scenarios", "per_scenario", plan.PerScenario, "count", len(plan.Scenarios), "names", strings.Join(plan.Scenarios, ","))
+	lg.Debug("output", "out", shownOut(o.out), "layout", o.layout, "format", format, "labels", o.labels, "telemetry", o.telemetry)
+	if isURL(o.out) {
+		lg.Debug("http", "format", o.httpFormat, "batch", o.batch, "requests_per_second", httpLim.RequestsPerSecond,
+			"max_request_bytes", httpLim.MaxRequestBytes, "max_retries", httpLim.MaxRetries, "max_retry_wait", httpLim.MaxRetryWait,
+			"timeout", o.httpTimeout, "flush_interval", o.httpFlush)
+	}
 	wall0, cpu0 := time.Now(), cpuTime()
+	started = true
+	defer watchSecondSignal(env.Ctx)()
 	status, runErr := engine.Run(env.Ctx, cenv.Registry, c, plan, engine.Options{
 		Sink: sink, Labels: labels, Format: format, Pace: o.rate > 0, Inject: inject, Counters: cnt})
-	// A small -n with the default scenarios plants fewer incidents instead of failing. The plan fails before any
-	// event is written, so the run can start over with the same sinks. Explicit --scenarios or --per-scenario keep
-	// the error: the caller asked for exactly that.
-	var small *engine.CountTooSmallError
-	if errors.As(runErr, &small) && !given("scenarios") && !given("per-scenario") {
-		first := *small
-		for errors.As(runErr, &small) && plan.PerScenario > 0 {
-			if plan.PerScenario--; plan.PerScenario == 0 {
-				plan.Scenarios, nScen = nil, 0
-			}
-			if c, inject, err = newCtx(); err != nil {
-				return fail("%v", err)
-			}
-			status, runErr = engine.Run(env.Ctx, cenv.Registry, c, plan, engine.Options{
-				Sink: sink, Labels: labels, Format: format, Pace: o.rate > 0, Inject: inject, Counters: cnt})
-		}
-		planted := "planted no scenarios"
-		if plan.PerScenario > 0 {
-			planted = fmt.Sprintf("planted %d per scenario instead", plan.PerScenario)
-		}
-		sayf(env.Stderr, "simple-events: note: -n %d is smaller than the %d events of %d incidents per scenario, so %s; raise -n, or set --per-scenario or --scenarios to choose\n",
-			first.Count, first.ScenarioEvents, first.PerScenario, planted)
-		args["per-scenario"] = plan.PerScenario
-		if plan.PerScenario == 0 {
-			args["scenarios"] = "none"
-		}
-	} else if small != nil {
-		closeSinks(sink, labels)
-		return usageErr("%v", runErr)
-	}
 	// Close even after a failure: a reader that went away makes the final flush fail the same way.
 	closeErr := sink.Close()
 	if labels != nil {
@@ -413,26 +639,101 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 			}
 		} else if runErr == nil && status != engine.StatusInterrupted {
 			runErr, status = fmt.Errorf("close sinks: %w", closeErr), engine.StatusError
+		} else if status == engine.StatusInterrupted {
+			lg.Warn(fmt.Sprintf("after the interrupt, the last records could not be written: %v", closeErr))
 		}
 	}
 	wall, cpu := time.Since(wall0), cpuTime()-cpu0
+	planned := cadence.Collect(c) // read once, after the loop
 	if o.telemetry != "" {
 		doc := cnt.Build(telemetry.NewInputs(o.seed, args), status, wall, cpu, sink.Bytes(), labelBytes(labels))
-		if werr := telemetry.Write(o.telemetry, doc); werr != nil {
-			env.log().Error("could not write telemetry", "err", werr)
+		doc.Planned = planned
+		if hs, ok := sink.(*sinks.HTTP); ok {
+			doc.HTTP = httpTelemetry(hs, o.httpFormat)
 		}
+		if werr := telemetry.Write(o.telemetry, doc); werr != nil {
+			if runErr == nil {
+				runErr = werr // the telemetry was asked for: a run without it is a failed run
+			} else {
+				lg.Error(werr.Error())
+			}
+		}
+	}
+	if runErr == nil && o.labels != "" {
+		runErr = writeLabelManifest(o.labels, o.seed, args, plan.Start, plan.End) // what produced the labels file
 	}
 	if runErr != nil {
 		return fail("%v", runErr)
 	}
-	if !o.quiet {
-		s := cnt.Summary(wall, nScen, inject != nil)
-		if o.profile != "steady" {
-			s += "; profile=" + o.profile
+	s := cnt.Summary(wall, nScen, inject != nil)
+	if o.profile != "steady" {
+		s += "; profile=" + o.profile
+	}
+	lg.Info(s)
+	if hs, ok := sink.(*sinks.HTTP); ok {
+		lg.Info(httpSummary(hs))
+	}
+	if note := cnt.PlantedNote(); note != "" {
+		lg.Warn(note)
+	}
+	if status == engine.StatusOK {
+		// One warning line for the whole run; the per-source detail (which sequences, how many slots) is debug.
+		if ws := cadence.Warnings(planned, plan.Count); len(ws) > 0 {
+			var srcs []string
+			for _, w := range ws {
+				src, _, _ := strings.Cut(w, ":")
+				srcs = append(srcs, src)
+				lg.Debug(w)
+			}
+			lg.Warn(fmt.Sprintf("-n %d is too small for all the routine changes and lookalikes the configuration plans in %s, so some were left out; "+
+				"raise -n, or add -v for which ones and the -n each source needs", plan.Count, strings.Join(srcs, ", ")))
 		}
-		say(env.Stderr, s)
+	}
+	if status == engine.StatusInterrupted {
+		return interrupted(env.Ctx, "the output holds the records written before the signal, and the labels match them")
 	}
 	return nil
+}
+
+// shownOut is --out as it may appear in a message: an http(s) URL with its user info and query values masked.
+func shownOut(out string) string {
+	if isURL(out) {
+		return sinks.RedactURL(out)
+	}
+	return out
+}
+
+// checkBucketSources rejects a --layout bucket run whose mix or scenarios include a source the bucket layouts
+// cannot place (usage error, exit 2).
+func checkBucketSources(reg *core.Registry, plan engine.Plan) error {
+	var bad []string
+	add := func(kind string) {
+		if !slices.Contains(sinks.BucketKinds, kind) && !slices.Contains(bad, kind) {
+			bad = append(bad, kind)
+		}
+	}
+	for _, m := range plan.Mix {
+		if src, ok := reg.ByName(m.Name); ok && m.Weight > 0 {
+			add(src.Kind())
+		}
+	}
+	for _, n := range plan.Scenarios {
+		if sc, ok := reg.Scenario(n); ok {
+			for _, k := range strings.Split(sc.Source, "+") {
+				add(k)
+			}
+		}
+	}
+	if len(bad) == 0 {
+		return nil
+	}
+	return usageErr("--layout bucket supports the aws, gcp and okta sources only; %s has no bucket export layout: leave it out of --sources and --scenarios, or write JSONL or POST HTTP instead",
+		strings.Join(bad, ", "))
+}
+
+// unixTime renders a plan time (Unix seconds) as RFC 3339 UTC for the debug log.
+func unixTime(sec float64) string {
+	return time.Unix(0, int64(sec*1e9)).UTC().Format(time.RFC3339Nano)
 }
 
 // closeSinks closes the sinks of a run that never started; there is nothing to flush and no error to report.
@@ -467,11 +768,22 @@ func checkRanges(o *genOpts) error {
 			return usageErr("--%s must be a finite number, got %v", f.name, f.v)
 		}
 	}
+	if o.batch < 1 {
+		return usageErr("--batch must be at least 1, got %d", o.batch)
+	}
 	if o.count < 0 || o.perScenario < 0 {
 		return usageErr("--count and --per-scenario must be >= 0")
 	}
 	if o.rate < 0 {
 		return usageErr("--rate must be >= 0 (0 = backfill)")
+	}
+	// Guard rails against values that would exhaust memory before any check could run: a backfill keeps every
+	// event's time in memory (8 bytes each), and each planted incident is at least one event.
+	if o.rate == 0 && o.count > maxBackfillCount {
+		return usageErr("-n %d is too large for a backfill: at most %d (a backfill keeps every event's time in memory, about 800 MB at the limit); use --rate to stream more", o.count, maxBackfillCount)
+	}
+	if o.perScenario > maxPerScenario {
+		return usageErr("--per-scenario %d is too large: at most %d incidents per scenario", o.perScenario, maxPerScenario)
 	}
 	for _, f := range []struct {
 		name string
@@ -489,3 +801,38 @@ func checkRanges(o *genOpts) error {
 	}
 	return nil
 }
+
+// redacted replaces a secret in the recorded run arguments.
+const redacted = sinks.Redacted
+
+// redactArgs removes secrets from the arguments recorded in run telemetry: --http-header values (they carry
+// tokens such as "Authorization=Splunk ...") and any user info or query values in an --out URL. Header names and
+// the URL's scheme, host and path stay, so the run is still described.
+func redactArgs(m map[string]any) {
+	switch h := m["http-header"].(type) {
+	case map[string]string:
+		r := make(map[string]string, len(h))
+		for k := range h {
+			r[k] = redacted
+		}
+		m["http-header"] = r
+	case map[string]any:
+		r := make(map[string]any, len(h))
+		for k := range h {
+			r[k] = redacted
+		}
+		m["http-header"] = r
+	}
+	if s, ok := m["out"].(string); ok && isURL(s) {
+		m["out"] = redactURL(s)
+	}
+}
+
+// redactURL keeps a URL's scheme, host and path and masks its user info and query values.
+func redactURL(s string) string { return sinks.RedactURL(s) }
+
+// maxBackfillCount bounds -n for a backfill run (see checkRanges).
+const maxBackfillCount = 100_000_000
+
+// maxPerScenario bounds --per-scenario so planning cannot exhaust memory before the size check runs.
+const maxPerScenario = 1_000_000

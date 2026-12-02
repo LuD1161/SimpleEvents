@@ -68,7 +68,7 @@ func TestPerfectPredictorScoresOne(t *testing.T) {
 		}
 	}
 	m := metrics(r)
-	if m["platform_alerts"] != 0 || m["duplicates_double_counted"] != 0 || m["unknown_predictions"] != 0 || m["missing_predictions"] != 0 || m["unexplained_pct"] != 20 {
+	if m["platform_alerts"] != 0 || m["repeated_prediction_rows"] != 0 || m["unknown_predictions"] != 0 || m["missing_predictions"] != 0 || m["unexplained_pct"] != 20 {
 		t.Fatalf("lower-is-better metrics: %v", m)
 	}
 	if _, ok := m["detection_f1.d2"]; !ok {
@@ -77,9 +77,15 @@ func TestPerfectPredictorScoresOne(t *testing.T) {
 }
 
 func TestSilentAndEmptyPredictors(t *testing.T) {
+	// Silent: a row per event that claims nothing, but does carry the attribution field, so attribution is scored.
 	var silent []Prediction
 	for _, p := range perfect(truth()) {
-		silent = append(silent, Prediction{EventID: p.EventID})
+		q := Prediction{EventID: p.EventID}
+		q.Attribution = &struct {
+			Kind  string  `json:"kind"`
+			Value *string `json:"value"`
+		}{}
+		silent = append(silent, q)
 	}
 	m := metrics(Score(truth(), silent))
 	if m["detection_recall"] != 0 || m["clickops_recall"] != 0 || m["unexplained_pct"] != 100 || m["attribution_accuracy_high"] != 0 {
@@ -115,7 +121,7 @@ func TestWrongPredictions(t *testing.T) {
 	p = append(p, p[1], Prediction{EventID: sp("ghost")}, Prediction{})
 	r := Score(truth(), p)
 	m := metrics(r)
-	if m["duplicates_double_counted"] != 1 || m["unknown_predictions"] != 2 {
+	if m["repeated_prediction_rows"] != 1 || m["unknown_predictions"] != 2 {
 		t.Fatalf("double/unknown: %v", m)
 	}
 	if m["attribution_accuracy_high"] >= 1 || m["platform_alerts"] != 1 {
@@ -338,11 +344,258 @@ func TestIncidentModeUnknownAndDoubleStillCounted(t *testing.T) {
 		{EventID: sp("nope"), Detections: []string{"d1"}}, // unknown
 	}
 	inc := ScoreMode(truth, preds, MatchIncident)
-	if inc["duplicates_double_counted"].(int) != 1 || inc["unknown_predictions"].(int) != 1 {
-		t.Fatalf("double/unknown = %v/%v", inc["duplicates_double_counted"], inc["unknown_predictions"])
+	if inc["repeated_prediction_rows"].(int) != 1 || inc["unknown_predictions"].(int) != 1 {
+		t.Fatalf("double/unknown = %v/%v", inc["repeated_prediction_rows"], inc["unknown_predictions"])
 	}
 	// the unknown event belongs to no incident: no tp was added twice
 	if mi := sub(sub(inc, "detections"), "micro"); mi["tp"].(int) != 1 {
 		t.Fatalf("micro = %v", mi)
+	}
+}
+
+// A detection-only predictions file (no row has an attribution or clickops field) does not score attribution or
+// ClickOps: the ratios are n/a (null in JSON, every key kept), a gate on them fails, and the report says so in one
+// line instead of printing an accuracy of 0 and a confusion matrix. Detections score as before.
+func TestDetectionOnlyPredictionsDoNotScoreAttribution(t *testing.T) {
+	rows := truth()
+	var detOnly []Prediction
+	for _, p := range perfect(rows) {
+		detOnly = append(detOnly, Prediction{EventID: p.EventID, Detections: p.Detections})
+	}
+	r := Score(rows, detOnly)
+	if r["attribution_not_scored"] != NotScored {
+		t.Fatalf("attribution_not_scored = %v", r["attribution_not_scored"])
+	}
+	a, c := r["attribution"].(map[string]any), r["clickops"].(map[string]any)
+	if a["accuracy"] != nil || a["unexplained_pct"] != nil || c["precision"] != nil || c["recall"] != nil || c["f1"] != nil {
+		t.Fatalf("ratios must be null: %v %v", a, c)
+	}
+	for _, k := range []string{"confusion", "accuracy_by_confidence"} {
+		if _, ok := a[k]; !ok {
+			t.Errorf("key %s must stay", k)
+		}
+	}
+	m := metrics(r)
+	for _, k := range []string{"attribution_accuracy", "attribution_accuracy_high", "unexplained_pct", "clickops_precision", "clickops_recall"} {
+		if _, ok := m[k]; ok || !slices.Contains(r["metrics_na"].([]string), k) {
+			t.Errorf("%s must be n/a", k)
+		}
+	}
+	if m["detection_f1"] != 1 || m["missing_predictions"] != 0 {
+		t.Fatalf("detections must score as before: %v", m)
+	}
+	if f := CheckGates(m, r["metrics_na"].([]string), []Gate{{"attribution_accuracy", 0.5}}, nil); len(f) != 1 || !strings.Contains(f[0], "is n/a") {
+		t.Fatalf("a gate on unscored attribution must fail: %v", f)
+	}
+	out := Render(r)
+	for _, bad := range []string{"accuracy", "confusion", "CLICKOPS", "unexplained", "missing predictions:"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("report shows %q:\n%s", bad, out)
+		}
+	}
+	if !strings.Contains(out, "ATTRIBUTION  not scored: "+NotScored) || !strings.Contains(out, "(micro avg)") || !strings.Contains(out, "must be 0") {
+		t.Fatalf("report:\n%s", out)
+	}
+
+	// One row with any attribution field, even "clickops": false read from JSON, scores attribution as today.
+	preds, err := ReadPredictions(strings.NewReader(`{"event_id":"e1","clickops":false}`+"\n"+`{"event_id":"e2","detections":[]}`), "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := Score(rows, preds); r["attribution_not_scored"] != nil || !strings.Contains(Render(r), "ATTRIBUTION  accuracy") {
+		t.Fatalf("an explicit clickops field is a claim: %v", r["attribution_not_scored"])
+	}
+	if preds[0].Clickops || !preds[0].saidClickops || preds[1].saidClickops {
+		t.Fatalf("clickops presence: %+v", preds)
+	}
+
+	// An empty file (allowed with --allow-empty-predictions) said nothing at all: every event is missing and
+	// attribution is scored, as before, rather than called detection-only.
+	if r := Score(rows, nil); r["attribution_not_scored"] != nil || r["missing_predictions"] != r["events"] {
+		t.Fatalf("empty predictions: not_scored %v, missing %v", r["attribution_not_scored"], r["missing_predictions"])
+	}
+}
+
+func TestUnknownDetections(t *testing.T) {
+	preds := []Prediction{
+		{EventID: sp("e1"), Detections: []string{"d1", "My rule", "My rule"}}, // a repeat in one row counts once
+		{EventID: sp("e4"), Detections: []string{"My rule", "d3"}},
+		{EventID: sp("ghost"), Detections: []string{"d3"}},
+	}
+	unknown, known := UnknownDetections(truth(), preds)
+	if want := []UnknownDetection{{"My rule", 2}, {"d3", 2}}; !slices.Equal(unknown, want) {
+		t.Fatalf("unknown = %v, want %v", unknown, want)
+	}
+	if !slices.Equal(known, []string{"d1", "d2"}) {
+		t.Fatalf("known = %v", known)
+	}
+	if u, _ := UnknownDetections(truth(), perfect(truth())); len(u) != 0 {
+		t.Fatalf("perfect predictions name only known ids: %v", u)
+	}
+}
+
+// TestMetricNamesMatchScore keeps the documented gate names equal to the names Score reports.
+func TestMetricNamesMatchScore(t *testing.T) {
+	rows := append(truth(), lab("e6", "person", "c@example.com", "medium", false, false)) // every confidence band
+	got := map[string]bool{}
+	for _, mode := range MatchModes {
+		r := ScoreMode(rows, perfect(rows), mode)
+		m, na := flatMetrics(r)
+		for k := range m {
+			got[k] = true
+		}
+		for _, k := range na {
+			got[k] = true
+		}
+	}
+	norm := map[string]bool{}
+	for k := range got {
+		if i := strings.Index(k, "."); i > 0 {
+			k = k[:i] + ".ID"
+		}
+		norm[k] = true
+	}
+	want := map[string]bool{}
+	for _, k := range MetricNames {
+		want[k] = true
+	}
+	for k := range norm {
+		if !want[k] {
+			t.Errorf("Score reports %q but MetricNames does not list it", k)
+		}
+	}
+	for k := range want {
+		if !norm[k] {
+			t.Errorf("MetricNames lists %q but Score never reports it", k)
+		}
+	}
+}
+
+func TestParseGate(t *testing.T) {
+	if g, err := ParseGate("detection_f1=0.9"); err != nil || g != (Gate{"detection_f1", 0.9}) {
+		t.Fatalf("valid gate: %v %v", g, err)
+	}
+	// A NaN or infinite limit could never fail (or always would); trailing text, digit separators and a
+	// comma-joined second gate are typos that used to be read as a number prefix.
+	for _, bad := range []string{"detection_f1=NaN", "detection_f1=Inf", "detection_f1=-Inf", "detection_f1=0.5abc",
+		"detection_f1=0.5 0.9", "detection_f1=1_0", "detection_f1=0.5,detection_recall=0.99", "detection_f1", "=0.5", "detection_f1="} {
+		if _, err := ParseGate(bad); err == nil {
+			t.Errorf("%q must be refused", bad)
+		}
+	}
+}
+
+func TestReadTruthRefusesOtherFiles(t *testing.T) {
+	// A predictions file passed as truth has no scenario on any row: it yields no labels, which score refuses.
+	if l, err := ReadTruth(strings.NewReader(`{"event_id":"e1","detections":["d1"]}`+"\n"), "p"); err != nil || len(l) != 0 {
+		t.Fatalf("predictions as truth: %v %v", l, err)
+	}
+	if _, err := ReadTruth(strings.NewReader(`{"event_id":"e1","scenario":"baseline"}`+"\n"+`{"event_id":"e2"}`+"\n"), "t"); err == nil {
+		t.Fatal("a file mixing labels and other rows must be refused")
+	}
+}
+
+// TestDetectionsFilterAndMicroAvgHint: one good rule among several expected ids gets a hint under the table, and
+// --detections scores that rule alone, leaving attribution and platform alerts as they were.
+func TestDetectionsFilterAndMicroAvgHint(t *testing.T) {
+	rows := truth()
+	preds := []Prediction{
+		{EventID: sp("e1"), Detections: []string{"d1"}},
+		{EventID: sp("e3"), Detections: []string{"d2"}}, // a platform event: an alert here always counts
+		{EventID: sp("e4"), Detections: []string{"d1"}},
+	}
+	all := Score(rows, preds)
+	d := all["detections"].(map[string]any)
+	if d["truth_ids"] != 2 || !slices.Equal(d["truth_ids_without_predictions"].([]string), []string{}) || d["filter"] != nil {
+		t.Fatalf("d2 has a (false) prediction, so no id is silent: %v", d)
+	}
+	preds[1].Detections = nil
+	all = Score(rows, preds)
+	d = all["detections"].(map[string]any)
+	if !slices.Equal(d["truth_ids_without_predictions"].([]string), []string{"d2"}) {
+		t.Fatalf("silent ids: %v", d["truth_ids_without_predictions"])
+	}
+	if out := Render(all); !strings.Contains(out, "micro avg covers all 2 detection ids in the truth file; ids with no prediction count as misses. Use --detections to score only some.") {
+		t.Fatalf("hint missing:\n%s", out)
+	}
+	if out := Render(Score(rows, perfect(rows))); strings.Contains(out, "micro avg covers") {
+		t.Fatalf("no hint when every id has predictions:\n%s", out)
+	}
+
+	preds[1].Detections = []string{"d2"}
+	for _, mode := range MatchModes {
+		r := ScoreOpts(rows, preds, Options{Match: mode, Detections: []string{"d1"}})
+		m := metrics(r)
+		// truth() has no incidents, so in incident mode every alert is on baseline traffic: only event mode scores 1.
+		if mode == MatchEvent && (m["detection_recall"] != 1 || m["detection_precision"] != 1) || m["platform_alerts"] != 1 {
+			t.Fatalf("%s: filtered to d1: %v", mode, m)
+		}
+		if _, ok := m["detection_f1.d2"]; ok {
+			t.Fatalf("%s: d2 must be left out: %v", mode, m)
+		}
+		dd := r["detections"].(map[string]any)
+		if !slices.Equal(dd["filter"].([]string), []string{"d1"}) || dd["truth_ids"] != 1 {
+			t.Fatalf("%s: filter in result: %v", mode, dd)
+		}
+		if m["attribution_accuracy"] != metrics(ScoreMode(rows, preds, mode))["attribution_accuracy"] {
+			t.Fatalf("%s: attribution must not change", mode)
+		}
+		b, err := json.Marshal(r)
+		if err != nil || !strings.Contains(string(b), `"filter":["d1"]`) {
+			t.Fatalf("JSON must carry the filter: %s", b)
+		}
+	}
+	// A filtered id with no predictions gets the filtered wording.
+	if out := Render(ScoreOpts(rows, nil, Options{Detections: []string{"d2"}})); !strings.Contains(out, "micro avg covers the 1 detection id given with --detections; ids with no prediction count as misses.") {
+		t.Fatalf("filtered hint:\n%s", out)
+	}
+}
+
+func TestExplainListsFalsePositivesAndMisses(t *testing.T) {
+	rows := truth()
+	preds := []Prediction{
+		{EventID: sp("e1"), Detections: []string{"d1"}},
+		{EventID: sp("e2"), Detections: []string{"d1"}},
+		{EventID: sp("e4")},
+	}
+	fps, misses := Explain(rows, preds, Options{Match: MatchEvent})
+	want := ExplainRow{EventID: "e2", Detection: "d1", Scenario: "baseline", Incident: "baseline", Source: "x", Attribution: "repo:o/r@main"}
+	if len(fps) != 1 || fps[0] != want {
+		t.Fatalf("false positives: %+v", fps)
+	}
+	if len(misses) != 2 || misses[0].EventID != "e4" || misses[0].Detection != "d1" || misses[1].Detection != "d2" || misses[0].Attribution != "none" {
+		t.Fatalf("misses: %+v", misses)
+	}
+	// Counts agree with the score in event mode.
+	m := metrics(Score(rows, preds))
+	if int(m["detection_recall"]*3+0.5) != 1 || len(misses) != 2 {
+		t.Fatalf("recall %v", m["detection_recall"])
+	}
+	if _, misses := Explain(rows, preds, Options{Match: MatchEvent, Detections: []string{"d2"}}); len(misses) != 1 || misses[0].Detection != "d2" {
+		t.Fatalf("filtered misses: %+v", misses)
+	}
+	out := RenderExplain(fps, misses, 1)
+	for _, s := range []string{"FALSE POSITIVES  1 of 1 shown", "  e2  d1  scenario=baseline  incident=baseline  source=x  attribution=repo:o/r@main",
+		"MISSES  1 of 2 shown", "  e4  d1  "} {
+		if !strings.Contains(out, s) {
+			t.Fatalf("missing %q:\n%s", s, out)
+		}
+	}
+	if strings.Contains(out, "e4  d2") {
+		t.Fatalf("cap of 1 not applied:\n%s", out)
+	}
+
+	// Incident mode: an expected detection that fired anywhere in its incident is not a miss; a baseline alert is
+	// a false positive; a miss is listed once per incident.
+	inc := "inc-1"
+	rows[0].Incident, rows[4].Incident = &inc, &inc // e1 (d1) and e4 (d1, d2)
+	rows[1].Incident = &inc                         // the duplicate of e1
+	preds = []Prediction{{EventID: sp("e4"), Detections: []string{"d1"}}, {EventID: sp("e2"), Detections: []string{"d2"}}}
+	fps, misses = Explain(rows, preds, Options{Match: MatchIncident})
+	if len(fps) != 1 || fps[0].EventID != "e2" || fps[0].Detection != "d2" {
+		t.Fatalf("incident false positives: %+v", fps)
+	}
+	if len(misses) != 1 || misses[0].EventID != "e4" || misses[0].Detection != "d2" || misses[0].Incident != inc {
+		t.Fatalf("incident misses: %+v", misses)
 	}
 }

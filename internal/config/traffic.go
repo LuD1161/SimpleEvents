@@ -1,12 +1,18 @@
 package config
 
 import (
+	"fmt"
 	"math"
+	"regexp"
+	"sort"
 	"strings"
+	"sync"
 )
 
 // This file holds the keys that shape the generated traffic rather than the company: the default source mix,
-// delivery defaults, how stable each identity is, and each source's baseline shares.
+// delivery defaults, how stable each identity is, and every rate, weight, count, gap and behaviour rule of each
+// source. The generator encodes mechanics (how a record is built, how a sequence is scheduled); everything that
+// decides what or how much is generated is a key here, with today's realistic values in default.yaml.
 
 // Mix is the default --sources mix: relative weights, like name=weight in --sources.
 type Mix struct {
@@ -33,59 +39,323 @@ var Profiles = []string{"steady", "spiky", "outage"}
 
 // Delivery is how events reach the output. Each key is the default of the generate flag of the same name.
 type Delivery struct {
-	Late          float64 `yaml:"late" req:"1" doc:"Share of events delivered 1 to 15 minutes late, in [0, 1]. --late overrides."`
-	Duplicates    float64 `yaml:"duplicates" req:"1" doc:"Share of events delivered twice, in [0, 1]. --duplicates overrides."`
-	Profile       string  `yaml:"profile" req:"1" doc:"Delivery profile: steady, spiky (3 to 5 bursts at 10 to 50 times the rate) or outage (no deliveries for outage_minutes, then the backlog floods out). --profile overrides."`
-	OutageMinutes float64 `yaml:"outage_minutes" req:"1" doc:"Outage length in minutes for the outage profile, > 0. --outage-minutes overrides."`
+	Late          float64       `yaml:"late" req:"1" doc:"Share of events delivered 1 to 15 minutes late, in [0, 1]. --late overrides."`
+	Duplicates    float64       `yaml:"duplicates" req:"1" doc:"Share of events delivered twice, in [0, 1]. --duplicates overrides."`
+	Profile       string        `yaml:"profile" req:"1" doc:"Delivery profile: steady, spiky (3 to 5 bursts at 10 to 50 times the rate) or outage (no deliveries for outage_minutes, then the backlog floods out). --profile overrides."`
+	OutageMinutes float64       `yaml:"outage_minutes" req:"1" doc:"Outage length in minutes for the outage profile, > 0. --outage-minutes overrides."`
+	HTTP          *DeliveryHTTP `yaml:"http,omitempty" doc:"Request limits when --out is an http(s):// URL, one block per --http-format. Left out, a block or key takes the built-in default for that format; README, Rate limits, lists the defaults and their sources."`
 }
+
+// ---------------------------------------------------------------- shared shapes
+
+// Range is an inclusive interval [min, max] of a number: seconds between two steps, days of a stay.
+type Range struct {
+	Min float64 `yaml:"min" req:"1" doc:"Least value, >= 0."`
+	Max float64 `yaml:"max" req:"1" doc:"Greatest value, >= min."`
+}
+
+// IntRange is an inclusive interval [min, max] of a whole number: resources per deploy, failures per typo.
+type IntRange struct {
+	Min int `yaml:"min" req:"1" doc:"Least value, >= 1."`
+	Max int `yaml:"max" req:"1" doc:"Greatest value, >= min."`
+}
+
+// Rate is how often a planned object happens. Exactly one of its keys is given. Planned objects follow the
+// clock, not -n: a week has the same number whatever the event count (see <source>.schedule for what happens when
+// -n is too small to carry them).
+type Rate struct {
+	PerDay     *float64 `yaml:"per_day,omitempty" doc:"Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity."`
+	PerWorkday *float64 `yaml:"per_workday,omitempty" doc:"Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few."`
+	PerWeek    *float64 `yaml:"per_week,omitempty" doc:"Occurrences per week, >= 0, at times that follow the company's activity."`
+	PerMonth   *float64 `yaml:"per_month,omitempty" doc:"Occurrences per month (12 months to 52 weeks), >= 0, planned per week."`
+}
+
+// Rate units, as Unit returns them.
+const (
+	PerDay     = "per_day"
+	PerWorkday = "per_workday"
+	PerWeek    = "per_week"
+	PerMonth   = "per_month"
+)
+
+// Unit returns the one unit the rate is given in and its value; ("", 0) when none is given.
+func (r Rate) Unit() (string, float64) {
+	for _, u := range []struct {
+		name string
+		v    *float64
+	}{{PerDay, r.PerDay}, {PerWorkday, r.PerWorkday}, {PerWeek, r.PerWeek}, {PerMonth, r.PerMonth}} {
+		if u.v != nil {
+			return u.name, *u.v
+		}
+	}
+	return "", 0
+}
+
+// Schedule says how a source fits its planned objects into the event count. Planned objects take the slots of
+// routine traffic; when -n leaves too few slots, sequences are dropped, counted in the run telemetry and reported
+// in a warning (never silently).
+type Schedule struct {
+	MaxShare       float64 `yaml:"max_share" req:"1" doc:"Most of the source's slots planned events may take, in [0, 1]. 1 lets planned events take every slot; lower keeps routine traffic on a tiny -n."`
+	MaxWaitMinutes float64 `yaml:"max_wait_minutes" req:"1" doc:"How long a planned sequence waits for a slot before it is dropped, in minutes, > 0. A sequence that has started always finishes."`
+	Counts         string  `yaml:"counts" req:"1" doc:"How many occurrences a planning period gets: exact (the rate, with fractions carried from period to period, so a period gets floor or ceil of the rate) or poisson (a Poisson draw with the rate as mean, as independent events would)."`
+}
+
+// CountModels are the values schedule.counts accepts.
+var CountModels = []string{"exact", "poisson"}
+
+// ---------------------------------------------------------------- networks and attackers
+
+// NetworkOwner is what IP intelligence (Okta's securityContext) reports for the addresses of one network.
+type NetworkOwner struct {
+	ASN    int    `yaml:"asn" req:"1" doc:"Autonomous system number. Synthetic values are in the RFC 5398 documentation range 64496 to 64511."`
+	ASNs   int    `yaml:"asns" req:"1" doc:"How many consecutive numbers from asn the network spreads over (residential ISPs: several), >= 1."`
+	Org    string `yaml:"org" req:"1" doc:"Owner name reported as asOrg and isp."`
+	Domain string `yaml:"domain" req:"1" doc:"Owner domain."`
+	Proxy  bool   `yaml:"proxy" req:"1" doc:"IP reputation flags the network as a proxy (isProxy)."`
+}
+
+// NetworkOwners names the owner of each network sign-ins come from.
+type NetworkOwners struct {
+	People     NetworkOwner `yaml:"people" req:"1" doc:"Owner of networks.people: home and office broadband."`
+	VPN        NetworkOwner `yaml:"vpn" req:"1" doc:"Owner of networks.vpn: the company's own VPN egress."`
+	Carrier    NetworkOwner `yaml:"carrier" req:"1" doc:"Owner of networks.carrier: a mobile carrier."`
+	Hotels     NetworkOwner `yaml:"hotels" req:"1" doc:"Owner of networks.hotels: hotel and conference networks on business trips."`
+	FarAway    NetworkOwner `yaml:"far_away" req:"1" doc:"Owner of networks.far_away: hosting providers and anonymizing proxies."`
+	Unfamiliar NetworkOwner `yaml:"unfamiliar" req:"1" doc:"Owner of networks.unfamiliar: a residential network nobody at the company uses."`
+}
+
+// NetworkWeights are relative weights over named networks. A network left out or 0 is never picked.
+type NetworkWeights struct {
+	People     float64 `yaml:"people,omitempty" doc:"networks.people: the ranges employees' home and office broadband uses."`
+	VPN        float64 `yaml:"vpn,omitempty" doc:"networks.vpn: the company's VPN egress."`
+	Carrier    float64 `yaml:"carrier,omitempty" doc:"networks.carrier: the mobile carrier some employees use."`
+	Hotels     float64 `yaml:"hotels,omitempty" doc:"networks.hotels: hotel networks travellers use."`
+	FarAway    float64 `yaml:"far_away,omitempty" doc:"networks.far_away: hosting providers and anonymizing proxies."`
+	Unfamiliar float64 `yaml:"unfamiliar,omitempty" doc:"networks.unfamiliar: a residential network nobody at the company uses."`
+}
+
+// Network names, in NetworkWeights order.
+var NetworkNames = []string{"people", "vpn", "carrier", "hotels", "far_away", "unfamiliar"}
+
+// List returns the weights in NetworkNames order.
+func (n NetworkWeights) List() []float64 {
+	return []float64{n.People, n.VPN, n.Carrier, n.Hotels, n.FarAway, n.Unfamiliar}
+}
+
+// Attackers is where planted attacks come from. The defaults overlap with benign traffic on purpose: some attacks
+// arrive through the carrier employees use, some from the broadband ranges employees use, so no single network
+// rule separates attacks from people.
+type Attackers struct {
+	SignInNetworks   NetworkWeights `yaml:"sign_in_networks" req:"1" doc:"Networks an attacker's sign-in comes from (okta_suspicious_session, workspace_suspicious_login), relative weights."`
+	MFAEnrolNetworks NetworkWeights `yaml:"mfa_enrol_networks" req:"1" doc:"Networks an attacker re-enrols MFA from after a reset (okta_mfa_factor_reset), relative weights."`
+}
+
+// ---------------------------------------------------------------- identities
 
 // Identities says how stable the identities of baseline traffic are. Scenario events always use their own fresh
 // addresses and keys, so detections of an unfamiliar address or key have something to find.
 type Identities struct {
 	PersonIPs  int `yaml:"ips_per_person" req:"1" doc:"Addresses in networks.people each person uses (home, office, phone), 1 to 16. A person uses one of them per UTC day, the same one in every source."`
 	IAMUserIPs int `yaml:"ips_per_iam_user" req:"1" doc:"Addresses in networks.servers each long-lived IAM user calls from, 1 to 16."`
+	// The keys below add benign traffic that looks like an attack at first sight, so a detection's precision can be
+	// measured at all. None of it is labelled (detections stay empty); README "Lookalikes" names the field that
+	// tells each one apart from the planted attack.
+	VPNDays      float64 `yaml:"vpn_days" req:"1" doc:"Share of person-days spent on the corporate VPN, in [0, 1]. That day the person's address is one of vpn_egress_ips addresses in networks.vpn, in every source, and Okta reports network_owners.vpn."`
+	VPNEgressIPs int     `yaml:"vpn_egress_ips" req:"1" doc:"Egress addresses the corporate VPN has in networks.vpn, 1 to 16. Everyone on the VPN shares them."`
+	ProxyISPDays float64 `yaml:"proxy_isp_days" req:"1" doc:"Share of person-days on the mobile carrier (networks.carrier, network_owners.carrier), from the person's home city, in [0, 1]."`
+	Travel       Travel  `yaml:"travel" req:"1" doc:"Business trips: a traveller works from another configured location for a few days."`
 }
 
-// AWSBaseline shapes everyday CloudTrail traffic.
+// Travel shapes business trips.
+type Travel struct {
+	TripsPerWeek float64 `yaml:"trips_per_week" req:"1" doc:"Business trips starting per week, >= 0. A person makes at most one trip at a time, so a week has at most one trip per active person."`
+	StayDays     Range   `yaml:"stay_days" req:"1" doc:"Days a traveller works from the destination, > 0. A trip lies inside one week, so min_gap and transit both ways plus the stay must fit in 7 days."`
+	MaxSpeedKmh  float64 `yaml:"max_speed_kmh" req:"1" doc:"Travel speed in km/h, > 0 (an airliner cruises at about 800). A one-way trip takes min_gap_hours plus distance over this speed, during which the traveller makes no calls."`
+	MinGapHours  float64 `yaml:"min_gap_hours" req:"1" doc:"Hours a one-way trip takes besides the flight (door to door), >= 0."`
+}
+
+// ---------------------------------------------------------------- AWS
+
+// AWSBaseline shapes routine CloudTrail traffic: what fills the slots -n gives the aws source.
 type AWSBaseline struct {
-	ProdShare      float64    `yaml:"prod_share" req:"1" doc:"Share of events in the prod account; the rest go to staging. In [0, 1]."`
-	SessionHours   float64    `yaml:"session_hours" req:"1" doc:"How long a person's IAM Identity Center session keeps its access key, in hours (AWS allows 1 to 12)."`
-	Events         AWSEvents  `yaml:"events" req:"1" doc:"What an event is. Shares that must sum to 1."`
-	Readers        AWSReaders `yaml:"readers" req:"1" doc:"Who makes a read. Shares that must sum to 1."`
-	AccessDenied   float64    `yaml:"access_denied" req:"1" doc:"Share of reads that fail with AccessDenied, in [0, 1]."`
-	CISessionReuse float64    `yaml:"ci_session_reuse" req:"1" doc:"Chance that a CI call reuses a live CI session instead of starting one (AssumeRoleWithWebIdentity), in [0, 1]."`
+	ProdShare       float64          `yaml:"prod_share" req:"1" doc:"Share of events in the prod account; the rest go to staging. In [0, 1]."`
+	SessionHours    float64          `yaml:"session_hours" req:"1" doc:"How long a person's IAM Identity Center session keeps its access key, in hours (AWS allows 1 to 12)."`
+	Events          AWSEvents        `yaml:"events" req:"1" doc:"What a routine event is. Shares that must sum to 1."`
+	Readers         AWSReaders       `yaml:"readers" req:"1" doc:"Who makes a read. Shares that must sum to 1."`
+	Services        AWSServices      `yaml:"services" req:"1" doc:"Which AWS service or workload makes a services read, relative weights."`
+	Workloads       AWSWorkloads     `yaml:"workloads" req:"1" doc:"The IAM roles workloads call with."`
+	PermissionSet   AWSPermissionSet `yaml:"permission_sets" req:"1" doc:"Which IAM Identity Center permission sets people use for what."`
+	CIReadsInDeploy bool             `yaml:"ci_reads_only_in_deploys" req:"1" doc:"true: CI reads happen only while a deploy's session is live (otherwise the slot is a service read). false: a CI read outside a deploy uses a session of its own."`
+	Errors          AWSErrors        `yaml:"errors" req:"1" doc:"Reads that fail, and with which error codes."`
+	Reads           []Weighted       `yaml:"reads" req:"1" doc:"The read API mix: each call (service:Name, from the catalog the aws source knows) and its relative weight. At least one weight above 0."`
 }
 
-// AWSEvents are the shares of each kind of AWS baseline event.
+// AWSErrors are the failed reads: how many fail, and the error codes and messages each service returns.
+type AWSErrors struct {
+	Share float64        `yaml:"share" req:"1" doc:"Share of reads that fail, in [0, 1], among reads with at least one error code below."`
+	Codes []AWSErrorCode `yaml:"codes" req:"1" doc:"Error codes by call or service, relative weights: a failing read draws among the rows of its call and its service. sts:GetCallerIdentity is never denied (it needs no permission), whatever the rows say."`
+}
+
+// AWSErrorCode is one error a call or a service returns.
+type AWSErrorCode struct {
+	Call    string  `yaml:"call" req:"1" doc:"A service (its eventSource host prefix, ec2) or one read (service:Name, from aws.baseline.reads)."`
+	Code    string  `yaml:"code" req:"1" doc:"The errorCode CloudTrail records, for example AccessDenied or, for EC2, Client.UnauthorizedOperation."`
+	Message string  `yaml:"message" req:"1" doc:"The errorMessage. {caller} becomes the caller's ARN, {action} the IAM action (service:Name) and {p.<key>} the request parameter <key>."`
+	Denied  bool    `yaml:"denied,omitempty" doc:"true: an authorization failure; the code a call gets when the caller's permission set does not grant it."`
+	Weight  float64 `yaml:"weight" req:"1" doc:"Relative weight, >= 0."`
+}
+
+// Weighted is one named choice and its relative weight.
+type Weighted struct {
+	Call   string  `yaml:"call" req:"1" doc:"The call: service:Name for AWS (ec2:DescribeInstances), the method name for GCP."`
+	Weight float64 `yaml:"weight" req:"1" doc:"Relative weight, >= 0."`
+}
+
+// AWSEvents are the shares of each kind of routine AWS event.
 type AWSEvents struct {
 	Reads         float64 `yaml:"reads" req:"1" doc:"Read-only API calls (real CloudTrail is read-heavy)."`
-	CIChanges     float64 `yaml:"ci_changes" req:"1" doc:"Planned changes by CI (Terraform) to resources managed in Terraform."`
-	CLIChanges    float64 `yaml:"cli_changes" req:"1" doc:"Changes by a person from the CLI to resources not managed in Terraform (ClickOps)."`
 	ConsoleLogins float64 `yaml:"console_logins" req:"1" doc:"Console sign-ins through IAM Identity Center."`
-	AutoScaling   float64 `yaml:"autoscaling" req:"1" doc:"Auto Scaling launching an instance (RunInstances by the service-linked role)."`
 }
 
 // AWSReaders are the shares of each kind of caller of an AWS read.
 type AWSReaders struct {
-	Services float64 `yaml:"services" req:"1" doc:"AWS services acting for the account."`
+	Services float64 `yaml:"services" req:"1" doc:"AWS services and workloads acting for the account (see services)."`
 	People   float64 `yaml:"people" req:"1" doc:"People through IAM Identity Center."`
-	CI       float64 `yaml:"ci" req:"1" doc:"CI sessions."`
+	CI       float64 `yaml:"ci" req:"1" doc:"CI sessions (Terraform refreshing state); see ci_reads_only_in_deploys."`
 	IAMUsers float64 `yaml:"iam_users" req:"1" doc:"The long-lived IAM user owned by an active person (a script with an access key)."`
 }
 
-// GCPBaseline shapes everyday Cloud Audit Logs traffic.
-type GCPBaseline struct {
-	ProdShare        float64    `yaml:"prod_share" req:"1" doc:"Share of events in the prod project; the rest go to staging. In [0, 1]."`
-	Events           GCPEvents  `yaml:"events" req:"1" doc:"What an event is. Shares that must sum to 1."`
-	Readers          GCPReaders `yaml:"readers" req:"1" doc:"Who makes a read. Shares that must sum to 1."`
-	PermissionDenied float64    `yaml:"permission_denied" req:"1" doc:"Share of reads that are denied, in [0, 1]."`
+// AWSServices weighs the callers of a services read.
+type AWSServices struct {
+	Lambda         float64 `yaml:"lambda" req:"1" doc:"A Lambda function's code, with its execution role (AssumedRole, session named after the function)."`
+	ECSTask        float64 `yaml:"ecs_task" req:"1" doc:"An ECS task's code, with its task role (AssumedRole, session named by the task)."`
+	AutoScaling    float64 `yaml:"autoscaling" req:"1" doc:"Amazon EC2 Auto Scaling through its service-linked role."`
+	CloudFormation float64 `yaml:"cloudformation" req:"1" doc:"AWS CloudFormation (AWSService, invokedBy)."`
+	Config         float64 `yaml:"config" req:"1" doc:"AWS Config (AWSService, invokedBy)."`
 }
 
-// GCPEvents are the shares of each kind of GCP baseline event.
-type GCPEvents struct {
-	Reads       float64 `yaml:"reads" req:"1" doc:"Data access reads."`
-	CIChanges   float64 `yaml:"ci_changes" req:"1" doc:"Planned changes by CI (Terraform through workload identity) to managed resources."`
-	UserChanges float64 `yaml:"user_changes" req:"1" doc:"Changes by a person with gcloud to resources not managed in Terraform."`
+// AWSWorkloads names the roles workloads run with. Each must be an iam_roles entry of every account.
+type AWSWorkloads struct {
+	LambdaRole      string  `yaml:"lambda_role" req:"1" doc:"Execution role of the account's Lambda functions."`
+	ECSTaskRole     string  `yaml:"ecs_task_role" req:"1" doc:"Task role of the account's ECS tasks."`
+	ECSTasks        int     `yaml:"ecs_tasks" req:"1" doc:"Running ECS tasks per account, 1 to 64; each is its own role session (named by its task id)."`
+	CredentialHours float64 `yaml:"credential_hours" req:"1" doc:"Hours a workload's role credentials last before they rotate (a new access key), 1 to 12."`
+}
+
+// AWSPermissionSet says which permission set a person signs in with for each activity. Each must be in
+// aws.sso_permission_sets.
+type AWSPermissionSet struct {
+	Reads   []string `yaml:"reads" req:"1" doc:"Permission sets of people's reads, one picked at random per read."`
+	Console string   `yaml:"console" req:"1" doc:"Permission set of console sign-ins."`
+	Changes string   `yaml:"changes" req:"1" doc:"Permission set of hand-made changes (events.hand_change)."`
+}
+
+// AWSEventsPlanned are the planned AWS objects.
+type AWSEventsPlanned struct {
+	Deploy     Deploy     `yaml:"deploy" req:"1" doc:"terraform apply by CI, per CI repository (ci_repos): an OIDC session (AssumeRoleWithWebIdentity), then for each changed resource a refresh read and a write."`
+	HandChange HandChange `yaml:"hand_change" req:"1" doc:"A person changing a resource from the CLI, per active person: a read to look, then the write."`
+	ScaleOut   Planned    `yaml:"scale_out" req:"1" doc:"Auto Scaling launching one instance (RunInstances by its service-linked role)."`
+}
+
+// Planned is a planned object with nothing to tune but its rate.
+type Planned struct {
+	Rate `yaml:",inline"`
+}
+
+// Deploy shapes a CI deploy.
+type Deploy struct {
+	Rate             `yaml:",inline"`
+	Resources        IntRange `yaml:"resources" req:"1" doc:"Resources one deploy changes, drawn uniformly in [min, max], 1 to 50; capped by the resources the repository owns."`
+	ResourceKinds    []string `yaml:"resource_kinds,omitempty" doc:"Terraform kinds a deploy changes (aws only; trails are left out by default because changing the org trail is the cloudtrail_logging_disabled scenario). GCP deploys change every managed kind."`
+	SessionMinutes   float64  `yaml:"session_minutes,omitempty" doc:"How long the deploy's session lives, in minutes, 15 to 720 (aws only): CI reads happen inside it."`
+	FirstCallSeconds *Range   `yaml:"first_call_seconds,omitempty" doc:"Seconds from the OIDC session to the first call (aws only; required there). A GCP deploy's first write is its start."`
+	GapSeconds       Range    `yaml:"gap_seconds" req:"1" doc:"Seconds between two calls of the deploy."`
+}
+
+// HandChange shapes a change a person makes by hand.
+type HandChange struct {
+	Rate             `yaml:",inline"`
+	ResourceKinds    []string `yaml:"resource_kinds,omitempty" doc:"Kinds people change by hand. aws: aws_iam_role is left out by default (people do not change roles by hand; the only unmanaged role is break-glass, and touching it is the break_glass_used scenario). gcp: left out, every kind."`
+	TerraformManaged float64  `yaml:"terraform_managed_share" req:"1" doc:"Share of hand changes made to a resource Terraform manages (drift), in [0, 1]; the rest touch resources not in Terraform."`
+	LookSeconds      *Range   `yaml:"look_seconds,omitempty" doc:"Seconds between the read and the write (aws only; required there). A gcp hand change is a single write."`
+}
+
+// AWSWrites shapes what a write does to a resource.
+type AWSWrites struct {
+	RepeatIdentical bool         `yaml:"repeat_identical" req:"1" doc:"false: every write moves the resource to a new state (a policy is attached only while detached, a rule opened only while closed), so an identical write never follows itself. true: writes are drawn from the mix regardless of the resource's state."`
+	S3Bucket        S3Writes     `yaml:"s3_bucket" req:"1" doc:"Writes to a bucket, relative weights among those possible in its state."`
+	SecurityGroup   SGWrites     `yaml:"security_group" req:"1" doc:"Writes to a security group, relative weights."`
+	IAMRole         RoleWrites   `yaml:"iam_role" req:"1" doc:"Writes to a role, relative weights."`
+	Lambda          LambdaWrites `yaml:"lambda_function" req:"1" doc:"Writes to a Lambda function, relative weights."`
+	Instance        EC2Writes    `yaml:"instance" req:"1" doc:"Writes to an instance, relative weights."`
+}
+
+// S3Writes weighs bucket writes.
+type S3Writes struct {
+	Versioning float64 `yaml:"versioning" req:"1" doc:"PutBucketVersioning (enable; only while disabled unless repeat_identical)."`
+	Lifecycle  float64 `yaml:"lifecycle" req:"1" doc:"PutBucketLifecycle with a new expiration."`
+	Tagging    float64 `yaml:"tagging" req:"1" doc:"PutBucketTagging with the deploy's commit."`
+}
+
+// SGWrites weighs security group writes.
+type SGWrites struct {
+	Authorize float64 `yaml:"authorize" req:"1" doc:"AuthorizeSecurityGroupIngress of a closed rule."`
+	Revoke    float64 `yaml:"revoke" req:"1" doc:"RevokeSecurityGroupIngress of an open rule."`
+}
+
+// RoleWrites weighs role writes.
+type RoleWrites struct {
+	AttachPolicy float64 `yaml:"attach_policy" req:"1" doc:"AttachRolePolicy of a detached managed policy."`
+	DetachPolicy float64 `yaml:"detach_policy" req:"1" doc:"DetachRolePolicy, keeping at least one attached."`
+	InlinePolicy float64 `yaml:"inline_policy" req:"1" doc:"PutRolePolicy with a new document."`
+}
+
+// LambdaWrites weighs Lambda writes.
+type LambdaWrites struct {
+	Code    float64 `yaml:"code" req:"1" doc:"UpdateFunctionCode with a new package and version."`
+	Memory  float64 `yaml:"memory" req:"1" doc:"UpdateFunctionConfiguration of the memory size."`
+	Timeout float64 `yaml:"timeout" req:"1" doc:"UpdateFunctionConfiguration of the timeout."`
+}
+
+// EC2Writes weighs instance writes.
+type EC2Writes struct {
+	Tags         float64 `yaml:"tags" req:"1" doc:"CreateTags with the deploy's commit."`
+	InstanceType float64 `yaml:"instance_type" req:"1" doc:"ModifyInstanceAttribute to another instance type."`
+}
+
+// AWSLookalikes are benign CloudTrail sequences that resemble a planted attack.
+type AWSLookalikes struct {
+	ServiceIAMUser     ServiceIAMUser `yaml:"service_iam_user" req:"1" doc:"A platform or security engineer creates a service IAM user: CreateUser with owner, purpose and ticket tags, AttachUserPolicy with a narrow policy, then CreateAccessKey, from an IAM Identity Center session (the planted iam_privilege_escalation uses a long-lived key and AdministratorAccess)."`
+	TestTrail          Sequence       `yaml:"test_trail" req:"1" doc:"CI checks the audit pipeline in the staging account: it creates a short-lived trail (alerting-test-<hex>), starts logging, stops it and deletes it (StopLogging and DeleteTrail, like the planted cloudtrail_logging_disabled, but never on a configured trail)."`
+	BucketPolicyUpdate Sequence       `yaml:"bucket_policy_update" req:"1" doc:"Terraform in CI reads, then rewrites the policy of a managed bucket: an Allow for one of the account's roles and a Deny of requests without TLS (Principal \"*\" with Effect Deny). The planted s3_bucket_made_public allows Principal \"*\"."`
+	RootCheck          Sequence       `yaml:"root_account_check" req:"1" doc:"Someone holding the root credentials runs the documented break-glass check: a root ConsoleLogin with MFA from the corporate VPN egress, then DescribeTrails and GetTrailStatus to confirm the audit trail is logging. The planted root_account_used signs in from a people (home) address and creates a root access key."`
+	LogDeliveryACL     Planned        `yaml:"log_delivery_acl" req:"1" doc:"Terraform in CI sets the ACL of a managed bucket so S3 server access logs can be delivered to it (PutBucketAcl granting the LogDelivery group). The planted offboarded_user_active calls PutBucketAcl with an offboarded person's key and grants AllUsers."`
+}
+
+// Sequence is a lookalike of a few calls: how often it happens and the gap between two calls.
+type Sequence struct {
+	Rate       `yaml:",inline"`
+	GapSeconds Range `yaml:"gap_seconds" req:"1" doc:"Seconds between two calls of the sequence."`
+}
+
+// ServiceIAMUser shapes the service IAM user lookalike.
+type ServiceIAMUser struct {
+	Rate          `yaml:",inline"`
+	Teams         []string `yaml:"teams" req:"1" doc:"Teams whose people create service users (anyone when nobody is in them)."`
+	PermissionSet string   `yaml:"permission_set" req:"1" doc:"Permission set they create it with."`
+	Policies      []string `yaml:"policies" req:"1" doc:"Managed policy ARNs the user gets one of; none should grant administration."`
+	GapSeconds    Range    `yaml:"gap_seconds" req:"1" doc:"Seconds between the three calls."`
+}
+
+// ---------------------------------------------------------------- GCP
+
+// GCPBaseline shapes routine Cloud Audit Logs traffic.
+type GCPBaseline struct {
+	ProdShare         float64    `yaml:"prod_share" req:"1" doc:"Share of events in the prod project; the rest go to staging. In [0, 1]."`
+	Readers           GCPReaders `yaml:"readers" req:"1" doc:"Who makes a read (every routine event is a data access read). Shares that must sum to 1."`
+	PermissionDenied  float64    `yaml:"permission_denied" req:"1" doc:"Share of reads that are denied, in [0, 1]."`
+	ReceiveLagSeconds Range      `yaml:"receive_lag_seconds" req:"1" doc:"Seconds from an entry's timestamp to its receiveTimestamp (Cloud Logging's ingestion lag), for every gcp record."`
+	Reads             []Weighted `yaml:"reads" req:"1" doc:"The read method mix: each method (from the catalog the gcp source knows) and its relative weight."`
 }
 
 // GCPReaders are the shares of each kind of caller of a GCP read.
@@ -95,55 +365,228 @@ type GCPReaders struct {
 	CI            float64 `yaml:"ci" req:"1" doc:"CI through workload identity."`
 }
 
-// OktaBaseline shapes everyday Okta System Log traffic.
-type OktaBaseline struct {
-	Events       OktaEvents `yaml:"events" req:"1" doc:"What an event is. Shares that must sum to 1."`
-	MFAChallenge float64    `yaml:"mfa_challenge" req:"1" doc:"Share of sign-on policy evaluations that ask for a second factor again, from the usual place and device, in [0, 1]."`
+// GCPEventsPlanned are the planned GCP objects.
+type GCPEventsPlanned struct {
+	Deploy     Deploy     `yaml:"deploy" req:"1" doc:"terraform apply by CI through workload identity, per CI repository: one write per changed resource."`
+	HandChange HandChange `yaml:"hand_change" req:"1" doc:"A person changing a resource with gcloud, per active person."`
 }
 
-// OktaEvents are the shares of each kind of Okta baseline event.
+// GCPLookalikes are benign Cloud Audit Logs sequences that resemble a planted attack.
+type GCPLookalikes struct {
+	InternalFirewall Planned     `yaml:"internal_firewall" req:"1" doc:"Terraform in CI creates a firewall rule (v1.compute.firewalls.insert) open to internal ranges or Google's health check ranges on a service port. The planted gcp_firewall_open_to_world opens SSH and RDP to 0.0.0.0/0."`
+	DebugSink        DebugSink   `yaml:"debug_sink" req:"1" doc:"An engineer creates a temporary log sink (debug-<hex>) to debug an export, and deletes it again (DeleteSink on a sink that is not a configured log_sinks entry; the planted gcp_logging_sink_deleted deletes the configured export sink)."`
+	SAKeyRotation    KeyRotation `yaml:"sa_key_rotation" req:"1" doc:"A scheduled key-rotation job, running as its own service account, mints a new key for a service account an outside integration needs a key for, then deletes the old key (CreateServiceAccountKey by a service account; the planted gcp_service_account_key_created is a person)."`
+	BucketGroupGrant Planned     `yaml:"bucket_group_grant" req:"1" doc:"Terraform in CI grants a team's Google group read access to a managed bucket (storage.setIamPermissions adding group:<team>@<domain>). The planted gcs_bucket_made_public adds allUsers from the console."`
+}
+
+// DebugSink shapes the temporary log sink lookalike.
+type DebugSink struct {
+	Rate        `yaml:",inline"`
+	KeepMinutes Range `yaml:"keep_minutes" req:"1" doc:"Minutes from creating the sink to deleting it."`
+}
+
+// KeyRotation shapes the service account key rotation lookalike.
+type KeyRotation struct {
+	Rate           `yaml:",inline"`
+	Rotator        string `yaml:"rotator" req:"1" doc:"Name of the service account the rotation job runs as (the part before @<project>.iam.gserviceaccount.com)."`
+	ServiceAccount string `yaml:"service_account" req:"1" doc:"The prod service account whose key is rotated: a service_accounts entry of the prod project."`
+	GapSeconds     Range  `yaml:"gap_seconds" req:"1" doc:"Seconds from creating the new key to deleting the old one."`
+}
+
+// GCPWrites shapes what a GCP write does.
+type GCPWrites struct {
+	RepeatIdentical bool `yaml:"repeat_identical" req:"1" doc:"false: a firewall or sink write always changes the rule or filter, so an identical request never follows itself. true: the new value may equal the current one."`
+}
+
+// ---------------------------------------------------------------- Okta
+
+// OktaBaseline shapes routine Okta System Log traffic.
+type OktaBaseline struct {
+	Events          OktaEvents     `yaml:"events" req:"1" doc:"What a routine event is. Shares that must sum to 1."`
+	MFAChallenge    float64        `yaml:"mfa_challenge" req:"1" doc:"Share of sign-on policy evaluations that ask for a second factor again, from the usual place and device, in [0, 1]."`
+	RefreshTokens   float64        `yaml:"refresh_tokens" req:"1" doc:"Share of OAuth 2 token grants that are refresh_token grants (the rest are access_token), in [0, 1]."`
+	OutsideNetworks NetworkWeights `yaml:"outside_networks" req:"1" doc:"Networks the outside failed sign-ins (events.outside_failed_sign_ins) come from, relative weights."`
+}
+
+// OktaEvents are the shares of each kind of Okta routine event.
 type OktaEvents struct {
 	SignIns           float64 `yaml:"sign_ins" req:"1" doc:"Successful sign-ins (user.session.start)."`
-	FailedSignIns     float64 `yaml:"failed_sign_ins" req:"1" doc:"Sign-ins that fail with invalid credentials."`
+	FailedSignIns     float64 `yaml:"failed_sign_ins" req:"1" doc:"Sign-ins by employees that fail with invalid credentials (a mistyped password), from where they work."`
+	OutsideFailed     float64 `yaml:"outside_failed_sign_ins" req:"1" doc:"Failed sign-ins for employees' addresses from outside the company's networks (outside_networks): the credential stuffing and password spraying noise an internet-facing org receives. Unlabelled background, attributed to nobody."`
 	AppSSO            float64 `yaml:"app_sso" req:"1" doc:"Single sign-on into an application (user.authentication.sso)."`
 	OAuthTokens       float64 `yaml:"oauth_tokens" req:"1" doc:"OAuth 2 token grants (app.oauth2.token.grant.*)."`
 	PolicyEvaluations float64 `yaml:"policy_evaluations" req:"1" doc:"Sign-on policy evaluations (policy.evaluate_sign_on)."`
 	SignOuts          float64 `yaml:"sign_outs" req:"1" doc:"Sign-outs (user.session.end)."`
 }
 
-// GitHubBaseline shapes everyday GitHub audit log traffic.
+// OktaLookalikes are benign System Log sequences that resemble a planted attack.
+type OktaLookalikes struct {
+	HelpdeskMFAReset HelpdeskMFAReset    `yaml:"helpdesk_mfa_reset" req:"1" doc:"An admin resets a person's factors for a ticket, and the person re-enrols minutes later from their usual address and managed device, then signs in (the planted okta_mfa_factor_reset re-enrols from an unfamiliar network on an unmanaged device)."`
+	MistypedPassword MistypedPassword    `yaml:"mistyped_password" req:"1" doc:"Failed sign-ins, then a success, all from the person's usual address and session."`
+	TemporaryAdmin   TemporaryAdminGrant `yaml:"temporary_admin_grant" req:"1" doc:"An admin grants a person the Read-only Administrator role for an audit or a support task and revokes it hours later (user.account.privilege.grant, then user.account.privilege.revoke; the planted okta_admin_role_granted grants Super Administrator)."`
+	TestAccounts     TestAccountCleanup  `yaml:"test_account_cleanup" req:"1" doc:"The end-to-end test suite's API service app deactivates a temporary test account it created for a sign-in test (user.lifecycle.deactivate of an account that is no configured person; the planted okta_user_deactivated deactivates an offboarded person)."`
+}
+
+// TemporaryAdminGrant shapes the time-bound admin role lookalike.
+type TemporaryAdminGrant struct {
+	Rate             `yaml:",inline"`
+	RevokeAfterHours Range `yaml:"revoke_after_hours" req:"1" doc:"Hours from the grant to the revocation."`
+}
+
+// TestAccountCleanup shapes the test account cleanup lookalike.
+type TestAccountCleanup struct {
+	Rate        `yaml:",inline"`
+	LoginPrefix string `yaml:"login_prefix" req:"1" doc:"Start of the test accounts' logins; the account is <prefix><hex>@e2e.<company domain>. It must not be the start of a configured person's handle."`
+	App         string `yaml:"app" req:"1" doc:"Display name of the API service app the end-to-end test suite cleans up with (the actor, type PublicClientApp)."`
+}
+
+// HelpdeskMFAReset shapes the helpdesk MFA reset lookalike.
+type HelpdeskMFAReset struct {
+	Rate               `yaml:",inline"`
+	EnrolAfterSeconds  Range `yaml:"enrol_after_seconds" req:"1" doc:"Seconds from the reset to the re-enrolment."`
+	SignInAfterSeconds Range `yaml:"sign_in_after_seconds" req:"1" doc:"Seconds from the re-enrolment to the sign-in."`
+}
+
+// MistypedPassword shapes the mistyped-password lookalike.
+type MistypedPassword struct {
+	Rate       `yaml:",inline"`
+	Failures   IntRange `yaml:"failures" req:"1" doc:"Failed attempts before the success, drawn uniformly in [min, max], 1 to 20."`
+	GapSeconds Range    `yaml:"gap_seconds" req:"1" doc:"Seconds between two attempts."`
+}
+
+// ---------------------------------------------------------------- GitHub
+
+// GitHubBaseline shapes routine GitHub audit log traffic.
 type GitHubBaseline struct {
-	Actors  GitHubActors  `yaml:"actors" req:"1" doc:"Who acts. Shares that must sum to 1."`
-	Actions GitHubActions `yaml:"actions" req:"1" doc:"Which everyday action. Shares that must sum to 1."`
+	Actors           GitHubActors  `yaml:"actors" req:"1" doc:"Who acts in routine traffic. Shares that must sum to 1."`
+	Actions          GitHubActions `yaml:"actions" req:"1" doc:"Which routine action a person takes. Shares that must sum to 1."`
+	WorkflowFailures float64       `yaml:"workflow_failures" req:"1" doc:"Share of workflow runs that conclude in failure, in [0, 1]."`
+	WorkflowPRs      float64       `yaml:"workflow_pull_requests" req:"1" doc:"Share of workflow runs triggered by a pull request (the rest by a push to main), in [0, 1]."`
 }
 
 // GitHubActors are the shares of each kind of GitHub actor.
 type GitHubActors struct {
-	People   float64 `yaml:"people" req:"1" doc:"People of the company."`
-	CI       float64 `yaml:"ci" req:"1" doc:"github-actions[bot] in a repository."`
-	Platform float64 `yaml:"platform" req:"1" doc:"The platform's own remediation app."`
+	People float64 `yaml:"people" req:"1" doc:"People of the company, taking one of the actions below."`
+	CI     float64 `yaml:"ci" req:"1" doc:"github-actions[bot] finishing a workflow run (workflows.completed_workflow_run)."`
 }
 
-// GitHubActions are the shares of each everyday GitHub audit action.
+// GitHubActions are the shares of each routine action a person takes.
 type GitHubActions struct {
-	TeamAddMember   float64 `yaml:"team_add_member" req:"1" doc:"team.add_member."`
-	RepoAddMember   float64 `yaml:"repo_add_member" req:"1" doc:"repo.add_member."`
-	OrgInviteMember float64 `yaml:"org_invite_member" req:"1" doc:"org.invite_member."`
-	RepoCreate      float64 `yaml:"repo_create" req:"1" doc:"repo.create."`
-	TeamCreate      float64 `yaml:"team_create" req:"1" doc:"team.create."`
-	TokenRequests   float64 `yaml:"token_requests" req:"1" doc:"personal_access_token.request_created."`
+	PullRequestCreate float64 `yaml:"pull_request_create" req:"1" doc:"pull_request.create."`
+	PullRequestMerge  float64 `yaml:"pull_request_merge" req:"1" doc:"pull_request.merge."`
+	PullRequestClose  float64 `yaml:"pull_request_close" req:"1" doc:"pull_request.close (closed without merging)."`
+	Reviews           float64 `yaml:"reviews" req:"1" doc:"pull_request_review.submit."`
 }
 
-// WorkspaceBaseline shapes everyday Google Workspace audit traffic.
+// GitHubEventsPlanned are the planned GitHub objects: changes to the organization itself, rare in a small one.
+type GitHubEventsPlanned struct {
+	OrgInviteMember        OrgInvite    `yaml:"org_invite_member" req:"1" doc:"org.invite_member by an owner, then team.add_member once the invitee accepts."`
+	TeamAddMember          Planned      `yaml:"team_add_member" req:"1" doc:"team.add_member by an owner."`
+	TeamRemoveMember       Planned      `yaml:"team_remove_member" req:"1" doc:"team.remove_member by an owner."`
+	RepoAddMember          Planned      `yaml:"repo_add_member" req:"1" doc:"repo.add_member by an owner."`
+	RepoCreate             Planned      `yaml:"repo_create" req:"1" doc:"repo.create (private) by a person."`
+	RepoAddTopic           Planned      `yaml:"repo_add_topic" req:"1" doc:"repo.add_topic by a person."`
+	RepoRemoveTopic        Planned      `yaml:"repo_remove_topic" req:"1" doc:"repo.remove_topic by a person."`
+	TokenRequest           TokenRequest `yaml:"token_request" req:"1" doc:"personal_access_token.request_created by a person, then access_granted by an owner."`
+	BranchProtectionUpdate Planned      `yaml:"branch_protection_update" req:"1" doc:"The remediation tool's GitHub app re-applying branch protection (protected_branch.update)."`
+}
+
+// OrgInvite shapes an organization invitation.
+type OrgInvite struct {
+	Rate        `yaml:",inline"`
+	AcceptHours Range `yaml:"accept_hours" req:"1" doc:"Hours from the invitation to the team.add_member after the invitee accepts."`
+}
+
+// TokenRequest shapes a fine-grained token request.
+type TokenRequest struct {
+	Rate           `yaml:",inline"`
+	ApproveMinutes Range `yaml:"approve_minutes" req:"1" doc:"Minutes from the request to the owner's approval."`
+}
+
+// GitHubLookalikes are benign audit log entries that resemble a planted attack.
+type GitHubLookalikes struct {
+	InternalOAuthApp       Planned `yaml:"internal_oauth_app" req:"1" doc:"An owner (github.owner_teams) registers an OAuth app for an internal tool's sign-in. The record has the planted github_oauth_app_created's shape (a registration names no scopes); the planted one is registered by a member outside the owner teams."`
+	ReleaseBranchUnprotect Planned `yaml:"release_branch_unprotect" req:"1" doc:"An owner removes branch protection from a retired release/<version> branch (protected_branch.destroy on a branch that is not main, which the planted github_protected_branch_destroyed hits)."`
+	ArchivedRepoDelete     Planned `yaml:"archived_repo_delete" req:"1" doc:"An owner deletes an archived repository (repo.destroy by an active person; the planted github_offboarded_repo_destroyed is an offboarded person's account)."`
+}
+
+// ---------------------------------------------------------------- Workspace
+
+// WorkspaceBaseline shapes routine Google Workspace audit traffic: every routine event is a login_success.
 type WorkspaceBaseline struct {
-	Events WorkspaceEvents `yaml:"events" req:"1" doc:"What an event is. Shares that must sum to 1."`
+	LoginTypes    LoginTypes `yaml:"login_types" req:"1" doc:"login_type of a routine sign-in. Shares that must sum to 1."`
+	FlaggedReauth float64    `yaml:"flagged_reauth" req:"1" doc:"Share of routine reauth sign-ins Google flags is_suspicious, in [0, 1]. Real tenants see some; it keeps is_suspicious alone from separating the planted workspace_suspicious_login."`
+	TwoStep       TwoStep    `yaml:"two_step" req:"1" doc:"2-Step Verification on password sign-ins (login_type google_password): who is enrolled, and the second step they use."`
 }
 
-// WorkspaceEvents are the shares of each kind of Workspace baseline event.
-type WorkspaceEvents struct {
-	Logins       float64 `yaml:"logins" req:"1" doc:"Successful sign-ins by people."`
-	AdminChanges float64 `yaml:"admin_changes" req:"1" doc:"Routine admin console changes by the security team."`
+// TwoStep shapes 2-Step Verification on Workspace password sign-ins.
+type TwoStep struct {
+	Enrolled float64        `yaml:"enrolled" req:"1" doc:"Share of people enrolled in 2-Step Verification, in [0, 1]. Each person is enrolled or not for the whole run; an enrolled person's password sign-in lists password and their second step in login_challenge_method."`
+	Methods  TwoStepMethods `yaml:"methods" req:"1" doc:"The second step an enrolled person uses (one per person), as login_challenge_method values of the Reports API login activity. Relative weights."`
 }
+
+// TwoStepMethods are the relative weights of each second step.
+type TwoStepMethods struct {
+	GooglePrompt          float64 `yaml:"google_prompt" req:"1" doc:"A Google prompt on the person's phone."`
+	GoogleAuthenticator   float64 `yaml:"google_authenticator" req:"1" doc:"A code from an authenticator app."`
+	SecurityKey           float64 `yaml:"security_key" req:"1" doc:"A security key."`
+	IDVPreregisteredPhone float64 `yaml:"idv_preregistered_phone" req:"1" doc:"A code sent to the preregistered phone."`
+}
+
+// List returns the weights in TwoStepMethodNames order.
+func (m TwoStepMethods) List() []float64 {
+	return []float64{m.GooglePrompt, m.GoogleAuthenticator, m.SecurityKey, m.IDVPreregisteredPhone}
+}
+
+// TwoStepMethodNames are the login_challenge_method values of TwoStepMethods, in List order.
+var TwoStepMethodNames = []string{"google_prompt", "google_authenticator", "security_key", "idv_preregistered_phone"}
+
+// LoginTypes are the shares of each login_type.
+type LoginTypes struct {
+	GooglePassword float64 `yaml:"google_password" req:"1" doc:"A password sign-in."`
+	Reauth         float64 `yaml:"reauth" req:"1" doc:"A re-authentication of an existing session."`
+}
+
+// WorkspaceEventsPlanned are the planned Workspace objects.
+type WorkspaceEventsPlanned struct {
+	Admin WorkspaceAdmin `yaml:"admin" req:"1" doc:"Routine admin console changes by an admin (admin_teams)."`
+}
+
+// WorkspaceAdmin are the planned admin console changes.
+type WorkspaceAdmin struct {
+	ChangeApplicationSetting Planned `yaml:"change_application_setting" req:"1" doc:"CHANGE_APPLICATION_SETTING."`
+	RenameUser               Planned `yaml:"rename_user" req:"1" doc:"RENAME_USER."`
+	CreateGroup              Planned `yaml:"create_group" req:"1" doc:"CREATE_GROUP."`
+}
+
+// WorkspaceLookalikes are benign Workspace sequences that resemble a planted attack.
+type WorkspaceLookalikes struct {
+	MistypedPassword MistypedPassword `yaml:"mistyped_password" req:"1" doc:"login_failure, then login_success from the same usual address (the planted workspace_suspicious_login succeeds from a new address)."`
+}
+
+// ---------------------------------------------------------------- catalogs
+
+// Call catalogs: the calls each source knows how to build. A source registers its catalog at init, and
+// validation checks configured mixes against it when one is registered.
+var (
+	catalogMu sync.Mutex
+	catalogs  = map[string][]string{}
+)
+
+// RegisterCatalog records the calls a configuration path (for example aws.baseline.reads) may name.
+func RegisterCatalog(path string, calls []string) {
+	catalogMu.Lock()
+	defer catalogMu.Unlock()
+	catalogs[path] = append([]string(nil), calls...)
+}
+
+func catalog(path string) []string {
+	catalogMu.Lock()
+	defer catalogMu.Unlock()
+	return catalogs[path]
+}
+
+// ---------------------------------------------------------------- validation
 
 // shareTolerance is how far a group of shares may be from 1: room for decimal rounding (six shares of 1/6).
 const shareTolerance = 0.001
@@ -153,18 +596,20 @@ type share struct {
 	v   float64
 }
 
+func bad(x float64) bool { return math.IsNaN(x) || math.IsInf(x, 0) }
+
 // shares checks each share is in [0, 1] and, when group is true, that they sum to 1.
 func (v *validator) shares(path string, group bool, s ...share) {
 	sum := 0.0
-	bad := false
+	wrong := false
 	for _, x := range s {
 		if math.IsNaN(x.v) || x.v < 0 || x.v > 1 {
 			v.addf(path+"."+x.key, "must be within [0, 1], got %v", x.v)
-			bad = true
+			wrong = true
 		}
 		sum += x.v
 	}
-	if group && !bad && math.Abs(sum-1) > shareTolerance {
+	if group && !wrong && math.Abs(sum-1) > shareTolerance {
 		names := make([]string, len(s))
 		for i, x := range s {
 			names[i] = x.key
@@ -173,12 +618,221 @@ func (v *validator) shares(path string, group bool, s ...share) {
 	}
 }
 
+// rates checks each value is a finite number >= 0.
+func (v *validator) rates(path string, s ...share) {
+	for _, x := range s {
+		if bad(x.v) || x.v < 0 {
+			v.addf(path+"."+x.key, "must be a number >= 0, got %v", x.v)
+		}
+	}
+}
+
+// weights checks relative weights: each finite and >= 0, and at least one above 0.
+func (v *validator) weights(path string, s ...share) {
+	sum := 0.0
+	for _, x := range s {
+		if bad(x.v) || x.v < 0 {
+			v.addf(path+"."+x.key, "must be a number >= 0, got %v", x.v)
+			return
+		}
+		sum += x.v
+	}
+	if !(sum > 0) {
+		v.addf(path, "needs at least one weight above 0")
+	}
+}
+
+// rate checks a Rate: exactly one unit, finite and >= 0.
+func (v *validator) rate(path string, r Rate) {
+	n := 0
+	for _, u := range []*float64{r.PerDay, r.PerWorkday, r.PerWeek, r.PerMonth} {
+		if u != nil {
+			n++
+		}
+	}
+	if n != 1 {
+		v.addf(path, "needs exactly one of per_day, per_workday, per_week, per_month, got %d", n)
+		return
+	}
+	unit, x := r.Unit()
+	v.rates(path, share{unit, x})
+}
+
+// rng checks a Range: finite, lo <= min <= max.
+func (v *validator) rng(path string, r Range, lo float64) {
+	switch {
+	case bad(r.Min) || bad(r.Max):
+		v.addf(path, "min and max must be finite numbers, got %v and %v", r.Min, r.Max)
+	case r.Min < lo:
+		v.addf(path+".min", "must be >= %v, got %v", lo, r.Min)
+	case r.Max < r.Min:
+		v.addf(path+".max", "must be >= min (%v), got %v", r.Min, r.Max)
+	}
+}
+
+// irng checks an IntRange within [lo, hi].
+func (v *validator) irng(path string, r IntRange, lo, hi int) {
+	switch {
+	case r.Min < lo || r.Min > hi:
+		v.addf(path+".min", "must be within [%d, %d], got %d", lo, hi, r.Min)
+	case r.Max < r.Min || r.Max > hi:
+		v.addf(path+".max", "must be within [min, %d], got %d", hi, r.Max)
+	}
+}
+
+func (v *validator) schedule(path string, s Schedule) {
+	v.shares(path, false, share{"max_share", s.MaxShare})
+	if bad(s.MaxWaitMinutes) || s.MaxWaitMinutes <= 0 {
+		v.addf(path+".max_wait_minutes", "must be a number > 0, got %v", s.MaxWaitMinutes)
+	}
+	if !contains(CountModels, s.Counts) {
+		v.addf(path+".counts", "%q is not one of %s", s.Counts, strings.Join(CountModels, ", "))
+	}
+}
+
+// teams checks a list of team names: not empty, each a team some active person is in.
+func (v *validator) teams(path string, teams []string) {
+	if len(teams) == 0 {
+		v.addf(path, "needs at least one team")
+		return
+	}
+	for i, t := range teams {
+		if !v.hasActive(func(p Person) bool { return p.Team == t }) {
+			v.addf(fmt.Sprintf("%s[%d]", path, i), "no active person is in team %q", t)
+		}
+	}
+}
+
+// mix checks a weighted call list against the catalog registered for path.
+// gcloudCommandRe is a gcloud command as gcloud writes it into its user agent: gcloud, then the command groups
+// and the command, dot-separated.
+var ghBusinessRe = regexp.MustCompile(`^[A-Za-z0-9](-?[A-Za-z0-9])*$`)
+
+var gcloudCommandRe = regexp.MustCompile(`^gcloud(\.[a-z][a-z0-9-]*)+$`)
+
+// gcloudCommands checks the method-to-command table: well-formed commands, each method once, and, when the gcp
+// source has registered the methods a person may call from gcloud, every one of them present and nothing else.
+func (v *validator) gcloudCommands(path string, cs []GCloudCommand) {
+	known := catalog(path)
+	seen := map[string]bool{}
+	for i, x := range cs {
+		p := fmt.Sprintf("%s[%d]", path, i)
+		if !gcloudCommandRe.MatchString(x.Command) {
+			v.addf(p+".command", "%q is not a gcloud command (gcloud.<group>...<command>, lowercase, dot-separated)", x.Command)
+		}
+		if seen[x.Method] {
+			v.addf(p+".method", "duplicate %q", x.Method)
+		}
+		seen[x.Method] = true
+		if len(known) > 0 && !contains(known, x.Method) {
+			v.addf(p+".method", "%q is not a method the gcp source lets a person call from gcloud", x.Method)
+		}
+	}
+	for _, m := range known {
+		if !seen[m] {
+			v.addf(path, "no command for method %q, which people call from gcloud", m)
+		}
+	}
+}
+
+func (v *validator) mix(path string, ws []Weighted) {
+	known := catalog(path)
+	sum := 0.0
+	seen := map[string]bool{}
+	for i, w := range ws {
+		p := fmt.Sprintf("%s[%d]", path, i)
+		if bad(w.Weight) || w.Weight < 0 {
+			v.addf(p+".weight", "must be a number >= 0, got %v", w.Weight)
+			continue
+		}
+		sum += w.Weight
+		if seen[w.Call] {
+			v.addf(p+".call", "duplicate %q", w.Call)
+		}
+		seen[w.Call] = true
+		if len(known) > 0 && !contains(known, w.Call) {
+			msg := fmt.Sprintf("%q is not a call the source knows", w.Call)
+			if s := Suggest(w.Call, known); s != "" {
+				msg += fmt.Sprintf(" (did you mean %q?)", s)
+			} else {
+				sorted := append([]string(nil), known...)
+				sort.Strings(sorted)
+				msg += "; known: " + strings.Join(sorted, ", ")
+			}
+			v.addf(p+".call", "%s", msg)
+		}
+	}
+	if !(sum > 0) {
+		v.addf(path, "needs at least one weight above 0")
+	}
+}
+
+func (v *validator) deploy(path string, d Deploy, kinds []string) {
+	v.rate(path, d.Rate)
+	v.irng(path+".resources", d.Resources, 1, 50)
+	if d.FirstCallSeconds != nil {
+		v.rng(path+".first_call_seconds", *d.FirstCallSeconds, 0)
+	}
+	v.rng(path+".gap_seconds", d.GapSeconds, 0)
+	v.kinds(path+".resource_kinds", d.ResourceKinds, kinds)
+}
+
+func (v *validator) handChange(path string, h HandChange, kinds []string) {
+	v.rate(path, h.Rate)
+	v.shares(path, false, share{"terraform_managed_share", h.TerraformManaged})
+	if h.LookSeconds != nil {
+		v.rng(path+".look_seconds", *h.LookSeconds, 0)
+	}
+	v.kinds(path+".resource_kinds", h.ResourceKinds, kinds)
+}
+
+func (v *validator) kinds(path string, got, known []string) {
+	v.unique(path, got, func(s string) string { return s })
+	for i, k := range got {
+		if !contains(known, k) {
+			v.addf(fmt.Sprintf("%s[%d]", path, i), "%q is not one of %s", k, strings.Join(known, ", "))
+		}
+	}
+}
+
+func (v *validator) mistyped(path string, m MistypedPassword) {
+	v.rate(path, m.Rate)
+	v.irng(path+".failures", m.Failures, 1, 20)
+	v.rng(path+".gap_seconds", m.GapSeconds, 0)
+}
+
+// AWSChangeKinds are the Terraform kinds an AWS deploy or hand change can write.
+var AWSChangeKinds = []string{"aws_s3_bucket", "aws_security_group", "aws_iam_role", "aws_lambda_function", "aws_ssm_parameter", "aws_instance"}
+
+// GCPChangeKinds are the Terraform kinds a GCP deploy or hand change can write.
+var GCPChangeKinds = []string{"google_storage_bucket", "google_compute_firewall", "google_compute_instance", "google_service_account", "google_logging_project_sink"}
+
+func (v *validator) owner(path string, o NetworkOwner) {
+	if o.ASNs < 1 || o.ASNs > 16 {
+		v.addf(path+".asns", "must be within [1, 16], got %d", o.ASNs)
+	}
+	if o.ASN < 1 || o.ASN > 4294967295-o.ASNs {
+		v.addf(path+".asn", "must be an AS number, got %d", o.ASN)
+	} else {
+		v.synthetic(path+".asn", o.ASN >= 64496 && o.ASN+o.ASNs-1 <= 64511,
+			"%d to %d is outside the RFC 5398 documentation range 64496 to 64511", o.ASN, o.ASN+o.ASNs-1)
+	}
+	if strings.TrimSpace(o.Org) == "" {
+		v.addf(path+".org", "must not be empty")
+	}
+	if !hostRe.MatchString(o.Domain) {
+		v.addf(path+".domain", "%q is not a domain name", o.Domain)
+	} else {
+		v.synthetic(path+".domain", SyntheticDomain(o.Domain), "%q is not a reserved example domain", o.Domain)
+	}
+}
+
 func (v *validator) validateTraffic() {
 	c := v.c
 	sum := 0.0
 	for _, w := range []share{{"aws", c.Mix.AWS}, {"gcp", c.Mix.GCP}, {"okta", c.Mix.Okta}, {"github", c.Mix.GitHub},
 		{"workspace", c.Mix.Workspace}} {
-		if math.IsNaN(w.v) || math.IsInf(w.v, 0) || w.v < 0 {
+		if bad(w.v) || w.v < 0 {
 			v.addf("mix."+w.key, "must be a number >= 0, got %v", w.v)
 		}
 	}
@@ -199,59 +853,345 @@ func (v *validator) validateTraffic() {
 	if !contains(Profiles, d.Profile) {
 		v.addf("delivery.profile", "%q is not one of %s", d.Profile, strings.Join(Profiles, ", "))
 	}
-	if math.IsNaN(d.OutageMinutes) || math.IsInf(d.OutageMinutes, 0) || d.OutageMinutes <= 0 {
+	if bad(d.OutageMinutes) || d.OutageMinutes <= 0 {
 		v.addf("delivery.outage_minutes", "must be > 0, got %v", d.OutageMinutes)
 	}
 	for _, f := range []struct {
 		key string
 		n   int
-	}{{"ips_per_person", c.Identities.PersonIPs}, {"ips_per_iam_user", c.Identities.IAMUserIPs}} {
+	}{{"ips_per_person", c.Identities.PersonIPs}, {"ips_per_iam_user", c.Identities.IAMUserIPs}, {"vpn_egress_ips", c.Identities.VPNEgressIPs}} {
 		if f.n < 1 || f.n > 16 {
 			v.addf("identities."+f.key, "must be within [1, 16], got %d", f.n)
 		}
 	}
-	if a := c.AWS; a != nil {
-		b := a.Baseline
-		p := "aws.baseline"
-		v.shares(p, false, share{"prod_share", b.ProdShare}, share{"access_denied", b.AccessDenied},
-			share{"ci_session_reuse", b.CISessionReuse})
-		if math.IsNaN(b.SessionHours) || b.SessionHours < 1 || b.SessionHours > 12 {
-			v.addf(p+".session_hours", "must be within [1, 12] (the session lengths IAM Identity Center allows), got %v", b.SessionHours)
+	id := c.Identities
+	v.shares("identities", false, share{"vpn_days", id.VPNDays}, share{"proxy_isp_days", id.ProxyISPDays})
+	if id.VPNDays >= 0 && id.ProxyISPDays >= 0 && id.VPNDays+id.ProxyISPDays > 1 {
+		v.addf("identities", "vpn_days + proxy_isp_days must be at most 1, got %.4g", id.VPNDays+id.ProxyISPDays)
+	}
+	tr := id.Travel
+	v.rates("identities.travel", share{"trips_per_week", tr.TripsPerWeek}, share{"min_gap_hours", tr.MinGapHours})
+	v.rng("identities.travel.stay_days", tr.StayDays, 0)
+	if tr.StayDays.Min <= 0 && !bad(tr.StayDays.Min) {
+		v.addf("identities.travel.stay_days.min", "must be > 0, got %v", tr.StayDays.Min)
+	}
+	if tr.StayDays.Max >= 7 {
+		v.addf("identities.travel.stay_days.max", "must be below 7: a trip lies inside one week, got %v", tr.StayDays.Max)
+	}
+	if bad(tr.MaxSpeedKmh) || tr.MaxSpeedKmh <= 0 {
+		v.addf("identities.travel.max_speed_kmh", "must be a number > 0, got %v", tr.MaxSpeedKmh)
+	}
+	o := c.NetworkOwners
+	for _, x := range []struct {
+		key string
+		o   NetworkOwner
+	}{{"people", o.People}, {"vpn", o.VPN}, {"carrier", o.Carrier}, {"hotels", o.Hotels}, {"far_away", o.FarAway}, {"unfamiliar", o.Unfamiliar}} {
+		v.owner("network_owners."+x.key, x.o)
+	}
+	at := c.Attackers
+	for _, x := range []struct {
+		key string
+		w   NetworkWeights
+	}{{"sign_in_networks", at.SignInNetworks}, {"mfa_enrol_networks", at.MFAEnrolNetworks}} {
+		var s []share
+		for i, w := range x.w.List() {
+			s = append(s, share{NetworkNames[i], w})
 		}
-		e := b.Events
-		v.shares(p+".events", true, share{"reads", e.Reads}, share{"ci_changes", e.CIChanges}, share{"cli_changes", e.CLIChanges},
-			share{"console_logins", e.ConsoleLogins}, share{"autoscaling", e.AutoScaling})
-		r := b.Readers
-		v.shares(p+".readers", true, share{"services", r.Services}, share{"people", r.People}, share{"ci", r.CI},
-			share{"iam_users", r.IAMUsers})
+		v.weights("attackers."+x.key, s...)
+	}
+	if a := c.AWS; a != nil {
+		v.validateAWSTraffic(a)
 	}
 	if g := c.GCP; g != nil {
 		b := g.Baseline
 		p := "gcp.baseline"
 		v.shares(p, false, share{"prod_share", b.ProdShare}, share{"permission_denied", b.PermissionDenied})
-		v.shares(p+".events", true, share{"reads", b.Events.Reads}, share{"ci_changes", b.Events.CIChanges},
-			share{"user_changes", b.Events.UserChanges})
 		v.shares(p+".readers", true, share{"service_agents", b.Readers.ServiceAgents}, share{"people", b.Readers.People},
 			share{"ci", b.Readers.CI})
+		v.mix(p+".reads", b.Reads)
+		v.rng(p+".receive_lag_seconds", b.ReceiveLagSeconds, 0)
+		v.schedule("gcp.schedule", g.Schedule)
+		v.deploy("gcp.events.deploy", g.Events.Deploy, GCPChangeKinds)
+		v.handChange("gcp.events.hand_change", g.Events.HandChange, GCPChangeKinds)
+		l := g.Lookalikes
+		lp := "gcp.lookalikes."
+		v.rate(lp+"internal_firewall", l.InternalFirewall.Rate)
+		v.rate(lp+"debug_sink", l.DebugSink.Rate)
+		v.rng(lp+"debug_sink.keep_minutes", l.DebugSink.KeepMinutes, 0)
+		v.rate(lp+"sa_key_rotation", l.SAKeyRotation.Rate)
+		v.rng(lp+"sa_key_rotation.gap_seconds", l.SAKeyRotation.GapSeconds, 0)
+		if !saNameRe.MatchString(l.SAKeyRotation.Rotator) {
+			v.addf(lp+"sa_key_rotation.rotator", "%q is not a service account name (6 to 30 lowercase letters, digits and dashes)", l.SAKeyRotation.Rotator)
+		}
+		found := false
+		for _, r := range g.Resources {
+			for _, sa := range r.ServiceAccounts {
+				found = found || (r.Project == "prod" && sa.Name == l.SAKeyRotation.ServiceAccount)
+			}
+		}
+		if !found {
+			v.addf(lp+"sa_key_rotation.service_account", "%q is not a service_accounts entry of the prod project", l.SAKeyRotation.ServiceAccount)
+		}
+		if l.SAKeyRotation.Rotator == l.SAKeyRotation.ServiceAccount {
+			v.addf(lp+"sa_key_rotation.rotator", "must differ from service_account: the job rotates another account's key")
+		}
+		v.rate(lp+"bucket_group_grant", l.BucketGroupGrant.Rate)
+		v.gcloudCommands("gcp.gcloud_commands", g.GCloudCommands)
 	}
-	if o := c.Okta; o != nil {
-		b := o.Baseline
+	if ok := c.Okta; ok != nil {
+		b := ok.Baseline
 		e := b.Events
-		v.shares("okta.baseline", false, share{"mfa_challenge", b.MFAChallenge})
+		v.shares("okta.baseline", false, share{"mfa_challenge", b.MFAChallenge}, share{"refresh_tokens", b.RefreshTokens})
 		v.shares("okta.baseline.events", true, share{"sign_ins", e.SignIns}, share{"failed_sign_ins", e.FailedSignIns},
-			share{"app_sso", e.AppSSO}, share{"oauth_tokens", e.OAuthTokens}, share{"policy_evaluations", e.PolicyEvaluations},
+			share{"outside_failed_sign_ins", e.OutsideFailed}, share{"app_sso", e.AppSSO}, share{"oauth_tokens", e.OAuthTokens}, share{"policy_evaluations", e.PolicyEvaluations},
 			share{"sign_outs", e.SignOuts})
+		var nw []share
+		for i, w := range b.OutsideNetworks.List() {
+			nw = append(nw, share{NetworkNames[i], w})
+		}
+		v.weights("okta.baseline.outside_networks", nw...)
+		v.schedule("okta.schedule", ok.Schedule)
+		v.teams("okta.admin_teams", ok.AdminTeams)
+		l := ok.Lookalikes
+		v.rate("okta.lookalikes.helpdesk_mfa_reset", l.HelpdeskMFAReset.Rate)
+		v.rng("okta.lookalikes.helpdesk_mfa_reset.enrol_after_seconds", l.HelpdeskMFAReset.EnrolAfterSeconds, 0)
+		v.rng("okta.lookalikes.helpdesk_mfa_reset.sign_in_after_seconds", l.HelpdeskMFAReset.SignInAfterSeconds, 0)
+		v.mistyped("okta.lookalikes.mistyped_password", l.MistypedPassword)
+		v.rate("okta.lookalikes.temporary_admin_grant", l.TemporaryAdmin.Rate)
+		v.rng("okta.lookalikes.temporary_admin_grant.revoke_after_hours", l.TemporaryAdmin.RevokeAfterHours, 0)
+		ta := l.TestAccounts
+		v.rate("okta.lookalikes.test_account_cleanup", ta.Rate)
+		if !handleRe.MatchString(ta.LoginPrefix) {
+			v.addf("okta.lookalikes.test_account_cleanup.login_prefix", "%q is not the start of a handle", ta.LoginPrefix)
+		} else if v.hasAny(func(p Person) bool { return strings.HasPrefix(p.Handle, ta.LoginPrefix) }) {
+			v.addf("okta.lookalikes.test_account_cleanup.login_prefix", "%q starts a configured person's handle: test accounts must not look like people", ta.LoginPrefix)
+		}
+		if strings.TrimSpace(ta.App) == "" {
+			v.addf("okta.lookalikes.test_account_cleanup.app", "must not be empty")
+		}
 	}
 	if g := c.GitHub; g != nil {
-		a, x := g.Baseline.Actors, g.Baseline.Actions
-		v.shares("github.baseline.actors", true, share{"people", a.People}, share{"ci", a.CI}, share{"platform", a.Platform})
-		v.shares("github.baseline.actions", true, share{"team_add_member", x.TeamAddMember}, share{"repo_add_member", x.RepoAddMember},
-			share{"org_invite_member", x.OrgInviteMember}, share{"repo_create", x.RepoCreate}, share{"team_create", x.TeamCreate},
-			share{"token_requests", x.TokenRequests})
+		b := g.Baseline
+		a, x := b.Actors, b.Actions
+		v.shares("github.baseline", false, share{"workflow_failures", b.WorkflowFailures}, share{"workflow_pull_requests", b.WorkflowPRs})
+		v.shares("github.baseline.actors", true, share{"people", a.People}, share{"ci", a.CI})
+		v.shares("github.baseline.actions", true, share{"pull_request_create", x.PullRequestCreate},
+			share{"pull_request_merge", x.PullRequestMerge}, share{"pull_request_close", x.PullRequestClose},
+			share{"reviews", x.Reviews})
+		v.schedule("github.schedule", g.Schedule)
+		v.teams("github.owner_teams", g.OwnerTeams)
+		if b := g.Business; b != nil {
+			if !ghBusinessRe.MatchString(b.Name) {
+				v.addf("github.business.name", "%q is not an enterprise slug (letters, digits and dashes)", b.Name)
+			}
+			if b.ID <= 0 {
+				v.addf("github.business.id", "must be > 0, got %d", b.ID)
+			}
+		}
+		e := g.Events
+		p := "github.events."
+		v.rate(p+"org_invite_member", e.OrgInviteMember.Rate)
+		v.rng(p+"org_invite_member.accept_hours", e.OrgInviteMember.AcceptHours, 0)
+		v.rate(p+"team_add_member", e.TeamAddMember.Rate)
+		v.rate(p+"team_remove_member", e.TeamRemoveMember.Rate)
+		v.rate(p+"repo_add_member", e.RepoAddMember.Rate)
+		v.rate(p+"repo_create", e.RepoCreate.Rate)
+		v.rate(p+"repo_add_topic", e.RepoAddTopic.Rate)
+		v.rate(p+"repo_remove_topic", e.RepoRemoveTopic.Rate)
+		v.rate(p+"token_request", e.TokenRequest.Rate)
+		v.rng(p+"token_request.approve_minutes", e.TokenRequest.ApproveMinutes, 0)
+		v.rate(p+"branch_protection_update", e.BranchProtectionUpdate.Rate)
+		l := g.Lookalikes
+		v.rate("github.lookalikes.internal_oauth_app", l.InternalOAuthApp.Rate)
+		v.rate("github.lookalikes.release_branch_unprotect", l.ReleaseBranchUnprotect.Rate)
+		v.rate("github.lookalikes.archived_repo_delete", l.ArchivedRepoDelete.Rate)
 	}
 	if w := c.Workspace; w != nil {
-		e := w.Baseline.Events
-		v.shares("workspace.baseline.events", true, share{"logins", e.Logins}, share{"admin_changes", e.AdminChanges})
+		lt := w.Baseline.LoginTypes
+		v.shares("workspace.baseline.login_types", true, share{"google_password", lt.GooglePassword}, share{"reauth", lt.Reauth})
+		v.shares("workspace.baseline", false, share{"flagged_reauth", w.Baseline.FlaggedReauth})
+		ts := w.Baseline.TwoStep
+		v.shares("workspace.baseline.two_step", false, share{"enrolled", ts.Enrolled})
+		var ms []share
+		for i, x := range ts.Methods.List() {
+			ms = append(ms, share{TwoStepMethodNames[i], x})
+		}
+		v.weights("workspace.baseline.two_step.methods", ms...)
+		v.schedule("workspace.schedule", w.Schedule)
+		v.teams("workspace.admin_teams", w.AdminTeams)
+		ad := w.Events.Admin
+		v.rate("workspace.events.admin.change_application_setting", ad.ChangeApplicationSetting.Rate)
+		v.rate("workspace.events.admin.rename_user", ad.RenameUser.Rate)
+		v.rate("workspace.events.admin.create_group", ad.CreateGroup.Rate)
+		v.mistyped("workspace.lookalikes.mistyped_password", w.Lookalikes.MistypedPassword)
+	}
+}
+
+func (v *validator) validateAWSTraffic(a *AWS) {
+	b := a.Baseline
+	p := "aws.baseline"
+	v.shares(p, false, share{"prod_share", b.ProdShare}, share{"errors.share", b.Errors.Share})
+	v.awsErrors(a)
+	v.userAgents(a.UserAgents)
+	if math.IsNaN(b.SessionHours) || b.SessionHours < 1 || b.SessionHours > 12 {
+		v.addf(p+".session_hours", "must be within [1, 12] (the session lengths IAM Identity Center allows), got %v", b.SessionHours)
+	}
+	e := b.Events
+	v.shares(p+".events", true, share{"reads", e.Reads}, share{"console_logins", e.ConsoleLogins})
+	r := b.Readers
+	v.shares(p+".readers", true, share{"services", r.Services}, share{"people", r.People}, share{"ci", r.CI},
+		share{"iam_users", r.IAMUsers})
+	s := b.Services
+	v.weights(p+".services", share{"lambda", s.Lambda}, share{"ecs_task", s.ECSTask}, share{"autoscaling", s.AutoScaling},
+		share{"cloudformation", s.CloudFormation}, share{"config", s.Config})
+	sets := permSetNames(a.SSOPermissionSets)
+	ps := b.PermissionSet
+	if len(ps.Reads) == 0 {
+		v.addf(p+".permission_sets.reads", "needs at least one permission set")
+	}
+	for i, n := range ps.Reads {
+		if !contains(sets, n) {
+			v.addf(fmt.Sprintf("%s.permission_sets.reads[%d]", p, i), "%q is not in aws.sso_permission_sets", n)
+		}
+	}
+	for _, x := range []struct{ key, n string }{{"console", ps.Console}, {"changes", ps.Changes}} {
+		if !contains(sets, x.n) {
+			v.addf(p+".permission_sets."+x.key, "%q is not in aws.sso_permission_sets", x.n)
+		}
+	}
+	for _, x := range []struct{ key, role string }{{"lambda_role", b.Workloads.LambdaRole}, {"ecs_task_role", b.Workloads.ECSTaskRole}} {
+		for _, set := range a.Resources {
+			found := false
+			for _, rr := range set.IAMRoles {
+				found = found || rr.Name == x.role
+			}
+			if !found {
+				v.addf(p+".workloads."+x.key, "%q is not an iam_roles entry of the %s account", x.role, set.Account)
+			}
+		}
+	}
+	if b.Workloads.ECSTasks < 1 || b.Workloads.ECSTasks > 64 {
+		v.addf(p+".workloads.ecs_tasks", "must be within [1, 64], got %d", b.Workloads.ECSTasks)
+	}
+	if h := b.Workloads.CredentialHours; bad(h) || h < 1 || h > 12 {
+		v.addf(p+".workloads.credential_hours", "must be within [1, 12], got %v", h)
+	}
+	v.mix(p+".reads", b.Reads)
+	v.schedule("aws.schedule", a.Schedule)
+	ev := a.Events
+	v.deploy("aws.events.deploy", ev.Deploy, AWSChangeKinds)
+	if ev.Deploy.FirstCallSeconds == nil {
+		v.addf("aws.events.deploy", "missing required key \"first_call_seconds\"")
+	}
+	if m := ev.Deploy.SessionMinutes; bad(m) || m < 15 || m > 720 {
+		v.addf("aws.events.deploy.session_minutes", "must be within [15, 720] (the session lengths STS allows for a role), got %v", m)
+	}
+	v.handChange("aws.events.hand_change", ev.HandChange, AWSChangeKinds)
+	if ev.HandChange.LookSeconds == nil {
+		v.addf("aws.events.hand_change", "missing required key \"look_seconds\"")
+	}
+	v.rate("aws.events.scale_out", ev.ScaleOut.Rate)
+	w := a.Writes
+	v.weights("aws.writes.s3_bucket", share{"versioning", w.S3Bucket.Versioning}, share{"lifecycle", w.S3Bucket.Lifecycle}, share{"tagging", w.S3Bucket.Tagging})
+	v.weights("aws.writes.security_group", share{"authorize", w.SecurityGroup.Authorize}, share{"revoke", w.SecurityGroup.Revoke})
+	v.weights("aws.writes.iam_role", share{"attach_policy", w.IAMRole.AttachPolicy}, share{"detach_policy", w.IAMRole.DetachPolicy}, share{"inline_policy", w.IAMRole.InlinePolicy})
+	v.weights("aws.writes.lambda_function", share{"code", w.Lambda.Code}, share{"memory", w.Lambda.Memory}, share{"timeout", w.Lambda.Timeout})
+	v.weights("aws.writes.instance", share{"tags", w.Instance.Tags}, share{"instance_type", w.Instance.InstanceType})
+	for _, x := range []struct {
+		key string
+		s   Sequence
+	}{{"test_trail", a.Lookalikes.TestTrail}, {"bucket_policy_update", a.Lookalikes.BucketPolicyUpdate}, {"root_account_check", a.Lookalikes.RootCheck}} {
+		v.rate("aws.lookalikes."+x.key, x.s.Rate)
+		v.rng("aws.lookalikes."+x.key+".gap_seconds", x.s.GapSeconds, 0)
+	}
+	v.rate("aws.lookalikes.log_delivery_acl", a.Lookalikes.LogDeliveryACL.Rate)
+	l := a.Lookalikes.ServiceIAMUser
+	lp := "aws.lookalikes.service_iam_user"
+	v.rate(lp, l.Rate)
+	v.rng(lp+".gap_seconds", l.GapSeconds, 0)
+	if len(l.Teams) == 0 {
+		v.addf(lp+".teams", "needs at least one team")
+	}
+	if !contains(sets, l.PermissionSet) {
+		v.addf(lp+".permission_set", "%q is not in aws.sso_permission_sets", l.PermissionSet)
+	}
+	if len(l.Policies) == 0 {
+		v.addf(lp+".policies", "needs at least one policy")
+	}
+	for i, pol := range l.Policies {
+		if !strings.HasPrefix(pol, "arn:aws:iam::") {
+			v.addf(fmt.Sprintf("%s.policies[%d]", lp, i), "%q is not an IAM policy ARN", pol)
+		}
+	}
+}
+
+// awsErrors checks aws.baseline.errors.codes and the permission sets' not_granted lists against the read catalog.
+func (v *validator) awsErrors(a *AWS) {
+	known := catalog("aws.baseline.reads")
+	for _, w := range a.Baseline.Reads {
+		if !contains(known, w.Call) {
+			known = nil // the read mix disagrees with the catalog (reported there): do not repeat it per row here
+			break
+		}
+	}
+	services := map[string]bool{}
+	for _, k := range known {
+		svc, _, _ := strings.Cut(k, ":")
+		services[svc] = true
+	}
+	denied := map[string]bool{} // calls and services with a denied row
+	p := "aws.baseline.errors.codes"
+	for i, e := range a.Baseline.Errors.Codes {
+		ep := fmt.Sprintf("%s[%d]", p, i)
+		if len(known) > 0 && !services[e.Call] && !contains(known, e.Call) {
+			v.addf(ep+".call", "%q is neither a service nor a call of the read catalog", e.Call)
+		}
+		if strings.TrimSpace(e.Code) == "" || strings.TrimSpace(e.Message) == "" {
+			v.addf(ep, "needs a code and a message")
+		}
+		if bad(e.Weight) || e.Weight < 0 {
+			v.addf(ep+".weight", "must be a number >= 0, got %v", e.Weight)
+		}
+		if e.Denied && e.Weight > 0 {
+			denied[e.Call] = true
+		}
+	}
+	for i, ps := range a.SSOPermissionSets {
+		for j, call := range ps.NotGranted {
+			np := fmt.Sprintf("aws.sso_permission_sets[%d].not_granted[%d]", i, j)
+			if len(known) > 0 && !contains(known, call) {
+				v.addf(np, "%q is not a call of the read catalog (aws.baseline.reads)", call)
+				continue
+			}
+			svc, _, _ := strings.Cut(call, ":")
+			if !denied[call] && !denied[svc] {
+				v.addf(np, "%q needs a denied row for it or its service in %s, the error it fails with", call, p)
+			}
+		}
+	}
+}
+
+// userAgents checks aws.user_agents: every string set, one module per service.
+func (v *validator) userAgents(u AWSUserAgents) {
+	p := "aws.user_agents"
+	for _, x := range []struct{ key, s string }{{"cli", u.CLI}, {"sdk_go", u.SDKGo}, {"terraform", u.Terraform}, {"sdk_js", u.SDKJS}, {"console", u.Console}} {
+		if strings.TrimSpace(x.s) == "" {
+			v.addf(p+"."+x.key, "must not be empty")
+		}
+	}
+	if !strings.HasPrefix(u.SDKJS, "aws-sdk-js/") {
+		v.addf(p+".sdk_js", "must start with aws-sdk-js/<version>, got %q", u.SDKJS)
+	}
+	seen := map[string]bool{}
+	for i, m := range u.SDKGoModules {
+		mp := fmt.Sprintf("%s.sdk_go_modules[%d]", p, i)
+		if seen[m.Service] {
+			v.addf(mp+".service", "duplicate %q", m.Service)
+		}
+		seen[m.Service] = true
+		if m.Service == "" || m.API == "" || m.Version == "" {
+			v.addf(mp, "needs service, api and version")
+		}
 	}
 }
 
@@ -266,4 +1206,26 @@ func Choose(u float64, shares ...float64) int {
 		}
 	}
 	return len(shares) - 1
+}
+
+// ChooseWeighted is Choose over relative weights: u is scaled by their sum. Weights of 0 are never picked.
+func ChooseWeighted(u float64, weights ...float64) int {
+	total := 0.0
+	for _, w := range weights {
+		total += w
+	}
+	u *= total
+	acc := 0.0
+	last := 0
+	for i, w := range weights {
+		if w <= 0 {
+			continue
+		}
+		last = i
+		acc += w
+		if u < acc {
+			return i
+		}
+	}
+	return last
 }

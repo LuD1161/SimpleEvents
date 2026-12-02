@@ -174,7 +174,7 @@ func (h *harness) machine() map[string]any {
 		"commit":        sh("git", "-C", h.root, "rev-parse", "HEAD"),
 		"tree_dirty":    dirty,
 		"go_version":    runtime.Version(),
-		"uname":         sh("uname", "-a"),
+		"uname":         sh("uname", "-srm"),
 		"cpu_model":     cpu,
 		"cpus":          runtime.NumCPU(),
 		"generated_at":  time.Now().UTC().Format(time.RFC3339),

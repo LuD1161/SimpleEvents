@@ -94,6 +94,27 @@ func (w *World) slotAt(ts float64) *slot {
 // in their own time zone. Baseline traffic is sampled in proportion to it.
 func (w *World) Activity(ts float64) float64 { return w.slotAt(ts).mean }
 
+// peakScanSlots bounds ActivityPeak's scan: eight days of slots. Working hours repeat every week in local time,
+// so a longer window holds no activity level the first eight days do not (daylight saving shifts an hour, not
+// a level).
+const peakScanSlots = 8 * 96
+
+// ActivityPeak is the highest Activity of any 15-minute slot in [start, end), scanning at most the first eight
+// days. 0 means nobody is active anywhere in the window (for example weekend_weight 0 and a window inside a
+// weekend), so sampling times in proportion to Activity is impossible and a caller falls back to uniform times.
+func (w *World) ActivityPeak(start, end float64) float64 {
+	k0 := math.Floor(start / slotSeconds)
+	peak := 0.0
+	for i := 0; i < peakScanSlots; i++ {
+		ts := (k0 + float64(i)) * slotSeconds
+		if i > 0 && ts >= end {
+			break
+		}
+		peak = max(peak, w.slotAt(max(ts, start)).mean)
+	}
+	return peak
+}
+
 // PersonAt picks an active person for an event at ts, in proportion to how active each is then. u is a uniform
 // number in [0, 1) the caller draws from its seeded generator.
 func (w *World) PersonAt(ts, u float64) Person {
@@ -111,4 +132,15 @@ func (w *World) PersonAt(ts, u float64) Person {
 		i++
 	}
 	return w.ActivePeople[min(i, n-1)]
+}
+
+// WorkdaysPerWeek is the number of working days in company.working_hours.weekdays.
+func (w *World) WorkdaysPerWeek() int {
+	n := 0
+	for _, d := range w.hours.workday {
+		if d {
+			n++
+		}
+	}
+	return n
 }

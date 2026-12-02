@@ -101,7 +101,7 @@ func AssertSourcePlain(t testing.TB, src core.Source) {
 	for i := 0; i < 50; i++ {
 		e := src.Baseline(c, ts+float64(i))
 		AssertPlainJSON(t, e)
-		src.Retime(&e, ts+3600, 3600)
+		src.Retime(&e, e.TS+3600, 3600)
 		AssertPlainJSON(t, e)
 	}
 	for _, sc := range src.Scenarios() {

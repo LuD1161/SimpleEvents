@@ -37,6 +37,12 @@ type Scenario struct {
 	Detections []string
 	Stratus    string // Stratus Red Team technique id, when one exists
 	Attack     string // MITRE ATT&CK technique id, when it maps
+	Class      string // what the scenario is for: one of Classes (attack, misconfiguration, ...); copied to every label
+	// Anchors lists, per detection id, the event names (docs/events.md row ids) of other steps of the incident on
+	// which an alert is as good as one on the labelled step: the step that holds the discriminating evidence, or
+	// the last step a sequence rule fires on. The labelled step is always an anchor; nil adds none. The engine
+	// copies matches into Label.AnchorFor.
+	Anchors map[string][]string
 	// Gen builds the events of one incident starting near ts. incident is "<name>-<n>".
 	// The first event must be the earliest; the engine squeezes and retimes incidents through Source.Retime.
 	Gen func(c *Ctx, ts float64, incident string) []Ev
@@ -46,7 +52,7 @@ type Scenario struct {
 func (s Scenario) Story() bool { return strings.Contains(s.Source, "+") }
 
 // Source produces baseline traffic and scenarios for one event source. A source registers itself with
-// Default.Register from an init function, and is linked in by importing its package from internal/sources/all.
+// Default.Register from an init function, and is linked in by importing its package from sources/all.
 type Source interface {
 	// Name is the key used by --sources, for example "aws".
 	Name() string

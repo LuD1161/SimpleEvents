@@ -4,6 +4,81 @@
   "additionalProperties": false,
   "description": "The fictional company every generated event happens in. Generated from internal/config; do not edit.",
   "properties": {
+    "attackers": {
+      "additionalProperties": false,
+      "description": "Where planted attacks come from. The defaults overlap with benign traffic so no single network rule is perfect.",
+      "properties": {
+        "mfa_enrol_networks": {
+          "additionalProperties": false,
+          "description": "Networks an attacker re-enrols MFA from after a reset (okta_mfa_factor_reset), relative weights.",
+          "properties": {
+            "carrier": {
+              "description": "networks.carrier: the mobile carrier some employees use.",
+              "type": "number"
+            },
+            "far_away": {
+              "description": "networks.far_away: hosting providers and anonymizing proxies.",
+              "type": "number"
+            },
+            "hotels": {
+              "description": "networks.hotels: hotel networks travellers use.",
+              "type": "number"
+            },
+            "people": {
+              "description": "networks.people: the ranges employees' home and office broadband uses.",
+              "type": "number"
+            },
+            "unfamiliar": {
+              "description": "networks.unfamiliar: a residential network nobody at the company uses.",
+              "type": "number"
+            },
+            "vpn": {
+              "description": "networks.vpn: the company's VPN egress.",
+              "type": "number"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "sign_in_networks": {
+          "additionalProperties": false,
+          "description": "Networks an attacker's sign-in comes from (okta_suspicious_session, workspace_suspicious_login), relative weights.",
+          "properties": {
+            "carrier": {
+              "description": "networks.carrier: the mobile carrier some employees use.",
+              "type": "number"
+            },
+            "far_away": {
+              "description": "networks.far_away: hosting providers and anonymizing proxies.",
+              "type": "number"
+            },
+            "hotels": {
+              "description": "networks.hotels: hotel networks travellers use.",
+              "type": "number"
+            },
+            "people": {
+              "description": "networks.people: the ranges employees' home and office broadband uses.",
+              "type": "number"
+            },
+            "unfamiliar": {
+              "description": "networks.unfamiliar: a residential network nobody at the company uses.",
+              "type": "number"
+            },
+            "vpn": {
+              "description": "networks.vpn: the company's VPN egress.",
+              "type": "number"
+            }
+          },
+          "required": [],
+          "type": "object"
+        }
+      },
+      "required": [
+        "sign_in_networks",
+        "mfa_enrol_networks"
+      ],
+      "type": "object"
+    },
     "aws": {
       "additionalProperties": false,
       "description": "AWS CloudTrail. Left out, the aws source is unavailable.",
@@ -32,32 +107,67 @@
         },
         "baseline": {
           "additionalProperties": false,
-          "description": "Shares that shape everyday CloudTrail traffic.",
+          "description": "Routine CloudTrail traffic: what fills the slots -n gives the aws source.",
           "properties": {
-            "access_denied": {
-              "description": "Share of reads that fail with AccessDenied, in [0, 1].",
-              "type": "number"
+            "ci_reads_only_in_deploys": {
+              "description": "true: CI reads happen only while a deploy's session is live (otherwise the slot is a service read). false: a CI read outside a deploy uses a session of its own.",
+              "type": "boolean"
             },
-            "ci_session_reuse": {
-              "description": "Chance that a CI call reuses a live CI session instead of starting one (AssumeRoleWithWebIdentity), in [0, 1].",
-              "type": "number"
+            "errors": {
+              "additionalProperties": false,
+              "description": "Reads that fail, and with which error codes.",
+              "properties": {
+                "codes": {
+                  "description": "Error codes by call or service, relative weights: a failing read draws among the rows of its call and its service. sts:GetCallerIdentity is never denied (it needs no permission), whatever the rows say.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "call": {
+                        "description": "A service (its eventSource host prefix, ec2) or one read (service:Name, from aws.baseline.reads).",
+                        "type": "string"
+                      },
+                      "code": {
+                        "description": "The errorCode CloudTrail records, for example AccessDenied or, for EC2, Client.UnauthorizedOperation.",
+                        "type": "string"
+                      },
+                      "denied": {
+                        "description": "true: an authorization failure; the code a call gets when the caller's permission set does not grant it.",
+                        "type": "boolean"
+                      },
+                      "message": {
+                        "description": "The errorMessage. {caller} becomes the caller's ARN, {action} the IAM action (service:Name) and {p.<key>} the request parameter <key>.",
+                        "type": "string"
+                      },
+                      "weight": {
+                        "description": "Relative weight, >= 0.",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "call",
+                      "code",
+                      "message",
+                      "weight"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "share": {
+                  "description": "Share of reads that fail, in [0, 1], among reads with at least one error code below.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "share",
+                "codes"
+              ],
+              "type": "object"
             },
             "events": {
               "additionalProperties": false,
-              "description": "What an event is. Shares that must sum to 1.",
+              "description": "What a routine event is. Shares that must sum to 1.",
               "properties": {
-                "autoscaling": {
-                  "description": "Auto Scaling launching an instance (RunInstances by the service-linked role).",
-                  "type": "number"
-                },
-                "ci_changes": {
-                  "description": "Planned changes by CI (Terraform) to resources managed in Terraform.",
-                  "type": "number"
-                },
-                "cli_changes": {
-                  "description": "Changes by a person from the CLI to resources not managed in Terraform (ClickOps).",
-                  "type": "number"
-                },
                 "console_logins": {
                   "description": "Console sign-ins through IAM Identity Center.",
                   "type": "number"
@@ -69,10 +179,34 @@
               },
               "required": [
                 "reads",
-                "ci_changes",
-                "cli_changes",
-                "console_logins",
-                "autoscaling"
+                "console_logins"
+              ],
+              "type": "object"
+            },
+            "permission_sets": {
+              "additionalProperties": false,
+              "description": "Which IAM Identity Center permission sets people use for what.",
+              "properties": {
+                "changes": {
+                  "description": "Permission set of hand-made changes (events.hand_change).",
+                  "type": "string"
+                },
+                "console": {
+                  "description": "Permission set of console sign-ins.",
+                  "type": "string"
+                },
+                "reads": {
+                  "description": "Permission sets of people's reads, one picked at random per read.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "reads",
+                "console",
+                "changes"
               ],
               "type": "object"
             },
@@ -85,7 +219,7 @@
               "description": "Who makes a read. Shares that must sum to 1.",
               "properties": {
                 "ci": {
-                  "description": "CI sessions.",
+                  "description": "CI sessions (Terraform refreshing state); see ci_reads_only_in_deploys.",
                   "type": "number"
                 },
                 "iam_users": {
@@ -97,7 +231,7 @@
                   "type": "number"
                 },
                 "services": {
-                  "description": "AWS services acting for the account.",
+                  "description": "AWS services and workloads acting for the account (see services).",
                   "type": "number"
                 }
               },
@@ -109,9 +243,94 @@
               ],
               "type": "object"
             },
+            "reads": {
+              "description": "The read API mix: each call (service:Name, from the catalog the aws source knows) and its relative weight. At least one weight above 0.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "call": {
+                    "description": "The call: service:Name for AWS (ec2:DescribeInstances), the method name for GCP.",
+                    "type": "string"
+                  },
+                  "weight": {
+                    "description": "Relative weight, >= 0.",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "call",
+                  "weight"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "services": {
+              "additionalProperties": false,
+              "description": "Which AWS service or workload makes a services read, relative weights.",
+              "properties": {
+                "autoscaling": {
+                  "description": "Amazon EC2 Auto Scaling through its service-linked role.",
+                  "type": "number"
+                },
+                "cloudformation": {
+                  "description": "AWS CloudFormation (AWSService, invokedBy).",
+                  "type": "number"
+                },
+                "config": {
+                  "description": "AWS Config (AWSService, invokedBy).",
+                  "type": "number"
+                },
+                "ecs_task": {
+                  "description": "An ECS task's code, with its task role (AssumedRole, session named by the task).",
+                  "type": "number"
+                },
+                "lambda": {
+                  "description": "A Lambda function's code, with its execution role (AssumedRole, session named after the function).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "lambda",
+                "ecs_task",
+                "autoscaling",
+                "cloudformation",
+                "config"
+              ],
+              "type": "object"
+            },
             "session_hours": {
               "description": "How long a person's IAM Identity Center session keeps its access key, in hours (AWS allows 1 to 12).",
               "type": "number"
+            },
+            "workloads": {
+              "additionalProperties": false,
+              "description": "The IAM roles workloads call with.",
+              "properties": {
+                "credential_hours": {
+                  "description": "Hours a workload's role credentials last before they rotate (a new access key), 1 to 12.",
+                  "type": "number"
+                },
+                "ecs_task_role": {
+                  "description": "Task role of the account's ECS tasks.",
+                  "type": "string"
+                },
+                "ecs_tasks": {
+                  "description": "Running ECS tasks per account, 1 to 64; each is its own role session (named by its task id).",
+                  "type": "integer"
+                },
+                "lambda_role": {
+                  "description": "Execution role of the account's Lambda functions.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "lambda_role",
+                "ecs_task_role",
+                "ecs_tasks",
+                "credential_hours"
+              ],
+              "type": "object"
             }
           },
           "required": [
@@ -119,14 +338,205 @@
             "session_hours",
             "events",
             "readers",
-            "access_denied",
-            "ci_session_reuse"
+            "services",
+            "workloads",
+            "permission_sets",
+            "ci_reads_only_in_deploys",
+            "errors",
+            "reads"
           ],
           "type": "object"
         },
         "ci_role": {
           "description": "Role CI assumes through GitHub OIDC.",
           "type": "string"
+        },
+        "events": {
+          "additionalProperties": false,
+          "description": "Planned AWS objects; they follow the clock, not -n.",
+          "properties": {
+            "deploy": {
+              "additionalProperties": false,
+              "description": "terraform apply by CI, per CI repository (ci_repos): an OIDC session (AssumeRoleWithWebIdentity), then for each changed resource a refresh read and a write.",
+              "properties": {
+                "first_call_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from the OIDC session to the first call (aws only; required there). A GCP deploy's first write is its start.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two calls of the deploy.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "resource_kinds": {
+                  "description": "Terraform kinds a deploy changes (aws only; trails are left out by default because changing the org trail is the cloudtrail_logging_disabled scenario). GCP deploys change every managed kind.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "resources": {
+                  "additionalProperties": false,
+                  "description": "Resources one deploy changes, drawn uniformly in [min, max], 1 to 50; capped by the resources the repository owns.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "integer"
+                    },
+                    "min": {
+                      "description": "Least value, >= 1.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "session_minutes": {
+                  "description": "How long the deploy's session lives, in minutes, 15 to 720 (aws only): CI reads happen inside it.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "resources",
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
+            "hand_change": {
+              "additionalProperties": false,
+              "description": "A person changing a resource from the CLI, per active person: a read to look, then the write.",
+              "properties": {
+                "look_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between the read and the write (aws only; required there). A gcp hand change is a single write.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "resource_kinds": {
+                  "description": "Kinds people change by hand. aws: aws_iam_role is left out by default (people do not change roles by hand; the only unmanaged role is break-glass, and touching it is the break_glass_used scenario). gcp: left out, every kind.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "terraform_managed_share": {
+                  "description": "Share of hand changes made to a resource Terraform manages (drift), in [0, 1]; the rest touch resources not in Terraform.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "terraform_managed_share"
+              ],
+              "type": "object"
+            },
+            "scale_out": {
+              "additionalProperties": false,
+              "description": "Auto Scaling launching one instance (RunInstances by its service-linked role).",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            }
+          },
+          "required": [
+            "deploy",
+            "hand_change",
+            "scale_out"
+          ],
+          "type": "object"
         },
         "home_region": {
           "description": "Region of resources that list no region.",
@@ -157,6 +567,245 @@
           },
           "type": "array"
         },
+        "lookalikes": {
+          "additionalProperties": false,
+          "description": "Benign, unlabelled sequences that resemble planted attacks; they follow the clock.",
+          "properties": {
+            "bucket_policy_update": {
+              "additionalProperties": false,
+              "description": "Terraform in CI reads, then rewrites the policy of a managed bucket: an Allow for one of the account's roles and a Deny of requests without TLS (Principal \"*\" with Effect Deny). The planted s3_bucket_made_public allows Principal \"*\".",
+              "properties": {
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two calls of the sequence.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
+            "log_delivery_acl": {
+              "additionalProperties": false,
+              "description": "Terraform in CI sets the ACL of a managed bucket so S3 server access logs can be delivered to it (PutBucketAcl granting the LogDelivery group). The planted offboarded_user_active calls PutBucketAcl with an offboarded person's key and grants AllUsers.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "root_account_check": {
+              "additionalProperties": false,
+              "description": "Someone holding the root credentials runs the documented break-glass check: a root ConsoleLogin with MFA from the corporate VPN egress, then DescribeTrails and GetTrailStatus to confirm the audit trail is logging. The planted root_account_used signs in from a people (home) address and creates a root access key.",
+              "properties": {
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two calls of the sequence.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
+            "service_iam_user": {
+              "additionalProperties": false,
+              "description": "A platform or security engineer creates a service IAM user: CreateUser with owner, purpose and ticket tags, AttachUserPolicy with a narrow policy, then CreateAccessKey, from an IAM Identity Center session (the planted iam_privilege_escalation uses a long-lived key and AdministratorAccess).",
+              "properties": {
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between the three calls.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "permission_set": {
+                  "description": "Permission set they create it with.",
+                  "type": "string"
+                },
+                "policies": {
+                  "description": "Managed policy ARNs the user gets one of; none should grant administration.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "teams": {
+                  "description": "Teams whose people create service users (anyone when nobody is in them).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "teams",
+                "permission_set",
+                "policies",
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
+            "test_trail": {
+              "additionalProperties": false,
+              "description": "CI checks the audit pipeline in the staging account: it creates a short-lived trail (alerting-test-<hex>), starts logging, stops it and deletes it (StopLogging and DeleteTrail, like the planted cloudtrail_logging_disabled, but never on a configured trail).",
+              "properties": {
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two calls of the sequence.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "gap_seconds"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "service_iam_user",
+            "test_trail",
+            "bucket_policy_update",
+            "root_account_check",
+            "log_delivery_acl"
+          ],
+          "type": "object"
+        },
         "regions": {
           "description": "Regions baseline traffic and resources use.",
           "items": {
@@ -165,7 +814,7 @@
           "type": "array"
         },
         "remediation_role": {
-          "description": "Role the platform's own remediation uses.",
+          "description": "Role the remediation tool under test uses for its own changes (actor_is_platform in the labels).",
           "type": "string"
         },
         "resources": {
@@ -360,6 +1009,30 @@
           },
           "type": "array"
         },
+        "schedule": {
+          "additionalProperties": false,
+          "description": "How planned AWS objects fit into the event count.",
+          "properties": {
+            "counts": {
+              "description": "How many occurrences a planning period gets: exact (the rate, with fractions carried from period to period, so a period gets floor or ceil of the rate) or poisson (a Poisson draw with the rate as mean, as independent events would).",
+              "type": "string"
+            },
+            "max_share": {
+              "description": "Most of the source's slots planned events may take, in [0, 1]. 1 lets planned events take every slot; lower keeps routine traffic on a tiny -n.",
+              "type": "number"
+            },
+            "max_wait_minutes": {
+              "description": "How long a planned sequence waits for a slot before it is dropped, in minutes, > 0. A sequence that has started always finishes.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "max_share",
+            "max_wait_minutes",
+            "counts"
+          ],
+          "type": "object"
+        },
         "sso_permission_sets": {
           "description": "IAM Identity Center permission sets people sign in with.",
           "items": {
@@ -372,6 +1045,13 @@
               "name": {
                 "description": "Permission set name.",
                 "type": "string"
+              },
+              "not_granted": {
+                "description": "Calls of the read catalog (service:Name, as in aws.baseline.reads) the permission set's policy does not grant. A person's read uses a permission set of aws.baseline.permission_sets.reads that grants the call; when none does, the call is denied (with the service's denied error code in aws.baseline.errors.codes).",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               }
             },
             "required": [
@@ -381,6 +1061,197 @@
             "type": "object"
           },
           "type": "array"
+        },
+        "user_agents": {
+          "additionalProperties": false,
+          "description": "The callers' user agents. The service part of an SDK or CLI user agent is added per call.",
+          "properties": {
+            "cli": {
+              "description": "AWS CLI v2 user agent up to its command, which is appended per call (md/command#<command>.<operation>).",
+              "type": "string"
+            },
+            "console": {
+              "description": "Browser user agent of console sessions and sign-ins.",
+              "type": "string"
+            },
+            "sdk_go": {
+              "description": "aws-sdk-go-v2 user agent up to its service part (scripts with an IAM user key, workloads, the platform). Workloads add exec-env/ and every call api/<id>#<version>.",
+              "type": "string"
+            },
+            "sdk_go_modules": {
+              "description": "aws-sdk-go-v2 service modules: for each eventSource service, the api id and module version its user agent names. A service left out gets no api/ part.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "api": {
+                    "description": "The service id the module names in api/<id>, for example cloudwatchlogs for logs.",
+                    "type": "string"
+                  },
+                  "service": {
+                    "description": "The eventSource host prefix, for example ec2 or logs.",
+                    "type": "string"
+                  },
+                  "version": {
+                    "description": "The module version, for example 1.182.0.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "service",
+                  "api",
+                  "version"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "sdk_js": {
+              "description": "AWS SDK for JavaScript v3 user agent up to its service part (the CI credentials step, AssumeRoleWithWebIdentity); aws-sdk-js/<version> also gives the api/<id>#<version> appended per call.",
+              "type": "string"
+            },
+            "terraform": {
+              "description": "What the Terraform AWS provider puts before the aws-sdk-go-v2 user agent (CI deploys).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cli",
+            "sdk_go",
+            "sdk_go_modules",
+            "terraform",
+            "sdk_js",
+            "console"
+          ],
+          "type": "object"
+        },
+        "writes": {
+          "additionalProperties": false,
+          "description": "What a write does to a resource.",
+          "properties": {
+            "iam_role": {
+              "additionalProperties": false,
+              "description": "Writes to a role, relative weights.",
+              "properties": {
+                "attach_policy": {
+                  "description": "AttachRolePolicy of a detached managed policy.",
+                  "type": "number"
+                },
+                "detach_policy": {
+                  "description": "DetachRolePolicy, keeping at least one attached.",
+                  "type": "number"
+                },
+                "inline_policy": {
+                  "description": "PutRolePolicy with a new document.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "attach_policy",
+                "detach_policy",
+                "inline_policy"
+              ],
+              "type": "object"
+            },
+            "instance": {
+              "additionalProperties": false,
+              "description": "Writes to an instance, relative weights.",
+              "properties": {
+                "instance_type": {
+                  "description": "ModifyInstanceAttribute to another instance type.",
+                  "type": "number"
+                },
+                "tags": {
+                  "description": "CreateTags with the deploy's commit.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "tags",
+                "instance_type"
+              ],
+              "type": "object"
+            },
+            "lambda_function": {
+              "additionalProperties": false,
+              "description": "Writes to a Lambda function, relative weights.",
+              "properties": {
+                "code": {
+                  "description": "UpdateFunctionCode with a new package and version.",
+                  "type": "number"
+                },
+                "memory": {
+                  "description": "UpdateFunctionConfiguration of the memory size.",
+                  "type": "number"
+                },
+                "timeout": {
+                  "description": "UpdateFunctionConfiguration of the timeout.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "code",
+                "memory",
+                "timeout"
+              ],
+              "type": "object"
+            },
+            "repeat_identical": {
+              "description": "false: every write moves the resource to a new state (a policy is attached only while detached, a rule opened only while closed), so an identical write never follows itself. true: writes are drawn from the mix regardless of the resource's state.",
+              "type": "boolean"
+            },
+            "s3_bucket": {
+              "additionalProperties": false,
+              "description": "Writes to a bucket, relative weights among those possible in its state.",
+              "properties": {
+                "lifecycle": {
+                  "description": "PutBucketLifecycle with a new expiration.",
+                  "type": "number"
+                },
+                "tagging": {
+                  "description": "PutBucketTagging with the deploy's commit.",
+                  "type": "number"
+                },
+                "versioning": {
+                  "description": "PutBucketVersioning (enable; only while disabled unless repeat_identical).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "versioning",
+                "lifecycle",
+                "tagging"
+              ],
+              "type": "object"
+            },
+            "security_group": {
+              "additionalProperties": false,
+              "description": "Writes to a security group, relative weights.",
+              "properties": {
+                "authorize": {
+                  "description": "AuthorizeSecurityGroupIngress of a closed rule.",
+                  "type": "number"
+                },
+                "revoke": {
+                  "description": "RevokeSecurityGroupIngress of an open rule.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "authorize",
+                "revoke"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "repeat_identical",
+            "s3_bucket",
+            "security_group",
+            "iam_role",
+            "lambda_function",
+            "instance"
+          ],
+          "type": "object"
         }
       },
       "required": [
@@ -392,7 +1263,12 @@
         "remediation_role",
         "iam_users",
         "resources",
-        "baseline"
+        "baseline",
+        "schedule",
+        "events",
+        "writes",
+        "user_agents",
+        "lookalikes"
       ],
       "type": "object"
     },
@@ -478,6 +1354,114 @@
           "description": "Share of events delivered twice, in [0, 1]. --duplicates overrides.",
           "type": "number"
         },
+        "http": {
+          "additionalProperties": false,
+          "description": "Request limits when --out is an http(s):// URL, one block per --http-format. Left out, a block or key takes the built-in default for that format; README, Rate limits, lists the defaults and their sources.",
+          "properties": {
+            "elastic_bulk": {
+              "additionalProperties": false,
+              "description": "Limits for --http-format elastic-bulk (Elasticsearch bulk API).",
+              "properties": {
+                "max_request_bytes": {
+                  "description": "Largest request body in bytes, >= 1; a batch that would grow past it is sent early. --http-max-bytes overrides.",
+                  "type": "integer"
+                },
+                "max_retries": {
+                  "description": "Resends of one request after a network error, 408, 429 or 5xx, in [0, 100]. 0 never retries.",
+                  "type": "integer"
+                },
+                "max_retry_wait_seconds": {
+                  "description": "Most seconds one request waits in total between its retries (Retry-After or backoff), >= 0. A wait that would pass it ends the retries with an error.",
+                  "type": "number"
+                },
+                "requests_per_second": {
+                  "description": "Most requests started per second, retries included, > 0. Requests are spaced evenly. --http-rps overrides.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "raw": {
+              "additionalProperties": false,
+              "description": "Limits for --http-format raw (a generic collector or webhook).",
+              "properties": {
+                "max_request_bytes": {
+                  "description": "Largest request body in bytes, >= 1; a batch that would grow past it is sent early. --http-max-bytes overrides.",
+                  "type": "integer"
+                },
+                "max_retries": {
+                  "description": "Resends of one request after a network error, 408, 429 or 5xx, in [0, 100]. 0 never retries.",
+                  "type": "integer"
+                },
+                "max_retry_wait_seconds": {
+                  "description": "Most seconds one request waits in total between its retries (Retry-After or backoff), >= 0. A wait that would pass it ends the retries with an error.",
+                  "type": "number"
+                },
+                "requests_per_second": {
+                  "description": "Most requests started per second, retries included, > 0. Requests are spaced evenly. --http-rps overrides.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "splunk_hec": {
+              "additionalProperties": false,
+              "description": "Limits and sourcetypes for --http-format splunk-hec (Splunk HTTP Event Collector).",
+              "properties": {
+                "max_request_bytes": {
+                  "description": "Largest request body in bytes, >= 1; a batch that would grow past it is sent early. --http-max-bytes overrides.",
+                  "type": "integer"
+                },
+                "max_retries": {
+                  "description": "Resends of one request after a network error, 408, 429 or 5xx, in [0, 100]. 0 never retries.",
+                  "type": "integer"
+                },
+                "max_retry_wait_seconds": {
+                  "description": "Most seconds one request waits in total between its retries (Retry-After or backoff), >= 0. A wait that would pass it ends the retries with an error.",
+                  "type": "number"
+                },
+                "requests_per_second": {
+                  "description": "Most requests started per second, retries included, > 0. Requests are spaced evenly. --http-rps overrides.",
+                  "type": "number"
+                },
+                "sourcetypes": {
+                  "additionalProperties": false,
+                  "description": "The sourcetype field of each source's HEC events, over the built-in one (the sourcetype the source's Splunk add-on documents)..",
+                  "properties": {
+                    "aws": {
+                      "description": "Sourcetype of aws events. Built-in: aws:cloudtrail (Splunk Add-on for AWS).",
+                      "type": "string"
+                    },
+                    "gcp": {
+                      "description": "Sourcetype of every gcp event. Built-in: google:gcp:pubsub:audit:<type> by the record's audit log (admin_activity, data_access, system_event, policy_denied; Splunk Add-on for Google Cloud Platform).",
+                      "type": "string"
+                    },
+                    "github": {
+                      "description": "Sourcetype of github events. Built-in: github:cloud:audit (Splunk Add-on for GitHub).",
+                      "type": "string"
+                    },
+                    "okta": {
+                      "description": "Sourcetype of okta events. Built-in: OktaIM2:log (Splunk Add-on for Okta Identity Cloud).",
+                      "type": "string"
+                    },
+                    "workspace": {
+                      "description": "Sourcetype of every workspace event. Built-in: gws:reports:<application> by the record's applicationName (Splunk Add-on for Google Workspace).",
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                }
+              },
+              "required": [],
+              "type": "object"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
         "late": {
           "description": "Share of events delivered 1 to 15 minutes late, in [0, 1]. --late overrides.",
           "type": "number"
@@ -505,32 +1489,8 @@
       "properties": {
         "baseline": {
           "additionalProperties": false,
-          "description": "Shares that shape everyday Cloud Audit Logs traffic.",
+          "description": "Routine Cloud Audit Logs traffic.",
           "properties": {
-            "events": {
-              "additionalProperties": false,
-              "description": "What an event is. Shares that must sum to 1.",
-              "properties": {
-                "ci_changes": {
-                  "description": "Planned changes by CI (Terraform through workload identity) to managed resources.",
-                  "type": "number"
-                },
-                "reads": {
-                  "description": "Data access reads.",
-                  "type": "number"
-                },
-                "user_changes": {
-                  "description": "Changes by a person with gcloud to resources not managed in Terraform.",
-                  "type": "number"
-                }
-              },
-              "required": [
-                "reads",
-                "ci_changes",
-                "user_changes"
-              ],
-              "type": "object"
-            },
             "permission_denied": {
               "description": "Share of reads that are denied, in [0, 1].",
               "type": "number"
@@ -541,7 +1501,7 @@
             },
             "readers": {
               "additionalProperties": false,
-              "description": "Who makes a read. Shares that must sum to 1.",
+              "description": "Who makes a read (every routine event is a data access read). Shares that must sum to 1.",
               "properties": {
                 "ci": {
                   "description": "CI through workload identity.",
@@ -562,13 +1522,400 @@
                 "ci"
               ],
               "type": "object"
+            },
+            "reads": {
+              "description": "The read method mix: each method (from the catalog the gcp source knows) and its relative weight.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "call": {
+                    "description": "The call: service:Name for AWS (ec2:DescribeInstances), the method name for GCP.",
+                    "type": "string"
+                  },
+                  "weight": {
+                    "description": "Relative weight, >= 0.",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "call",
+                  "weight"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "receive_lag_seconds": {
+              "additionalProperties": false,
+              "description": "Seconds from an entry's timestamp to its receiveTimestamp (Cloud Logging's ingestion lag), for every gcp record.",
+              "properties": {
+                "max": {
+                  "description": "Greatest value, >= min.",
+                  "type": "number"
+                },
+                "min": {
+                  "description": "Least value, >= 0.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
             }
           },
           "required": [
             "prod_share",
-            "events",
             "readers",
-            "permission_denied"
+            "permission_denied",
+            "receive_lag_seconds",
+            "reads"
+          ],
+          "type": "object"
+        },
+        "events": {
+          "additionalProperties": false,
+          "description": "Planned GCP objects; they follow the clock, not -n.",
+          "properties": {
+            "deploy": {
+              "additionalProperties": false,
+              "description": "terraform apply by CI through workload identity, per CI repository: one write per changed resource.",
+              "properties": {
+                "first_call_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from the OIDC session to the first call (aws only; required there). A GCP deploy's first write is its start.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two calls of the deploy.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "resource_kinds": {
+                  "description": "Terraform kinds a deploy changes (aws only; trails are left out by default because changing the org trail is the cloudtrail_logging_disabled scenario). GCP deploys change every managed kind.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "resources": {
+                  "additionalProperties": false,
+                  "description": "Resources one deploy changes, drawn uniformly in [min, max], 1 to 50; capped by the resources the repository owns.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "integer"
+                    },
+                    "min": {
+                      "description": "Least value, >= 1.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "session_minutes": {
+                  "description": "How long the deploy's session lives, in minutes, 15 to 720 (aws only): CI reads happen inside it.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "resources",
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
+            "hand_change": {
+              "additionalProperties": false,
+              "description": "A person changing a resource with gcloud, per active person.",
+              "properties": {
+                "look_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between the read and the write (aws only; required there). A gcp hand change is a single write.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "resource_kinds": {
+                  "description": "Kinds people change by hand. aws: aws_iam_role is left out by default (people do not change roles by hand; the only unmanaged role is break-glass, and touching it is the break_glass_used scenario). gcp: left out, every kind.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "terraform_managed_share": {
+                  "description": "Share of hand changes made to a resource Terraform manages (drift), in [0, 1]; the rest touch resources not in Terraform.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "terraform_managed_share"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "deploy",
+            "hand_change"
+          ],
+          "type": "object"
+        },
+        "gcloud_commands": {
+          "description": "The gcloud command a person runs for each method they call from gcloud. It is the command/<command> part of the gcloud user agent (requestMetadata.callerSuppliedUserAgent). Every method the gcp source lets a person call from gcloud needs an entry.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "command": {
+                "description": "The gcloud command in the dotted form gcloud writes into its user agent, for example gcloud.compute.instances.list.",
+                "type": "string"
+              },
+              "method": {
+                "description": "protoPayload.methodName, as the gcp source writes it.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "method",
+              "command"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "lookalikes": {
+          "additionalProperties": false,
+          "description": "Benign, unlabelled sequences that resemble planted attacks; they follow the clock.",
+          "properties": {
+            "bucket_group_grant": {
+              "additionalProperties": false,
+              "description": "Terraform in CI grants a team's Google group read access to a managed bucket (storage.setIamPermissions adding group:<team>@<domain>). The planted gcs_bucket_made_public adds allUsers from the console.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "debug_sink": {
+              "additionalProperties": false,
+              "description": "An engineer creates a temporary log sink (debug-<hex>) to debug an export, and deletes it again (DeleteSink on a sink that is not a configured log_sinks entry; the planted gcp_logging_sink_deleted deletes the configured export sink).",
+              "properties": {
+                "keep_minutes": {
+                  "additionalProperties": false,
+                  "description": "Minutes from creating the sink to deleting it.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "keep_minutes"
+              ],
+              "type": "object"
+            },
+            "internal_firewall": {
+              "additionalProperties": false,
+              "description": "Terraform in CI creates a firewall rule (v1.compute.firewalls.insert) open to internal ranges or Google's health check ranges on a service port. The planted gcp_firewall_open_to_world opens SSH and RDP to 0.0.0.0/0.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "sa_key_rotation": {
+              "additionalProperties": false,
+              "description": "A scheduled key-rotation job, running as its own service account, mints a new key for a service account an outside integration needs a key for, then deletes the old key (CreateServiceAccountKey by a service account; the planted gcp_service_account_key_created is a person).",
+              "properties": {
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from creating the new key to deleting the old one.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "rotator": {
+                  "description": "Name of the service account the rotation job runs as (the part before @<project>.iam.gserviceaccount.com).",
+                  "type": "string"
+                },
+                "service_account": {
+                  "description": "The prod service account whose key is rotated: a service_accounts entry of the prod project.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "rotator",
+                "service_account",
+                "gap_seconds"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "internal_firewall",
+            "debug_sink",
+            "sa_key_rotation",
+            "bucket_group_grant"
           ],
           "type": "object"
         },
@@ -743,9 +2090,47 @@
           },
           "type": "array"
         },
+        "schedule": {
+          "additionalProperties": false,
+          "description": "How planned GCP objects fit into the event count.",
+          "properties": {
+            "counts": {
+              "description": "How many occurrences a planning period gets: exact (the rate, with fractions carried from period to period, so a period gets floor or ceil of the rate) or poisson (a Poisson draw with the rate as mean, as independent events would).",
+              "type": "string"
+            },
+            "max_share": {
+              "description": "Most of the source's slots planned events may take, in [0, 1]. 1 lets planned events take every slot; lower keeps routine traffic on a tiny -n.",
+              "type": "number"
+            },
+            "max_wait_minutes": {
+              "description": "How long a planned sequence waits for a slot before it is dropped, in minutes, > 0. A sequence that has started always finishes.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "max_share",
+            "max_wait_minutes",
+            "counts"
+          ],
+          "type": "object"
+        },
         "workload_identity_pool": {
           "description": "Workload identity pool CI federates through.",
           "type": "string"
+        },
+        "writes": {
+          "additionalProperties": false,
+          "description": "What a write does to a resource.",
+          "properties": {
+            "repeat_identical": {
+              "description": "false: a firewall or sink write always changes the rule or filter, so an identical request never follows itself. true: the new value may equal the current one.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "repeat_identical"
+          ],
+          "type": "object"
         }
       },
       "required": [
@@ -753,7 +2138,12 @@
         "regions",
         "workload_identity_pool",
         "resources",
-        "baseline"
+        "baseline",
+        "schedule",
+        "events",
+        "writes",
+        "lookalikes",
+        "gcloud_commands"
       ],
       "type": "object"
     },
@@ -763,75 +2153,449 @@
       "properties": {
         "baseline": {
           "additionalProperties": false,
-          "description": "Shares that shape everyday audit log traffic.",
+          "description": "Routine audit log traffic: pull request work and CI runs.",
           "properties": {
             "actions": {
               "additionalProperties": false,
-              "description": "Which everyday action. Shares that must sum to 1.",
+              "description": "Which routine action a person takes. Shares that must sum to 1.",
               "properties": {
-                "org_invite_member": {
-                  "description": "org.invite_member.",
+                "pull_request_close": {
+                  "description": "pull_request.close (closed without merging).",
                   "type": "number"
                 },
-                "repo_add_member": {
-                  "description": "repo.add_member.",
+                "pull_request_create": {
+                  "description": "pull_request.create.",
                   "type": "number"
                 },
-                "repo_create": {
-                  "description": "repo.create.",
+                "pull_request_merge": {
+                  "description": "pull_request.merge.",
                   "type": "number"
                 },
-                "team_add_member": {
-                  "description": "team.add_member.",
-                  "type": "number"
-                },
-                "team_create": {
-                  "description": "team.create.",
-                  "type": "number"
-                },
-                "token_requests": {
-                  "description": "personal_access_token.request_created.",
+                "reviews": {
+                  "description": "pull_request_review.submit.",
                   "type": "number"
                 }
               },
               "required": [
-                "team_add_member",
-                "repo_add_member",
-                "org_invite_member",
-                "repo_create",
-                "team_create",
-                "token_requests"
+                "pull_request_create",
+                "pull_request_merge",
+                "pull_request_close",
+                "reviews"
               ],
               "type": "object"
             },
             "actors": {
               "additionalProperties": false,
-              "description": "Who acts. Shares that must sum to 1.",
+              "description": "Who acts in routine traffic. Shares that must sum to 1.",
               "properties": {
                 "ci": {
-                  "description": "github-actions[bot] in a repository.",
+                  "description": "github-actions[bot] finishing a workflow run (workflows.completed_workflow_run).",
                   "type": "number"
                 },
                 "people": {
-                  "description": "People of the company.",
-                  "type": "number"
-                },
-                "platform": {
-                  "description": "The platform's own remediation app.",
+                  "description": "People of the company, taking one of the actions below.",
                   "type": "number"
                 }
               },
               "required": [
                 "people",
-                "ci",
-                "platform"
+                "ci"
+              ],
+              "type": "object"
+            },
+            "workflow_failures": {
+              "description": "Share of workflow runs that conclude in failure, in [0, 1].",
+              "type": "number"
+            },
+            "workflow_pull_requests": {
+              "description": "Share of workflow runs triggered by a pull request (the rest by a push to main), in [0, 1].",
+              "type": "number"
+            }
+          },
+          "required": [
+            "actors",
+            "actions",
+            "workflow_failures",
+            "workflow_pull_requests"
+          ],
+          "type": "object"
+        },
+        "business": {
+          "additionalProperties": false,
+          "description": "The enterprise account that owns the organization (GitHub Enterprise Cloud). Every audit-log entry then carries business and business_id; left out, the organization belongs to no enterprise and entries carry neither.",
+          "properties": {
+            "id": {
+              "description": "The enterprise's numeric id (business_id).",
+              "type": "string"
+            },
+            "name": {
+              "description": "The enterprise slug, as audit-log entries carry it in business.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "id"
+          ],
+          "type": "object"
+        },
+        "events": {
+          "additionalProperties": false,
+          "description": "Planned changes to the organization; they follow the clock, not -n.",
+          "properties": {
+            "branch_protection_update": {
+              "additionalProperties": false,
+              "description": "The remediation tool's GitHub app re-applying branch protection (protected_branch.update).",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "org_invite_member": {
+              "additionalProperties": false,
+              "description": "org.invite_member by an owner, then team.add_member once the invitee accepts.",
+              "properties": {
+                "accept_hours": {
+                  "additionalProperties": false,
+                  "description": "Hours from the invitation to the team.add_member after the invitee accepts.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "accept_hours"
+              ],
+              "type": "object"
+            },
+            "repo_add_member": {
+              "additionalProperties": false,
+              "description": "repo.add_member by an owner.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "repo_add_topic": {
+              "additionalProperties": false,
+              "description": "repo.add_topic by a person.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "repo_create": {
+              "additionalProperties": false,
+              "description": "repo.create (private) by a person.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "repo_remove_topic": {
+              "additionalProperties": false,
+              "description": "repo.remove_topic by a person.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "team_add_member": {
+              "additionalProperties": false,
+              "description": "team.add_member by an owner.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "team_remove_member": {
+              "additionalProperties": false,
+              "description": "team.remove_member by an owner.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "token_request": {
+              "additionalProperties": false,
+              "description": "personal_access_token.request_created by a person, then access_granted by an owner.",
+              "properties": {
+                "approve_minutes": {
+                  "additionalProperties": false,
+                  "description": "Minutes from the request to the owner's approval.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "approve_minutes"
               ],
               "type": "object"
             }
           },
           "required": [
-            "actors",
-            "actions"
+            "org_invite_member",
+            "team_add_member",
+            "team_remove_member",
+            "repo_add_member",
+            "repo_create",
+            "repo_add_topic",
+            "repo_remove_topic",
+            "token_request",
+            "branch_protection_update"
+          ],
+          "type": "object"
+        },
+        "lookalikes": {
+          "additionalProperties": false,
+          "description": "Benign, unlabelled entries that resemble planted attacks; they follow the clock.",
+          "properties": {
+            "archived_repo_delete": {
+              "additionalProperties": false,
+              "description": "An owner deletes an archived repository (repo.destroy by an active person; the planted github_offboarded_repo_destroyed is an offboarded person's account).",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "internal_oauth_app": {
+              "additionalProperties": false,
+              "description": "An owner (github.owner_teams) registers an OAuth app for an internal tool's sign-in. The record has the planted github_oauth_app_created's shape (a registration names no scopes); the planted one is registered by a member outside the owner teams.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "release_branch_unprotect": {
+              "additionalProperties": false,
+              "description": "An owner removes branch protection from a retired release/<version> branch (protected_branch.destroy on a branch that is not main, which the planted github_protected_branch_destroyed hits).",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            }
+          },
+          "required": [
+            "internal_oauth_app",
+            "release_branch_unprotect",
+            "archived_repo_delete"
           ],
           "type": "object"
         },
@@ -839,24 +2603,59 @@
           "description": "The GitHub organization.",
           "type": "string"
         },
+        "owner_teams": {
+          "description": "Teams whose active people are organization owners (invitations, membership changes, token approvals).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "repos": {
           "description": "Repository names besides the ci_repos ones.",
           "items": {
             "type": "string"
           },
           "type": "array"
+        },
+        "schedule": {
+          "additionalProperties": false,
+          "description": "How planned GitHub objects fit into the event count.",
+          "properties": {
+            "counts": {
+              "description": "How many occurrences a planning period gets: exact (the rate, with fractions carried from period to period, so a period gets floor or ceil of the rate) or poisson (a Poisson draw with the rate as mean, as independent events would).",
+              "type": "string"
+            },
+            "max_share": {
+              "description": "Most of the source's slots planned events may take, in [0, 1]. 1 lets planned events take every slot; lower keeps routine traffic on a tiny -n.",
+              "type": "number"
+            },
+            "max_wait_minutes": {
+              "description": "How long a planned sequence waits for a slot before it is dropped, in minutes, > 0. A sequence that has started always finishes.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "max_share",
+            "max_wait_minutes",
+            "counts"
+          ],
+          "type": "object"
         }
       },
       "required": [
         "org",
         "repos",
-        "baseline"
+        "owner_teams",
+        "baseline",
+        "schedule",
+        "events",
+        "lookalikes"
       ],
       "type": "object"
     },
     "identities": {
       "additionalProperties": false,
-      "description": "How stable the addresses of baseline traffic are; scenario events always use fresh ones.",
+      "description": "How stable the addresses of baseline traffic are, and the benign days that look unusual (VPN, carrier, business trips); scenario events always use fresh addresses.",
       "properties": {
         "ips_per_iam_user": {
           "description": "Addresses in networks.servers each long-lived IAM user calls from, 1 to 16.",
@@ -865,11 +2664,71 @@
         "ips_per_person": {
           "description": "Addresses in networks.people each person uses (home, office, phone), 1 to 16. A person uses one of them per UTC day, the same one in every source.",
           "type": "integer"
+        },
+        "proxy_isp_days": {
+          "description": "Share of person-days on the mobile carrier (networks.carrier, network_owners.carrier), from the person's home city, in [0, 1].",
+          "type": "number"
+        },
+        "travel": {
+          "additionalProperties": false,
+          "description": "Business trips: a traveller works from another configured location for a few days.",
+          "properties": {
+            "max_speed_kmh": {
+              "description": "Travel speed in km/h, > 0 (an airliner cruises at about 800). A one-way trip takes min_gap_hours plus distance over this speed, during which the traveller makes no calls.",
+              "type": "number"
+            },
+            "min_gap_hours": {
+              "description": "Hours a one-way trip takes besides the flight (door to door), >= 0.",
+              "type": "number"
+            },
+            "stay_days": {
+              "additionalProperties": false,
+              "description": "Days a traveller works from the destination, > 0. A trip lies inside one week, so min_gap and transit both ways plus the stay must fit in 7 days.",
+              "properties": {
+                "max": {
+                  "description": "Greatest value, >= min.",
+                  "type": "number"
+                },
+                "min": {
+                  "description": "Least value, >= 0.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
+            },
+            "trips_per_week": {
+              "description": "Business trips starting per week, >= 0. A person makes at most one trip at a time, so a week has at most one trip per active person.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "trips_per_week",
+            "stay_days",
+            "max_speed_kmh",
+            "min_gap_hours"
+          ],
+          "type": "object"
+        },
+        "vpn_days": {
+          "description": "Share of person-days spent on the corporate VPN, in [0, 1]. That day the person's address is one of vpn_egress_ips addresses in networks.vpn, in every source, and Okta reports network_owners.vpn.",
+          "type": "number"
+        },
+        "vpn_egress_ips": {
+          "description": "Egress addresses the corporate VPN has in networks.vpn, 1 to 16. Everyone on the VPN shares them.",
+          "type": "integer"
         }
       },
       "required": [
         "ips_per_person",
-        "ips_per_iam_user"
+        "ips_per_iam_user",
+        "vpn_days",
+        "vpn_egress_ips",
+        "proxy_isp_days",
+        "travel"
       ],
       "type": "object"
     },
@@ -880,6 +2739,10 @@
         "properties": {
           "country": {
             "description": "Country.",
+            "type": "string"
+          },
+          "country_code": {
+            "description": "ISO 3166-1 alpha-2 code of the country, for example DE. GitHub audit-log entries of people at this location carry it as actor_location.country_code; left out, they carry no actor_location.",
             "type": "string"
           },
           "lat": {
@@ -948,10 +2811,233 @@
       "required": [],
       "type": "object"
     },
+    "network_owners": {
+      "additionalProperties": false,
+      "description": "What IP intelligence (Okta securityContext) reports about each network: AS number, owner and whether it is a proxy.",
+      "properties": {
+        "carrier": {
+          "additionalProperties": false,
+          "description": "Owner of networks.carrier: a mobile carrier.",
+          "properties": {
+            "asn": {
+              "description": "Autonomous system number. Synthetic values are in the RFC 5398 documentation range 64496 to 64511.",
+              "type": "integer"
+            },
+            "asns": {
+              "description": "How many consecutive numbers from asn the network spreads over (residential ISPs: several), >= 1.",
+              "type": "integer"
+            },
+            "domain": {
+              "description": "Owner domain.",
+              "type": "string"
+            },
+            "org": {
+              "description": "Owner name reported as asOrg and isp.",
+              "type": "string"
+            },
+            "proxy": {
+              "description": "IP reputation flags the network as a proxy (isProxy).",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "asn",
+            "asns",
+            "org",
+            "domain",
+            "proxy"
+          ],
+          "type": "object"
+        },
+        "far_away": {
+          "additionalProperties": false,
+          "description": "Owner of networks.far_away: hosting providers and anonymizing proxies.",
+          "properties": {
+            "asn": {
+              "description": "Autonomous system number. Synthetic values are in the RFC 5398 documentation range 64496 to 64511.",
+              "type": "integer"
+            },
+            "asns": {
+              "description": "How many consecutive numbers from asn the network spreads over (residential ISPs: several), >= 1.",
+              "type": "integer"
+            },
+            "domain": {
+              "description": "Owner domain.",
+              "type": "string"
+            },
+            "org": {
+              "description": "Owner name reported as asOrg and isp.",
+              "type": "string"
+            },
+            "proxy": {
+              "description": "IP reputation flags the network as a proxy (isProxy).",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "asn",
+            "asns",
+            "org",
+            "domain",
+            "proxy"
+          ],
+          "type": "object"
+        },
+        "hotels": {
+          "additionalProperties": false,
+          "description": "Owner of networks.hotels: hotel and conference networks on business trips.",
+          "properties": {
+            "asn": {
+              "description": "Autonomous system number. Synthetic values are in the RFC 5398 documentation range 64496 to 64511.",
+              "type": "integer"
+            },
+            "asns": {
+              "description": "How many consecutive numbers from asn the network spreads over (residential ISPs: several), >= 1.",
+              "type": "integer"
+            },
+            "domain": {
+              "description": "Owner domain.",
+              "type": "string"
+            },
+            "org": {
+              "description": "Owner name reported as asOrg and isp.",
+              "type": "string"
+            },
+            "proxy": {
+              "description": "IP reputation flags the network as a proxy (isProxy).",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "asn",
+            "asns",
+            "org",
+            "domain",
+            "proxy"
+          ],
+          "type": "object"
+        },
+        "people": {
+          "additionalProperties": false,
+          "description": "Owner of networks.people: home and office broadband.",
+          "properties": {
+            "asn": {
+              "description": "Autonomous system number. Synthetic values are in the RFC 5398 documentation range 64496 to 64511.",
+              "type": "integer"
+            },
+            "asns": {
+              "description": "How many consecutive numbers from asn the network spreads over (residential ISPs: several), >= 1.",
+              "type": "integer"
+            },
+            "domain": {
+              "description": "Owner domain.",
+              "type": "string"
+            },
+            "org": {
+              "description": "Owner name reported as asOrg and isp.",
+              "type": "string"
+            },
+            "proxy": {
+              "description": "IP reputation flags the network as a proxy (isProxy).",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "asn",
+            "asns",
+            "org",
+            "domain",
+            "proxy"
+          ],
+          "type": "object"
+        },
+        "unfamiliar": {
+          "additionalProperties": false,
+          "description": "Owner of networks.unfamiliar: a residential network nobody at the company uses.",
+          "properties": {
+            "asn": {
+              "description": "Autonomous system number. Synthetic values are in the RFC 5398 documentation range 64496 to 64511.",
+              "type": "integer"
+            },
+            "asns": {
+              "description": "How many consecutive numbers from asn the network spreads over (residential ISPs: several), >= 1.",
+              "type": "integer"
+            },
+            "domain": {
+              "description": "Owner domain.",
+              "type": "string"
+            },
+            "org": {
+              "description": "Owner name reported as asOrg and isp.",
+              "type": "string"
+            },
+            "proxy": {
+              "description": "IP reputation flags the network as a proxy (isProxy).",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "asn",
+            "asns",
+            "org",
+            "domain",
+            "proxy"
+          ],
+          "type": "object"
+        },
+        "vpn": {
+          "additionalProperties": false,
+          "description": "Owner of networks.vpn: the company's own VPN egress.",
+          "properties": {
+            "asn": {
+              "description": "Autonomous system number. Synthetic values are in the RFC 5398 documentation range 64496 to 64511.",
+              "type": "integer"
+            },
+            "asns": {
+              "description": "How many consecutive numbers from asn the network spreads over (residential ISPs: several), >= 1.",
+              "type": "integer"
+            },
+            "domain": {
+              "description": "Owner domain.",
+              "type": "string"
+            },
+            "org": {
+              "description": "Owner name reported as asOrg and isp.",
+              "type": "string"
+            },
+            "proxy": {
+              "description": "IP reputation flags the network as a proxy (isProxy).",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "asn",
+            "asns",
+            "org",
+            "domain",
+            "proxy"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "people",
+        "vpn",
+        "carrier",
+        "hotels",
+        "far_away",
+        "unfamiliar"
+      ],
+      "type": "object"
+    },
     "networks": {
       "additionalProperties": false,
       "description": "Address ranges events come from (IPv4 CIDR, /30 or larger).",
       "properties": {
+        "carrier": {
+          "description": "The mobile carrier employees sometimes work from.",
+          "type": "string"
+        },
         "ci": {
           "description": "CI runners (GitHub Actions).",
           "type": "string"
@@ -960,12 +3046,16 @@
           "description": "Sign-ins from another continent or an unknown network.",
           "type": "string"
         },
+        "hotels": {
+          "description": "Hotel and conference networks on business trips.",
+          "type": "string"
+        },
         "people": {
-          "description": "Employees: office, home and VPN.",
+          "description": "Employees' home and office broadband.",
           "type": "string"
         },
         "platform": {
-          "description": "The Simplified Security platform's own remediation calls.",
+          "description": "Calls made by the remediation tool under test (your own security automation, for example an auto-remediation role): actor_is_platform in the labels.",
           "type": "string"
         },
         "servers": {
@@ -975,10 +3065,17 @@
         "unfamiliar": {
           "description": "An unfamiliar network a person signs in from after an MFA reset.",
           "type": "string"
+        },
+        "vpn": {
+          "description": "The corporate VPN's egress addresses.",
+          "type": "string"
         }
       },
       "required": [
         "people",
+        "vpn",
+        "carrier",
+        "hotels",
         "servers",
         "ci",
         "platform",
@@ -991,24 +3088,35 @@
       "additionalProperties": false,
       "description": "Okta System Log. Left out, the okta source is unavailable.",
       "properties": {
+        "admin_teams": {
+          "description": "Teams whose active people administer the org (deactivations, MFA resets, role grants).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "baseline": {
           "additionalProperties": false,
-          "description": "Shares that shape everyday System Log traffic.",
+          "description": "Routine System Log traffic.",
           "properties": {
             "events": {
               "additionalProperties": false,
-              "description": "What an event is. Shares that must sum to 1.",
+              "description": "What a routine event is. Shares that must sum to 1.",
               "properties": {
                 "app_sso": {
                   "description": "Single sign-on into an application (user.authentication.sso).",
                   "type": "number"
                 },
                 "failed_sign_ins": {
-                  "description": "Sign-ins that fail with invalid credentials.",
+                  "description": "Sign-ins by employees that fail with invalid credentials (a mistyped password), from where they work.",
                   "type": "number"
                 },
                 "oauth_tokens": {
                   "description": "OAuth 2 token grants (app.oauth2.token.grant.*).",
+                  "type": "number"
+                },
+                "outside_failed_sign_ins": {
+                  "description": "Failed sign-ins for employees' addresses from outside the company's networks (outside_networks): the credential stuffing and password spraying noise an internet-facing org receives. Unlabelled background, attributed to nobody.",
                   "type": "number"
                 },
                 "policy_evaluations": {
@@ -1027,6 +3135,7 @@
               "required": [
                 "sign_ins",
                 "failed_sign_ins",
+                "outside_failed_sign_ins",
                 "app_sso",
                 "oauth_tokens",
                 "policy_evaluations",
@@ -1037,11 +3146,49 @@
             "mfa_challenge": {
               "description": "Share of sign-on policy evaluations that ask for a second factor again, from the usual place and device, in [0, 1].",
               "type": "number"
+            },
+            "outside_networks": {
+              "additionalProperties": false,
+              "description": "Networks the outside failed sign-ins (events.outside_failed_sign_ins) come from, relative weights.",
+              "properties": {
+                "carrier": {
+                  "description": "networks.carrier: the mobile carrier some employees use.",
+                  "type": "number"
+                },
+                "far_away": {
+                  "description": "networks.far_away: hosting providers and anonymizing proxies.",
+                  "type": "number"
+                },
+                "hotels": {
+                  "description": "networks.hotels: hotel networks travellers use.",
+                  "type": "number"
+                },
+                "people": {
+                  "description": "networks.people: the ranges employees' home and office broadband uses.",
+                  "type": "number"
+                },
+                "unfamiliar": {
+                  "description": "networks.unfamiliar: a residential network nobody at the company uses.",
+                  "type": "number"
+                },
+                "vpn": {
+                  "description": "networks.vpn: the company's VPN egress.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "refresh_tokens": {
+              "description": "Share of OAuth 2 token grants that are refresh_token grants (the rest are access_token), in [0, 1].",
+              "type": "number"
             }
           },
           "required": [
             "events",
-            "mfa_challenge"
+            "mfa_challenge",
+            "refresh_tokens",
+            "outside_networks"
           ],
           "type": "object"
         },
@@ -1052,6 +3199,229 @@
           },
           "type": "array"
         },
+        "lookalikes": {
+          "additionalProperties": false,
+          "description": "Benign, unlabelled sequences that resemble planted attacks; they follow the clock. VPN, carrier and travel sign-ins come from identities.",
+          "properties": {
+            "helpdesk_mfa_reset": {
+              "additionalProperties": false,
+              "description": "An admin resets a person's factors for a ticket, and the person re-enrols minutes later from their usual address and managed device, then signs in (the planted okta_mfa_factor_reset re-enrols from an unfamiliar network on an unmanaged device).",
+              "properties": {
+                "enrol_after_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from the reset to the re-enrolment.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "sign_in_after_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from the re-enrolment to the sign-in.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "enrol_after_seconds",
+                "sign_in_after_seconds"
+              ],
+              "type": "object"
+            },
+            "mistyped_password": {
+              "additionalProperties": false,
+              "description": "Failed sign-ins, then a success, all from the person's usual address and session.",
+              "properties": {
+                "failures": {
+                  "additionalProperties": false,
+                  "description": "Failed attempts before the success, drawn uniformly in [min, max], 1 to 20.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "integer"
+                    },
+                    "min": {
+                      "description": "Least value, >= 1.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two attempts.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "failures",
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
+            "temporary_admin_grant": {
+              "additionalProperties": false,
+              "description": "An admin grants a person the Read-only Administrator role for an audit or a support task and revokes it hours later (user.account.privilege.grant, then user.account.privilege.revoke; the planted okta_admin_role_granted grants Super Administrator).",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "revoke_after_hours": {
+                  "additionalProperties": false,
+                  "description": "Hours from the grant to the revocation.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "revoke_after_hours"
+              ],
+              "type": "object"
+            },
+            "test_account_cleanup": {
+              "additionalProperties": false,
+              "description": "The end-to-end test suite's API service app deactivates a temporary test account it created for a sign-in test (user.lifecycle.deactivate of an account that is no configured person; the planted okta_user_deactivated deactivates an offboarded person).",
+              "properties": {
+                "app": {
+                  "description": "Display name of the API service app the end-to-end test suite cleans up with (the actor, type PublicClientApp).",
+                  "type": "string"
+                },
+                "login_prefix": {
+                  "description": "Start of the test accounts' logins; the account is <prefix><hex>@e2e.<company domain>. It must not be the start of a configured person's handle.",
+                  "type": "string"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "login_prefix",
+                "app"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "helpdesk_mfa_reset",
+            "mistyped_password",
+            "temporary_admin_grant",
+            "test_account_cleanup"
+          ],
+          "type": "object"
+        },
         "min_travel_km": {
           "description": "Least great-circle distance, in km, between a person's home and an impossible-travel sign-in.",
           "type": "number"
@@ -1059,13 +3429,40 @@
         "org": {
           "description": "The Okta org host name.",
           "type": "string"
+        },
+        "schedule": {
+          "additionalProperties": false,
+          "description": "How planned Okta sequences fit into the event count.",
+          "properties": {
+            "counts": {
+              "description": "How many occurrences a planning period gets: exact (the rate, with fractions carried from period to period, so a period gets floor or ceil of the rate) or poisson (a Poisson draw with the rate as mean, as independent events would).",
+              "type": "string"
+            },
+            "max_share": {
+              "description": "Most of the source's slots planned events may take, in [0, 1]. 1 lets planned events take every slot; lower keeps routine traffic on a tiny -n.",
+              "type": "number"
+            },
+            "max_wait_minutes": {
+              "description": "How long a planned sequence waits for a slot before it is dropped, in minutes, > 0. A sequence that has started always finishes.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "max_share",
+            "max_wait_minutes",
+            "counts"
+          ],
+          "type": "object"
         }
       },
       "required": [
         "org",
         "far_locations",
         "min_travel_km",
-        "baseline"
+        "admin_teams",
+        "baseline",
+        "schedule",
+        "lookalikes"
       ],
       "type": "object"
     },
@@ -1105,6 +3502,10 @@
       },
       "type": "array"
     },
+    "update_check": {
+      "description": "Whether release builds check for a newer simple-events on each run (one request that sends only the version and OS/arch; see Network use in the README). Default true; false turns the check off for runs that use this file. SIMPLE_EVENTS_NO_UPDATE_CHECK=1 turns it off for every run.",
+      "type": "boolean"
+    },
     "version": {
       "description": "Format version of this file. Only 1 exists.",
       "type": "integer"
@@ -1113,43 +3514,297 @@
       "additionalProperties": false,
       "description": "Google Workspace audit. Left out, the workspace source is unavailable.",
       "properties": {
+        "admin_teams": {
+          "description": "Teams whose active people make admin console changes.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "baseline": {
           "additionalProperties": false,
-          "description": "Shares that shape everyday Workspace audit traffic.",
+          "description": "Routine Workspace audit traffic.",
           "properties": {
-            "events": {
+            "flagged_reauth": {
+              "description": "Share of routine reauth sign-ins Google flags is_suspicious, in [0, 1]. Real tenants see some; it keeps is_suspicious alone from separating the planted workspace_suspicious_login.",
+              "type": "number"
+            },
+            "login_types": {
               "additionalProperties": false,
-              "description": "What an event is. Shares that must sum to 1.",
+              "description": "login_type of a routine sign-in. Shares that must sum to 1.",
               "properties": {
-                "admin_changes": {
-                  "description": "Routine admin console changes by the security team.",
+                "google_password": {
+                  "description": "A password sign-in.",
                   "type": "number"
                 },
-                "logins": {
-                  "description": "Successful sign-ins by people.",
+                "reauth": {
+                  "description": "A re-authentication of an existing session.",
                   "type": "number"
                 }
               },
               "required": [
-                "logins",
-                "admin_changes"
+                "google_password",
+                "reauth"
+              ],
+              "type": "object"
+            },
+            "two_step": {
+              "additionalProperties": false,
+              "description": "2-Step Verification on password sign-ins (login_type google_password): who is enrolled, and the second step they use.",
+              "properties": {
+                "enrolled": {
+                  "description": "Share of people enrolled in 2-Step Verification, in [0, 1]. Each person is enrolled or not for the whole run; an enrolled person's password sign-in lists password and their second step in login_challenge_method.",
+                  "type": "number"
+                },
+                "methods": {
+                  "additionalProperties": false,
+                  "description": "The second step an enrolled person uses (one per person), as login_challenge_method values of the Reports API login activity. Relative weights.",
+                  "properties": {
+                    "google_authenticator": {
+                      "description": "A code from an authenticator app.",
+                      "type": "number"
+                    },
+                    "google_prompt": {
+                      "description": "A Google prompt on the person's phone.",
+                      "type": "number"
+                    },
+                    "idv_preregistered_phone": {
+                      "description": "A code sent to the preregistered phone.",
+                      "type": "number"
+                    },
+                    "security_key": {
+                      "description": "A security key.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "google_prompt",
+                    "google_authenticator",
+                    "security_key",
+                    "idv_preregistered_phone"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "enrolled",
+                "methods"
               ],
               "type": "object"
             }
           },
           "required": [
-            "events"
+            "login_types",
+            "flagged_reauth",
+            "two_step"
           ],
           "type": "object"
         },
         "customer_id": {
           "description": "The Workspace customer id carried in every record.",
           "type": "string"
+        },
+        "events": {
+          "additionalProperties": false,
+          "description": "Planned admin console changes; they follow the clock, not -n.",
+          "properties": {
+            "admin": {
+              "additionalProperties": false,
+              "description": "Routine admin console changes by an admin (admin_teams).",
+              "properties": {
+                "change_application_setting": {
+                  "additionalProperties": false,
+                  "description": "CHANGE_APPLICATION_SETTING.",
+                  "properties": {
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "create_group": {
+                  "additionalProperties": false,
+                  "description": "CREATE_GROUP.",
+                  "properties": {
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "rename_user": {
+                  "additionalProperties": false,
+                  "description": "RENAME_USER.",
+                  "properties": {
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "change_application_setting",
+                "rename_user",
+                "create_group"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "admin"
+          ],
+          "type": "object"
+        },
+        "lookalikes": {
+          "additionalProperties": false,
+          "description": "Benign, unlabelled sequences that resemble planted attacks; they follow the clock.",
+          "properties": {
+            "mistyped_password": {
+              "additionalProperties": false,
+              "description": "login_failure, then login_success from the same usual address (the planted workspace_suspicious_login succeeds from a new address).",
+              "properties": {
+                "failures": {
+                  "additionalProperties": false,
+                  "description": "Failed attempts before the success, drawn uniformly in [min, max], 1 to 20.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "integer"
+                    },
+                    "min": {
+                      "description": "Least value, >= 1.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two attempts.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "failures",
+                "gap_seconds"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "mistyped_password"
+          ],
+          "type": "object"
+        },
+        "schedule": {
+          "additionalProperties": false,
+          "description": "How planned Workspace objects fit into the event count.",
+          "properties": {
+            "counts": {
+              "description": "How many occurrences a planning period gets: exact (the rate, with fractions carried from period to period, so a period gets floor or ceil of the rate) or poisson (a Poisson draw with the rate as mean, as independent events would).",
+              "type": "string"
+            },
+            "max_share": {
+              "description": "Most of the source's slots planned events may take, in [0, 1]. 1 lets planned events take every slot; lower keeps routine traffic on a tiny -n.",
+              "type": "number"
+            },
+            "max_wait_minutes": {
+              "description": "How long a planned sequence waits for a slot before it is dropped, in minutes, > 0. A sequence that has started always finishes.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "max_share",
+            "max_wait_minutes",
+            "counts"
+          ],
+          "type": "object"
         }
       },
       "required": [
         "customer_id",
-        "baseline"
+        "admin_teams",
+        "baseline",
+        "schedule",
+        "events",
+        "lookalikes"
       ],
       "type": "object"
     }
@@ -1161,6 +3816,8 @@
     "networks",
     "locations",
     "ci_repos",
+    "network_owners",
+    "attackers",
     "identities",
     "mix",
     "delivery"

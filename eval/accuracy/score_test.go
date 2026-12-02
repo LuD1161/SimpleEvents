@@ -13,7 +13,7 @@ package accuracy
 // "half" predicts e1..e4 exactly, nothing for e5..e8, plus one repeated row for e1 and one row for an id that
 // does not exist. By hand:
 //
-//	events 8, missing 4, unknown 1, double counted 1
+//	events 8, missing 4, unknown 1, repeated rows 1 (merged into e1, which it repeats exactly)
 //	attribution correct: e1 e2 e3 and e4 (truth none, said none) = 4/8 = 0.5; unexplained = e4,e5..e8 = 5/8 = 62.5%
 //	by confidence: high 3/5 = 0.6, low 0/2 = 0, none 1/1 = 1
 //	clickops truth e1,e6; predicted e1: tp 1 fp 0 fn 1 -> precision 1, recall 0.5, f1 2/3
@@ -99,7 +99,7 @@ type expect struct {
 	want float64
 }
 
-func (h *harness) scoreFile(name string, truth, preds string) (map[string]any, error) {
+func (h *harness) scoreFile(name string, truth, preds string, extra ...string) (map[string]any, error) {
 	// The sanity fixtures include an intentionally empty detector; score refuses
 	// empty predictions by default, so the empty-fixture runs opt out.
 	flag := "--allow-empty-predictions"
@@ -110,6 +110,7 @@ func (h *harness) scoreFile(name string, truth, preds string) (map[string]any, e
 	if flag != "" {
 		args = append(args, flag)
 	}
+	args = append(args, extra...)
 	out, err := h.goCLI(args...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w\n%s", name, err, out)
@@ -163,19 +164,22 @@ func (h *harness) checkScoreSanity(fail func(string, ...any)) map[string]any {
 		}
 	}
 	run := func(name string) map[string]any {
-		doc, err := h.scoreFile(name, tp, filepath.Join(h.work, "fx."+name+".jsonl"))
+		// The hand fixture's labels are baseline events with no incident, and its expected values count events,
+		// so it is scored per event; score's default, incident mode, counts an alert on such an event as a false
+		// positive.
+		doc, err := h.scoreFile(name, tp, filepath.Join(h.work, "fx."+name+".jsonl"), "--match", "event")
 		if err != nil {
 			fail("score: %v", err)
 		}
 		return doc
 	}
-	one := []expect{{"events", 8}, {"missing_predictions", 0}, {"unknown_predictions", 0}, {"duplicates_double_counted", 0},
+	one := []expect{{"events", 8}, {"missing_predictions", 0}, {"unknown_predictions", 0}, {"repeated_prediction_rows", 0},
 		{"attribution.accuracy", 1}, {"attribution.unexplained_pct", 12.5},
 		{"clickops.precision", 1}, {"clickops.recall", 1}, {"clickops.f1", 1},
 		{"detections.micro.precision", 1}, {"detections.micro.recall", 1}, {"detections.micro.f1", 1}, {"platform_alerts", 0}}
 	record("hand_fixture_perfect", run("perfect"), one)
 	record("hand_fixture_half", run("half"), []expect{{"events", 8}, {"missing_predictions", 4}, {"unknown_predictions", 1},
-		{"duplicates_double_counted", 1}, {"attribution.accuracy", 0.5}, {"attribution.unexplained_pct", 62.5},
+		{"repeated_prediction_rows", 1}, {"attribution.accuracy", 0.5}, {"attribution.unexplained_pct", 62.5},
 		{"attribution.accuracy_by_confidence.high.accuracy", 0.6}, {"attribution.accuracy_by_confidence.high.events", 5},
 		{"attribution.accuracy_by_confidence.low.accuracy", 0}, {"attribution.accuracy_by_confidence.low.events", 2},
 		{"attribution.accuracy_by_confidence.none.accuracy", 1}, {"attribution.accuracy_by_confidence.none.events", 1},
@@ -228,7 +232,7 @@ func (h *harness) checkScoreSanity(fail func(string, ...any)) map[string]any {
 		exp  []expect
 	}{
 		{"generated_perfect", big, []expect{{"events", n}, {"missing_predictions", 0}, {"unknown_predictions", 0},
-			{"duplicates_double_counted", 0}, {"attribution.accuracy", 1}, {"clickops.f1", 1},
+			{"repeated_prediction_rows", 0}, {"attribution.accuracy", 1}, {"clickops.f1", 1},
 			{"detections.micro.f1", 1}, {"platform_alerts", 0}}},
 		{"generated_empty", nil, []expect{{"events", n}, {"missing_predictions", n}, {"attribution.unexplained_pct", 100},
 			{"clickops.recall", 0}, {"detections.micro.recall", 0}, {"detections.micro.f1", 0}, {"platform_alerts", 0}}},

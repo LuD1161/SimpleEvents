@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	_ "time/tzdata" // time zones resolve the same on hosts without a zoneinfo database
@@ -19,16 +20,18 @@ var (
 	reservedDomains = []string{"example.com", "example.net", "example.org"}
 	reservedTLDs    = []string{".example", ".test", ".invalid", ".localhost"}
 
-	handleRe  = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
-	digits12  = regexp.MustCompile(`^[0-9]{12}$`)
-	hex16     = regexp.MustCompile(`^[0-9a-f]{16}$`)
-	hostRe    = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$`)
-	nameRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
-	repoRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$`)
-	digitsRe  = regexp.MustCompile(`^[0-9]+$`)
-	custIDRe  = regexp.MustCompile(`^C[0-9A-Za-z]{6,}$`)
-	envs      = []string{"prod", "staging"}
-	allowHint = " (pass --allow-real-values to accept values that look real)"
+	handleRe      = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+	countryCodeRe = regexp.MustCompile(`^[A-Z]{2}$`)
+	saNameRe      = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`) // IAM service account ids: 6 to 30 characters
+	digits12      = regexp.MustCompile(`^[0-9]{12}$`)
+	hex16         = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	hostRe        = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$`)
+	nameRe        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
+	repoRe        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$`)
+	digitsRe      = regexp.MustCompile(`^[0-9]+$`)
+	custIDRe      = regexp.MustCompile(`^C[0-9A-Za-z]{6,}$`)
+	envs          = []string{"prod", "staging"}
+	allowHint     = " (pass --allow-real-values to accept values that look real)"
 )
 
 // SyntheticDomain reports whether d is a reserved example domain (or a subdomain of one).
@@ -92,6 +95,7 @@ func (v *validator) validate() {
 	v.validatePeople()
 	v.validateNetworks()
 	v.validateHours()
+	v.validateDeliveryHTTP()
 	for i, r := range c.CIRepos {
 		p := fmt.Sprintf("ci_repos[%d]", i)
 		if !repoRe.MatchString(r.Repo) {
@@ -130,14 +134,9 @@ func (v *validator) validate() {
 	if c.Workspace != nil && !custIDRe.MatchString(c.Workspace.CustomerID) {
 		v.addf("workspace.customer_id", "%q is not a customer id (C followed by letters and digits)", c.Workspace.CustomerID)
 	}
-	if c.Okta != nil || c.Workspace != nil {
-		if !v.hasActive(func(p Person) bool { return p.Team == "security" }) {
-			v.addf("people", "the okta and workspace sources need at least one active person in team security (their admins)")
-		}
-	}
 	v.validateTraffic()
-	if c.Okta != nil && !v.hasActive(func(p Person) bool { return p.Team != "security" }) {
-		v.addf("people", "the okta source needs at least one active person outside team security")
+	if c.Okta != nil && !v.hasActive(func(p Person) bool { return !contains(c.Okta.AdminTeams, p.Team) }) {
+		v.addf("people", "the okta source needs at least one active person outside okta.admin_teams")
 	}
 }
 
@@ -148,6 +147,11 @@ func (v *validator) hasActive(f func(Person) bool) bool {
 		}
 	}
 	return false
+}
+
+// hasAny reports whether any configured person, offboarded or not, satisfies f.
+func (v *validator) hasAny(f func(Person) bool) bool {
+	return slices.ContainsFunc(v.c.People, f)
 }
 
 // unique reports duplicate keys in a list.
@@ -195,8 +199,9 @@ func (v *validator) validatePeople() {
 
 func (v *validator) validateNetworks() {
 	n := v.c.Networks
-	for _, f := range []struct{ key, val string }{{"people", n.People}, {"servers", n.Servers}, {"ci", n.CI},
-		{"platform", n.Platform}, {"far_away", n.FarAway}, {"unfamiliar", n.Unfamiliar}} {
+	sign := map[string]netip.Prefix{} // the networks people sign in from must not overlap: an address has one owner
+	for _, f := range []struct{ key, val string }{{"people", n.People}, {"vpn", n.VPN}, {"carrier", n.Carrier}, {"hotels", n.Hotels},
+		{"servers", n.Servers}, {"ci", n.CI}, {"platform", n.Platform}, {"far_away", n.FarAway}, {"unfamiliar", n.Unfamiliar}} {
 		path := "networks." + f.key
 		p, err := netip.ParsePrefix(f.val)
 		switch {
@@ -210,6 +215,14 @@ func (v *validator) validateNetworks() {
 			v.addf(path, "%q is too small; use /30 or larger", f.val)
 		default:
 			v.synthetic(path, SyntheticPrefix(p), "%q is outside the RFC 5737 documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24)", f.val)
+			if contains([]string{"people", "vpn", "carrier", "hotels"}, f.key) {
+				for k, q := range sign {
+					if q.Overlaps(p) {
+						v.addf(path, "%s overlaps networks.%s (%s): people, vpn, carrier and hotels need their own ranges so an address has one owner", f.val, k, q)
+					}
+				}
+				sign[f.key] = p
+			}
 		}
 	}
 }
@@ -230,6 +243,9 @@ func (v *validator) validateLocations() {
 		}
 		if math.IsNaN(l.Lon) || l.Lon < -180 || l.Lon > 180 {
 			v.addf(path+".lon", "must be within [-180, 180], got %v", l.Lon)
+		}
+		if l.CountryCode != "" && !countryCodeRe.MatchString(l.CountryCode) {
+			v.addf(path+".country_code", "%q is not an ISO 3166-1 alpha-2 code (two capital letters)", l.CountryCode)
 		}
 		if _, err := time.LoadLocation(l.TZ); err != nil || l.TZ == "" || l.TZ == "Local" {
 			v.addf(path+".timezone", "%q is not an IANA time zone", l.TZ)

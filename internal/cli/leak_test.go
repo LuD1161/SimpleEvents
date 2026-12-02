@@ -28,6 +28,7 @@ func TestNoGoroutineLeaks(t *testing.T) {
 		"gzip file":    {"-n", "2000", "-o", file},
 		"http batches": {"-n", "2000", "-o", srv.URL, "--batch", "100"},
 		"stream":       {"-n", "300", "--rate", "100000", "--start", fixed},
+		"http stream":  {"-n", "300", "--rate", "100000", "--start", fixed, "-o", srv.URL, "--http-rps", "100000"},
 	} {
 		if r := gen(t, append(args, "-q")...); r.code != 0 {
 			t.Fatalf("%s: %+v", name, r)

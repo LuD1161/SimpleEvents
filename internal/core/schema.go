@@ -70,12 +70,21 @@ func typeSchema(t reflect.Type, desc string) obj {
 			if f.Tag.Get("nullable") == "true" && ft.Kind() != reflect.Pointer {
 				ft = reflect.PointerTo(ft)
 			}
-			props = append(props, kv{name, typeSchema(ft, f.Tag.Get("desc"))})
+			fs := typeSchema(ft, "")
+			if e := f.Tag.Get("enum"); e != "" {
+				fs = append(fs, kv{"enum", strings.Split(e, ",")})
+			}
+			if d := f.Tag.Get("desc"); d != "" {
+				fs = append(fs, kv{"description", d})
+			}
+			props = append(props, kv{name, fs})
 			if opts != "omitempty" {
 				required = append(required, name)
 			}
 		}
-		s = obj{{"type", typ("object")}, {"properties", props}, {"required", required}, {"additionalProperties", false}}
+		// Open objects: a later minor version may add optional fields (LabelSchemaVersion), and a reader that
+		// validates with this schema must keep accepting such rows.
+		s = obj{{"type", typ("object")}, {"properties", props}, {"required", required}}
 	default:
 		panic(fmt.Sprintf("core: no JSON schema mapping for %s", t))
 	}
@@ -92,7 +101,8 @@ func LabelSchema() ([]byte, error) {
 	doc := obj{
 		{"$schema", "https://json-schema.org/draft/2020-12/schema"},
 		{"title", "SimpleEvents label"},
-		{"description", "Ground truth for one emitted event: one JSON object per line of a file written by `simple-events generate --labels`."},
+		{"description", fmt.Sprintf("Ground truth for one emitted event: one JSON object per line of a file written by `simple-events generate --labels`. Label schema version %d (recorded in the run manifest written next to the labels file). Later minor versions may add optional fields, so objects are open: ignore fields you do not know.", LabelSchemaVersion)},
+		{"x-label-schema-version", LabelSchemaVersion},
 	}
 	doc = append(doc, s...)
 	b, err := json.MarshalIndent(doc, "", "  ")

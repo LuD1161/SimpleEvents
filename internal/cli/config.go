@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"flag"
+	"github.com/spf13/pflag"
 
 	"github.com/LuD1161/SimpleEvents/internal/config"
 	"github.com/LuD1161/SimpleEvents/internal/world"
@@ -10,8 +10,10 @@ import (
 var (
 	configSpec = Spec{"config", "", "FILE", "", "configuration file describing the fictional company; replaces the built-in default entirely " +
 		"(nothing is merged). Without it the built-in default is used: see `simple-events config default` and docs/config.md"}
-	allowRealSpec = Spec{"allow-real-values", "", "", "", "accept configuration values that look real (non-example domains, " +
-		"addresses outside the RFC 5737 documentation ranges, account ids that are not obviously synthetic)"}
+	allowRealSpec = Spec{"allow-real-values", "", "", "", "by default a configuration may hold only dummy values, so no real company, " +
+		"person or address can end up in the output: domains reserved for examples (example.com, .example, .test), IP addresses in the " +
+		"RFC 5737 documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), account ids of one repeated digit " +
+		"(111111111111). This flag accepts values that look real"}
 )
 
 // loadWorld loads the one configuration in effect and builds the world from it.
@@ -27,12 +29,6 @@ func loadWorld(path string, allowReal bool) (*world.World, config.Origin, error)
 	return w, origin, nil
 }
 
-func isSet(fs *flag.FlagSet, name string) bool {
-	set := false
-	fs.Visit(func(f *flag.Flag) { set = set || f.Name == name })
-	return set
-}
-
 func newConfig() *Command {
 	var cfg string
 	var allowReal bool
@@ -40,7 +36,7 @@ func newConfig() *Command {
 	return &Command{Name: "config", Summary: "print, show or check the configuration (the fictional company)",
 		Usage:      "config default | config show [--config FILE] | config check FILE",
 		Positional: []string{"default|show|check", "FILE"}, Specs: specs,
-		bind: func(fs *flag.FlagSet) {
+		bind: func(fs *pflag.FlagSet) {
 			fs.StringVar(&cfg, "config", "", "")
 			fs.BoolVar(&allowReal, "allow-real-values", false, "")
 		},
@@ -48,6 +44,9 @@ func newConfig() *Command {
 			usage := &ExitError{Code: 2, Msg: "simple-events config: use `config default`, `config show [--config FILE]` or `config check FILE`"}
 			if len(pos) == 0 {
 				return usage
+			}
+			if pos[0] == "check" && len(pos) == 2 && pos[1] == "" {
+				return &ExitError{Code: 2, Msg: "simple-events config: check needs a FILE; an empty path is not one"}
 			}
 			opts := config.Options{AllowReal: allowReal}
 			switch {
@@ -63,7 +62,7 @@ func newConfig() *Command {
 				if err != nil {
 					return fail("%v", err)
 				}
-				say(env.Stderr, origin.Describe())
+				env.log().Info(origin.Describe())
 				_, err = env.Stdout.Write(b)
 				return err
 			case pos[0] == "check" && len(pos) == 2 && cfg == "":

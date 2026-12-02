@@ -20,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/LuD1161/SimpleEvents/internal/cadence"
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/version"
 )
@@ -93,17 +94,11 @@ func (c *Counters) CountNoEvent(reason string) {
 	c.ByNoEvent[reason]++
 }
 
-// Summary is the stderr line, derived from the same counters.
+// Summary is the run summary logged on stderr, derived from the same counters.
 func (c *Counters) Summary(d time.Duration, nScenarios int, poison bool) string {
 	sec := max(d.Seconds(), 1e-6)
 	n := c.Events.Load()
-	scen := int64(0)
-	for k, v := range c.ByScenario {
-		if k != "baseline" && k != "poison" {
-			scen += v
-		}
-	}
-	s := fmt.Sprintf("simple-events: %s events in %.1fs (%s/s); %s from %d scenarios", Comma(n), sec, Comma(int64(float64(n)/sec)), Comma(scen), nScenarios)
+	s := fmt.Sprintf("%s events in %.1fs (%s/s); %s from %d scenarios", Comma(n), sec, Comma(int64(float64(n)/sec)), Comma(c.planted()), nScenarios)
 	if poison {
 		s += ", " + Comma(c.ByScenario["poison"]) + " poison"
 	}
@@ -111,6 +106,27 @@ func (c *Counters) Summary(d time.Duration, nScenarios int, poison bool) string 
 		s += "; " + Comma(ne) + " no-event labels"
 	}
 	return s
+}
+
+// PlantedNote warns when planted events are over a fifth of the run, and is empty otherwise. Real streams are
+// almost all baseline, so precision measured on such a run reads higher than it would in production.
+func (c *Counters) PlantedNote() string {
+	n, scen := c.Events.Load(), c.planted()
+	if n > 0 && scen*5 > n {
+		return fmt.Sprintf("%d%% of the events are planted, far more than in a real stream, so precision will read high; raise -n for a more realistic mix", scen*100/n)
+	}
+	return ""
+}
+
+// planted counts the scenario events: everything but baseline and poison.
+func (c *Counters) planted() int64 {
+	scen := int64(0)
+	for k, v := range c.ByScenario {
+		if k != "baseline" && k != "poison" {
+			scen += v
+		}
+	}
+	return scen
 }
 
 // Comma formats n with thousands separators.
@@ -193,7 +209,38 @@ type Document struct {
 	Throughput       Throughput `json:"throughput"`
 	Counts           CountsDoc  `json:"counts"`
 	Bytes            BytesDoc   `json:"bytes"`
+	HTTP             *HTTPDoc   `json:"http,omitempty"` // only when --out is an http(s):// URL
+	// Planned is, per source, what the clock-driven planner planned inside the window, started, finished and
+	// dropped, per planned object (cadence.Stats). Counted once per sequence step, read once at the end.
+	Planned []cadence.Stats `json:"planned"`
 }
+
+// HTTPDoc is what the HTTP output sent and how it was limited. The counters are kept per request by the sink,
+// never per event, and copied here once at the end of the run.
+type HTTPDoc struct {
+	Format              string  `json:"format"`
+	Requests            int64   `json:"requests"`                  // POSTs sent, retries included
+	Retries             int64   `json:"retries"`                   // POSTs that resent a failed one
+	Responses429        int64   `json:"responses_429"`             // 429 Too Many Requests
+	Responses503        int64   `json:"responses_503"`             // 503 Service Unavailable
+	BytesSent           int64   `json:"bytes_sent"`                // request body bytes, every attempt counted
+	BatchesSplitBySize  int64   `json:"batches_split_by_size"`     // batches sent early to stay under max_request_bytes
+	BackoffSeconds      float64 `json:"backoff_seconds"`           // waiting between retries (Retry-After or backoff)
+	ThrottleSeconds     float64 `json:"throttle_seconds"`          // waiting for the requests-per-second limit
+	RequestsPerSecond   float64 `json:"limit_requests_per_second"` // the limits in effect
+	MaxRequestBytes     int     `json:"limit_max_request_bytes"`
+	MaxRetries          int     `json:"limit_max_retries"`
+	MaxRetryWaitSeconds float64 `json:"limit_max_retry_wait_seconds"`
+	// TimedFlushes counts partial batches sent by --http-flush-interval in stream mode (absent when 0).
+	TimedFlushes int64 `json:"timed_flushes,omitempty"`
+	// Elastic bulk item outcomes inside 2xx responses, present for --http-format elastic-bulk only: items answered
+	// 429 or 5xx and resent, and items not indexed (rejected, or still failing when the retries ran out).
+	BulkItemsRetried  *int64 `json:"bulk_items_retried,omitempty"`
+	BulkItemsRejected *int64 `json:"bulk_items_rejected,omitempty"`
+}
+
+// Round6 rounds to microseconds, as every seconds value in the document is.
+func Round6(f float64) float64 { return round6(f) }
 
 func estimate(sampledNS, n, iterations int64) *float64 {
 	if n == 0 {

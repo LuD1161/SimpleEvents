@@ -41,11 +41,26 @@ func TestSummary(t *testing.T) {
 	c.Count("s", &core.Label{Scenario: "x"})
 	c.Count("s", &core.Label{Scenario: "poison"})
 	got := c.Summary(2*time.Second, 4, true)
-	if got != "simple-events: 5 events in 2.0s (2/s); 1 from 4 scenarios, 1 poison" {
+	if got != "5 events in 2.0s (2/s); 1 from 4 scenarios, 1 poison" {
 		t.Fatal(got)
 	}
 	if strings.Contains(c.Summary(time.Second, 4, false), "poison") {
 		t.Fatal("no poison text when off")
+	}
+	// 1 planted of 5 is exactly a fifth: no note. One more planted event crosses it.
+	if note := c.PlantedNote(); note != "" {
+		t.Fatalf("no planted-share note at 20%%: %s", note)
+	}
+	c.Count("s", &core.Label{Scenario: "x"})
+	if note := c.PlantedNote(); !strings.HasPrefix(note, "33% of the events are planted") {
+		t.Fatalf("planted-share note missing: %q", note)
+	}
+	// The note is separate from the summary line, so the CLI can log it as a warning.
+	if got := c.Summary(time.Second, 4, false); strings.Contains(got, "planted") || strings.Contains(got, "\n") {
+		t.Fatalf("summary carries the note: %s", got)
+	}
+	if NewCounters(false).PlantedNote() != "" {
+		t.Fatal("an empty run has no note")
 	}
 }
 
@@ -82,5 +97,58 @@ func TestBuildAndWrite(t *testing.T) {
 	}
 	if Now() < 0 || Now() > Now()+1 {
 		t.Fatal("clock")
+	}
+}
+
+// countLabels is a small mix shaped like a run: mostly baseline, some scenario events with detections, a duplicate,
+// a late delivery and a poison record.
+var countLabels = []core.Label{
+	{Scenario: "baseline"},
+	{Scenario: "baseline", DeliveredLate: true},
+	{Scenario: "root_account_used", Detections: []string{"d1", "d2"}},
+	{Scenario: "baseline", Duplicate: true},
+	{Scenario: "poison", Poison: "truncated"},
+}
+
+// The per-event counter must stay off the heap once the keys exist: an allocation per event is the kind of cost
+// that shows up as CLI overhead with --telemetry. Allocation counts are deterministic, so this guard cannot flake
+// the way a timing gate on a shared CI runner would.
+func TestCountDoesNotAllocate(t *testing.T) {
+	sources := []string{"aws.cloudtrail", "gcp.audit", "okta.system_log"}
+	for _, detailed := range []bool{false, true} {
+		c := NewCounters(detailed)
+		for i := range countLabels {
+			c.Count(sources[i%len(sources)], &countLabels[i])
+		}
+		i := 0
+		allocs := testing.AllocsPerRun(1000, func() {
+			c.Count(sources[i%len(sources)], &countLabels[i%len(countLabels)])
+			i++
+		})
+		if allocs != 0 {
+			t.Errorf("detailed=%v: Count allocates %.1f times per event, want 0", detailed, allocs)
+		}
+	}
+}
+
+// BenchmarkCount is the per-event cost of the counters, telemetry off (light) and on (detailed).
+//
+//	go test ./internal/telemetry -run ^$ -bench BenchmarkCount -count 5
+func BenchmarkCount(b *testing.B) {
+	sources := []string{"aws.cloudtrail", "gcp.audit", "okta.system_log"}
+	for _, detailed := range []bool{false, true} {
+		name := "telemetry=off"
+		if detailed {
+			name = "telemetry=on"
+		}
+		b.Run(name, func(b *testing.B) {
+			c := NewCounters(detailed)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				c.Count(sources[i%len(sources)], &countLabels[i%len(countLabels)])
+				i++
+			}
+		})
 	}
 }

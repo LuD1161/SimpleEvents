@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/LuD1161/SimpleEvents/internal/core"
-	_ "github.com/LuD1161/SimpleEvents/internal/sources/all"
+	_ "github.com/LuD1161/SimpleEvents/sources/all"
 )
 
 func built(t *testing.T) []Fixture {

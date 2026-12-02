@@ -1,0 +1,234 @@
+package all
+
+// The name-only gap: a detection whose labelled event name never occurs in benign traffic scores precision 1.0
+// for any rule that matches the name, so its precision measures nothing. Every labelled event name must occur in
+// a default week's baseline, and each lookalike added to close the gap must cost a name-only rule false
+// positives while the rule using the field README "Lookalikes" documents stays perfect.
+
+import (
+	"encoding/json"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/LuD1161/SimpleEvents/internal/core"
+	"github.com/LuD1161/SimpleEvents/internal/world"
+)
+
+// minBaselineSameName is the fewest baseline events a labelled event name must have in a default week at seed 1.
+// Three is as many as a default run plants incidents of one scenario (--per-scenario 3).
+const minBaselineSameName = 3
+
+// readmeMix is the five-source mix of the README and the SIEM harness.
+var readmeMix = []core.Weighted{{Name: "aws", Weight: 0.4}, {Name: "gcp", Weight: 0.2}, {Name: "okta", Weight: 0.2},
+	{Name: "github", Weight: 0.1}, {Name: "workspace", Weight: 0.1}}
+
+func TestEveryDetectionNameOccursInBaseline(t *testing.T) {
+	var names []string
+	declared := map[string]bool{}
+	for _, sc := range core.Default.Scenarios() {
+		names = append(names, sc.Name)
+		for _, d := range sc.Detections {
+			declared[d] = true
+		}
+	}
+	// generate -n 100000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=0.4,gcp=0.2,okta=0.2,github=0.1,workspace=0.1
+	evs := run(t, 1, 100000, 1, readmeMix, names)
+	labelled := map[string]map[string]bool{} // detection -> event names it is labelled on
+	baseline := map[string]int{}             // source|event name -> baseline events
+	for i := range evs {
+		e := &evs[i]
+		name, ok := core.EventName(e)
+		if !ok {
+			t.Fatalf("%s record has no event name", e.Source)
+		}
+		key := e.Source + "|" + name
+		if e.Label.Scenario == "baseline" {
+			baseline[key]++
+		}
+		for _, d := range e.Label.Detections {
+			if labelled[d] == nil {
+				labelled[d] = map[string]bool{}
+			}
+			labelled[d][key] = true
+		}
+	}
+	for d := range declared {
+		if len(labelled[d]) == 0 {
+			t.Errorf("detection %s is declared but no event of the default week carries it", d)
+		}
+	}
+	var dets []string
+	for d := range labelled {
+		dets = append(dets, d)
+	}
+	sort.Strings(dets)
+	for _, d := range dets {
+		for key := range labelled[d] {
+			if n := baseline[key]; n < minBaselineSameName {
+				t.Errorf("%s is labelled on %s, which occurs %d times in the baseline of a default week (want at least %d): "+
+					"a rule on the event name alone scores precision 1.0; add a lookalike (README, Lookalikes)", d, key, n, minBaselineSameName)
+			}
+		}
+	}
+}
+
+// gcpReq is a GCP record's protoPayload as a map.
+func gcpReq(e core.Ev) map[string]any {
+	var p map[string]any
+	if err := json.Unmarshal(rec(e)["protoPayload"].(json.RawMessage), &p); err != nil {
+		panic(err)
+	}
+	return p
+}
+
+// at reads a dotted path of nested maps.
+func at(m map[string]any, path string) any {
+	var v any = m
+	for _, k := range strings.Split(path, ".") {
+		mm, ok := v.(map[string]any)
+		if !ok {
+			return nil
+		}
+		v = mm[k]
+	}
+	return v
+}
+
+// named alerts on every event of source whose event name is one of names, when keep (nil: always) accepts it.
+func named(source string, keep func(e core.Ev) bool, names ...string) func([]core.Ev) []string {
+	return func(evs []core.Ev) []string {
+		return ids(evs, func(i int) bool {
+			e := evs[i]
+			if e.Source != source {
+				return false
+			}
+			n, _ := core.EventName(&e)
+			return slices.Contains(names, n) && (keep == nil || keep(e))
+		})
+	}
+}
+
+// configured is the set of resource ARNs of kind in the default world.
+func configured(kind string) map[string]bool {
+	out := map[string]bool{}
+	for _, r := range world.Default().Res(kind, world.Query{}) {
+		out[r.ARN] = true
+	}
+	return out
+}
+
+// offboardedLogins are the GitHub logins and IAM user names that belong to offboarded people.
+func offboardedLogins() map[string]bool {
+	w := world.Default()
+	out := map[string]bool{}
+	for _, p := range w.Offboarded {
+		out[strings.ReplaceAll(p.Handle, ".", "-")] = true
+		for _, u := range w.IamUsers {
+			if u.Owner == p.Email() {
+				out[u.Name] = true
+			}
+		}
+	}
+	return out
+}
+
+// githubOwners are the GitHub logins of the default world's owner teams (github.owner_teams).
+func githubOwners() map[string]bool {
+	w := world.Default()
+	out := map[string]bool{}
+	for _, p := range w.TeamMembers(w.GitHub.OwnerTeams) {
+		out[strings.ReplaceAll(p.Handle, ".", "-")] = true
+	}
+	return out
+}
+
+func init() {
+	aws := []core.Weighted{{Name: "aws", Weight: 1}}
+	gcp := []core.Weighted{{Name: "gcp", Weight: 1}}
+	github := []core.Weighted{{Name: "github", Weight: 1}}
+	okta := []core.Weighted{{Name: "okta", Weight: 1}}
+	trails, sinks := configured("aws_cloudtrail"), configured("google_logging_project_sink")
+	gone := offboardedLogins()
+	owners := githubOwners()
+	people := map[string]bool{}
+	for _, p := range world.Default().People {
+		people[p.Email()] = true
+	}
+	pairs = append(pairs,
+		pair{name: "test_trail", scenario: "cloudtrail_logging_disabled", detection: "logging_disabled", mix: aws,
+			naive: named("aws.cloudtrail", nil, "AwsApiCall/StopLogging", "AwsApiCall/DeleteTrail"),
+			correct: named("aws.cloudtrail", func(e core.Ev) bool { // only the account's own, configured trail
+				n, _ := at(rec(e), "requestParameters.name").(string)
+				return trails[n]
+			}, "AwsApiCall/StopLogging", "AwsApiCall/DeleteTrail")},
+		pair{name: "bucket_policy_update", scenario: "s3_bucket_made_public", detection: "s3_bucket_public", mix: aws,
+			naive: named("aws.cloudtrail", nil, "AwsApiCall/PutBucketPolicy"),
+			correct: named("aws.cloudtrail", func(e core.Ev) bool { // an Allow to Principal "*"
+				st, _ := at(rec(e), "requestParameters.bucketPolicy.Statement").([]any)
+				return slices.ContainsFunc(st, func(s any) bool {
+					m, _ := s.(map[string]any)
+					return m["Effect"] == "Allow" && (m["Principal"] == "*" || at(m, "Principal.AWS") == "*")
+				})
+			}, "AwsApiCall/PutBucketPolicy")},
+		pair{name: "log_delivery_acl", scenario: "offboarded_user_active", detection: "offboarded_still_active", mix: aws,
+			naive: named("aws.cloudtrail", nil, "AwsApiCall/PutBucketAcl"),
+			correct: named("aws.cloudtrail", func(e core.Ev) bool { // the key of an offboarded person's IAM user
+				u, _ := at(rec(e), "userIdentity.userName").(string)
+				return at(rec(e), "userIdentity.type") == "IAMUser" && gone[u]
+			}, "AwsApiCall/PutBucketAcl")},
+		pair{name: "internal_firewall", scenario: "gcp_firewall_open_to_world", detection: "gcp_firewall_open_world", mix: gcp,
+			naive: named("gcp.audit", nil, "v1.compute.firewalls.insert"),
+			correct: named("gcp.audit", func(e core.Ev) bool {
+				r, _ := at(gcpReq(e), "request.sourceRanges").([]any)
+				return slices.Contains(r, any("0.0.0.0/0"))
+			}, "v1.compute.firewalls.insert")},
+		pair{name: "debug_sink", scenario: "gcp_logging_sink_deleted", detection: "gcp_logging_sink_deleted", mix: gcp,
+			naive: named("gcp.audit", nil, "google.logging.v2.ConfigServiceV2.DeleteSink"),
+			correct: named("gcp.audit", func(e core.Ev) bool { // a configured sink
+				return sinks[gcpReq(e)["resourceName"].(string)]
+			}, "google.logging.v2.ConfigServiceV2.DeleteSink")},
+		pair{name: "sa_key_rotation", scenario: "gcp_service_account_key_created", detection: "gcp_sa_key_created", mix: gcp,
+			naive: named("gcp.audit", nil, "google.iam.admin.v1.CreateServiceAccountKey"),
+			correct: named("gcp.audit", func(e core.Ev) bool { // minted by a person, not a service account
+				who, _ := at(gcpReq(e), "authenticationInfo.principalEmail").(string)
+				return !strings.HasSuffix(who, ".gserviceaccount.com")
+			}, "google.iam.admin.v1.CreateServiceAccountKey")},
+		pair{name: "bucket_group_grant", scenario: "gcs_bucket_made_public", detection: "gcs_bucket_public", mix: gcp,
+			naive: named("gcp.audit", nil, "storage.setIamPermissions"),
+			correct: named("gcp.audit", func(e core.Ev) bool { // a binding added for allUsers or allAuthenticatedUsers
+				ds, _ := at(gcpReq(e), "serviceData.policyDelta.bindingDeltas").([]any)
+				return slices.ContainsFunc(ds, func(d any) bool {
+					m, _ := d.(map[string]any)
+					return m["action"] == "ADD" && (m["member"] == "allUsers" || m["member"] == "allAuthenticatedUsers")
+				})
+			}, "storage.setIamPermissions")},
+		pair{name: "internal_oauth_app", scenario: "github_oauth_app_created", detection: "github_oauth_app_created", mix: github,
+			naive: named("github.audit", nil, "oauth_application.create"),
+			correct: named("github.audit", func(e core.Ev) bool { // registered by someone outside the owner teams
+				a, _ := rec(e)["actor"].(string)
+				return !owners[a]
+			}, "oauth_application.create")},
+		pair{name: "release_branch_unprotect", scenario: "github_protected_branch_destroyed", detection: "github_protected_branch_destroyed", mix: github,
+			naive: named("github.audit", nil, "protected_branch.destroy"),
+			correct: named("github.audit", func(e core.Ev) bool { return rec(e)["name"] == "main" },
+				"protected_branch.destroy")},
+		pair{name: "archived_repo_delete", scenario: "github_offboarded_repo_destroyed", detection: "offboarded_still_active", mix: github,
+			naive: named("github.audit", nil, "repo.destroy"),
+			correct: named("github.audit", func(e core.Ev) bool { a, _ := rec(e)["actor"].(string); return gone[a] },
+				"repo.destroy")},
+		pair{name: "temporary_admin_grant", scenario: "okta_admin_role_granted", detection: "okta_admin_role_granted", mix: okta,
+			naive: named("okta.system_log", nil, "user.account.privilege.grant"),
+			correct: named("okta.system_log", func(e core.Ev) bool { // the Super Administrator role
+				ts, _ := rec(e)["target"].([]any)
+				return slices.ContainsFunc(ts, func(x any) bool { m, _ := x.(map[string]any); return m["id"] == "SUPER_ADMIN" })
+			}, "user.account.privilege.grant")},
+		pair{name: "test_account_cleanup", scenario: "okta_user_deactivated", detection: "okta_user_deactivated", mix: okta,
+			naive: named("okta.system_log", nil, "user.lifecycle.deactivate"),
+			correct: named("okta.system_log", func(e core.Ev) bool { // the target is a configured person
+				ts, _ := rec(e)["target"].([]any)
+				return slices.ContainsFunc(ts, func(x any) bool { m, _ := x.(map[string]any); return people[m["alternateId"].(string)] })
+			}, "user.lifecycle.deactivate")},
+	)
+}

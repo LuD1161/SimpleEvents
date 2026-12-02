@@ -77,13 +77,32 @@ type CIRepo struct{ Repo, Ref string }
 // Location is a public place with approximate coordinates; nothing here is a real person's location.
 type Location struct {
 	Name, Region, Country, Postal string
+	CountryCode                   string // ISO 3166-1 alpha-2; "" when the configuration gives none
 	Lat, Lon                      float64
 	TZ                            *time.Location
 }
 
 // Networks are the address ranges events come from.
 type Networks struct {
-	People, Servers, CI, Platform, FarAway, Unfamiliar netip.Prefix
+	People, VPN, Carrier, Hotels, Servers, CI, Platform, FarAway, Unfamiliar netip.Prefix
+}
+
+// ByName returns the named network (config.NetworkNames) and its owner.
+func (w *World) ByName(name string) (netip.Prefix, config.NetworkOwner) {
+	n, o := w.Net, w.Owners
+	switch name {
+	case "vpn":
+		return n.VPN, o.VPN
+	case "carrier":
+		return n.Carrier, o.Carrier
+	case "hotels":
+		return n.Hotels, o.Hotels
+	case "far_away":
+		return n.FarAway, o.FarAway
+	case "unfamiliar":
+		return n.Unfamiliar, o.Unfamiliar
+	}
+	return n.People, o.People
 }
 
 // World is the fictional company, built from the configuration in effect. It is read-only once built.
@@ -93,6 +112,9 @@ type World struct {
 	ActivePeople []Person
 	Offboarded   []Person
 	Net          Networks
+	Owners       config.NetworkOwners // what IP intelligence reports for each network
+	Attackers    config.Attackers     // where planted attacks come from
+	Locations    []Location           // every configured location, in configuration order (business-trip destinations)
 	CIRepos      []CIRepo
 	Resources    []Resource
 
@@ -142,6 +164,14 @@ type World struct {
 	OktaBaseline      config.OktaBaseline
 	GitHubBaseline    config.GitHubBaseline
 	WorkspaceBaseline config.WorkspaceBaseline
+
+	// Each source's configuration section as configured (nil when left out): its schedule, planned objects,
+	// write mix and lookalikes.
+	AWS       *config.AWS
+	GCP       *config.GCP
+	Okta      *config.Okta
+	GitHub    *config.GitHub
+	Workspace *config.Workspace
 }
 
 var (
@@ -163,14 +193,16 @@ func Default() *World {
 
 // New builds the world from a validated configuration.
 func New(c *config.Config) (*World, error) {
-	w := &World{Domain: c.Company.Domain, Mix: c.Mix, Delivery: c.Delivery, Identities: c.Identities}
+	w := &World{Domain: c.Company.Domain, Mix: c.Mix, Delivery: c.Delivery, Identities: c.Identities, Owners: c.NetworkOwners,
+		Attackers: c.Attackers, AWS: c.AWS, GCP: c.GCP, Okta: c.Okta, GitHub: c.GitHub, Workspace: c.Workspace}
 	locs := map[string]Location{}
 	for _, l := range c.Locations {
 		tz, err := time.LoadLocation(l.TZ)
 		if err != nil {
 			return nil, fmt.Errorf("world: location %s: %w", l.Name, err)
 		}
-		locs[l.Name] = Location{l.Name, l.Region, l.Country, l.Postal, l.Lat, l.Lon, tz}
+		locs[l.Name] = Location{l.Name, l.Region, l.Country, l.Postal, l.CountryCode, l.Lat, l.Lon, tz}
+		w.Locations = append(w.Locations, locs[l.Name])
 	}
 	for _, p := range c.People {
 		w.People = append(w.People, Person{Handle: p.Handle, Name: p.Name, Team: p.Team, Offboarded: p.Offboarded, Domain: c.Company.Domain,
@@ -196,7 +228,7 @@ func New(c *config.Config) (*World, error) {
 		return p
 	}
 	n := c.Networks
-	w.Net = Networks{pfx(n.People), pfx(n.Servers), pfx(n.CI), pfx(n.Platform), pfx(n.FarAway), pfx(n.Unfamiliar)}
+	w.Net = Networks{pfx(n.People), pfx(n.VPN), pfx(n.Carrier), pfx(n.Hotels), pfx(n.Servers), pfx(n.CI), pfx(n.Platform), pfx(n.FarAway), pfx(n.Unfamiliar)}
 	if err != nil {
 		return nil, err
 	}
@@ -337,6 +369,25 @@ func indexOf(ls []config.Location, name string) int {
 		}
 	}
 	return 0
+}
+
+// DistanceKm is the great-circle distance between two locations, as config.DistanceKm computes it.
+func DistanceKm(a, b Location) float64 {
+	return config.DistanceKm(config.Location{Lat: a.Lat, Lon: a.Lon}, config.Location{Lat: b.Lat, Lon: b.Lon})
+}
+
+// TeamMembers lists the active people in any of teams.
+func (w *World) TeamMembers(teams []string) []Person {
+	var out []Person
+	for _, p := range w.ActivePeople {
+		for _, t := range teams {
+			if p.Team == t {
+				out = append(out, p)
+				break
+			}
+		}
+	}
+	return out
 }
 
 // FarFrom lists the locations an impossible-travel sign-in by p can come from: far_locations at least

@@ -12,9 +12,8 @@ import (
 	"github.com/LuD1161/SimpleEvents/internal/cli"
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/engine"
-	_ "github.com/LuD1161/SimpleEvents/internal/sources/example"
-	"github.com/LuD1161/SimpleEvents/internal/sources/github"
-	"github.com/LuD1161/SimpleEvents/internal/sources/workspace"
+	_ "github.com/LuD1161/SimpleEvents/sources/all"
+	_ "github.com/LuD1161/SimpleEvents/sources/example"
 )
 
 // stub is a minimal source for the registry the foreign-record class draws from.
@@ -483,7 +482,7 @@ func TestPackageDirHoldsOnlyGoAndTestdata(t *testing.T) {
 
 // The real GitHub and Workspace sources take the generic classes, applied to their actual baseline records.
 func TestGitHubAndWorkspaceUseGenericClasses(t *testing.T) {
-	for _, kind := range []string{github.Kind, workspace.Kind} {
+	for _, kind := range []string{"github.audit", "google.workspace"} {
 		src, ok := core.Default.ByKind(kind)
 		if !ok {
 			t.Fatalf("%s not registered", kind)

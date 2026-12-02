@@ -35,8 +35,7 @@ func schemaOf(t reflect.Type) map[string]any {
 	case reflect.Struct:
 		props := map[string]any{}
 		required := []string{}
-		for i := 0; i < t.NumField(); i++ {
-			f := t.Field(i)
+		for _, f := range structFields(t) {
 			p := schemaOf(f.Type)
 			p["description"] = f.Tag.Get("doc")
 			props[fieldKey(f)] = p
@@ -68,8 +67,7 @@ func keys(t reflect.Type, path string, out *[]keyDoc) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	for i := 0; i < t.NumField(); i++ {
-		f := t.Field(i)
+	for _, f := range structFields(t) {
 		p := join(path, fieldKey(f))
 		ft := f.Type
 		for ft.Kind() == reflect.Pointer {
@@ -146,9 +144,12 @@ func Reference() string {
 	sb.WriteString("# Configuration reference\n\n")
 	sb.WriteString("The configuration describes the fictional company every event happens in: its people, networks, cloud accounts, " +
 		"projects and resources, and the identity and collaboration tenants. It also shapes the traffic: the default source mix " +
-		"(`mix`), delivery defaults (`delivery`), how stable baseline identities are (`identities`, `aws.baseline.session_hours`) " +
-		"and the shares behind each source's everyday events (`<source>.baseline`). Generated events, labels, `world.json` and the " +
-		"Terraform state files all come from it.\n\n")
+		"(`mix`), delivery defaults (`delivery`), how stable baseline identities are (`identities`), each network's owner (`network_owners`), " +
+		"where planted attacks come from (`attackers`), and every rate, weight, count, gap and behaviour rule of each source: routine " +
+		"traffic (`<source>.baseline`), planned objects that follow the clock (`<source>.events.<object>`, `<source>.lookalikes.<object>`, " +
+		"each with one of `per_day`, `per_workday`, `per_week`, `per_month`) and how they fit into `-n` (`<source>.schedule`). The " +
+		"generator's code encodes mechanics only (docs/decisions.md). Generated events, labels, `world.json` and the Terraform state " +
+		"files all come from it.\n\n")
 	sb.WriteString("## Rules\n\n")
 	for _, r := range []string{
 		"Exactly one configuration is in effect. Without `--config`, the built-in default (below) is used. With `--config FILE`, only that file is used: nothing from the default is merged in.",
@@ -157,10 +158,11 @@ func Reference() string {
 		"`simple-events config check FILE` validates a file; `simple-events config show [--config FILE]` prints the configuration in effect, after validation, as YAML.",
 		"Unknown keys are errors (with a suggestion when a known key is close). A missing required key is an error. Every error names the file, the line and the key.",
 		"References must resolve: IAM user owners are people, resource accounts and projects are configured envs, Okta locations are names in `locations`. Handles, ids and names must be unique.",
+		"A planned object gives exactly one rate key. Rates, weights, gaps and sizes must be finite numbers >= 0; ranges are `{min, max}` with min <= max. Weighted lists (`aws.baseline.reads`, `gcp.baseline.reads`) name calls the source knows.",
 		"Shares are in [0, 1]. A group of shares marked \"sum to 1\" in the default (for example `aws.baseline.events`) must add up to 1, within 0.001; the error names the group, its keys and the sum.",
 		"Leaving a whole source section out (`aws`, `gcp`, `okta`, `github`, `workspace`) makes that source unavailable: it drops out of the default mix and naming it in `--sources` is an error.",
 		"Values must be synthetic: email domains reserved for examples (example.com, example.net, example.org, or under .example, .test, .invalid), addresses inside the RFC 5737 documentation ranges, AWS account ids and GCP project numbers made of one repeated digit, GCP project ids starting with `example-`, GitHub organizations starting with `example`. `--allow-real-values` accepts values that look real.",
-		"Each `generate` and `world` run prints one line to stderr naming the configuration and the first 12 hex digits of its SHA-256, for example `config: built-in default (sha256 0123456789ab)`. `--quiet` suppresses it for `generate`. The run telemetry records the full digest as `config_sha256`.",
+		"Each `generate`, `world` and `config show` run logs one info line to stderr naming the configuration and the first 12 hex digits of its SHA-256, for example `simple-events: config: built-in default (sha256 0123456789ab)`. `--quiet` (or `--log-level warn`) suppresses it. The run telemetry records the full digest as `config_sha256`.",
 	} {
 		sb.WriteString("- " + r + "\n")
 	}

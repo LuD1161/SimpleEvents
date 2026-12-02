@@ -16,7 +16,7 @@ import (
 	"github.com/LuD1161/SimpleEvents/internal/sinks"
 	"github.com/LuD1161/SimpleEvents/internal/telemetry"
 
-	_ "github.com/LuD1161/SimpleEvents/internal/sources/example"
+	_ "github.com/LuD1161/SimpleEvents/sources/example"
 )
 
 const benchEnd = 1_793_491_200.0

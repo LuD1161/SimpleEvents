@@ -10,10 +10,13 @@ import (
 // Left at its default, String falls back to the module version Go records for `go install ...@vX.Y.Z`.
 var Version = "dev"
 
+// readBuildInfo is debug.ReadBuildInfo; tests replace it to cover builds with and without build info.
+var readBuildInfo = debug.ReadBuildInfo
+
 // String returns the version to report: the -ldflags value when one was set, otherwise the module
 // version from the build info (without its leading "v"), otherwise "dev".
 func String() string {
-	bi, ok := debug.ReadBuildInfo()
+	bi, ok := readBuildInfo()
 	if !ok {
 		return resolve(Version, "")
 	}
@@ -35,7 +38,7 @@ func resolve(linked, module string) string {
 // Commit returns the VCS revision the binary was built from, or "" when the build carries none
 // (for example under `go run` or `go test`).
 func Commit() string {
-	bi, ok := debug.ReadBuildInfo()
+	bi, ok := readBuildInfo()
 	if !ok {
 		return ""
 	}

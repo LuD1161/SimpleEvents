@@ -7,6 +7,9 @@ import (
 	"github.com/LuD1161/SimpleEvents/internal/corpus"
 )
 
+// exit is os.Exit; tests replace it to observe the exit code.
+var exit = os.Exit
+
 func main() {
-	os.Exit(corpus.Run(os.Args[1:], os.Stdout, os.Stderr, os.Getenv, corpus.Config{}))
+	exit(corpus.Run(os.Args[1:], os.Stdout, os.Stderr, os.Getenv, corpus.Config{}))
 }

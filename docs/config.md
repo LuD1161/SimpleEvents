@@ -2,7 +2,7 @@
 
 # Configuration reference
 
-The configuration describes the fictional company every event happens in: its people, networks, cloud accounts, projects and resources, and the identity and collaboration tenants. It also shapes the traffic: the default source mix (`mix`), delivery defaults (`delivery`), how stable baseline identities are (`identities`, `aws.baseline.session_hours`) and the shares behind each source's everyday events (`<source>.baseline`). Generated events, labels, `world.json` and the Terraform state files all come from it.
+The configuration describes the fictional company every event happens in: its people, networks, cloud accounts, projects and resources, and the identity and collaboration tenants. It also shapes the traffic: the default source mix (`mix`), delivery defaults (`delivery`), how stable baseline identities are (`identities`), each network's owner (`network_owners`), where planted attacks come from (`attackers`), and every rate, weight, count, gap and behaviour rule of each source: routine traffic (`<source>.baseline`), planned objects that follow the clock (`<source>.events.<object>`, `<source>.lookalikes.<object>`, each with one of `per_day`, `per_workday`, `per_week`, `per_month`) and how they fit into `-n` (`<source>.schedule`). The generator's code encodes mechanics only (docs/decisions.md). Generated events, labels, `world.json` and the Terraform state files all come from it.
 
 ## Rules
 
@@ -12,10 +12,11 @@ The configuration describes the fictional company every event happens in: its pe
 - `simple-events config check FILE` validates a file; `simple-events config show [--config FILE]` prints the configuration in effect, after validation, as YAML.
 - Unknown keys are errors (with a suggestion when a known key is close). A missing required key is an error. Every error names the file, the line and the key.
 - References must resolve: IAM user owners are people, resource accounts and projects are configured envs, Okta locations are names in `locations`. Handles, ids and names must be unique.
+- A planned object gives exactly one rate key. Rates, weights, gaps and sizes must be finite numbers >= 0; ranges are `{min, max}` with min <= max. Weighted lists (`aws.baseline.reads`, `gcp.baseline.reads`) name calls the source knows.
 - Shares are in [0, 1]. A group of shares marked "sum to 1" in the default (for example `aws.baseline.events`) must add up to 1, within 0.001; the error names the group, its keys and the sum.
 - Leaving a whole source section out (`aws`, `gcp`, `okta`, `github`, `workspace`) makes that source unavailable: it drops out of the default mix and naming it in `--sources` is an error.
 - Values must be synthetic: email domains reserved for examples (example.com, example.net, example.org, or under .example, .test, .invalid), addresses inside the RFC 5737 documentation ranges, AWS account ids and GCP project numbers made of one repeated digit, GCP project ids starting with `example-`, GitHub organizations starting with `example`. `--allow-real-values` accepts values that look real.
-- Each `generate` and `world` run prints one line to stderr naming the configuration and the first 12 hex digits of its SHA-256, for example `config: built-in default (sha256 0123456789ab)`. `--quiet` suppresses it for `generate`. The run telemetry records the full digest as `config_sha256`.
+- Each `generate`, `world` and `config show` run logs one info line to stderr naming the configuration and the first 12 hex digits of its SHA-256, for example `simple-events: config: built-in default (sha256 0123456789ab)`. `--quiet` (or `--log-level warn`) suppresses it. The run telemetry records the full digest as `config_sha256`.
 
 The JSON Schema is [config.schema.json](config.schema.json); editors with YAML schema support can validate and complete from it.
 
@@ -41,16 +42,20 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `people[].home` | string | yes | none | Name of the location the person lives and works in; sets their time zone and usual sign-in place. |
 | `people[].offboarded` | boolean | no | none | The person has left the company; scenarios use offboarded people whose credentials still work. |
 | `networks` | mapping | yes | none | Address ranges events come from (IPv4 CIDR, /30 or larger). |
-| `networks.people` | string | yes | `203.0.113.0/24` | Employees: office, home and VPN. |
+| `networks.people` | string | yes | `203.0.113.0/25` | Employees' home and office broadband. |
+| `networks.vpn` | string | yes | `203.0.113.224/28` | The corporate VPN's egress addresses. |
+| `networks.carrier` | string | yes | `203.0.113.192/27` | The mobile carrier employees sometimes work from. |
+| `networks.hotels` | string | yes | `203.0.113.128/26` | Hotel and conference networks on business trips. |
 | `networks.servers` | string | yes | `192.0.2.0/24` | Scripts and servers using long-lived IAM user keys. |
 | `networks.ci` | string | yes | `198.51.100.0/24` | CI runners (GitHub Actions). |
-| `networks.platform` | string | yes | `198.51.100.0/24` | The Simplified Security platform's own remediation calls. |
+| `networks.platform` | string | yes | `198.51.100.0/24` | Calls made by the remediation tool under test (your own security automation, for example an auto-remediation role): actor_is_platform in the labels. |
 | `networks.far_away` | string | yes | `198.51.100.0/24` | Sign-ins from another continent or an unknown network. |
 | `networks.unfamiliar` | string | yes | `192.0.2.0/24` | An unfamiliar network a person signs in from after an MFA reset. |
 | `locations` | list of mappings | yes | none | Places people sign in from, referred to by name. |
 | `locations[].name` | string | yes | none | City name; other entries refer to the location by it. |
 | `locations[].region` | string | yes | none | State or region. |
 | `locations[].country` | string | yes | none | Country. |
+| `locations[].country_code` | string | no | none | ISO 3166-1 alpha-2 code of the country, for example DE. GitHub audit-log entries of people at this location carry it as actor_location.country_code; left out, they carry no actor_location. |
 | `locations[].postal` | string | yes | none | Postal code. |
 | `locations[].lat` | number | yes | none | Latitude, decimal degrees. |
 | `locations[].lon` | number | yes | none | Longitude, decimal degrees. |
@@ -58,9 +63,71 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `ci_repos` | list of mappings | yes | none | Repositories whose CI deploys with Terraform. |
 | `ci_repos[].repo` | string | yes | none | owner/name on GitHub. |
 | `ci_repos[].ref` | string | yes | none | Git ref the workflow runs on, for example refs/heads/main. |
-| `identities` | mapping | yes | none | How stable the addresses of baseline traffic are; scenario events always use fresh ones. |
+| `network_owners` | mapping | yes | none | What IP intelligence (Okta securityContext) reports about each network: AS number, owner and whether it is a proxy. |
+| `network_owners.people` | mapping | yes | none | Owner of networks.people: home and office broadband. |
+| `network_owners.people.asn` | integer | yes | `64496` | Autonomous system number. Synthetic values are in the RFC 5398 documentation range 64496 to 64511. |
+| `network_owners.people.asns` | integer | yes | `8` | How many consecutive numbers from asn the network spreads over (residential ISPs: several), >= 1. |
+| `network_owners.people.org` | string | yes | `example-isp` | Owner name reported as asOrg and isp. |
+| `network_owners.people.domain` | string | yes | `example.net` | Owner domain. |
+| `network_owners.people.proxy` | boolean | yes | `false` | IP reputation flags the network as a proxy (isProxy). |
+| `network_owners.vpn` | mapping | yes | none | Owner of networks.vpn: the company's own VPN egress. |
+| `network_owners.vpn.asn` | integer | yes | `64510` | Autonomous system number. Synthetic values are in the RFC 5398 documentation range 64496 to 64511. |
+| `network_owners.vpn.asns` | integer | yes | `1` | How many consecutive numbers from asn the network spreads over (residential ISPs: several), >= 1. |
+| `network_owners.vpn.org` | string | yes | `example-corp-vpn` | Owner name reported as asOrg and isp. |
+| `network_owners.vpn.domain` | string | yes | `example.com` | Owner domain. |
+| `network_owners.vpn.proxy` | boolean | yes | `true` | IP reputation flags the network as a proxy (isProxy). |
+| `network_owners.carrier` | mapping | yes | none | Owner of networks.carrier: a mobile carrier. |
+| `network_owners.carrier.asn` | integer | yes | `64509` | Autonomous system number. Synthetic values are in the RFC 5398 documentation range 64496 to 64511. |
+| `network_owners.carrier.asns` | integer | yes | `1` | How many consecutive numbers from asn the network spreads over (residential ISPs: several), >= 1. |
+| `network_owners.carrier.org` | string | yes | `example-mobile` | Owner name reported as asOrg and isp. |
+| `network_owners.carrier.domain` | string | yes | `example.net` | Owner domain. |
+| `network_owners.carrier.proxy` | boolean | yes | `true` | IP reputation flags the network as a proxy (isProxy). |
+| `network_owners.hotels` | mapping | yes | none | Owner of networks.hotels: hotel and conference networks on business trips. |
+| `network_owners.hotels.asn` | integer | yes | `64504` | Autonomous system number. Synthetic values are in the RFC 5398 documentation range 64496 to 64511. |
+| `network_owners.hotels.asns` | integer | yes | `4` | How many consecutive numbers from asn the network spreads over (residential ISPs: several), >= 1. |
+| `network_owners.hotels.org` | string | yes | `example-hotel-net` | Owner name reported as asOrg and isp. |
+| `network_owners.hotels.domain` | string | yes | `example.net` | Owner domain. |
+| `network_owners.hotels.proxy` | boolean | yes | `false` | IP reputation flags the network as a proxy (isProxy). |
+| `network_owners.far_away` | mapping | yes | none | Owner of networks.far_away: hosting providers and anonymizing proxies. |
+| `network_owners.far_away.asn` | integer | yes | `64511` | Autonomous system number. Synthetic values are in the RFC 5398 documentation range 64496 to 64511. |
+| `network_owners.far_away.asns` | integer | yes | `1` | How many consecutive numbers from asn the network spreads over (residential ISPs: several), >= 1. |
+| `network_owners.far_away.org` | string | yes | `example-hosting` | Owner name reported as asOrg and isp. |
+| `network_owners.far_away.domain` | string | yes | `example.org` | Owner domain. |
+| `network_owners.far_away.proxy` | boolean | yes | `true` | IP reputation flags the network as a proxy (isProxy). |
+| `network_owners.unfamiliar` | mapping | yes | none | Owner of networks.unfamiliar: a residential network nobody at the company uses. |
+| `network_owners.unfamiliar.asn` | integer | yes | `64496` | Autonomous system number. Synthetic values are in the RFC 5398 documentation range 64496 to 64511. |
+| `network_owners.unfamiliar.asns` | integer | yes | `8` | How many consecutive numbers from asn the network spreads over (residential ISPs: several), >= 1. |
+| `network_owners.unfamiliar.org` | string | yes | `example-isp` | Owner name reported as asOrg and isp. |
+| `network_owners.unfamiliar.domain` | string | yes | `example.net` | Owner domain. |
+| `network_owners.unfamiliar.proxy` | boolean | yes | `false` | IP reputation flags the network as a proxy (isProxy). |
+| `attackers` | mapping | yes | none | Where planted attacks come from. The defaults overlap with benign traffic so no single network rule is perfect. |
+| `attackers.sign_in_networks` | mapping | yes | none | Networks an attacker's sign-in comes from (okta_suspicious_session, workspace_suspicious_login), relative weights. |
+| `attackers.sign_in_networks.people` | number | no | `0.1` | networks.people: the ranges employees' home and office broadband uses. |
+| `attackers.sign_in_networks.vpn` | number | no | none | networks.vpn: the company's VPN egress. |
+| `attackers.sign_in_networks.carrier` | number | no | `0.2` | networks.carrier: the mobile carrier some employees use. |
+| `attackers.sign_in_networks.hotels` | number | no | none | networks.hotels: hotel networks travellers use. |
+| `attackers.sign_in_networks.far_away` | number | no | `0.7` | networks.far_away: hosting providers and anonymizing proxies. |
+| `attackers.sign_in_networks.unfamiliar` | number | no | none | networks.unfamiliar: a residential network nobody at the company uses. |
+| `attackers.mfa_enrol_networks` | mapping | yes | none | Networks an attacker re-enrols MFA from after a reset (okta_mfa_factor_reset), relative weights. |
+| `attackers.mfa_enrol_networks.people` | number | no | none | networks.people: the ranges employees' home and office broadband uses. |
+| `attackers.mfa_enrol_networks.vpn` | number | no | none | networks.vpn: the company's VPN egress. |
+| `attackers.mfa_enrol_networks.carrier` | number | no | `0.2` | networks.carrier: the mobile carrier some employees use. |
+| `attackers.mfa_enrol_networks.hotels` | number | no | none | networks.hotels: hotel networks travellers use. |
+| `attackers.mfa_enrol_networks.far_away` | number | no | none | networks.far_away: hosting providers and anonymizing proxies. |
+| `attackers.mfa_enrol_networks.unfamiliar` | number | no | `0.8` | networks.unfamiliar: a residential network nobody at the company uses. |
+| `identities` | mapping | yes | none | How stable the addresses of baseline traffic are, and the benign days that look unusual (VPN, carrier, business trips); scenario events always use fresh addresses. |
 | `identities.ips_per_person` | integer | yes | `2` | Addresses in networks.people each person uses (home, office, phone), 1 to 16. A person uses one of them per UTC day, the same one in every source. |
 | `identities.ips_per_iam_user` | integer | yes | `1` | Addresses in networks.servers each long-lived IAM user calls from, 1 to 16. |
+| `identities.vpn_days` | number | yes | `0.05` | Share of person-days spent on the corporate VPN, in [0, 1]. That day the person's address is one of vpn_egress_ips addresses in networks.vpn, in every source, and Okta reports network_owners.vpn. |
+| `identities.vpn_egress_ips` | integer | yes | `2` | Egress addresses the corporate VPN has in networks.vpn, 1 to 16. Everyone on the VPN shares them. |
+| `identities.proxy_isp_days` | number | yes | `0.02` | Share of person-days on the mobile carrier (networks.carrier, network_owners.carrier), from the person's home city, in [0, 1]. |
+| `identities.travel` | mapping | yes | none | Business trips: a traveller works from another configured location for a few days. |
+| `identities.travel.trips_per_week` | number | yes | `2` | Business trips starting per week, >= 0. A person makes at most one trip at a time, so a week has at most one trip per active person. |
+| `identities.travel.stay_days` | mapping | yes | none | Days a traveller works from the destination, > 0. A trip lies inside one week, so min_gap and transit both ways plus the stay must fit in 7 days. |
+| `identities.travel.stay_days.min` | number | yes | `2` | Least value, >= 0. |
+| `identities.travel.stay_days.max` | number | yes | `5` | Greatest value, >= min. |
+| `identities.travel.max_speed_kmh` | number | yes | `800` | Travel speed in km/h, > 0 (an airliner cruises at about 800). A one-way trip takes min_gap_hours plus distance over this speed, during which the traveller makes no calls. |
+| `identities.travel.min_gap_hours` | number | yes | `2` | Hours a one-way trip takes besides the flight (door to door), >= 0. |
 | `mix` | mapping | yes | none | The default source mix, used when --sources is not given. Weights are relative. Sources whose section is left out are dropped. |
 | `mix.aws` | number | no | `0.5` | Weight of the aws source. Left out or 0, aws is opt-in (only with --sources). |
 | `mix.gcp` | number | no | `0.25` | Weight of the gcp source. Left out or 0, gcp is opt-in. |
@@ -72,6 +139,28 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `delivery.duplicates` | number | yes | `0.001` | Share of events delivered twice, in [0, 1]. --duplicates overrides. |
 | `delivery.profile` | string | yes | `steady` | Delivery profile: steady, spiky (3 to 5 bursts at 10 to 50 times the rate) or outage (no deliveries for outage_minutes, then the backlog floods out). --profile overrides. |
 | `delivery.outage_minutes` | number | yes | `10` | Outage length in minutes for the outage profile, > 0. --outage-minutes overrides. |
+| `delivery.http` | mapping | no | none | Request limits when --out is an http(s):// URL, one block per --http-format. Left out, a block or key takes the built-in default for that format; README, Rate limits, lists the defaults and their sources. |
+| `delivery.http.raw` | mapping | no | none | Limits for --http-format raw (a generic collector or webhook). |
+| `delivery.http.raw.requests_per_second` | number | no | `10` | Most requests started per second, retries included, > 0. Requests are spaced evenly. --http-rps overrides. |
+| `delivery.http.raw.max_request_bytes` | integer | no | `1048576` | Largest request body in bytes, >= 1; a batch that would grow past it is sent early. --http-max-bytes overrides. |
+| `delivery.http.raw.max_retries` | integer | no | `3` | Resends of one request after a network error, 408, 429 or 5xx, in [0, 100]. 0 never retries. |
+| `delivery.http.raw.max_retry_wait_seconds` | number | no | `60` | Most seconds one request waits in total between its retries (Retry-After or backoff), >= 0. A wait that would pass it ends the retries with an error. |
+| `delivery.http.splunk_hec` | mapping | no | none | Limits and sourcetypes for --http-format splunk-hec (Splunk HTTP Event Collector). |
+| `delivery.http.splunk_hec.requests_per_second` | number | no | `10` | Most requests started per second, retries included, > 0. Requests are spaced evenly. --http-rps overrides. |
+| `delivery.http.splunk_hec.max_request_bytes` | integer | no | `1000000` | Largest request body in bytes, >= 1; a batch that would grow past it is sent early. --http-max-bytes overrides. |
+| `delivery.http.splunk_hec.max_retries` | integer | no | `3` | Resends of one request after a network error, 408, 429 or 5xx, in [0, 100]. 0 never retries. |
+| `delivery.http.splunk_hec.max_retry_wait_seconds` | number | no | `60` | Most seconds one request waits in total between its retries (Retry-After or backoff), >= 0. A wait that would pass it ends the retries with an error. |
+| `delivery.http.splunk_hec.sourcetypes` | mapping | no | none | The sourcetype field of each source's HEC events, over the built-in one (the sourcetype the source's Splunk add-on documents).. |
+| `delivery.http.splunk_hec.sourcetypes.aws` | string | no | none | Sourcetype of aws events. Built-in: aws:cloudtrail (Splunk Add-on for AWS). |
+| `delivery.http.splunk_hec.sourcetypes.gcp` | string | no | none | Sourcetype of every gcp event. Built-in: google:gcp:pubsub:audit:<type> by the record's audit log (admin_activity, data_access, system_event, policy_denied; Splunk Add-on for Google Cloud Platform). |
+| `delivery.http.splunk_hec.sourcetypes.okta` | string | no | none | Sourcetype of okta events. Built-in: OktaIM2:log (Splunk Add-on for Okta Identity Cloud). |
+| `delivery.http.splunk_hec.sourcetypes.github` | string | no | none | Sourcetype of github events. Built-in: github:cloud:audit (Splunk Add-on for GitHub). |
+| `delivery.http.splunk_hec.sourcetypes.workspace` | string | no | none | Sourcetype of every workspace event. Built-in: gws:reports:<application> by the record's applicationName (Splunk Add-on for Google Workspace). |
+| `delivery.http.elastic_bulk` | mapping | no | none | Limits for --http-format elastic-bulk (Elasticsearch bulk API). |
+| `delivery.http.elastic_bulk.requests_per_second` | number | no | `10` | Most requests started per second, retries included, > 0. Requests are spaced evenly. --http-rps overrides. |
+| `delivery.http.elastic_bulk.max_request_bytes` | integer | no | `10485760` | Largest request body in bytes, >= 1; a batch that would grow past it is sent early. --http-max-bytes overrides. |
+| `delivery.http.elastic_bulk.max_retries` | integer | no | `3` | Resends of one request after a network error, 408, 429 or 5xx, in [0, 100]. 0 never retries. |
+| `delivery.http.elastic_bulk.max_retry_wait_seconds` | number | no | `60` | Most seconds one request waits in total between its retries (Retry-After or backoff), >= 0. A wait that would pass it ends the retries with an error. |
 | `aws` | mapping | no | none | AWS CloudTrail. Left out, the aws source is unavailable. |
 | `aws.accounts` | list of mappings | yes | none | Accounts. Envs prod and staging are both required. |
 | `aws.accounts[].id` | string | yes | none | 12-digit account id. |
@@ -81,8 +170,9 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.sso_permission_sets` | list of mappings | yes | none | IAM Identity Center permission sets people sign in with. |
 | `aws.sso_permission_sets[].name` | string | yes | none | Permission set name. |
 | `aws.sso_permission_sets[].id` | string | yes | none | 16 hex digits: the suffix of the AWSReservedSSO_<name>_<id> role. |
+| `aws.sso_permission_sets[].not_granted` | list of string | no | none | Calls of the read catalog (service:Name, as in aws.baseline.reads) the permission set's policy does not grant. A person's read uses a permission set of aws.baseline.permission_sets.reads that grants the call; when none does, the call is denied (with the service's denied error code in aws.baseline.errors.codes). |
 | `aws.ci_role` | string | yes | `github-actions-terraform` | Role CI assumes through GitHub OIDC. |
-| `aws.remediation_role` | string | yes | `simplified-remediation` | Role the platform's own remediation uses. |
+| `aws.remediation_role` | string | yes | `remediation-bot` | Role the remediation tool under test uses for its own changes (actor_is_platform in the labels). |
 | `aws.iam_users` | list of mappings | yes | none | Long-lived IAM users. |
 | `aws.iam_users[].name` | string | yes | none | IAM user name. |
 | `aws.iam_users[].owner` | string | no | none | Handle of the person in the user's owner tag; left out, the user is untagged. |
@@ -117,22 +207,151 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.resources[].instances[].name` | string | yes | none | Resource name or id. |
 | `aws.resources[].instances[].region` | string | no | none | Region; default home_region. |
 | `aws.resources[].instances[].terraform` | string | no | none | Resource name in Terraform state; left out, the resource is not managed in Terraform. |
-| `aws.baseline` | mapping | yes | none | Shares that shape everyday CloudTrail traffic. |
+| `aws.baseline` | mapping | yes | none | Routine CloudTrail traffic: what fills the slots -n gives the aws source. |
 | `aws.baseline.prod_share` | number | yes | `0.7` | Share of events in the prod account; the rest go to staging. In [0, 1]. |
 | `aws.baseline.session_hours` | number | yes | `8` | How long a person's IAM Identity Center session keeps its access key, in hours (AWS allows 1 to 12). |
-| `aws.baseline.events` | mapping | yes | none | What an event is. Shares that must sum to 1. |
-| `aws.baseline.events.reads` | number | yes | `0.80` | Read-only API calls (real CloudTrail is read-heavy). |
-| `aws.baseline.events.ci_changes` | number | yes | `0.12` | Planned changes by CI (Terraform) to resources managed in Terraform. |
-| `aws.baseline.events.cli_changes` | number | yes | `0.05` | Changes by a person from the CLI to resources not managed in Terraform (ClickOps). |
+| `aws.baseline.events` | mapping | yes | none | What a routine event is. Shares that must sum to 1. |
+| `aws.baseline.events.reads` | number | yes | `0.98` | Read-only API calls (real CloudTrail is read-heavy). |
 | `aws.baseline.events.console_logins` | number | yes | `0.02` | Console sign-ins through IAM Identity Center. |
-| `aws.baseline.events.autoscaling` | number | yes | `0.01` | Auto Scaling launching an instance (RunInstances by the service-linked role). |
 | `aws.baseline.readers` | mapping | yes | none | Who makes a read. Shares that must sum to 1. |
-| `aws.baseline.readers.services` | number | yes | `0.40` | AWS services acting for the account. |
+| `aws.baseline.readers.services` | number | yes | `0.40` | AWS services and workloads acting for the account (see services). |
 | `aws.baseline.readers.people` | number | yes | `0.35` | People through IAM Identity Center. |
-| `aws.baseline.readers.ci` | number | yes | `0.17` | CI sessions. |
+| `aws.baseline.readers.ci` | number | yes | `0.17` | CI sessions (Terraform refreshing state); see ci_reads_only_in_deploys. |
 | `aws.baseline.readers.iam_users` | number | yes | `0.08` | The long-lived IAM user owned by an active person (a script with an access key). |
-| `aws.baseline.access_denied` | number | yes | `0.03` | Share of reads that fail with AccessDenied, in [0, 1]. |
-| `aws.baseline.ci_session_reuse` | number | yes | `0.97` | Chance that a CI call reuses a live CI session instead of starting one (AssumeRoleWithWebIdentity), in [0, 1]. |
+| `aws.baseline.services` | mapping | yes | none | Which AWS service or workload makes a services read, relative weights. |
+| `aws.baseline.services.lambda` | number | yes | `1` | A Lambda function's code, with its execution role (AssumedRole, session named after the function). |
+| `aws.baseline.services.ecs_task` | number | yes | `1` | An ECS task's code, with its task role (AssumedRole, session named by the task). |
+| `aws.baseline.services.autoscaling` | number | yes | `1` | Amazon EC2 Auto Scaling through its service-linked role. |
+| `aws.baseline.services.cloudformation` | number | yes | `1` | AWS CloudFormation (AWSService, invokedBy). |
+| `aws.baseline.services.config` | number | yes | `1` | AWS Config (AWSService, invokedBy). |
+| `aws.baseline.workloads` | mapping | yes | none | The IAM roles workloads call with. |
+| `aws.baseline.workloads.lambda_role` | string | yes | `app-api-role` | Execution role of the account's Lambda functions. |
+| `aws.baseline.workloads.ecs_task_role` | string | yes | `data-pipeline-role` | Task role of the account's ECS tasks. |
+| `aws.baseline.workloads.ecs_tasks` | integer | yes | `2` | Running ECS tasks per account, 1 to 64; each is its own role session (named by its task id). |
+| `aws.baseline.workloads.credential_hours` | number | yes | `6` | Hours a workload's role credentials last before they rotate (a new access key), 1 to 12. |
+| `aws.baseline.permission_sets` | mapping | yes | none | Which IAM Identity Center permission sets people use for what. |
+| `aws.baseline.permission_sets.reads` | list of string | yes | `[ReadOnlyAccess, PowerUserAccess]` | Permission sets of people's reads, one picked at random per read. |
+| `aws.baseline.permission_sets.console` | string | yes | `AdministratorAccess` | Permission set of console sign-ins. |
+| `aws.baseline.permission_sets.changes` | string | yes | `PowerUserAccess` | Permission set of hand-made changes (events.hand_change). |
+| `aws.baseline.ci_reads_only_in_deploys` | boolean | yes | `true` | true: CI reads happen only while a deploy's session is live (otherwise the slot is a service read). false: a CI read outside a deploy uses a session of its own. |
+| `aws.baseline.errors` | mapping | yes | none | Reads that fail, and with which error codes. |
+| `aws.baseline.errors.share` | number | yes | `0.03` | Share of reads that fail, in [0, 1], among reads with at least one error code below. |
+| `aws.baseline.errors.codes` | list of mappings | yes | none | Error codes by call or service, relative weights: a failing read draws among the rows of its call and its service. sts:GetCallerIdentity is never denied (it needs no permission), whatever the rows say. |
+| `aws.baseline.errors.codes[].call` | string | yes | none | A service (its eventSource host prefix, ec2) or one read (service:Name, from aws.baseline.reads). |
+| `aws.baseline.errors.codes[].code` | string | yes | none | The errorCode CloudTrail records, for example AccessDenied or, for EC2, Client.UnauthorizedOperation. |
+| `aws.baseline.errors.codes[].message` | string | yes | none | The errorMessage. {caller} becomes the caller's ARN, {action} the IAM action (service:Name) and {p.<key>} the request parameter <key>. |
+| `aws.baseline.errors.codes[].denied` | boolean | no | none | true: an authorization failure; the code a call gets when the caller's permission set does not grant it. |
+| `aws.baseline.errors.codes[].weight` | number | yes | none | Relative weight, >= 0. |
+| `aws.baseline.reads` | list of mappings | yes | none | The read API mix: each call (service:Name, from the catalog the aws source knows) and its relative weight. At least one weight above 0. |
+| `aws.baseline.reads[].call` | string | yes | none | The call: service:Name for AWS (ec2:DescribeInstances), the method name for GCP. |
+| `aws.baseline.reads[].weight` | number | yes | none | Relative weight, >= 0. |
+| `aws.schedule` | mapping | yes | none | How planned AWS objects fit into the event count. |
+| `aws.schedule.max_share` | number | yes | `0.1` | Most of the source's slots planned events may take, in [0, 1]. 1 lets planned events take every slot; lower keeps routine traffic on a tiny -n. |
+| `aws.schedule.max_wait_minutes` | number | yes | `120` | How long a planned sequence waits for a slot before it is dropped, in minutes, > 0. A sequence that has started always finishes. |
+| `aws.schedule.counts` | string | yes | `exact` | How many occurrences a planning period gets: exact (the rate, with fractions carried from period to period, so a period gets floor or ceil of the rate) or poisson (a Poisson draw with the rate as mean, as independent events would). |
+| `aws.events` | mapping | yes | none | Planned AWS objects; they follow the clock, not -n. |
+| `aws.events.deploy` | mapping | yes | none | terraform apply by CI, per CI repository (ci_repos): an OIDC session (AssumeRoleWithWebIdentity), then for each changed resource a refresh read and a write. |
+| `aws.events.deploy.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.events.deploy.per_workday` | number | no | `3` | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.events.deploy.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.events.deploy.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.events.deploy.resources` | mapping | yes | none | Resources one deploy changes, drawn uniformly in [min, max], 1 to 50; capped by the resources the repository owns. |
+| `aws.events.deploy.resources.min` | integer | yes | `1` | Least value, >= 1. |
+| `aws.events.deploy.resources.max` | integer | yes | `3` | Greatest value, >= min. |
+| `aws.events.deploy.resource_kinds` | list of string | no | `[aws_s3_bucket, aws_security_group, aws_iam_role, aws_lambda_function, aws_ssm_parameter, aws_instance]` | Terraform kinds a deploy changes (aws only; trails are left out by default because changing the org trail is the cloudtrail_logging_disabled scenario). GCP deploys change every managed kind. |
+| `aws.events.deploy.session_minutes` | number | no | `60` | How long the deploy's session lives, in minutes, 15 to 720 (aws only): CI reads happen inside it. |
+| `aws.events.deploy.first_call_seconds` | mapping | no | none | Seconds from the OIDC session to the first call (aws only; required there). A GCP deploy's first write is its start. |
+| `aws.events.deploy.first_call_seconds.min` | number | yes | `5` | Least value, >= 0. |
+| `aws.events.deploy.first_call_seconds.max` | number | yes | `30` | Greatest value, >= min. |
+| `aws.events.deploy.gap_seconds` | mapping | yes | none | Seconds between two calls of the deploy. |
+| `aws.events.deploy.gap_seconds.min` | number | yes | `1` | Least value, >= 0. |
+| `aws.events.deploy.gap_seconds.max` | number | yes | `15` | Greatest value, >= min. |
+| `aws.events.hand_change` | mapping | yes | none | A person changing a resource from the CLI, per active person: a read to look, then the write. |
+| `aws.events.hand_change.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.events.hand_change.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.events.hand_change.per_week` | number | no | `0.75` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.events.hand_change.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.events.hand_change.resource_kinds` | list of string | no | `[aws_s3_bucket, aws_security_group, aws_lambda_function, aws_ssm_parameter, aws_instance]` | Kinds people change by hand. aws: aws_iam_role is left out by default (people do not change roles by hand; the only unmanaged role is break-glass, and touching it is the break_glass_used scenario). gcp: left out, every kind. |
+| `aws.events.hand_change.terraform_managed_share` | number | yes | `0` | Share of hand changes made to a resource Terraform manages (drift), in [0, 1]; the rest touch resources not in Terraform. |
+| `aws.events.hand_change.look_seconds` | mapping | no | none | Seconds between the read and the write (aws only; required there). A gcp hand change is a single write. |
+| `aws.events.hand_change.look_seconds.min` | number | yes | `20` | Least value, >= 0. |
+| `aws.events.hand_change.look_seconds.max` | number | yes | `300` | Greatest value, >= min. |
+| `aws.events.scale_out` | mapping | yes | none | Auto Scaling launching one instance (RunInstances by its service-linked role). |
+| `aws.events.scale_out.per_day` | number | no | `6` | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.events.scale_out.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.events.scale_out.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.events.scale_out.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.writes` | mapping | yes | none | What a write does to a resource. |
+| `aws.writes.repeat_identical` | boolean | yes | `false` | false: every write moves the resource to a new state (a policy is attached only while detached, a rule opened only while closed), so an identical write never follows itself. true: writes are drawn from the mix regardless of the resource's state. |
+| `aws.writes.s3_bucket` | mapping | yes | none | Writes to a bucket, relative weights among those possible in its state. |
+| `aws.writes.s3_bucket.versioning` | number | yes | `0.3` | PutBucketVersioning (enable; only while disabled unless repeat_identical). |
+| `aws.writes.s3_bucket.lifecycle` | number | yes | `0.2` | PutBucketLifecycle with a new expiration. |
+| `aws.writes.s3_bucket.tagging` | number | yes | `0.5` | PutBucketTagging with the deploy's commit. |
+| `aws.writes.security_group` | mapping | yes | none | Writes to a security group, relative weights. |
+| `aws.writes.security_group.authorize` | number | yes | `0.6` | AuthorizeSecurityGroupIngress of a closed rule. |
+| `aws.writes.security_group.revoke` | number | yes | `0.4` | RevokeSecurityGroupIngress of an open rule. |
+| `aws.writes.iam_role` | mapping | yes | none | Writes to a role, relative weights. |
+| `aws.writes.iam_role.attach_policy` | number | yes | `0.25` | AttachRolePolicy of a detached managed policy. |
+| `aws.writes.iam_role.detach_policy` | number | yes | `0.25` | DetachRolePolicy, keeping at least one attached. |
+| `aws.writes.iam_role.inline_policy` | number | yes | `0.5` | PutRolePolicy with a new document. |
+| `aws.writes.lambda_function` | mapping | yes | none | Writes to a Lambda function, relative weights. |
+| `aws.writes.lambda_function.code` | number | yes | `0.75` | UpdateFunctionCode with a new package and version. |
+| `aws.writes.lambda_function.memory` | number | yes | `0.125` | UpdateFunctionConfiguration of the memory size. |
+| `aws.writes.lambda_function.timeout` | number | yes | `0.125` | UpdateFunctionConfiguration of the timeout. |
+| `aws.writes.instance` | mapping | yes | none | Writes to an instance, relative weights. |
+| `aws.writes.instance.tags` | number | yes | `0.85` | CreateTags with the deploy's commit. |
+| `aws.writes.instance.instance_type` | number | yes | `0.15` | ModifyInstanceAttribute to another instance type. |
+| `aws.user_agents` | mapping | yes | none | The callers' user agents. The service part of an SDK or CLI user agent is added per call. |
+| `aws.user_agents.cli` | string | yes | `aws-cli/2.17.50 md/awscrt#0.21.2 ua/2.0 os/macos#24.1.0 md/arch#arm64 lang/python#3.12.6 md/pyimpl#CPython cfg/retry-mode#standard md/installer#exe md/prompt#off` | AWS CLI v2 user agent up to its command, which is appended per call (md/command#<command>.<operation>). |
+| `aws.user_agents.sdk_go` | string | yes | `aws-sdk-go-v2/1.32.2 os/linux lang/go#1.23.2 md/GOOS#linux md/GOARCH#amd64` | aws-sdk-go-v2 user agent up to its service part (scripts with an IAM user key, workloads, the platform). Workloads add exec-env/ and every call api/<id>#<version>. |
+| `aws.user_agents.sdk_go_modules` | list of mappings | yes | none | aws-sdk-go-v2 service modules: for each eventSource service, the api id and module version its user agent names. A service left out gets no api/ part. |
+| `aws.user_agents.sdk_go_modules[].service` | string | yes | none | The eventSource host prefix, for example ec2 or logs. |
+| `aws.user_agents.sdk_go_modules[].api` | string | yes | none | The service id the module names in api/<id>, for example cloudwatchlogs for logs. |
+| `aws.user_agents.sdk_go_modules[].version` | string | yes | none | The module version, for example 1.182.0. |
+| `aws.user_agents.terraform` | string | yes | `APN/1.0 HashiCorp/1.0 Terraform/1.9.8 (+https://www.terraform.io) terraform-provider-aws/5.72.1 (+https://registry.terraform.io/providers/hashicorp/aws)` | What the Terraform AWS provider puts before the aws-sdk-go-v2 user agent (CI deploys). |
+| `aws.user_agents.sdk_js` | string | yes | `aws-sdk-js/3.665.0 ua/2.1 os/linux#6.5.0-1025-azure lang/js md/nodejs#20.18.0` | AWS SDK for JavaScript v3 user agent up to its service part (the CI credentials step, AssumeRoleWithWebIdentity); aws-sdk-js/<version> also gives the api/<id>#<version> appended per call. |
+| `aws.user_agents.console` | string | yes | `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15` | Browser user agent of console sessions and sign-ins. |
+| `aws.lookalikes` | mapping | yes | none | Benign, unlabelled sequences that resemble planted attacks; they follow the clock. |
+| `aws.lookalikes.service_iam_user` | mapping | yes | none | A platform or security engineer creates a service IAM user: CreateUser with owner, purpose and ticket tags, AttachUserPolicy with a narrow policy, then CreateAccessKey, from an IAM Identity Center session (the planted iam_privilege_escalation uses a long-lived key and AdministratorAccess). |
+| `aws.lookalikes.service_iam_user.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.lookalikes.service_iam_user.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.lookalikes.service_iam_user.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.lookalikes.service_iam_user.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.lookalikes.service_iam_user.teams` | list of string | yes | `[platform, security]` | Teams whose people create service users (anyone when nobody is in them). |
+| `aws.lookalikes.service_iam_user.permission_set` | string | yes | `AdministratorAccess` | Permission set they create it with. |
+| `aws.lookalikes.service_iam_user.policies` | list of string | yes | `[arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess, arn:aws:iam::aws:policy/CloudWatchReadOnlyAccess, arn:aws:iam::aws:policy/AWSBillingReadOnlyAccess]` | Managed policy ARNs the user gets one of; none should grant administration. |
+| `aws.lookalikes.service_iam_user.gap_seconds` | mapping | yes | none | Seconds between the three calls. |
+| `aws.lookalikes.service_iam_user.gap_seconds.min` | number | yes | `5` | Least value, >= 0. |
+| `aws.lookalikes.service_iam_user.gap_seconds.max` | number | yes | `60` | Greatest value, >= min. |
+| `aws.lookalikes.test_trail` | mapping | yes | none | CI checks the audit pipeline in the staging account: it creates a short-lived trail (alerting-test-<hex>), starts logging, stops it and deletes it (StopLogging and DeleteTrail, like the planted cloudtrail_logging_disabled, but never on a configured trail). |
+| `aws.lookalikes.test_trail.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.lookalikes.test_trail.per_workday` | number | no | `1` | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.lookalikes.test_trail.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.lookalikes.test_trail.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.lookalikes.test_trail.gap_seconds` | mapping | yes | none | Seconds between two calls of the sequence. |
+| `aws.lookalikes.test_trail.gap_seconds.min` | number | yes | `10` | Least value, >= 0. |
+| `aws.lookalikes.test_trail.gap_seconds.max` | number | yes | `120` | Greatest value, >= min. |
+| `aws.lookalikes.bucket_policy_update` | mapping | yes | none | Terraform in CI reads, then rewrites the policy of a managed bucket: an Allow for one of the account's roles and a Deny of requests without TLS (Principal "*" with Effect Deny). The planted s3_bucket_made_public allows Principal "*". |
+| `aws.lookalikes.bucket_policy_update.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.lookalikes.bucket_policy_update.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.lookalikes.bucket_policy_update.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.lookalikes.bucket_policy_update.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.lookalikes.bucket_policy_update.gap_seconds` | mapping | yes | none | Seconds between two calls of the sequence. |
+| `aws.lookalikes.bucket_policy_update.gap_seconds.min` | number | yes | `1` | Least value, >= 0. |
+| `aws.lookalikes.bucket_policy_update.gap_seconds.max` | number | yes | `15` | Greatest value, >= min. |
+| `aws.lookalikes.root_account_check` | mapping | yes | none | Someone holding the root credentials runs the documented break-glass check: a root ConsoleLogin with MFA from the corporate VPN egress, then DescribeTrails and GetTrailStatus to confirm the audit trail is logging. The planted root_account_used signs in from a people (home) address and creates a root access key. |
+| `aws.lookalikes.root_account_check.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.lookalikes.root_account_check.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.lookalikes.root_account_check.per_week` | number | no | `1.5` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.lookalikes.root_account_check.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.lookalikes.root_account_check.gap_seconds` | mapping | yes | none | Seconds between two calls of the sequence. |
+| `aws.lookalikes.root_account_check.gap_seconds.min` | number | yes | `20` | Least value, >= 0. |
+| `aws.lookalikes.root_account_check.gap_seconds.max` | number | yes | `180` | Greatest value, >= min. |
+| `aws.lookalikes.log_delivery_acl` | mapping | yes | none | Terraform in CI sets the ACL of a managed bucket so S3 server access logs can be delivered to it (PutBucketAcl granting the LogDelivery group). The planted offboarded_user_active calls PutBucketAcl with an offboarded person's key and grants AllUsers. |
+| `aws.lookalikes.log_delivery_acl.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.lookalikes.log_delivery_acl.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.lookalikes.log_delivery_acl.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.lookalikes.log_delivery_acl.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
 | `gcp` | mapping | no | none | GCP Cloud Audit Logs. Left out, the gcp source is unavailable. |
 | `gcp.projects` | list of mappings | yes | none | Projects. Envs prod and staging are both required. |
 | `gcp.projects[].id` | string | yes | none | Project id. |
@@ -160,51 +379,288 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.resources[].log_sinks` | list of mappings | no | none | google_logging_project_sink resources. |
 | `gcp.resources[].log_sinks[].name` | string | yes | none | Resource name. |
 | `gcp.resources[].log_sinks[].terraform` | string | no | none | Resource name in Terraform state; left out, the resource is not managed in Terraform. |
-| `gcp.baseline` | mapping | yes | none | Shares that shape everyday Cloud Audit Logs traffic. |
+| `gcp.baseline` | mapping | yes | none | Routine Cloud Audit Logs traffic. |
 | `gcp.baseline.prod_share` | number | yes | `0.7` | Share of events in the prod project; the rest go to staging. In [0, 1]. |
-| `gcp.baseline.events` | mapping | yes | none | What an event is. Shares that must sum to 1. |
-| `gcp.baseline.events.reads` | number | yes | `0.80` | Data access reads. |
-| `gcp.baseline.events.ci_changes` | number | yes | `0.14` | Planned changes by CI (Terraform through workload identity) to managed resources. |
-| `gcp.baseline.events.user_changes` | number | yes | `0.06` | Changes by a person with gcloud to resources not managed in Terraform. |
-| `gcp.baseline.readers` | mapping | yes | none | Who makes a read. Shares that must sum to 1. |
+| `gcp.baseline.readers` | mapping | yes | none | Who makes a read (every routine event is a data access read). Shares that must sum to 1. |
 | `gcp.baseline.readers.service_agents` | number | yes | `0.45` | Google-managed service agents of the project. |
 | `gcp.baseline.readers.people` | number | yes | `0.40` | People with gcloud. |
 | `gcp.baseline.readers.ci` | number | yes | `0.15` | CI through workload identity. |
 | `gcp.baseline.permission_denied` | number | yes | `0.02` | Share of reads that are denied, in [0, 1]. |
+| `gcp.baseline.receive_lag_seconds` | mapping | yes | none | Seconds from an entry's timestamp to its receiveTimestamp (Cloud Logging's ingestion lag), for every gcp record. |
+| `gcp.baseline.receive_lag_seconds.min` | number | yes | `0.2` | Least value, >= 0. |
+| `gcp.baseline.receive_lag_seconds.max` | number | yes | `3` | Greatest value, >= min. |
+| `gcp.baseline.reads` | list of mappings | yes | none | The read method mix: each method (from the catalog the gcp source knows) and its relative weight. |
+| `gcp.baseline.reads[].call` | string | yes | none | The call: service:Name for AWS (ec2:DescribeInstances), the method name for GCP. |
+| `gcp.baseline.reads[].weight` | number | yes | none | Relative weight, >= 0. |
+| `gcp.schedule` | mapping | yes | none | How planned GCP objects fit into the event count. |
+| `gcp.schedule.max_share` | number | yes | `0.1` | Most of the source's slots planned events may take, in [0, 1]. 1 lets planned events take every slot; lower keeps routine traffic on a tiny -n. |
+| `gcp.schedule.max_wait_minutes` | number | yes | `120` | How long a planned sequence waits for a slot before it is dropped, in minutes, > 0. A sequence that has started always finishes. |
+| `gcp.schedule.counts` | string | yes | `exact` | How many occurrences a planning period gets: exact (the rate, with fractions carried from period to period, so a period gets floor or ceil of the rate) or poisson (a Poisson draw with the rate as mean, as independent events would). |
+| `gcp.events` | mapping | yes | none | Planned GCP objects; they follow the clock, not -n. |
+| `gcp.events.deploy` | mapping | yes | none | terraform apply by CI through workload identity, per CI repository: one write per changed resource. |
+| `gcp.events.deploy.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.events.deploy.per_workday` | number | no | `2` | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.events.deploy.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.events.deploy.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.events.deploy.resources` | mapping | yes | none | Resources one deploy changes, drawn uniformly in [min, max], 1 to 50; capped by the resources the repository owns. |
+| `gcp.events.deploy.resources.min` | integer | yes | `1` | Least value, >= 1. |
+| `gcp.events.deploy.resources.max` | integer | yes | `3` | Greatest value, >= min. |
+| `gcp.events.deploy.resource_kinds` | list of string | no | none | Terraform kinds a deploy changes (aws only; trails are left out by default because changing the org trail is the cloudtrail_logging_disabled scenario). GCP deploys change every managed kind. |
+| `gcp.events.deploy.session_minutes` | number | no | none | How long the deploy's session lives, in minutes, 15 to 720 (aws only): CI reads happen inside it. |
+| `gcp.events.deploy.first_call_seconds` | mapping | no | none | Seconds from the OIDC session to the first call (aws only; required there). A GCP deploy's first write is its start. |
+| `gcp.events.deploy.first_call_seconds.min` | number | yes | none | Least value, >= 0. |
+| `gcp.events.deploy.first_call_seconds.max` | number | yes | none | Greatest value, >= min. |
+| `gcp.events.deploy.gap_seconds` | mapping | yes | none | Seconds between two calls of the deploy. |
+| `gcp.events.deploy.gap_seconds.min` | number | yes | `2` | Least value, >= 0. |
+| `gcp.events.deploy.gap_seconds.max` | number | yes | `20` | Greatest value, >= min. |
+| `gcp.events.hand_change` | mapping | yes | none | A person changing a resource with gcloud, per active person. |
+| `gcp.events.hand_change.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.events.hand_change.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.events.hand_change.per_week` | number | no | `0.5` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.events.hand_change.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.events.hand_change.resource_kinds` | list of string | no | none | Kinds people change by hand. aws: aws_iam_role is left out by default (people do not change roles by hand; the only unmanaged role is break-glass, and touching it is the break_glass_used scenario). gcp: left out, every kind. |
+| `gcp.events.hand_change.terraform_managed_share` | number | yes | `0` | Share of hand changes made to a resource Terraform manages (drift), in [0, 1]; the rest touch resources not in Terraform. |
+| `gcp.events.hand_change.look_seconds` | mapping | no | none | Seconds between the read and the write (aws only; required there). A gcp hand change is a single write. |
+| `gcp.events.hand_change.look_seconds.min` | number | yes | none | Least value, >= 0. |
+| `gcp.events.hand_change.look_seconds.max` | number | yes | none | Greatest value, >= min. |
+| `gcp.writes` | mapping | yes | none | What a write does to a resource. |
+| `gcp.writes.repeat_identical` | boolean | yes | `false` | false: a firewall or sink write always changes the rule or filter, so an identical request never follows itself. true: the new value may equal the current one. |
+| `gcp.lookalikes` | mapping | yes | none | Benign, unlabelled sequences that resemble planted attacks; they follow the clock. |
+| `gcp.lookalikes.internal_firewall` | mapping | yes | none | Terraform in CI creates a firewall rule (v1.compute.firewalls.insert) open to internal ranges or Google's health check ranges on a service port. The planted gcp_firewall_open_to_world opens SSH and RDP to 0.0.0.0/0. |
+| `gcp.lookalikes.internal_firewall.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.lookalikes.internal_firewall.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.lookalikes.internal_firewall.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.lookalikes.internal_firewall.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.lookalikes.debug_sink` | mapping | yes | none | An engineer creates a temporary log sink (debug-<hex>) to debug an export, and deletes it again (DeleteSink on a sink that is not a configured log_sinks entry; the planted gcp_logging_sink_deleted deletes the configured export sink). |
+| `gcp.lookalikes.debug_sink.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.lookalikes.debug_sink.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.lookalikes.debug_sink.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.lookalikes.debug_sink.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.lookalikes.debug_sink.keep_minutes` | mapping | yes | none | Minutes from creating the sink to deleting it. |
+| `gcp.lookalikes.debug_sink.keep_minutes.min` | number | yes | `20` | Least value, >= 0. |
+| `gcp.lookalikes.debug_sink.keep_minutes.max` | number | yes | `240` | Greatest value, >= min. |
+| `gcp.lookalikes.sa_key_rotation` | mapping | yes | none | A scheduled key-rotation job, running as its own service account, mints a new key for a service account an outside integration needs a key for, then deletes the old key (CreateServiceAccountKey by a service account; the planted gcp_service_account_key_created is a person). |
+| `gcp.lookalikes.sa_key_rotation.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.lookalikes.sa_key_rotation.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.lookalikes.sa_key_rotation.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.lookalikes.sa_key_rotation.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.lookalikes.sa_key_rotation.rotator` | string | yes | `key-rotator` | Name of the service account the rotation job runs as (the part before @<project>.iam.gserviceaccount.com). |
+| `gcp.lookalikes.sa_key_rotation.service_account` | string | yes | `etl` | The prod service account whose key is rotated: a service_accounts entry of the prod project. |
+| `gcp.lookalikes.sa_key_rotation.gap_seconds` | mapping | yes | none | Seconds from creating the new key to deleting the old one. |
+| `gcp.lookalikes.sa_key_rotation.gap_seconds.min` | number | yes | `5` | Least value, >= 0. |
+| `gcp.lookalikes.sa_key_rotation.gap_seconds.max` | number | yes | `60` | Greatest value, >= min. |
+| `gcp.lookalikes.bucket_group_grant` | mapping | yes | none | Terraform in CI grants a team's Google group read access to a managed bucket (storage.setIamPermissions adding group:<team>@<domain>). The planted gcs_bucket_made_public adds allUsers from the console. |
+| `gcp.lookalikes.bucket_group_grant.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.lookalikes.bucket_group_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.lookalikes.bucket_group_grant.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.lookalikes.bucket_group_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.gcloud_commands` | list of mappings | yes | none | The gcloud command a person runs for each method they call from gcloud. It is the command/<command> part of the gcloud user agent (requestMetadata.callerSuppliedUserAgent). Every method the gcp source lets a person call from gcloud needs an entry. |
+| `gcp.gcloud_commands[].method` | string | yes | none | protoPayload.methodName, as the gcp source writes it. |
+| `gcp.gcloud_commands[].command` | string | yes | none | The gcloud command in the dotted form gcloud writes into its user agent, for example gcloud.compute.instances.list. |
 | `okta` | mapping | no | none | Okta System Log. Left out, the okta source is unavailable. |
 | `okta.org` | string | yes | `example.okta.com` | The Okta org host name. |
 | `okta.far_locations` | list of string | yes | `[Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]` | Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify. |
 | `okta.min_travel_km` | number | yes | `5000` | Least great-circle distance, in km, between a person's home and an impossible-travel sign-in. |
-| `okta.baseline` | mapping | yes | none | Shares that shape everyday System Log traffic. |
-| `okta.baseline.events` | mapping | yes | none | What an event is. Shares that must sum to 1. |
-| `okta.baseline.events.sign_ins` | number | yes | `0.22` | Successful sign-ins (user.session.start). |
-| `okta.baseline.events.failed_sign_ins` | number | yes | `0.08` | Sign-ins that fail with invalid credentials. |
+| `okta.admin_teams` | list of string | yes | `[security]` | Teams whose active people administer the org (deactivations, MFA resets, role grants). |
+| `okta.baseline` | mapping | yes | none | Routine System Log traffic. |
+| `okta.baseline.events` | mapping | yes | none | What a routine event is. Shares that must sum to 1. |
+| `okta.baseline.events.sign_ins` | number | yes | `0.282` | Successful sign-ins (user.session.start). |
+| `okta.baseline.events.failed_sign_ins` | number | yes | `0.012` | Sign-ins by employees that fail with invalid credentials (a mistyped password), from where they work. |
+| `okta.baseline.events.outside_failed_sign_ins` | number | yes | `0.006` | Failed sign-ins for employees' addresses from outside the company's networks (outside_networks): the credential stuffing and password spraying noise an internet-facing org receives. Unlabelled background, attributed to nobody. |
 | `okta.baseline.events.app_sso` | number | yes | `0.25` | Single sign-on into an application (user.authentication.sso). |
 | `okta.baseline.events.oauth_tokens` | number | yes | `0.20` | OAuth 2 token grants (app.oauth2.token.grant.*). |
 | `okta.baseline.events.policy_evaluations` | number | yes | `0.17` | Sign-on policy evaluations (policy.evaluate_sign_on). |
 | `okta.baseline.events.sign_outs` | number | yes | `0.08` | Sign-outs (user.session.end). |
 | `okta.baseline.mfa_challenge` | number | yes | `0.10` | Share of sign-on policy evaluations that ask for a second factor again, from the usual place and device, in [0, 1]. |
+| `okta.baseline.refresh_tokens` | number | yes | `0.5` | Share of OAuth 2 token grants that are refresh_token grants (the rest are access_token), in [0, 1]. |
+| `okta.baseline.outside_networks` | mapping | yes | none | Networks the outside failed sign-ins (events.outside_failed_sign_ins) come from, relative weights. |
+| `okta.baseline.outside_networks.people` | number | no | none | networks.people: the ranges employees' home and office broadband uses. |
+| `okta.baseline.outside_networks.vpn` | number | no | none | networks.vpn: the company's VPN egress. |
+| `okta.baseline.outside_networks.carrier` | number | no | none | networks.carrier: the mobile carrier some employees use. |
+| `okta.baseline.outside_networks.hotels` | number | no | none | networks.hotels: hotel networks travellers use. |
+| `okta.baseline.outside_networks.far_away` | number | no | `0.8` | networks.far_away: hosting providers and anonymizing proxies. |
+| `okta.baseline.outside_networks.unfamiliar` | number | no | `0.2` | networks.unfamiliar: a residential network nobody at the company uses. |
+| `okta.schedule` | mapping | yes | none | How planned Okta sequences fit into the event count. |
+| `okta.schedule.max_share` | number | yes | `0.2` | Most of the source's slots planned events may take, in [0, 1]. 1 lets planned events take every slot; lower keeps routine traffic on a tiny -n. |
+| `okta.schedule.max_wait_minutes` | number | yes | `120` | How long a planned sequence waits for a slot before it is dropped, in minutes, > 0. A sequence that has started always finishes. |
+| `okta.schedule.counts` | string | yes | `exact` | How many occurrences a planning period gets: exact (the rate, with fractions carried from period to period, so a period gets floor or ceil of the rate) or poisson (a Poisson draw with the rate as mean, as independent events would). |
+| `okta.lookalikes` | mapping | yes | none | Benign, unlabelled sequences that resemble planted attacks; they follow the clock. VPN, carrier and travel sign-ins come from identities. |
+| `okta.lookalikes.helpdesk_mfa_reset` | mapping | yes | none | An admin resets a person's factors for a ticket, and the person re-enrols minutes later from their usual address and managed device, then signs in (the planted okta_mfa_factor_reset re-enrols from an unfamiliar network on an unmanaged device). |
+| `okta.lookalikes.helpdesk_mfa_reset.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `okta.lookalikes.helpdesk_mfa_reset.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `okta.lookalikes.helpdesk_mfa_reset.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `okta.lookalikes.helpdesk_mfa_reset.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `okta.lookalikes.helpdesk_mfa_reset.enrol_after_seconds` | mapping | yes | none | Seconds from the reset to the re-enrolment. |
+| `okta.lookalikes.helpdesk_mfa_reset.enrol_after_seconds.min` | number | yes | `120` | Least value, >= 0. |
+| `okta.lookalikes.helpdesk_mfa_reset.enrol_after_seconds.max` | number | yes | `1200` | Greatest value, >= min. |
+| `okta.lookalikes.helpdesk_mfa_reset.sign_in_after_seconds` | mapping | yes | none | Seconds from the re-enrolment to the sign-in. |
+| `okta.lookalikes.helpdesk_mfa_reset.sign_in_after_seconds.min` | number | yes | `30` | Least value, >= 0. |
+| `okta.lookalikes.helpdesk_mfa_reset.sign_in_after_seconds.max` | number | yes | `300` | Greatest value, >= min. |
+| `okta.lookalikes.mistyped_password` | mapping | yes | none | Failed sign-ins, then a success, all from the person's usual address and session. |
+| `okta.lookalikes.mistyped_password.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `okta.lookalikes.mistyped_password.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `okta.lookalikes.mistyped_password.per_week` | number | no | `4` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `okta.lookalikes.mistyped_password.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `okta.lookalikes.mistyped_password.failures` | mapping | yes | none | Failed attempts before the success, drawn uniformly in [min, max], 1 to 20. |
+| `okta.lookalikes.mistyped_password.failures.min` | integer | yes | `1` | Least value, >= 1. |
+| `okta.lookalikes.mistyped_password.failures.max` | integer | yes | `3` | Greatest value, >= min. |
+| `okta.lookalikes.mistyped_password.gap_seconds` | mapping | yes | none | Seconds between two attempts. |
+| `okta.lookalikes.mistyped_password.gap_seconds.min` | number | yes | `5` | Least value, >= 0. |
+| `okta.lookalikes.mistyped_password.gap_seconds.max` | number | yes | `60` | Greatest value, >= min. |
+| `okta.lookalikes.temporary_admin_grant` | mapping | yes | none | An admin grants a person the Read-only Administrator role for an audit or a support task and revokes it hours later (user.account.privilege.grant, then user.account.privilege.revoke; the planted okta_admin_role_granted grants Super Administrator). |
+| `okta.lookalikes.temporary_admin_grant.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `okta.lookalikes.temporary_admin_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `okta.lookalikes.temporary_admin_grant.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `okta.lookalikes.temporary_admin_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `okta.lookalikes.temporary_admin_grant.revoke_after_hours` | mapping | yes | none | Hours from the grant to the revocation. |
+| `okta.lookalikes.temporary_admin_grant.revoke_after_hours.min` | number | yes | `2` | Least value, >= 0. |
+| `okta.lookalikes.temporary_admin_grant.revoke_after_hours.max` | number | yes | `8` | Greatest value, >= min. |
+| `okta.lookalikes.test_account_cleanup` | mapping | yes | none | The end-to-end test suite's API service app deactivates a temporary test account it created for a sign-in test (user.lifecycle.deactivate of an account that is no configured person; the planted okta_user_deactivated deactivates an offboarded person). |
+| `okta.lookalikes.test_account_cleanup.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `okta.lookalikes.test_account_cleanup.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `okta.lookalikes.test_account_cleanup.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `okta.lookalikes.test_account_cleanup.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `okta.lookalikes.test_account_cleanup.login_prefix` | string | yes | `qa-e2e-` | Start of the test accounts' logins; the account is <prefix><hex>@e2e.<company domain>. It must not be the start of a configured person's handle. |
+| `okta.lookalikes.test_account_cleanup.app` | string | yes | `qa-e2e-cleanup` | Display name of the API service app the end-to-end test suite cleans up with (the actor, type PublicClientApp). |
 | `github` | mapping | no | none | GitHub audit log. Left out, the github source is unavailable. |
 | `github.org` | string | yes | `example-org` | The GitHub organization. |
 | `github.repos` | list of string | yes | `[frontend, docs, data-pipeline, internal-tools]` | Repository names besides the ci_repos ones. |
-| `github.baseline` | mapping | yes | none | Shares that shape everyday audit log traffic. |
-| `github.baseline.actors` | mapping | yes | none | Who acts. Shares that must sum to 1. |
-| `github.baseline.actors.people` | number | yes | `0.75` | People of the company. |
-| `github.baseline.actors.ci` | number | yes | `0.20` | github-actions[bot] in a repository. |
-| `github.baseline.actors.platform` | number | yes | `0.05` | The platform's own remediation app. |
-| `github.baseline.actions` | mapping | yes | none | Which everyday action. Shares that must sum to 1. |
-| `github.baseline.actions.team_add_member` | number | yes | `0.17` | team.add_member. |
-| `github.baseline.actions.repo_add_member` | number | yes | `0.17` | repo.add_member. |
-| `github.baseline.actions.org_invite_member` | number | yes | `0.17` | org.invite_member. |
-| `github.baseline.actions.repo_create` | number | yes | `0.17` | repo.create. |
-| `github.baseline.actions.team_create` | number | yes | `0.16` | team.create. |
-| `github.baseline.actions.token_requests` | number | yes | `0.16` | personal_access_token.request_created. |
+| `github.owner_teams` | list of string | yes | `[security, platform]` | Teams whose active people are organization owners (invitations, membership changes, token approvals). |
+| `github.business` | mapping | no | none | The enterprise account that owns the organization (GitHub Enterprise Cloud). Every audit-log entry then carries business and business_id; left out, the organization belongs to no enterprise and entries carry neither. |
+| `github.business.name` | string | yes | `example-corp` | The enterprise slug, as audit-log entries carry it in business. |
+| `github.business.id` | string | yes | `111111` | The enterprise's numeric id (business_id). |
+| `github.baseline` | mapping | yes | none | Routine audit log traffic: pull request work and CI runs. |
+| `github.baseline.actors` | mapping | yes | none | Who acts in routine traffic. Shares that must sum to 1. |
+| `github.baseline.actors.people` | number | yes | `0.65` | People of the company, taking one of the actions below. |
+| `github.baseline.actors.ci` | number | yes | `0.35` | github-actions[bot] finishing a workflow run (workflows.completed_workflow_run). |
+| `github.baseline.actions` | mapping | yes | none | Which routine action a person takes. Shares that must sum to 1. |
+| `github.baseline.actions.pull_request_create` | number | yes | `0.27` | pull_request.create. |
+| `github.baseline.actions.pull_request_merge` | number | yes | `0.22` | pull_request.merge. |
+| `github.baseline.actions.pull_request_close` | number | yes | `0.05` | pull_request.close (closed without merging). |
+| `github.baseline.actions.reviews` | number | yes | `0.46` | pull_request_review.submit. |
+| `github.baseline.workflow_failures` | number | yes | `0.08` | Share of workflow runs that conclude in failure, in [0, 1]. |
+| `github.baseline.workflow_pull_requests` | number | yes | `0.6` | Share of workflow runs triggered by a pull request (the rest by a push to main), in [0, 1]. |
+| `github.schedule` | mapping | yes | none | How planned GitHub objects fit into the event count. |
+| `github.schedule.max_share` | number | yes | `0.2` | Most of the source's slots planned events may take, in [0, 1]. 1 lets planned events take every slot; lower keeps routine traffic on a tiny -n. |
+| `github.schedule.max_wait_minutes` | number | yes | `120` | How long a planned sequence waits for a slot before it is dropped, in minutes, > 0. A sequence that has started always finishes. |
+| `github.schedule.counts` | string | yes | `exact` | How many occurrences a planning period gets: exact (the rate, with fractions carried from period to period, so a period gets floor or ceil of the rate) or poisson (a Poisson draw with the rate as mean, as independent events would). |
+| `github.events` | mapping | yes | none | Planned changes to the organization; they follow the clock, not -n. |
+| `github.events.org_invite_member` | mapping | yes | none | org.invite_member by an owner, then team.add_member once the invitee accepts. |
+| `github.events.org_invite_member.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `github.events.org_invite_member.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `github.events.org_invite_member.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `github.events.org_invite_member.per_month` | number | no | `3` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `github.events.org_invite_member.accept_hours` | mapping | yes | none | Hours from the invitation to the team.add_member after the invitee accepts. |
+| `github.events.org_invite_member.accept_hours.min` | number | yes | `1` | Least value, >= 0. |
+| `github.events.org_invite_member.accept_hours.max` | number | yes | `48` | Greatest value, >= min. |
+| `github.events.team_add_member` | mapping | yes | none | team.add_member by an owner. |
+| `github.events.team_add_member.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `github.events.team_add_member.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `github.events.team_add_member.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `github.events.team_add_member.per_month` | number | no | `2` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `github.events.team_remove_member` | mapping | yes | none | team.remove_member by an owner. |
+| `github.events.team_remove_member.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `github.events.team_remove_member.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `github.events.team_remove_member.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `github.events.team_remove_member.per_month` | number | no | `2` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `github.events.repo_add_member` | mapping | yes | none | repo.add_member by an owner. |
+| `github.events.repo_add_member.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `github.events.repo_add_member.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `github.events.repo_add_member.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `github.events.repo_add_member.per_month` | number | no | `2` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `github.events.repo_create` | mapping | yes | none | repo.create (private) by a person. |
+| `github.events.repo_create.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `github.events.repo_create.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `github.events.repo_create.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `github.events.repo_create.per_month` | number | no | `2` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `github.events.repo_add_topic` | mapping | yes | none | repo.add_topic by a person. |
+| `github.events.repo_add_topic.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `github.events.repo_add_topic.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `github.events.repo_add_topic.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `github.events.repo_add_topic.per_month` | number | no | `4` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `github.events.repo_remove_topic` | mapping | yes | none | repo.remove_topic by a person. |
+| `github.events.repo_remove_topic.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `github.events.repo_remove_topic.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `github.events.repo_remove_topic.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `github.events.repo_remove_topic.per_month` | number | no | `2` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `github.events.token_request` | mapping | yes | none | personal_access_token.request_created by a person, then access_granted by an owner. |
+| `github.events.token_request.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `github.events.token_request.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `github.events.token_request.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `github.events.token_request.per_month` | number | no | `4` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `github.events.token_request.approve_minutes` | mapping | yes | none | Minutes from the request to the owner's approval. |
+| `github.events.token_request.approve_minutes.min` | number | yes | `10` | Least value, >= 0. |
+| `github.events.token_request.approve_minutes.max` | number | yes | `240` | Greatest value, >= min. |
+| `github.events.branch_protection_update` | mapping | yes | none | The remediation tool's GitHub app re-applying branch protection (protected_branch.update). |
+| `github.events.branch_protection_update.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `github.events.branch_protection_update.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `github.events.branch_protection_update.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `github.events.branch_protection_update.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `github.lookalikes` | mapping | yes | none | Benign, unlabelled entries that resemble planted attacks; they follow the clock. |
+| `github.lookalikes.internal_oauth_app` | mapping | yes | none | An owner (github.owner_teams) registers an OAuth app for an internal tool's sign-in. The record has the planted github_oauth_app_created's shape (a registration names no scopes); the planted one is registered by a member outside the owner teams. |
+| `github.lookalikes.internal_oauth_app.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `github.lookalikes.internal_oauth_app.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `github.lookalikes.internal_oauth_app.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `github.lookalikes.internal_oauth_app.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `github.lookalikes.release_branch_unprotect` | mapping | yes | none | An owner removes branch protection from a retired release/<version> branch (protected_branch.destroy on a branch that is not main, which the planted github_protected_branch_destroyed hits). |
+| `github.lookalikes.release_branch_unprotect.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `github.lookalikes.release_branch_unprotect.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `github.lookalikes.release_branch_unprotect.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `github.lookalikes.release_branch_unprotect.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `github.lookalikes.archived_repo_delete` | mapping | yes | none | An owner deletes an archived repository (repo.destroy by an active person; the planted github_offboarded_repo_destroyed is an offboarded person's account). |
+| `github.lookalikes.archived_repo_delete.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `github.lookalikes.archived_repo_delete.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `github.lookalikes.archived_repo_delete.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `github.lookalikes.archived_repo_delete.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
 | `workspace` | mapping | no | none | Google Workspace audit. Left out, the workspace source is unavailable. |
 | `workspace.customer_id` | string | yes | `C0a1b2c3d4e` | The Workspace customer id carried in every record. |
-| `workspace.baseline` | mapping | yes | none | Shares that shape everyday Workspace audit traffic. |
-| `workspace.baseline.events` | mapping | yes | none | What an event is. Shares that must sum to 1. |
-| `workspace.baseline.events.logins` | number | yes | `0.90` | Successful sign-ins by people. |
-| `workspace.baseline.events.admin_changes` | number | yes | `0.10` | Routine admin console changes by the security team. |
+| `workspace.admin_teams` | list of string | yes | `[security]` | Teams whose active people make admin console changes. |
+| `workspace.baseline` | mapping | yes | none | Routine Workspace audit traffic. |
+| `workspace.baseline.login_types` | mapping | yes | none | login_type of a routine sign-in. Shares that must sum to 1. |
+| `workspace.baseline.login_types.google_password` | number | yes | `0.67` | A password sign-in. |
+| `workspace.baseline.login_types.reauth` | number | yes | `0.33` | A re-authentication of an existing session. |
+| `workspace.baseline.flagged_reauth` | number | yes | `0.02` | Share of routine reauth sign-ins Google flags is_suspicious, in [0, 1]. Real tenants see some; it keeps is_suspicious alone from separating the planted workspace_suspicious_login. |
+| `workspace.baseline.two_step` | mapping | yes | none | 2-Step Verification on password sign-ins (login_type google_password): who is enrolled, and the second step they use. |
+| `workspace.baseline.two_step.enrolled` | number | yes | `0.8` | Share of people enrolled in 2-Step Verification, in [0, 1]. Each person is enrolled or not for the whole run; an enrolled person's password sign-in lists password and their second step in login_challenge_method. |
+| `workspace.baseline.two_step.methods` | mapping | yes | none | The second step an enrolled person uses (one per person), as login_challenge_method values of the Reports API login activity. Relative weights. |
+| `workspace.baseline.two_step.methods.google_prompt` | number | yes | `0.6` | A Google prompt on the person's phone. |
+| `workspace.baseline.two_step.methods.google_authenticator` | number | yes | `0.2` | A code from an authenticator app. |
+| `workspace.baseline.two_step.methods.security_key` | number | yes | `0.15` | A security key. |
+| `workspace.baseline.two_step.methods.idv_preregistered_phone` | number | yes | `0.05` | A code sent to the preregistered phone. |
+| `workspace.schedule` | mapping | yes | none | How planned Workspace objects fit into the event count. |
+| `workspace.schedule.max_share` | number | yes | `0.2` | Most of the source's slots planned events may take, in [0, 1]. 1 lets planned events take every slot; lower keeps routine traffic on a tiny -n. |
+| `workspace.schedule.max_wait_minutes` | number | yes | `120` | How long a planned sequence waits for a slot before it is dropped, in minutes, > 0. A sequence that has started always finishes. |
+| `workspace.schedule.counts` | string | yes | `exact` | How many occurrences a planning period gets: exact (the rate, with fractions carried from period to period, so a period gets floor or ceil of the rate) or poisson (a Poisson draw with the rate as mean, as independent events would). |
+| `workspace.events` | mapping | yes | none | Planned admin console changes; they follow the clock, not -n. |
+| `workspace.events.admin` | mapping | yes | none | Routine admin console changes by an admin (admin_teams). |
+| `workspace.events.admin.change_application_setting` | mapping | yes | none | CHANGE_APPLICATION_SETTING. |
+| `workspace.events.admin.change_application_setting.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `workspace.events.admin.change_application_setting.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `workspace.events.admin.change_application_setting.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `workspace.events.admin.change_application_setting.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `workspace.events.admin.rename_user` | mapping | yes | none | RENAME_USER. |
+| `workspace.events.admin.rename_user.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `workspace.events.admin.rename_user.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `workspace.events.admin.rename_user.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `workspace.events.admin.rename_user.per_month` | number | no | `1` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `workspace.events.admin.create_group` | mapping | yes | none | CREATE_GROUP. |
+| `workspace.events.admin.create_group.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `workspace.events.admin.create_group.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `workspace.events.admin.create_group.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `workspace.events.admin.create_group.per_month` | number | no | `2` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `workspace.lookalikes` | mapping | yes | none | Benign, unlabelled sequences that resemble planted attacks; they follow the clock. |
+| `workspace.lookalikes.mistyped_password` | mapping | yes | none | login_failure, then login_success from the same usual address (the planted workspace_suspicious_login succeeds from a new address). |
+| `workspace.lookalikes.mistyped_password.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `workspace.lookalikes.mistyped_password.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `workspace.lookalikes.mistyped_password.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `workspace.lookalikes.mistyped_password.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `workspace.lookalikes.mistyped_password.failures` | mapping | yes | none | Failed attempts before the success, drawn uniformly in [min, max], 1 to 20. |
+| `workspace.lookalikes.mistyped_password.failures.min` | integer | yes | `1` | Least value, >= 1. |
+| `workspace.lookalikes.mistyped_password.failures.max` | integer | yes | `1` | Greatest value, >= min. |
+| `workspace.lookalikes.mistyped_password.gap_seconds` | mapping | yes | none | Seconds between two attempts. |
+| `workspace.lookalikes.mistyped_password.gap_seconds.min` | number | yes | `10` | Least value, >= 0. |
+| `workspace.lookalikes.mistyped_password.gap_seconds.max` | number | yes | `90` | Greatest value, >= min. |
+| `update_check` | boolean | no | none | Whether release builds check for a newer simple-events on each run (one request that sends only the version and OS/arch; see Network use in the README). Default true; false turns the check off for runs that use this file. SIMPLE_EVENTS_NO_UPDATE_CHECK=1 turns it off for every run. |
 
 ## The built-in default
 
@@ -267,40 +723,72 @@ people:
   - {handle: diego.hernandez, name: Diego Hernández, team: backend, home: Mexico City}
   - {handle: emily.carter, name: Emily Carter, team: frontend, home: New York}
   - {handle: noah.johnson, name: Noah Johnson, team: platform, home: San Francisco}
+  # People who have left. Okta still lists them until an admin deactivates them; a default week plants six
+  # deactivations (okta_user_deactivated and story_offboarded_still_active, three each), and each one targets a
+  # different person, so the world needs six. Three still own an IAM user (iam_users below): the offboarding
+  # story uses them, the plain deactivation scenario the other three.
   - {handle: mateo.rossi, name: Mateo Rossi, team: backend, home: Milan, offboarded: true}
+  - {handle: ines.duarte, name: Inês Duarte, team: frontend, home: Madrid, offboarded: true}
+  - {handle: tomasz.nowak, name: Tomasz Nowak, team: data, home: Berlin, offboarded: true}
+  - {handle: grace.mwangi, name: Grace Mwangi, team: platform, home: London, offboarded: true}
+  - {handle: ravi.iyer, name: Ravi Iyer, team: backend, home: Bengaluru, offboarded: true}
+  - {handle: julia.santos, name: Júlia Santos, team: data, home: São Paulo, offboarded: true}
 
 # Address ranges events come from (IPv4 CIDR, /30 or larger). Defaults are RFC 5737 documentation ranges.
+# people, vpn, carrier and hotels must not overlap: each address has one owner (network_owners).
 networks:
-  people: 203.0.113.0/24           # employees: office, home and VPN
+  people: 203.0.113.0/25           # employees' home and office broadband
+  hotels: 203.0.113.128/26         # hotel and conference networks on business trips
+  carrier: 203.0.113.192/27        # the mobile carrier employees sometimes work from
+  vpn: 203.0.113.224/28            # the corporate VPN's egress addresses
   servers: 192.0.2.0/24            # scripts and servers using long-lived IAM user keys
   ci: 198.51.100.0/24              # CI runners (GitHub Actions)
-  platform: 198.51.100.0/24        # the Simplified Security platform's own remediation calls
+  platform: 198.51.100.0/24        # calls made by the remediation tool under test (your own security automation)
   far_away: 198.51.100.0/24        # sign-ins from another continent or an unknown network
   unfamiliar: 192.0.2.0/24         # an unfamiliar network a person signs in from after an MFA reset
 
+# What IP intelligence (Okta securityContext) reports about each network people sign in from. asn: AS number
+# (RFC 5398 documentation range 64496 to 64511); asns: how many consecutive numbers the network spreads over;
+# org: asOrg and isp; domain; proxy: isProxy.
+network_owners:
+  people: {asn: 64496, asns: 8, org: example-isp, domain: example.net, proxy: false}  # home and office broadband
+  hotels: {asn: 64504, asns: 4, org: example-hotel-net, domain: example.net, proxy: false}  # hotel networks
+  carrier: {asn: 64509, asns: 1, org: example-mobile, domain: example.net, proxy: true}  # a mobile carrier, flagged as a proxy
+  vpn: {asn: 64510, asns: 1, org: example-corp-vpn, domain: example.com, proxy: true}  # the company itself, flagged as a proxy
+  far_away: {asn: 64511, asns: 1, org: example-hosting, domain: example.org, proxy: true}  # hosting and anonymizing proxies
+  unfamiliar: {asn: 64496, asns: 8, org: example-isp, domain: example.net, proxy: false}  # a residential ISP, like employees' own
+
+# Where planted attacks come from, relative weights over the networks above. They overlap with benign traffic on
+# purpose: some attacks arrive through the carrier employees use, some from the broadband ranges employees use, so
+# neither isProxy nor the owner (asOrg) alone separates attacks from people.
+attackers:
+  sign_in_networks: {far_away: 0.7, carrier: 0.2, people: 0.1}   # okta_suspicious_session, workspace_suspicious_login
+  mfa_enrol_networks: {unfamiliar: 0.8, carrier: 0.2}            # okta_mfa_factor_reset re-enrolment
+
 # Places people live and sign in from, referred to by name. Public city-centre coordinates, no real
-# person's location. name: city; region: state or region; country; postal: postal code; lat, lon: decimal
+# person's location. name: city; region: state or region; country; country_code: ISO 3166-1 alpha-2
+# code (GitHub actor_location; optional); postal: postal code; lat, lon: decimal
 # degrees; timezone: IANA time zone.
 locations:
-  - {name: Bengaluru, region: Karnataka, country: India, postal: "560001", lat: 12.9716, lon: 77.5946, timezone: Asia/Kolkata}
-  - {name: Pune, region: Maharashtra, country: India, postal: "411001", lat: 18.5204, lon: 73.8567, timezone: Asia/Kolkata}
-  - {name: Singapore, region: Central Singapore, country: Singapore, postal: "048616", lat: 1.2847, lon: 103.8610, timezone: Asia/Singapore}
-  - {name: Tokyo, region: Tokyo, country: Japan, postal: 100-0005, lat: 35.6812, lon: 139.7671, timezone: Asia/Tokyo}
-  - {name: Seoul, region: Seoul, country: South Korea, postal: "04524", lat: 37.5665, lon: 126.9780, timezone: Asia/Seoul}
-  - {name: Lagos, region: Lagos, country: Nigeria, postal: "101001", lat: 6.4541, lon: 3.3947, timezone: Africa/Lagos}
-  - {name: Accra, region: Greater Accra, country: Ghana, postal: GA-143, lat: 5.5600, lon: -0.2057, timezone: Africa/Accra}
-  - {name: London, region: England, country: United Kingdom, postal: EC2N, lat: 51.5155, lon: -0.0905, timezone: Europe/London}
-  - {name: Berlin, region: Land Berlin, country: Germany, postal: "10117", lat: 52.5170, lon: 13.3888, timezone: Europe/Berlin}
-  - {name: Madrid, region: Comunidad de Madrid, country: Spain, postal: "28013", lat: 40.4168, lon: -3.7038, timezone: Europe/Madrid}
-  - {name: Istanbul, region: Istanbul, country: Türkiye, postal: "34110", lat: 41.0082, lon: 28.9784, timezone: Europe/Istanbul}
-  - {name: Dubai, region: Dubai, country: United Arab Emirates, postal: "00000", lat: 25.2048, lon: 55.2708, timezone: Asia/Dubai}
-  - {name: São Paulo, region: São Paulo, country: Brazil, postal: "01310", lat: -23.5614, lon: -46.6559, timezone: America/Sao_Paulo}
-  - {name: Mexico City, region: Ciudad de México, country: Mexico, postal: "06000", lat: 19.4326, lon: -99.1332, timezone: America/Mexico_City}
-  - {name: New York, region: New York, country: United States, postal: "10004", lat: 40.7013, lon: -74.0129, timezone: America/New_York}
-  - {name: San Francisco, region: California, country: United States, postal: "94105", lat: 37.7898, lon: -122.3942, timezone: America/Los_Angeles}
-  - {name: Milan, region: Lombardy, country: Italy, postal: "20121", lat: 45.4642, lon: 9.1900, timezone: Europe/Rome}
-  - {name: Sydney, region: New South Wales, country: Australia, postal: "2000", lat: -33.8688, lon: 151.2093, timezone: Australia/Sydney}
-  - {name: Johannesburg, region: Gauteng, country: South Africa, postal: "2001", lat: -26.2041, lon: 28.0473, timezone: Africa/Johannesburg}
+  - {name: Bengaluru, region: Karnataka, country: India, country_code: IN, postal: "560001", lat: 12.9716, lon: 77.5946, timezone: Asia/Kolkata}
+  - {name: Pune, region: Maharashtra, country: India, country_code: IN, postal: "411001", lat: 18.5204, lon: 73.8567, timezone: Asia/Kolkata}
+  - {name: Singapore, region: Central Singapore, country: Singapore, country_code: SG, postal: "048616", lat: 1.2847, lon: 103.8610, timezone: Asia/Singapore}
+  - {name: Tokyo, region: Tokyo, country: Japan, country_code: JP, postal: 100-0005, lat: 35.6812, lon: 139.7671, timezone: Asia/Tokyo}
+  - {name: Seoul, region: Seoul, country: South Korea, country_code: KR, postal: "04524", lat: 37.5665, lon: 126.9780, timezone: Asia/Seoul}
+  - {name: Lagos, region: Lagos, country: Nigeria, country_code: NG, postal: "101001", lat: 6.4541, lon: 3.3947, timezone: Africa/Lagos}
+  - {name: Accra, region: Greater Accra, country: Ghana, country_code: GH, postal: GA-143, lat: 5.5600, lon: -0.2057, timezone: Africa/Accra}
+  - {name: London, region: England, country: United Kingdom, country_code: GB, postal: EC2N, lat: 51.5155, lon: -0.0905, timezone: Europe/London}
+  - {name: Berlin, region: Land Berlin, country: Germany, country_code: DE, postal: "10117", lat: 52.5170, lon: 13.3888, timezone: Europe/Berlin}
+  - {name: Madrid, region: Comunidad de Madrid, country: Spain, country_code: ES, postal: "28013", lat: 40.4168, lon: -3.7038, timezone: Europe/Madrid}
+  - {name: Istanbul, region: Istanbul, country: Türkiye, country_code: TR, postal: "34110", lat: 41.0082, lon: 28.9784, timezone: Europe/Istanbul}
+  - {name: Dubai, region: Dubai, country: United Arab Emirates, country_code: AE, postal: "00000", lat: 25.2048, lon: 55.2708, timezone: Asia/Dubai}
+  - {name: São Paulo, region: São Paulo, country: Brazil, country_code: BR, postal: "01310", lat: -23.5614, lon: -46.6559, timezone: America/Sao_Paulo}
+  - {name: Mexico City, region: Ciudad de México, country: Mexico, country_code: MX, postal: "06000", lat: 19.4326, lon: -99.1332, timezone: America/Mexico_City}
+  - {name: New York, region: New York, country: United States, country_code: US, postal: "10004", lat: 40.7013, lon: -74.0129, timezone: America/New_York}
+  - {name: San Francisco, region: California, country: United States, country_code: US, postal: "94105", lat: 37.7898, lon: -122.3942, timezone: America/Los_Angeles}
+  - {name: Milan, region: Lombardy, country: Italy, country_code: IT, postal: "20121", lat: 45.4642, lon: 9.1900, timezone: Europe/Rome}
+  - {name: Sydney, region: New South Wales, country: Australia, country_code: AU, postal: "2000", lat: -33.8688, lon: 151.2093, timezone: Australia/Sydney}
+  - {name: Johannesburg, region: Gauteng, country: South Africa, country_code: ZA, postal: "2001", lat: -26.2041, lon: 28.0473, timezone: Africa/Johannesburg}
 
 # Repositories whose CI deploys with Terraform (AWS through the CI role, GCP through workload identity).
 # repo: owner/name on GitHub; ref: the git ref the workflow runs on.
@@ -316,6 +804,15 @@ ci_repos:
 identities:
   ips_per_person: 2                # addresses in networks.people per person (home and office), 1 to 16
   ips_per_iam_user: 1              # addresses in networks.servers per long-lived IAM user, 1 to 16
+  # Benign days that look unusual (none is labelled; README "Lookalikes" says how each differs from an attack).
+  vpn_days: 0.05                   # share of person-days on the corporate VPN (networks.vpn)
+  vpn_egress_ips: 2                # egress addresses of the VPN, shared by everyone on it
+  proxy_isp_days: 0.02             # share of person-days on the mobile carrier (networks.carrier, flagged as a proxy)
+  travel:                          # business trips: working from another configured location for a few days
+    trips_per_week: 2              # trips starting per week (at most one per person at a time)
+    stay_days: {min: 2, max: 5}    # days at the destination
+    max_speed_kmh: 800             # an airliner's cruise; a one-way trip takes min_gap_hours + km / max_speed_kmh
+    min_gap_hours: 2               # door-to-door overhead of a one-way trip
 
 # The default source mix: what `generate` uses when --sources is not given. Weights are relative, like
 # name=weight in --sources. A source left out (or 0) is opt-in: it runs only when --sources names it.
@@ -333,6 +830,26 @@ delivery:
   duplicates: 0.001                # share of events delivered twice (--duplicates)
   profile: steady                  # steady, spiky or outage (--profile)
   outage_minutes: 10               # outage length for the outage profile (--outage-minutes)
+  # Request limits when --out is an http(s):// URL, one block per --http-format. --http-rps and --http-max-bytes
+  # override the first two keys for one run. Sources for these values: README, Rate limits.
+  http:
+    raw:                           # a generic collector or webhook
+      requests_per_second: 10      # our conservative choice; no vendor limit
+      max_request_bytes: 1048576   # nginx's default client_max_body_size (1m)
+      max_retries: 3               # resends of one request after 408, 429, 5xx or a network error
+      max_retry_wait_seconds: 60   # total wait between the retries of one request
+    splunk_hec:                    # Splunk HTTP Event Collector
+      # Optional: sourcetypes: {aws: ..., gcp: ..., okta: ..., github: ..., workspace: ...} replaces the sourcetype
+      # each source's Splunk add-on documents (README, Splunk sourcetypes).
+      requests_per_second: 10      # our conservative choice; Splunk publishes no HEC request rate
+      max_request_bytes: 1000000   # Splunk Cloud Platform HEC payload limit (1 MB)
+      max_retries: 3               # as for raw
+      max_retry_wait_seconds: 60   # as for raw
+    elastic_bulk:                  # Elasticsearch bulk API
+      requests_per_second: 10      # our conservative choice; Elasticsearch answers 429 when it cannot keep up
+      max_request_bytes: 10485760  # 10 MiB, under the "couple tens of megabytes" Elastic advises (hard limit 100mb)
+      max_retries: 3               # as for raw
+      max_retry_wait_seconds: 60   # as for raw
 
 # AWS CloudTrail. Leave the section out to make the aws source unavailable.
 aws:
@@ -343,13 +860,17 @@ aws:
   regions: [us-east-1, us-west-2, eu-west-1]   # regions baseline traffic and resources use
   home_region: us-east-1           # region of resources that list no region (global services, S3, SSM)
   # IAM Identity Center permission sets people sign in with. name: permission set; id: the 16-hex-digit
-  # suffix of the AWSReservedSSO_<name>_<id> role it creates.
+  # suffix of the AWSReservedSSO_<name>_<id> role it creates; not_granted: read-catalog calls its policy does not
+  # allow. These sets carry the AWS managed policies of the same name: PowerUserAccess (v12) allows everything but
+  # iam:*, organizations:* and account:* (iam:ListRoles is added back), and ReadOnlyAccess (v192) grants
+  # kms:Describe*, kms:Get*, kms:List* and secretsmanager:Describe*, GetResourcePolicy, List* only. See
+  # https://docs.aws.amazon.com/aws-managed-policy/latest/reference/PowerUserAccess.html and ReadOnlyAccess.html.
   sso_permission_sets:
     - {name: AdministratorAccess, id: 0a1b2c3d4e5f6a7b}
-    - {name: PowerUserAccess, id: 1b2c3d4e5f6a7b8c}
-    - {name: ReadOnlyAccess, id: 2c3d4e5f6a7b8c9d}
+    - {name: PowerUserAccess, id: 1b2c3d4e5f6a7b8c, not_granted: [iam:GetRole, iam:ListAttachedRolePolicies, iam:GetRolePolicy]}
+    - {name: ReadOnlyAccess, id: 2c3d4e5f6a7b8c9d, not_granted: [kms:Decrypt, kms:GenerateDataKey, secretsmanager:GetSecretValue]}
   ci_role: github-actions-terraform  # role CI assumes through GitHub OIDC
-  remediation_role: simplified-remediation  # role the platform's own remediation uses
+  remediation_role: remediation-bot  # role the remediation tool under test uses for its own changes
   # Long-lived IAM users. name: user name; owner: handle of the person in the user's `owner` tag (left out:
   # untagged); display_name: the `display-name` tag. The scenarios need one user owned by an active person,
   # one owned by an offboarded person, one untagged user without a display name, and two untagged users that
@@ -361,6 +882,8 @@ aws:
     - {name: mateo-cli, owner: mateo.rossi}
     - {name: wei.chen-ops, display_name: Wei Chen}
     - {name: cwei-admin, display_name: Chen Wei}
+    - {name: grace-terraform, owner: grace.mwangi}  # more offboarded owners: the offboarding story varies its person
+    - {name: ravi-cli, owner: ravi.iyer}
   # Resources per account. account: an env from accounts. Every resource has a name (the id for security
   # groups and instances), an optional region (default home_region) and terraform: its resource name in
   # Terraform state. A resource without terraform is not managed in Terraform (changes to it are ClickOps).
@@ -389,8 +912,8 @@ aws:
       trails:                      # aws_cloudtrail
         - {name: org-trail, terraform: org_trail}
       instances:                   # aws_instance
-        - {name: i-010f00dbabe1234567, region: us-east-1, terraform: worker_0}
-        - {name: i-011f00dbabe1234567, region: us-west-2, terraform: worker_1}
+        - {name: i-010f00dbabe123456, region: us-east-1, terraform: worker_0}
+        - {name: i-011f00dbabe123456, region: us-west-2, terraform: worker_1}
     - account: staging             # the same shapes in the staging account
       s3_buckets:
         - {name: example-staging-assets, terraform: assets}
@@ -415,25 +938,196 @@ aws:
       trails:
         - {name: org-trail, terraform: org_trail}
       instances:
-        - {name: i-020f00dbabe1234567, region: us-east-1, terraform: worker_0}
-        - {name: i-021f00dbabe1234567, region: us-west-2, terraform: worker_1}
-  # Everyday CloudTrail traffic. Groups marked "sum to 1" are shares of one choice and must add up to 1.
+        - {name: i-020f00dbabe123456, region: us-east-1, terraform: worker_0}
+        - {name: i-021f00dbabe123456, region: us-west-2, terraform: worker_1}
+  # Routine CloudTrail traffic: what fills the slots -n gives the aws source. Groups marked "sum to 1" are shares of
+  # one choice and must add up to 1; "weights" are relative.
   baseline:
     prod_share: 0.7                # share of events in the prod account; the rest go to staging
     session_hours: 8               # a person's IAM Identity Center session keeps its access key this long (1 to 12)
-    events:                        # what an event is (sum to 1)
-      reads: 0.80                  # read-only calls; real CloudTrail is read-heavy
-      ci_changes: 0.12             # CI (Terraform) changes a resource managed in Terraform
-      cli_changes: 0.05            # a person changes an unmanaged resource from the CLI (ClickOps)
+    events:                        # what a routine event is (sum to 1)
+      reads: 0.98                  # read-only calls; real CloudTrail is read-heavy
       console_logins: 0.02         # console sign-in through IAM Identity Center
-      autoscaling: 0.01            # Auto Scaling launches an instance
     readers:                       # who makes a read (sum to 1)
-      services: 0.40               # AWS services acting for the account
+      services: 0.40               # AWS services and workloads acting for the account (services below)
       people: 0.35                 # people through IAM Identity Center
-      ci: 0.17                     # CI sessions
+      ci: 0.17                     # CI sessions (see ci_reads_only_in_deploys)
       iam_users: 0.08              # the IAM user owned by an active person (a script with an access key)
-    access_denied: 0.03            # share of reads that fail with AccessDenied
-    ci_session_reuse: 0.97         # chance a CI call reuses a live session instead of starting one
+    services:                      # which service or workload makes a services read (weights)
+      lambda: 1                    # Lambda function code, as its execution role (AssumedRole)
+      ecs_task: 1                  # ECS task code, as its task role (AssumedRole)
+      autoscaling: 1               # Auto Scaling through its service-linked role
+      cloudformation: 1            # CloudFormation (AWSService)
+      config: 1                    # AWS Config (AWSService)
+    workloads:                     # roles workloads call with (iam_roles of every account)
+      lambda_role: app-api-role  # execution role of Lambda functions
+      ecs_task_role: data-pipeline-role  # task role of ECS tasks
+      ecs_tasks: 2                 # running ECS tasks per account, one role session each
+      credential_hours: 6          # role credentials of a workload rotate this often
+    permission_sets:               # IAM Identity Center permission sets people use
+      reads: [ReadOnlyAccess, PowerUserAccess]  # for reads, one at random per read
+      console: AdministratorAccess # for console sign-ins
+      changes: PowerUserAccess     # for hand-made changes
+    ci_reads_only_in_deploys: true # CI reads only while a deploy's session is live (else the slot is a service read)
+    # Failed reads. A failing read draws among the rows of its call and of its service (weights). denied: an
+    # authorization failure, also what a call gets when the person's permission set does not grant it. EC2 logs
+    # its codes with a Client. prefix (corpus/flaws_stats.json); the IAM-style message is AWS's documented format
+    # (https://docs.aws.amazon.com/IAM/latest/UserGuide/troubleshoot_access-denied.html). Codes of the JSON
+    # services (kms, ssm, logs, lambda, secretsmanager, cloudtrail) are our choice until a capture shows them.
+    # sts:GetCallerIdentity is never denied: it needs no permission.
+    errors:
+      share: 0.03                  # share of reads that fail
+      codes:                       # error codes by call (service:Name) or service; call, code, message, denied, weight
+        - {call: ec2, code: Client.UnauthorizedOperation, denied: true, weight: 3, message: "You are not authorized to perform this operation. User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: ec2, code: Client.RequestLimitExceeded, weight: 1, message: "Request limit exceeded."}
+        - {call: s3, code: AccessDenied, denied: true, weight: 2, message: "Access Denied"}
+        - {call: s3:GetBucketPolicy, code: NoSuchBucketPolicy, weight: 4, message: "The bucket policy does not exist"}
+        - {call: iam, code: AccessDenied, denied: true, weight: 3, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: iam:GetRolePolicy, code: NoSuchEntity, weight: 3, message: "The role policy with name {p.policyName} cannot be found."}
+        - {call: iam, code: Throttling, weight: 1, message: "Rate exceeded"}
+        - {call: kms, code: AccessDenied, denied: true, weight: 3, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: kms, code: ThrottlingException, weight: 1, message: "Rate exceeded"}
+        - {call: ssm, code: AccessDenied, denied: true, weight: 2, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: ssm:GetParameter, code: ParameterNotFound, weight: 2, message: "Parameter {p.name} not found."}
+        - {call: lambda, code: AccessDenied, denied: true, weight: 2, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: logs, code: AccessDenied, denied: true, weight: 2, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: logs, code: ThrottlingException, weight: 1, message: "Rate exceeded"}
+        - {call: cloudtrail, code: AccessDenied, denied: true, weight: 1, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: secretsmanager, code: AccessDenied, denied: true, weight: 2, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: secretsmanager, code: ResourceNotFoundException, weight: 1, message: "Secrets Manager can't find the specified secret."}
+    reads:                         # the read API mix (weights): key and identity calls are the most frequent
+      - {call: ec2:DescribeInstances, weight: 7}
+      - {call: ec2:DescribeInstanceStatus, weight: 3}
+      - {call: ec2:DescribeSecurityGroups, weight: 4}
+      - {call: ec2:DescribeVpcs, weight: 2}
+      - {call: ec2:DescribeSubnets, weight: 2}
+      - {call: ec2:DescribeVolumes, weight: 2}
+      - {call: ec2:DescribeNetworkInterfaces, weight: 2}
+      - {call: ec2:DescribeImages, weight: 1}
+      - {call: s3:ListBuckets, weight: 3}
+      - {call: s3:GetBucketPolicy, weight: 2}
+      - {call: iam:ListRoles, weight: 2}
+      - {call: iam:GetRole, weight: 3}
+      - {call: iam:ListAttachedRolePolicies, weight: 2}
+      - {call: iam:GetRolePolicy, weight: 1}
+      - {call: sts:GetCallerIdentity, weight: 7}
+      - {call: lambda:ListFunctions20150331, weight: 2}
+      - {call: lambda:GetFunction20150331v2, weight: 2}
+      - {call: lambda:GetFunctionConfiguration20150331v2, weight: 2}
+      - {call: cloudtrail:DescribeTrails, weight: 2}
+      - {call: cloudtrail:GetTrailStatus, weight: 1}
+      - {call: ssm:GetParameter, weight: 5}
+      - {call: ssm:GetParameters, weight: 2}
+      - {call: ssm:DescribeParameters, weight: 1}
+      - {call: logs:DescribeLogGroups, weight: 2}
+      - {call: logs:DescribeLogStreams, weight: 2}
+      - {call: logs:FilterLogEvents, weight: 2}
+      - {call: kms:Decrypt, weight: 8}
+      - {call: kms:GenerateDataKey, weight: 5}
+      - {call: kms:DescribeKey, weight: 2}
+      - {call: kms:ListAliases, weight: 1}
+      - {call: secretsmanager:GetSecretValue, weight: 3}
+      - {call: ec2:DescribeRegions, weight: 2}
+      - {call: ec2:DescribeRouteTables, weight: 1}
+      - {call: ec2:DescribeInternetGateways, weight: 1}
+      - {call: ec2:DescribeNetworkAcls, weight: 1}
+      - {call: ec2:DescribeDhcpOptions, weight: 0.5}
+      - {call: ec2:DescribeAddresses, weight: 1}
+      - {call: ec2:DescribeKeyPairs, weight: 0.5}
+      - {call: ec2:DescribeSnapshots, weight: 1}
+      - {call: ec2:DescribeVpcPeeringConnections, weight: 0.5}
+      - {call: ec2:DescribeVpnGateways, weight: 0.5}
+      - {call: s3:GetBucketLocation, weight: 2}
+      - {call: s3:GetBucketAcl, weight: 1}
+      - {call: s3:GetBucketEncryption, weight: 1}
+      - {call: s3:GetBucketVersioning, weight: 1}
+      - {call: s3:GetBucketLogging, weight: 0.5}
+      - {call: s3:GetBucketLifecycle, weight: 0.5}
+      - {call: kms:ListKeys, weight: 1}
+      - {call: kms:GetKeyPolicy, weight: 0.5}
+      - {call: kms:GetKeyRotationStatus, weight: 0.5}
+      - {call: kms:ListResourceTags, weight: 0.5}
+      - {call: ssm:DescribeInstanceInformation, weight: 1}
+      - {call: secretsmanager:ListSecrets, weight: 1}
+  # How planned objects fit into the event count. They take routine slots; when -n leaves too few, sequences are
+  # dropped and a warning says how many (the run telemetry counts them per kind).
+  schedule:
+    max_share: 0.1                 # most of the source's slots planned events may take (1: no limit)
+    max_wait_minutes: 120          # a planned sequence waits at most this long for a slot
+    counts: exact                  # exact: each period gets the rate (fractions carried); poisson: a Poisson draw
+  # Planned objects: they follow the clock, not -n. A rate is one of per_day, per_workday, per_week, per_month.
+  events:
+    deploy:                        # terraform apply by CI, per CI repository
+      per_workday: 3  # deploys per CI repository per working day
+      resources: {min: 1, max: 3}  # resources one deploy changes
+      resource_kinds: [aws_s3_bucket, aws_security_group, aws_iam_role, aws_lambda_function, aws_ssm_parameter, aws_instance]  # kinds a deploy changes (not trails)
+      session_minutes: 60          # the deploy's OIDC session; CI reads happen inside it
+      first_call_seconds: {min: 5, max: 30}  # from the session to the first call
+      gap_seconds: {min: 1, max: 15}  # between two calls
+    hand_change:                   # a person changing a resource from the CLI, per active person
+      per_week: 0.75  # changes per active person per week
+      resource_kinds: [aws_s3_bucket, aws_security_group, aws_lambda_function, aws_ssm_parameter, aws_instance]  # no IAM roles
+      terraform_managed_share: 0   # share made to Terraform-managed resources (drift)
+      look_seconds: {min: 20, max: 300}  # from the read to the write
+    scale_out:                     # Auto Scaling launching an instance
+      per_day: 6  # instances launched per day
+  # What a write does to a resource: relative weights among the writes possible in the resource's current state.
+  writes:
+    repeat_identical: false        # false: every write is a real change, so an identical write never follows itself
+    s3_bucket: {versioning: 0.3, lifecycle: 0.2, tagging: 0.5}  # PutBucketVersioning, PutBucketLifecycle, PutBucketTagging
+    security_group: {authorize: 0.6, revoke: 0.4}  # Authorize/RevokeSecurityGroupIngress
+    iam_role: {attach_policy: 0.25, detach_policy: 0.25, inline_policy: 0.5}  # Attach/DetachRolePolicy, PutRolePolicy
+    lambda_function: {code: 0.75, memory: 0.125, timeout: 0.125}  # UpdateFunctionCode, UpdateFunctionConfiguration
+    instance: {tags: 0.85, instance_type: 0.15}  # CreateTags, ModifyInstanceAttribute
+  # Callers' user agents. The service part is added per call: api/<id>#<version> for the SDKs (the Go module
+  # versions below; the JavaScript client version is the aws-sdk-js one) and md/command#<command>.<operation> for
+  # the CLI. Formats: aws-sdk-go-v2 aws/middleware/user_agent.go and each client's api_client.go
+  # (https://github.com/aws/aws-sdk-go-v2/blob/v1.32.2/aws/middleware/user_agent.go), the JavaScript SDK's
+  # util-user-agent-node, aws-cli v2's add_command_lineage_to_user_agent_extra, and the Terraform provider's
+  # APN prefix (hashicorp/aws-sdk-go-base). Module versions: the last release of each module on or before
+  # 2024-10-16, when s3 1.66.0 came out (proxy.golang.org).
+  user_agents:
+    # AWS CLI v2 (people), up to md/command#
+    cli: "aws-cli/2.17.50 md/awscrt#0.21.2 ua/2.0 os/macos#24.1.0 md/arch#arm64 lang/python#3.12.6 md/pyimpl#CPython cfg/retry-mode#standard md/installer#exe md/prompt#off"
+    # aws-sdk-go-v2 (scripts, workloads, the platform), up to exec-env/ and api/
+    sdk_go: "aws-sdk-go-v2/1.32.2 os/linux lang/go#1.23.2 md/GOOS#linux md/GOARCH#amd64"
+    sdk_go_modules:                # per eventSource service: the api id and module version in api/<id>#<version>
+      - {service: cloudtrail, api: cloudtrail, version: 1.44.2}
+      - {service: ec2, api: ec2, version: 1.182.0}
+      - {service: iam, api: iam, version: 1.37.2}
+      - {service: kms, api: kms, version: 1.37.2}
+      - {service: lambda, api: lambda, version: 1.63.2}
+      - {service: logs, api: cloudwatchlogs, version: 1.41.2}
+      - {service: s3, api: s3, version: 1.66.0}
+      - {service: secretsmanager, api: secretsmanager, version: 1.34.2}
+      - {service: ssm, api: ssm, version: 1.55.2}
+      - {service: sts, api: sts, version: 1.32.2}
+    # the Terraform AWS provider prefix before the aws-sdk-go-v2 user agent (CI deploys)
+    terraform: "APN/1.0 HashiCorp/1.0 Terraform/1.9.8 (+https://www.terraform.io) terraform-provider-aws/5.72.1 (+https://registry.terraform.io/providers/hashicorp/aws)"
+    # AWS SDK for JavaScript v3 (the CI credentials step), up to api/
+    sdk_js: "aws-sdk-js/3.665.0 ua/2.1 os/linux#6.5.0-1025-azure lang/js md/nodejs#20.18.0"
+    # the browser of console sessions and sign-ins
+    console: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15"
+  lookalikes:                      # benign, unlabelled sequences that resemble an attack
+    # Rates of the lookalikes are our choice, not measured: about as many a week as a default run plants
+    # incidents of the attack they resemble (--per-scenario 3), so a rule on the event name alone pays for them.
+    service_iam_user:              # a service IAM user created with tags, a narrow policy and an access key
+      per_week: 3  # occurrences per week
+      teams: [platform, security]  # teams whose people create them
+      permission_set: AdministratorAccess  # the session they create it from
+      policies: ["arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess", "arn:aws:iam::aws:policy/CloudWatchReadOnlyAccess", "arn:aws:iam::aws:policy/AWSBillingReadOnlyAccess"]  # narrow managed policies, one picked
+      gap_seconds: {min: 5, max: 60}  # between two steps
+    test_trail:                    # CI creates, starts, stops and deletes a short-lived trail in staging
+      per_workday: 1  # occurrences per working day
+      gap_seconds: {min: 10, max: 120}  # between two calls
+    bucket_policy_update:          # Terraform rewrites a managed bucket's policy: a role Allow and a TLS-only Deny
+      per_week: 3  # occurrences per week
+      gap_seconds: {min: 1, max: 15}  # from the refresh read to the write
+    log_delivery_acl:              # Terraform grants the S3 log delivery group write access to a managed bucket
+      per_week: 3  # occurrences per week
+    root_account_check:            # break-glass check: root signs in with MFA from the VPN egress and reads the trail status
+      per_week: 1.5  # occurrences per week (our choice: root is rare, but a quiet week still shows one or two)
+      gap_seconds: {min: 20, max: 180}  # between two steps
 
 # GCP Cloud Audit Logs. Leave the section out to make the gcp source unavailable.
 gcp:
@@ -482,18 +1176,61 @@ gcp:
         - {name: etl, terraform: etl}
       log_sinks:
         - {name: siem-export, terraform: siem_export}
-  # Everyday Cloud Audit Logs traffic. Groups marked "sum to 1" must add up to 1.
+  # Routine Cloud Audit Logs traffic. Groups marked "sum to 1" must add up to 1.
   baseline:
     prod_share: 0.7                # share of events in the prod project; the rest go to staging
-    events:                        # what an event is (sum to 1)
-      reads: 0.80                  # data access reads
-      ci_changes: 0.14             # CI (Terraform through workload identity) changes a managed resource
-      user_changes: 0.06           # a person changes an unmanaged resource with gcloud
     readers:                       # who makes a read (sum to 1)
       service_agents: 0.45         # Google-managed service agents of the project
       people: 0.40                 # people with gcloud
       ci: 0.15                     # CI through workload identity
     permission_denied: 0.02        # share of reads that are denied
+    receive_lag_seconds: {min: 0.2, max: 3}  # receiveTimestamp after timestamp (Cloud Logging ingestion)
+    reads:                         # the read method mix (weights)
+      - {call: storage.objects.get, weight: 1}
+      - {call: storage.objects.list, weight: 1}
+      - {call: v1.compute.instances.list, weight: 1}
+      - {call: google.iam.admin.v1.GetServiceAccount, weight: 1}
+      - {call: GetIamPolicy, weight: 1}
+  schedule: {max_share: 0.1, max_wait_minutes: 120, counts: exact}  # as for aws
+  events:                          # planned objects, by the clock as for aws
+    deploy:                        # terraform apply by CI through workload identity, per CI repository
+      per_workday: 2  # deploys per CI repository per working day
+      resources: {min: 1, max: 3}  # resources one deploy changes
+      gap_seconds: {min: 2, max: 20}  # between two writes
+    hand_change:                   # gcloud changes, per active person, to resources not in Terraform
+      per_week: 0.5  # changes per active person per week
+      terraform_managed_share: 0  # share made to Terraform-managed resources (drift)
+  writes:  # what a write does
+    repeat_identical: false        # a firewall or sink write always changes the rule or filter
+  lookalikes:                      # benign, unlabelled sequences that resemble an attack (rates: our choice, as for aws)
+    internal_firewall:             # Terraform creates a firewall rule open to internal or health check ranges
+      per_week: 3  # occurrences per week
+    debug_sink:                    # an engineer creates a temporary log sink and deletes it again
+      per_week: 3  # occurrences per week
+      keep_minutes: {min: 20, max: 240}  # from creating the sink to deleting it
+    sa_key_rotation:               # a scheduled job rotates the key of a service account an integration needs
+      per_week: 3  # occurrences per week
+      rotator: key-rotator         # service account the job runs as
+      service_account: etl         # prod service account whose key is rotated
+      gap_seconds: {min: 5, max: 60}  # from the new key to deleting the old one
+    bucket_group_grant:            # Terraform grants a team's Google group read access to a managed bucket
+      per_week: 3  # occurrences per week
+  # The gcloud command behind each method a person calls from gcloud: gcloud writes it into its user agent as
+  # command/<command> (googlecloudsdk/core/transport.py, MakeUserAgentString). Every such method needs an entry.
+  gcloud_commands:
+    - {method: storage.objects.get, command: gcloud.storage.cat}
+    - {method: storage.objects.list, command: gcloud.storage.ls}
+    - {method: v1.compute.instances.list, command: gcloud.compute.instances.list}
+    - {method: google.iam.admin.v1.GetServiceAccount, command: gcloud.iam.service-accounts.describe}
+    - {method: GetIamPolicy, command: gcloud.projects.get-iam-policy}
+    - {method: storage.buckets.update, command: gcloud.storage.buckets.update}
+    - {method: v1.compute.firewalls.patch, command: gcloud.compute.firewall-rules.update}
+    - {method: v1.compute.instances.setLabels, command: gcloud.compute.instances.add-labels}
+    - {method: google.iam.admin.v1.PatchServiceAccount, command: gcloud.iam.service-accounts.update}
+    - {method: google.logging.v2.ConfigServiceV2.UpdateSink, command: gcloud.logging.sinks.update}
+    - {method: google.logging.v2.ConfigServiceV2.CreateSink, command: gcloud.logging.sinks.create}
+    - {method: google.logging.v2.ConfigServiceV2.DeleteSink, command: gcloud.logging.sinks.delete}
+    - {method: google.iam.admin.v1.CreateServiceAccountKey, command: gcloud.iam.service-accounts.keys.create}
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:
@@ -502,41 +1239,95 @@ okta:
   # min_travel_km from their home qualify.
   far_locations: [Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]
   min_travel_km: 5000              # great-circle km between home and the far sign-in
-  # Everyday System Log traffic.
+  admin_teams: [security]          # teams whose people administer the org
+  # Routine System Log traffic.
   baseline:
-    events:                        # what an event is (sum to 1)
-      sign_ins: 0.22               # user.session.start, success
-      failed_sign_ins: 0.08        # user.session.start, invalid credentials
+    events:                        # what a routine event is (sum to 1)
+      sign_ins: 0.282              # user.session.start, success
+      failed_sign_ins: 0.012       # user.session.start, invalid credentials, by an employee (our choice: about 4% of their sign-ins)
+      outside_failed_sign_ins: 0.006  # user.session.start, invalid credentials, for an employee's address from outside_networks (unlabelled)
       app_sso: 0.25                # user.authentication.sso into an application
       oauth_tokens: 0.20           # app.oauth2.token.grant.*
       policy_evaluations: 0.17     # policy.evaluate_sign_on
       sign_outs: 0.08              # user.session.end
     mfa_challenge: 0.10            # share of policy evaluations that ask for MFA again (usual place and device)
+    refresh_tokens: 0.5            # share of token grants that are refresh_token (the rest access_token)
+    outside_networks: {far_away: 0.8, unfamiliar: 0.2}  # where outside failed sign-ins come from (weights)
+  schedule: {max_share: 0.2, max_wait_minutes: 120, counts: exact}  # how planned sequences fit into -n, as for aws
+  lookalikes:                      # benign, unlabelled sequences that resemble an attack
+    helpdesk_mfa_reset:            # an admin resets a person's MFA; they re-enrol from their usual network
+      per_week: 3  # occurrences per week (our choice, as for aws.lookalikes)
+      enrol_after_seconds: {min: 120, max: 1200}  # from the reset to the re-enrolment
+      sign_in_after_seconds: {min: 30, max: 300}  # from the re-enrolment to the sign-in
+    mistyped_password:             # failed sign-ins, then a success, from the usual address
+      per_week: 4  # occurrences per week
+      failures: {min: 1, max: 3}  # failed attempts before the success
+      gap_seconds: {min: 5, max: 60}  # between two steps
+    temporary_admin_grant:         # an admin grants Read-only Administrator for a task and revokes it later
+      per_week: 3  # occurrences per week (our choice)
+      revoke_after_hours: {min: 2, max: 8}  # from the grant to the revocation
+    test_account_cleanup:          # the end-to-end test suite's service app deactivates a temporary test account
+      per_week: 3  # occurrences per week (our choice)
+      login_prefix: qa-e2e-        # test account logins: <prefix><hex>@e2e.<company domain>
+      app: qa-e2e-cleanup          # display name of the API service app that deactivates them
 
 # GitHub audit log. Leave the section out to make the github source unavailable.
 github:
   org: example-org                 # the GitHub organization
   repos: [frontend, docs, data-pipeline, internal-tools]  # repositories besides the ci_repos ones
-  # Everyday audit log traffic.
+  owner_teams: [security, platform]  # teams whose people are organization owners
+  # The enterprise account that owns the organization (GitHub Enterprise Cloud): entries then carry business and
+  # business_id. Leave it out for an organization outside any enterprise.
+  business: {name: example-corp, id: 111111}
+  # Routine audit log traffic.
   baseline:
-    actors:                        # who acts (sum to 1)
-      people: 0.75                 # people of the company
-      ci: 0.20                     # github-actions[bot]
-      platform: 0.05               # the platform's own remediation app
-    actions:                       # which everyday action (sum to 1)
-      team_add_member: 0.17        # team.add_member
-      repo_add_member: 0.17        # repo.add_member
-      org_invite_member: 0.17      # org.invite_member
-      repo_create: 0.17            # repo.create
-      team_create: 0.16            # team.create
-      token_requests: 0.16         # personal_access_token.request_created
+    actors:                        # who acts in routine traffic (sum to 1)
+      people: 0.65                 # people of the company (one of the actions below)
+      ci: 0.35                     # github-actions[bot] finishing a workflow run
+    actions:                       # which routine action a person takes (sum to 1)
+      pull_request_create: 0.27    # pull_request.create
+      pull_request_merge: 0.22     # pull_request.merge
+      pull_request_close: 0.05     # pull_request.close, without merging
+      reviews: 0.46                # pull_request_review.submit
+    workflow_failures: 0.08        # share of workflow runs that fail
+    workflow_pull_requests: 0.6    # share of workflow runs triggered by a pull request
+  schedule: {max_share: 0.2, max_wait_minutes: 120, counts: exact}  # as for aws
+  # Organization changes are rare in a small company; they follow the clock, not -n.
+  events:
+    org_invite_member: {per_month: 3, accept_hours: {min: 1, max: 48}}  # then team.add_member once accepted
+    team_add_member: {per_month: 2}  # team.add_member by an owner
+    team_remove_member: {per_month: 2}  # team.remove_member by an owner
+    repo_add_member: {per_month: 2}  # repo.add_member by an owner
+    repo_create: {per_month: 2}  # repo.create (private)
+    repo_add_topic: {per_month: 4}  # repo.add_topic
+    repo_remove_topic: {per_month: 2}  # repo.remove_topic
+    token_request: {per_month: 4, approve_minutes: {min: 10, max: 240}}  # then access_granted by an owner
+    branch_protection_update: {per_week: 2}  # the remediation tool's app re-applying protection
+  lookalikes:                      # benign, unlabelled entries that resemble an attack (rates: our choice, as for aws)
+    internal_oauth_app: {per_week: 3}  # an owner registers an internal tool's OAuth app
+    release_branch_unprotect: {per_week: 3}  # an owner removes protection from a retired release branch
+    archived_repo_delete: {per_week: 3}  # an owner deletes an archived repository
 
 # Google Workspace audit. Leave the section out to make the workspace source unavailable.
 workspace:
   customer_id: C0a1b2c3d4e         # the Workspace customer id carried in every record
-  # Everyday Workspace audit traffic.
+  admin_teams: [security]          # teams whose people make admin console changes
+  # Routine Workspace audit traffic: every routine event is a successful sign-in.
   baseline:
-    events:                        # what an event is (sum to 1)
-      logins: 0.90                 # successful sign-ins by people
-      admin_changes: 0.10          # routine admin console changes by the security team
+    login_types: {google_password: 0.67, reauth: 0.33}  # login_type of a routine sign-in (sum to 1)
+    flagged_reauth: 0.02           # share of routine reauth sign-ins Google flags is_suspicious
+    two_step:                      # 2-Step Verification on password sign-ins (login_challenge_method)
+      enrolled: 0.8                # share of people enrolled (our choice: most of a security-minded company)
+      methods: {google_prompt: 0.6, google_authenticator: 0.2, security_key: 0.15, idv_preregistered_phone: 0.05}  # second step per enrolled person (weights)
+  schedule: {max_share: 0.2, max_wait_minutes: 120, counts: exact}  # as for aws
+  events:  # planned objects, by the clock
+    admin:                         # routine admin console changes
+      change_application_setting: {per_week: 2}  # CHANGE_APPLICATION_SETTING
+      rename_user: {per_month: 1}  # RENAME_USER
+      create_group: {per_month: 2}  # CREATE_GROUP
+  lookalikes:  # benign, unlabelled sequences that resemble an attack
+    mistyped_password:             # a mistyped password, then a success from the same usual address
+      per_week: 3  # occurrences per week
+      failures: {min: 1, max: 1}  # one failed attempt before the success
+      gap_seconds: {min: 10, max: 90}  # between two attempts
 ```

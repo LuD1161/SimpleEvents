@@ -46,7 +46,8 @@ type Options struct {
 }
 
 // Run generates plan and writes it to the sinks. It does not close them. The status is one of the Status
-// constants; a closed pipe or a cancelled ctx end the run early with a nil error and a matching status.
+// constants; a closed pipe or a cancelled ctx (also one that cut a sink write short) end the run early with a nil
+// error and a matching status.
 func Run(ctx context.Context, reg *core.Registry, c *core.Ctx, plan Plan, o Options) (status string, err error) {
 	status = StatusError
 	events, err := Generate(reg, c, plan)
@@ -73,6 +74,11 @@ func Run(ctx context.Context, reg *core.Registry, c *core.Ctx, plan Plan, o Opti
 	fail := func(err error) (string, error) {
 		if errors.Is(err, syscall.EPIPE) {
 			return StatusBrokenPipe, nil
+		}
+		// A sink write cut short by the cancellation (an HTTP request or wait in progress) is an interruption, not
+		// a failure.
+		if ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.Cause(ctx))) {
+			return StatusInterrupted, nil
 		}
 		return StatusError, err
 	}

@@ -1,0 +1,265 @@
+package aws
+
+// The aws.cloudtrail section of docs/events.md. It registers through sdk.RegisterEventCatalog;
+// nothing else in the documentation generator names the source.
+
+import (
+	"fmt"
+
+	"github.com/LuD1161/SimpleEvents/sdk"
+)
+
+func init() {
+	sdk.RegisterEventCatalog(sdk.EventCatalog{
+		Kind:       "aws.cloudtrail",
+		Title:      "AWS CloudTrail (management events)",
+		VendorRefs: "[Console sign-in events](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-aws-console-sign-in-events.html) · [SAML console federation](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_enable-console-saml.html) · [userIdentity element](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html)",
+		Notes:      "Console-side sign-in events (`ConsoleLogin`, `CheckMfa`, `GetSigninToken`) come from `signin.amazonaws.com`. Which console page or CLI form backs a given read call is inferred from console behaviour, because Amazon does not document console→API mappings. Inferred and not modelled: the AWS Management Console's role switch also results in an `AssumeRole` by the user; the console-side events of that switch are not named on any AWS page we checked.",
+		EventID:    awsEventID,
+		Rows:       awsEventRows,
+	})
+}
+
+// awsEventID extracts the aws.cloudtrail event discriminator from a record.
+func awsEventID(rec map[string]any) (string, bool) {
+	return fmt.Sprintf("%s/%s", rec["eventType"], rec["eventName"]), true
+}
+
+// awsEventRows documents every aws.cloudtrail event. The id is "eventType/eventName".
+var awsEventRows = []sdk.EventRow{
+	{ID: "AwsConsoleSignIn/ConsoleLogin", Doc: sdk.EventDoc{
+		When:       "A person signs in to the AWS console (baseline daily traffic; every scenario with a human at a browser). The root user signs in with MFA from the VPN egress for the break-glass check (`aws.lookalikes.root_account_check`), and from a home address in `root_account_used`.",
+		UI:         "Console sign-in page (or the IdP's AWS app tile redirecting in).",
+		Transitive: "Later API calls from that session carry `sessionCredentialFromConsole: true` and omit `tlsDetails`; both shown in the documented root `EnableMFADevice` example. MFA sign-ins show a `CheckMfa` and federation a `GetSigninToken` before `ConsoleLogin`; both are documented on the sign-in events page and neither is modelled. A SAML-federated sign-in is preceded by `AssumeRoleWithSAML`.",
+	}},
+	{ID: "AwsApiCall/AssumeRoleWithWebIdentity", Doc: sdk.EventDoc{
+		When:       "A CI workflow starts: GitHub Actions exchanges its OIDC token for role credentials (baseline).",
+		UI:         "None: a workflow step, not a person.",
+		Transitive: "`responseElements.credentials` is the session: every later Terraform call carries that `accessKeyId`, so sessions correlate by key id.",
+	}},
+	{ID: "AwsApiCall/AssumeRoleWithSAML", Doc: sdk.EventDoc{
+		When:       "A federated user opens the AWS app tile in the org's SAML IdP (classic IAM SAML federation, not IAM Identity Center).",
+		UI:         "The IdP's AWS app tile (SAML 2.0 federation against an IAM identity provider).",
+		Transitive: "In a real console flow the IdP redirect lands on a `ConsoleLogin` for the federated identity. Our generator emits the prod change instead, so no `ConsoleLogin` follows this event in our stream.",
+	}},
+	{ID: "AwsApiCall/AssumeRole", Doc: sdk.EventDoc{
+		When:       "A principal takes a role via CLI/SDK (`aws sts assume-role`): CI runners, automation, admins; in `break_glass_used`, a person taking the break-glass role.",
+		UI:         "None: API/CLI.",
+		Transitive: "The returned credentials are what the following calls authenticate with.",
+	}},
+	{ID: "AwsApiCall/GetSessionToken", Doc: sdk.EventDoc{
+		When:       "An IAM user with MFA asks for temporary credentials (baseline).",
+		UI:         "None: CLI/SDK.",
+		Transitive: "The temporary credentials are used by later calls.",
+	}},
+	{ID: "AwsApiCall/GetFederationToken", Doc: sdk.EventDoc{
+		When:       "A federated identity is minted without SAML (baseline).",
+		UI:         "None: API.",
+		Transitive: "The federated credentials are used by later calls.",
+	}},
+	{ID: "AwsApiCall/GetCallerIdentity", Doc: sdk.EventDoc{
+		When:       "A principal checks who it is (`aws sts get-caller-identity`), common right after assuming a role.",
+		UI:         "None: CLI.",
+		Transitive: "None.",
+	}},
+	{ID: "AwsApiCall/CreateTags", Doc: sdk.EventDoc{
+		When:       "Baseline Terraform tags EC2 resources (planned-in-code signal).",
+		UI:         "EC2 console → resource → Tags → Add tag.",
+		Transitive: "None.",
+	}},
+	{ID: "AwsApiCall/ModifyInstanceAttribute", Doc: sdk.EventDoc{
+		When:       "Baseline ops change an instance attribute (type, security groups, termination protection).",
+		UI:         "EC2 console → Instances → instance → Actions → Instance settings (a type change needs the instance stopped first).",
+		Transitive: "Security-group and termination-protection changes take effect immediately.",
+	}},
+	{ID: "AwsApiCall/RunInstances", Doc: sdk.EventDoc{
+		When:       "An Auto Scaling group scales out: the service-linked role launches one instance (baseline, the last slice of AWS traffic; a scale-in is not modelled: `TerminateInstances` has no verified shape yet).",
+		UI:         "None directly: the EC2 Auto Scaling service calls EC2 on the customer's behalf; the human action upstream is editing the group's desired capacity (or a scaling policy firing), and the ASG API calls themselves are not in this stream.",
+		Transitive: "The caller is `AssumedRole` under `AWSServiceRoleForAutoScaling` with `invokedBy: autoscaling.amazonaws.com` and no `tlsDetails` (AWS service caller). The launched instance is not in Terraform state, so nothing is `planned_in_code`, and it stays invisible until someone touches it.",
+	}},
+	{ID: "AwsApiCall/DescribeSecurityGroups", Doc: readDoc("EC2 console → Security Groups, or `aws ec2 describe-security-groups`.")},
+	{ID: "AwsApiCall/DescribeInstances", Doc: readDoc("EC2 console → Instances, or `aws ec2 describe-instances`.")},
+	{ID: "AwsApiCall/DescribeVpcs", Doc: readDoc("EC2 console → Your VPCs, or `aws ec2 describe-vpcs`.")},
+	{ID: "AwsApiCall/DescribeLogGroups", Doc: readDoc("CloudWatch console → Logs → Log groups, or CLI.")},
+	{ID: "AwsApiCall/DescribeTrails", Doc: readDoc("CloudTrail console → Trails, or CLI.")},
+	{ID: "AwsApiCall/ListBuckets", Doc: readDoc("S3 console → the bucket list page, or `aws s3 ls` (API-only).")},
+	{ID: "AwsApiCall/ListRoles", Doc: readDoc("IAM console → Roles, or CLI.")},
+	{ID: "AwsApiCall/ListFunctions20150331", Doc: readDoc("Lambda console → Functions, or CLI.")},
+	{ID: "AwsApiCall/GetRole", Doc: readDoc("IAM console → the role's detail page, or CLI.")},
+	{ID: "AwsApiCall/GetBucketPolicy", Doc: readDoc("S3 console → bucket → Permissions tab (the console fetches the policy to render it; inferred), or CLI.")},
+	{ID: "AwsApiCall/DescribeInstanceStatus", Doc: readDoc("EC2 console → Instances (the status checks column), or `aws ec2 describe-instance-status`.")},
+	{ID: "AwsApiCall/DescribeSubnets", Doc: readDoc("VPC console → Subnets, or `aws ec2 describe-subnets`.")},
+	{ID: "AwsApiCall/DescribeVolumes", Doc: readDoc("EC2 console → Elastic Block Store → Volumes, or `aws ec2 describe-volumes`.")},
+	{ID: "AwsApiCall/DescribeNetworkInterfaces", Doc: readDoc("EC2 console → Network interfaces, or `aws ec2 describe-network-interfaces`.")},
+	{ID: "AwsApiCall/DescribeImages", Doc: readDoc("EC2 console → AMIs, or `aws ec2 describe-images`.")},
+	{ID: "AwsApiCall/ListAttachedRolePolicies", Doc: readDoc("IAM console → the role's Permissions tab (inferred), or `aws iam list-attached-role-policies`.")},
+	{ID: "AwsApiCall/GetRolePolicy", Doc: readDoc("IAM console → the role's inline policy (inferred), or `aws iam get-role-policy`.")},
+	{ID: "AwsApiCall/GetFunction20150331v2", Doc: readDoc("Lambda console → the function's page (inferred), or `aws lambda get-function`; Terraform refreshes a function with it before changing it.")},
+	{ID: "AwsApiCall/GetFunctionConfiguration20150331v2", Doc: readDoc("Lambda console → function → Configuration (inferred), or `aws lambda get-function-configuration`.")},
+	{ID: "AwsApiCall/GetTrailStatus", Doc: readDoc("CloudTrail console → the trail's page (logging on or off; inferred), or `aws cloudtrail get-trail-status`.")},
+	{ID: "AwsApiCall/GetParameters", Doc: readDoc("None: API/CLI (`aws ssm get-parameters`), as applications load several settings at start-up.")},
+	{ID: "AwsApiCall/DescribeParameters", Doc: readDoc("Systems Manager console → Parameter Store list, or `aws ssm describe-parameters`.")},
+	{ID: "AwsApiCall/DescribeLogStreams", Doc: readDoc("CloudWatch console → Logs → log group → Log streams, or CLI.")},
+	{ID: "AwsApiCall/FilterLogEvents", Doc: readDoc("CloudWatch console → Logs → search a log group, or `aws logs filter-log-events`.")},
+	{ID: "AwsApiCall/DescribeKey", Doc: readDoc("KMS console → the key's page, or `aws kms describe-key`; SDKs also describe a key before using it.")},
+	{ID: "AwsApiCall/ListAliases", Doc: readDoc("KMS console → Customer managed keys / AWS managed keys (inferred), or `aws kms list-aliases`.")},
+	{ID: "AwsApiCall/GenerateDataKey", Doc: sdk.EventDoc{
+		When:       "An AWS service or application asks KMS for a data key to encrypt with (S3 server-side encryption with KMS asks for one per object written; baseline).",
+		UI:         "None: API, mostly by AWS services on the caller's behalf.",
+		Transitive: "None (read-only as CloudTrail classifies it); the key material never appears in the record.",
+	}},
+	{ID: "AwsApiCall/GetSecretValue", Doc: sdk.EventDoc{
+		When:       "An application or person reads a secret from Secrets Manager (baseline: the application's database credentials).",
+		UI:         "Secrets Manager console → secret → Retrieve secret value, or `aws secretsmanager get-secret-value`.",
+		Transitive: "A `Decrypt` by Secrets Manager accompanies it in real accounts; not modelled. The secret value never appears in the record.",
+	}},
+	{ID: "AwsApiCall/DescribeRegions", Doc: readDoc("The console's Region selector (inferred), or `aws ec2 describe-regions`.")},
+	{ID: "AwsApiCall/DescribeRouteTables", Doc: readDoc("VPC console → Route tables, or `aws ec2 describe-route-tables`.")},
+	{ID: "AwsApiCall/DescribeInternetGateways", Doc: readDoc("VPC console → Internet gateways, or `aws ec2 describe-internet-gateways`.")},
+	{ID: "AwsApiCall/DescribeNetworkAcls", Doc: readDoc("VPC console → Network ACLs, or `aws ec2 describe-network-acls`.")},
+	{ID: "AwsApiCall/DescribeDhcpOptions", Doc: readDoc("VPC console → DHCP option sets, or `aws ec2 describe-dhcp-options`.")},
+	{ID: "AwsApiCall/DescribeAddresses", Doc: readDoc("EC2 console → Elastic IPs, or `aws ec2 describe-addresses`.")},
+	{ID: "AwsApiCall/DescribeKeyPairs", Doc: readDoc("EC2 console → Key pairs, or `aws ec2 describe-key-pairs`.")},
+	{ID: "AwsApiCall/DescribeSnapshots", Doc: readDoc("EC2 console → Elastic Block Store → Snapshots, or `aws ec2 describe-snapshots`.")},
+	{ID: "AwsApiCall/DescribeVpcPeeringConnections", Doc: readDoc("VPC console → Peering connections, or `aws ec2 describe-vpc-peering-connections`.")},
+	{ID: "AwsApiCall/DescribeVpnGateways", Doc: readDoc("VPC console → Virtual private gateways, or `aws ec2 describe-vpn-gateways`.")},
+	{ID: "AwsApiCall/GetBucketAcl", Doc: readDoc("S3 console → bucket → Permissions tab (inferred), or `aws s3api get-bucket-acl`.")},
+	{ID: "AwsApiCall/GetBucketEncryption", Doc: readDoc("S3 console → bucket → Properties (default encryption; inferred), or `aws s3api get-bucket-encryption`.")},
+	{ID: "AwsApiCall/GetBucketLocation", Doc: readDoc("S3 console → the bucket list (Region column; inferred), or `aws s3api get-bucket-location`; SDKs and Terraform also call it to find a bucket's Region.")},
+	{ID: "AwsApiCall/GetBucketLogging", Doc: readDoc("S3 console → bucket → Properties (server access logging; inferred), or `aws s3api get-bucket-logging`.")},
+	{ID: "AwsApiCall/GetBucketVersioning", Doc: readDoc("S3 console → bucket → Properties (versioning; inferred), or `aws s3api get-bucket-versioning`.")},
+	{ID: "AwsApiCall/GetBucketLifecycle", Doc: readDoc("S3 console → bucket → Management (lifecycle rules; inferred), or `aws s3api get-bucket-lifecycle-configuration`.")},
+	{ID: "AwsApiCall/ListKeys", Doc: readDoc("KMS console → Customer managed keys (inferred), or `aws kms list-keys`.")},
+	{ID: "AwsApiCall/GetKeyPolicy", Doc: readDoc("KMS console → the key's Key policy tab (inferred), or `aws kms get-key-policy`.")},
+	{ID: "AwsApiCall/GetKeyRotationStatus", Doc: readDoc("KMS console → the key's Key rotation tab (inferred), or `aws kms get-key-rotation-status`.")},
+	{ID: "AwsApiCall/ListResourceTags", Doc: readDoc("KMS console → the key's Tags tab (inferred), or `aws kms list-resource-tags`.")},
+	{ID: "AwsApiCall/DescribeInstanceInformation", Doc: readDoc("Systems Manager console → Fleet Manager (managed nodes; inferred), or `aws ssm describe-instance-information`.")},
+	{ID: "AwsApiCall/ListSecrets", Doc: readDoc("Secrets Manager console → Secrets, or `aws secretsmanager list-secrets`.")},
+	{ID: "AwsApiCall/GetParameter", Doc: readDoc("None: API/CLI (`aws ssm get-parameter`); the Parameter Store console detail page also reads it (inferred).")},
+	{ID: "AwsApiCall/Decrypt", Doc: sdk.EventDoc{
+		When:       "KMS decryption of a secret or data key (SDK/CLI; the SSM SecureString reads decrypt under the hood).",
+		UI:         "None: API.",
+		Transitive: "None (read-only); the plaintext never appears in the record.",
+	}},
+	{ID: "AwsApiCall/AuthorizeSecurityGroupIngress", Doc: sdk.EventDoc{
+		When:       "Baseline ops add a rule; the firewall scenario opens SSH/RDP to the world.",
+		UI:         "EC2 console → Security Groups → Inbound rules → Edit.",
+		Transitive: "The rule takes effect immediately; the traffic it allows is not a CloudTrail event.",
+	}},
+	{ID: "AwsApiCall/RevokeSecurityGroupIngress", Doc: sdk.EventDoc{
+		When:       "Baseline ops remove a rule (also the remediation tool under test closing the open-firewall scenario's rule).",
+		UI:         "EC2 console → Security Groups → Inbound rules → Edit.",
+		Transitive: "The rule stops matching traffic immediately.",
+	}},
+	{ID: "AwsApiCall/CreateUser", Doc: sdk.EventDoc{
+		When:       "The `iam_privilege_escalation` scenario and the AWS half of `story_okta_admin_then_aws_admin`; in the baseline, a platform or security engineer creating a tagged service user from an IAM Identity Center session (`aws.lookalikes.service_iam_user`).",
+		UI:         "IAM console → Users → Create user.",
+		Transitive: "The user exists but can do nothing until `CreateAccessKey`.",
+	}},
+	{ID: "AwsApiCall/CreateAccessKey", Doc: sdk.EventDoc{
+		When:       "Credentials are minted for a user, in the `iam_privilege_escalation` and `root_account_used` scenarios, and in `story_okta_admin_then_aws_admin` (the escalation's new key); in the baseline, for a newly created service user.",
+		UI:         "IAM console → Users → Security credentials → Create access key.",
+		Transitive: "The key works immediately and is what the later S3 calls authenticate with; key inventory is the detection, not another event.",
+	}},
+	{ID: "AwsApiCall/AttachUserPolicy", Doc: sdk.EventDoc{
+		When:       "The `iam_privilege_escalation` scenario and the AWS half of `story_okta_admin_then_aws_admin` (AdministratorAccess on the new user); in the baseline, a narrow read-only policy on a new service user.",
+		UI:         "IAM console → Users → Permissions → Add permissions.",
+		Transitive: "Permissions change immediately; no further event marks the escalation.",
+	}},
+	{ID: "AwsApiCall/AttachRolePolicy", Doc: sdk.EventDoc{
+		When:       "Baseline Terraform attaches a managed policy to a role that does not have it; the `break_glass_used` scenario attaches AdministratorAccess with the break-glass role.",
+		UI:         "IAM console → Roles → Permissions → Add permissions.",
+		Transitive: "Permissions change immediately.",
+	}},
+	{ID: "AwsApiCall/DetachRolePolicy", Doc: sdk.EventDoc{
+		When:       "Baseline Terraform removes a managed policy a role no longer needs; the `break_glass_used` scenario removes what it attached.",
+		UI:         "IAM console → Roles → Permissions → Remove.",
+		Transitive: "Permissions change immediately.",
+	}},
+	{ID: "AwsApiCall/PutRolePolicy", Doc: sdk.EventDoc{
+		When:       "Baseline Terraform writes a new version of a role's inline policy document.",
+		UI:         "IAM console → Roles → Permissions → Inline policies.",
+		Transitive: "Permissions change immediately.",
+	}},
+	{ID: "AwsApiCall/PutBucketAcl", Doc: sdk.EventDoc{
+		When:       "The `offboarded_user_active` scenario and the AWS half of `story_offboarded_still_active`: the request grants READ to the AllUsers group. Also in the baseline: Terraform in CI grants the LogDelivery group write access for server access logs (`aws.lookalikes.log_delivery_acl`).",
+		UI:         "S3 console → Bucket → Permissions → Access control list.",
+		Transitive: "Anyone can list the bucket; anonymous reads are data events, so the ACL write is the only management trace.",
+	}},
+	{ID: "AwsApiCall/PutBucketPolicy", Doc: sdk.EventDoc{
+		When:       "The `s3_bucket_made_public` scenario, with a statement that allows `s3:GetObject` to `\"Principal\": \"*\"`. Also in the baseline: Terraform in CI rewrites a managed bucket's policy with a role Allow and a TLS-only Deny to `\"*\"` (`aws.lookalikes.bucket_policy_update`).",
+		UI:         "S3 console → Bucket → Permissions → Bucket policy.",
+		Transitive: "Anyone can read the bucket's objects; anonymous reads are data events, so the policy write is the only management trace.",
+	}},
+	{ID: "AwsApiCall/PutBucketPublicAccessBlock", Doc: sdk.EventDoc{
+		When:       "The `platform_remediation` scenario: the platform role closes a public bucket.",
+		UI:         "S3 console → Bucket → Permissions → Block public access.",
+		Transitive: "None beyond the guard itself.",
+	}},
+	{ID: "AwsApiCall/DeleteBucketPublicAccessBlock", Doc: sdk.EventDoc{
+		When:       "The `s3_bucket_made_public` scenario removes the guard before the public bucket policy.",
+		UI:         "S3 console → Bucket → Permissions → Block public access → Edit → Delete.",
+		Transitive: "The public bucket policy that follows is no longer blocked.",
+	}},
+	{ID: "AwsApiCall/PutBucketVersioning", Doc: sdk.EventDoc{
+		When:       "Baseline Terraform enables versioning.",
+		UI:         "S3 console → Bucket → Properties → Versioning.",
+		Transitive: "Later overwrites keep the old versions.",
+	}},
+	{ID: "AwsApiCall/PutBucketLifecycle", Doc: sdk.EventDoc{
+		When:       "Baseline Terraform manages expiry rules.",
+		UI:         "S3 console → Bucket → Management → Lifecycle rules.",
+		Transitive: "Objects expire per the rule; the deletions are data events, not management events.",
+	}},
+	{ID: "AwsApiCall/PutBucketTagging", Doc: sdk.EventDoc{
+		When:       "Baseline Terraform applies tags (planned-in-code signal).",
+		UI:         "S3 console → Bucket → Properties → Tags.",
+		Transitive: "None.",
+	}},
+	{ID: "AwsApiCall/PutParameter", Doc: sdk.EventDoc{
+		When:       "Baseline Terraform writes configuration (SecureString where secret).",
+		UI:         "Systems Manager console → Parameter Store → Create/Edit parameter, or Terraform.",
+		Transitive: "None; a later `GetParameter` is the read that matters in stories.",
+	}},
+	{ID: "AwsApiCall/UpdateFunctionCode20150331v2", Doc: lambdaDoc},
+	{ID: "AwsApiCall/UpdateFunctionConfiguration20150331v2", Doc: lambdaDoc},
+	{ID: "AwsApiCall/CreateTrail", Doc: sdk.EventDoc{
+		When:       "Baseline: a CI fixture creates a short-lived `alerting-test-<hex>` trail in staging to check the audit pipeline (`aws.lookalikes.test_trail`).",
+		UI:         "CloudTrail console → Trails → Create trail, or Terraform `aws_cloudtrail`.",
+		Transitive: "None until logging starts (the next event).",
+	}},
+	{ID: "AwsApiCall/StartLogging", Doc: sdk.EventDoc{
+		When:       "Baseline: the trail of `aws.lookalikes.test_trail` starts logging after it is created.",
+		UI:         "CloudTrail console → Trails → Start logging, or Terraform `enable_logging = true`.",
+		Transitive: "Management events are delivered to the trail's bucket from now on.",
+	}},
+	{ID: "AwsApiCall/StopLogging", Doc: sdk.EventDoc{
+		When:       "The `cloudtrail_logging_disabled` scenario (also possible as clickops by an admin). Also in the baseline: a CI fixture stops its own short-lived `alerting-test-<hex>` trail in staging (`aws.lookalikes.test_trail`).",
+		UI:         "CloudTrail console → Trails → Stop logging.",
+		Transitive: "Subsequent management events are not recorded: the detection is the silence after this event.",
+	}},
+	{ID: "AwsApiCall/DeleteTrail", Doc: sdk.EventDoc{
+		When:       "The `cloudtrail_logging_disabled` scenario's hard variant. Also in the baseline: the CI fixture of `aws.lookalikes.test_trail` deletes its own trail.",
+		UI:         "CloudTrail console → Trails → Delete.",
+		Transitive: "Same as StopLogging, permanent until a new trail is created.",
+	}},
+}
+
+// Read rows share their trigger and transitive text; only the UI path differs.
+var (
+	readWhen  = "Read traffic: Terraform plans and console list pages (baseline). In detection terms this is also the reconnaissance an attacker does before a change (our framing, not vendor-documented behaviour)."
+	readTrans = "None (read-only). No single read is an incident; a burst of reads before a write is the attack shape the scenarios encode."
+)
+
+// readDoc is an AWS CloudTrail read row with its own UI path. Which console page backs which read call is
+// inferred from console behaviour (Amazon does not document console→API mappings); see the AWS section note.
+func readDoc(ui string) sdk.EventDoc {
+	return sdk.EventDoc{When: readWhen, UI: ui, Transitive: readTrans}
+}
+
+// lambdaDoc is the row of every Lambda code or configuration update.
+var lambdaDoc = sdk.EventDoc{
+	When:       "Baseline deploys change a Lambda function's code or configuration.",
+	UI:         "Lambda console → Function → Code / Configuration, or Terraform.",
+	Transitive: "The next invocation runs the new code; invocations are not management events.",
+}

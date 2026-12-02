@@ -1,0 +1,170 @@
+// Package sdk is the public surface a source is written against: the event and label types, the generation
+// context, the world a source draws people and resources from, and the registration hooks that link a source
+// into the generator. A source folder under sources/ imports this package (and its subpackages), the standard
+// library and its vendor SDKs, and nothing under internal/.
+//
+// The types are aliases of the engine's own types, so a value built here is the value the engine sees and the
+// output is unchanged. Section types for each source still live on the shared World and in sdk/cfg; moving them
+// into each source folder is the next step (docs/decisions.md).
+//
+// Experimental: may change before v1.0.
+package sdk
+
+import (
+	"math/rand/v2"
+	"time"
+
+	"github.com/LuD1161/SimpleEvents/internal/config"
+	"github.com/LuD1161/SimpleEvents/internal/core"
+	"github.com/LuD1161/SimpleEvents/internal/world"
+)
+
+// Events, labels and the source contract.
+type (
+	Ev          = core.Ev
+	Scenario    = core.Scenario
+	Source      = core.Source
+	Renderer    = core.Renderer
+	Label       = core.Label
+	LabelOpts   = core.LabelOpts
+	Attribution = core.Attribution
+	Technique   = core.Technique
+	NoEvent     = core.NoEvent
+	Ctx         = core.Ctx
+	Where       = core.Where
+)
+
+// The world a source generates against.
+type (
+	World    = world.World
+	Person   = world.Person
+	Location = world.Location
+	Networks = world.Networks
+	Resource = world.Resource
+	CIRepo   = world.CIRepo
+	Query    = world.Query
+	IamUser  = world.IamUser
+)
+
+// Where a person is working from (Where.Kind).
+const (
+	KindHome     = core.KindHome
+	KindVPN      = core.KindVPN
+	KindProxyISP = core.KindProxyISP
+	KindTravel   = core.KindTravel
+	KindTransit  = core.KindTransit
+)
+
+// Why a change leaves no record (NoEvent.Reason).
+const (
+	ReasonNotLoggedByDefault = core.ReasonNotLoggedByDefault
+	ReasonNotCloudAudited    = core.ReasonNotCloudAudited
+	ReasonInGuest            = core.ReasonInGuest
+	ReasonDeliveryGap        = core.ReasonDeliveryGap
+	NoEventScenario          = core.NoEventScenario
+)
+
+// Scenario classes (Scenario.Class): what a planted incident is for.
+const (
+	ClassAttack           = core.ClassAttack
+	ClassMisconfiguration = core.ClassMisconfiguration
+	ClassNotableChange    = core.ClassNotableChange
+	ClassAttributionCase  = core.ClassAttributionCase
+	ClassBenignControl    = core.ClassBenignControl
+)
+
+// Register links a source into the generator. Call it from the source package's init.
+func Register(s Source) { core.Default.Register(s) }
+
+// RegisterStories adds cross-source scenarios. Each Scenario.Source lists the kinds it spans joined with "+".
+func RegisterStories(sc ...Scenario) { core.Default.RegisterStories(sc...) }
+
+// Sources lists the registered sources, sorted by name.
+func Sources() []Source { return core.Default.Sources() }
+
+// SourceByName finds a registered source by its --sources key.
+func SourceByName(name string) (Source, bool) { return core.Default.ByName(name) }
+
+// SourceByKind finds a registered source by its event kind.
+func SourceByKind(kind string) (Source, bool) { return core.Default.ByKind(kind) }
+
+// Scenarios lists every registered scenario, stories included.
+func Scenarios() []Scenario { return core.Default.Scenarios() }
+
+// ScenarioByName finds a registered scenario or story by name.
+func ScenarioByName(name string) (Scenario, bool) { return core.Default.Scenario(name) }
+
+// NewCtx returns a generation context over w whose RNG is a PCG seeded from seed.
+func NewCtx(seed int64, w *World) *Ctx { return core.NewCtxWorld(seed, w) }
+
+// NewLabel builds the ground-truth label of one record.
+func NewLabel(eventID, source string, o LabelOpts) Label { return core.NewLabel(eventID, source, o) }
+
+// NewNoEventLabel builds the label of a change that leaves no record.
+func NewNoEventLabel(source string, ts float64, ne NoEvent, o LabelOpts) Label {
+	return core.NewNoEventLabel(source, ts, ne, o)
+}
+
+// Pick returns a uniformly chosen element of s.
+func Pick[T any](c *Ctx, s []T) T { return core.Pick(c, s) }
+
+// Choose returns the index of the share a uniform draw falls into.
+func Choose(c *Ctx, shares ...float64) int { return core.Choose(c, shares...) }
+
+// ChooseWeighted returns the index of the weight a uniform number u in [0,1) falls into.
+func ChooseWeighted(u float64, weights ...float64) int { return config.ChooseWeighted(u, weights...) }
+
+// ISO formats epoch seconds as RFC 3339 UTC, with microseconds when frac is set.
+func ISO(ts float64, frac bool) string { return core.ISO(ts, frac) }
+
+// ISOMillis formats epoch seconds as RFC 3339 UTC with milliseconds.
+func ISOMillis(ts float64) string { return core.ISOMillis(ts) }
+
+// FromEpoch converts epoch seconds to a UTC time.
+func FromEpoch(ts float64) time.Time { return core.FromEpoch(ts) }
+
+// ParseISO parses an RFC 3339 time into epoch seconds.
+func ParseISO(s string) (float64, error) { return core.ParseISO(s) }
+
+// PersonAt picks a person who is working at ts.
+func PersonAt(c *Ctx, ts float64) Person { return core.PersonAt(c, ts) }
+
+// PersonFor picks a person who is working and free from ts for horizon seconds.
+func PersonFor(c *Ctx, ts, horizon float64) Person { return core.PersonFor(c, ts, horizon) }
+
+// PickFree picks one of people who is free from ts for horizon seconds.
+func PickFree(c *Ctx, people []Person, ts, horizon float64) Person {
+	return core.PickFree(c, people, ts, horizon)
+}
+
+// Free reports whether p has no activity booked from ts for horizon seconds.
+func Free(c *Ctx, p Person, ts, horizon float64) bool { return core.Free(c, p, ts, horizon) }
+
+// HomeIP is the address p works from at ts.
+func HomeIP(c *Ctx, p Person, ts float64) string { return core.HomeIP(c, p, ts) }
+
+// Whereabouts says where p is working from at ts and from which address.
+func Whereabouts(c *Ctx, p Person, ts float64) Where { return core.Whereabouts(c, p, ts) }
+
+// AwayAddresses lists the addresses p used away from home between start and end.
+func AwayAddresses(c *Ctx, p Person, start, end float64) map[string]bool {
+	return core.AwayAddresses(c, p, start, end)
+}
+
+// InTransit reports whether p is travelling at ts.
+func InTransit(c *Ctx, p Person, ts float64) bool { return core.InTransit(c, p, ts) }
+
+// Network names the network kind a Where.Kind maps to.
+func Network(kind string) string { return core.Network(kind) }
+
+// Poisson draws from a Poisson distribution with mean lambda.
+func Poisson(r *rand.Rand, lambda float64) int { return core.Poisson(r, lambda) }
+
+// Managed returns a pointer to b, for Query.Managed.
+func Managed(b bool) *bool { return world.Managed(b) }
+
+// OktaID derives a stable Okta-style id from a prefix and a seed string.
+func OktaID(prefix, seed string) string { return world.OktaID(prefix, seed) }
+
+// DistanceKm is the great-circle distance between two locations.
+func DistanceKm(a, b Location) float64 { return world.DistanceKm(a, b) }

@@ -2,13 +2,13 @@ package accuracy
 
 // Real-world reference checks. Each source's records are tested against the strictest public reference there is:
 //   - aws.cloudtrail: shapes of real, published CloudTrail records and the botocore API models (corpus/).
-//   - gcp.audit: Google's protobuf types, through protojson with unknown fields NOT discarded (internal/speccheck).
-//   - github.audit: go-github AuditEntry, strict decode (internal/speccheck, shared with the source packages).
-//   - google.workspace: the Admin SDK Reports Activity type, strict decode (internal/speccheck).
-//   - okta.system_log: okta-sdk-golang LogEvent, strict decode with a path-aware allow-list (internal/speccheck).
+//   - gcp.audit: Google's protobuf types, through protojson with unknown fields NOT discarded (sdk/conformance, registered by sources/<service>/conformance).
+//   - github.audit: go-github AuditEntry, strict decode (sdk/conformance, registered by sources/<service>/conformance, shared with the source packages).
+//   - google.workspace: the Admin SDK Reports Activity type, strict decode (sdk/conformance, registered by sources/<service>/conformance).
+//   - okta.system_log: okta-sdk-golang LogEvent, strict decode with a path-aware allow-list (sdk/conformance, registered by sources/<service>/conformance).
 //
 // The AWS shape comparison reuses internal/shapes (Decode, Skel, Merge, Types). The comparison walks
-// (mismatches, extraKeys) and the lists of known gaps mirror internal/sources/aws/conformance_test.go, whose
+// (mismatches, extraKeys) and the lists of known gaps mirror the AWS source's conformance_test.go, whose
 // helpers are unexported test code in another package and so cannot be imported.
 
 import (
@@ -21,7 +21,8 @@ import (
 	"strings"
 
 	"github.com/LuD1161/SimpleEvents/internal/shapes"
-	"github.com/LuD1161/SimpleEvents/internal/speccheck"
+	"github.com/LuD1161/SimpleEvents/sdk/conformance"
+	_ "github.com/LuD1161/SimpleEvents/sources/all/conformance"
 )
 
 // Checker validates one emitted record. It returns the names of the checks that failed, with a detail each.
@@ -36,24 +37,19 @@ func checkerFor(root, kind string) (Checker, error) {
 	switch kind {
 	case "aws.cloudtrail":
 		return newAWSChecker(root)
-	case "gcp.audit":
-		return vendorChecker{"cloud.google.com/go/logging/apiv2/loggingpb LogEntry via protojson, DiscardUnknown=false", speccheck.GCP}, nil
-	case "github.audit":
-		return vendorChecker{"go-github AuditEntry, DisallowUnknownFields, plus the documented extras repo/ip/hashed_ip/user_agent", speccheck.GitHub}, nil
-	case "google.workspace":
-		return vendorChecker{"google.golang.org/api/admin/reports/v1 Activity, DisallowUnknownFields", speccheck.Workspace}, nil
-	case "okta.system_log":
-		return vendorChecker{"okta-sdk-golang LogEvent, DisallowUnknownFields, plus three path-aware documented extras", speccheck.Okta}, nil
+	}
+	if c, ok := conformance.Lookup(kind); ok {
+		return vendorChecker{c.Reference, c.Fn}, nil
 	}
 	return nil, nil // no real-world reference for this source (example): label integrity only
 }
 
 // ---- Vendor-typed sources ----
 
-// vendorChecker adapts a strict check from internal/speccheck, the same code each source package runs in CI.
+// vendorChecker adapts a strict check registered with sdk/conformance, the same code each source package runs in CI.
 type vendorChecker struct {
 	ref   string
-	check func([]byte) []speccheck.Violation
+	check func([]byte) []conformance.Violation
 }
 
 func (c vendorChecker) Reference() string { return c.ref }
@@ -92,6 +88,13 @@ var allowedUnverifiedEvents = map[string]bool{
 	"ec2.amazonaws.com:DescribeSecurityGroups":       true, "ec2.amazonaws.com:DescribeVpcs": true,
 	"ec2.amazonaws.com:RevokeSecurityGroupIngress": true, "ec2.amazonaws.com:CreateTags": true,
 	"ec2.amazonaws.com:ModifyInstanceAttribute": true,
+	// Reviewed against the maintainer's test-account capture (corpus/real_test_account_shapes.json); the same list
+	// as sources/aws/conformance_test.go.
+	"ec2.amazonaws.com:DescribeAddresses": true, "ec2.amazonaws.com:DescribeDhcpOptions": true,
+	"ec2.amazonaws.com:DescribeInternetGateways": true, "ec2.amazonaws.com:DescribeRouteTables": true,
+	"ec2.amazonaws.com:DescribeVpnGateways": true, "s3.amazonaws.com:GetBucketAcl": true, "s3.amazonaws.com:GetBucketEncryption": true,
+	"s3.amazonaws.com:GetBucketLifecycle": true, "s3.amazonaws.com:GetBucketLocation": true, "s3.amazonaws.com:GetBucketLogging": true,
+	"s3.amazonaws.com:GetBucketVersioning": true,
 }
 
 var opSuffix = regexp.MustCompile(`\d{8}(v\d+)?$`)

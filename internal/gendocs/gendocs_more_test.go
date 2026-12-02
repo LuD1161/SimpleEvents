@@ -1,0 +1,149 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/LuD1161/SimpleEvents/internal/core"
+)
+
+// stubCatalog replaces the catalog sweep for the duration of a test.
+func stubCatalog(t *testing.T, err error) {
+	t.Helper()
+	old := checkCatalog
+	checkCatalog = func(*core.Registry) error { return err }
+	t.Cleanup(func() { checkCatalog = old })
+}
+
+const goodReadme = "intro\n" + begin + "\nold\n" + end + "\nmiddle\n" + neBegin + "\nold\n" + neEnd + "\nend\n"
+
+// tree makes a repository root with docs/ and a README holding readme.
+func tree(t *testing.T, readme string) string {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if readme != "" {
+		if err := os.WriteFile(filepath.Join(root, "README.md"), []byte(readme), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func TestRunWritesEveryFile(t *testing.T) {
+	stubCatalog(t, nil)
+	root := tree(t, goodReadme)
+	if err := run(root); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"docs/cli.md", "docs/events.md", "docs/label.schema.json", "docs/config.schema.json", "docs/config.md"} {
+		if fi, err := os.Stat(filepath.Join(root, f)); err != nil || fi.Size() == 0 {
+			t.Errorf("%s not written: %v", f, err)
+		}
+	}
+	b, _ := os.ReadFile(filepath.Join(root, "README.md"))
+	s := string(b)
+	if strings.Contains(s, "\nold\n") || !strings.HasPrefix(s, "intro\n") || !strings.HasSuffix(s, "end\n") ||
+		!strings.Contains(s, "| Scenario |") || !strings.Contains(s, "| Reason |") {
+		t.Fatalf("README blocks not replaced or text around them lost:\n%.400s", s)
+	}
+}
+
+func TestRunReportsEachFailure(t *testing.T) {
+	stubCatalog(t, nil)
+	for _, c := range []struct {
+		name   string
+		readme string
+		block  string // a directory created at this path so writing the file fails
+		want   string
+	}{
+		{"events.md", goodReadme, "docs/events.md", "events.md"},
+		{"label schema", goodReadme, "docs/label.schema.json", "label.schema.json"},
+		{"config schema", goodReadme, "docs/config.schema.json", "config.schema.json"},
+		{"config reference", goodReadme, "docs/config.md", "config.md"},
+		{"no README", "", "", "README.md"},
+		{"no scenario markers", "nothing here\n", "", "scenarios"},
+		{"no no-event markers", begin + "\n" + end + "\n", "", "no-event reasons"},
+	} {
+		root := tree(t, c.readme)
+		if c.block != "" {
+			if err := os.MkdirAll(filepath.Join(root, c.block), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		err := run(root)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: run = %v, want an error mentioning %q", c.name, err, c.want)
+		}
+	}
+}
+
+func TestRunStopsOnCatalogMismatch(t *testing.T) {
+	stubCatalog(t, errors.New("catalog out of sync: test"))
+	root := tree(t, goodReadme)
+	if err := run(root); err == nil || !strings.Contains(err.Error(), "catalog out of sync") {
+		t.Fatalf("run = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "docs", "events.md")); err == nil {
+		t.Fatal("events.md written although the catalog check failed")
+	}
+}
+
+func TestGendocsExitCodes(t *testing.T) {
+	stubCatalog(t, nil)
+	var stderr bytes.Buffer
+	if code := gendocs([]string{"-root", tree(t, goodReadme)}, &stderr); code != 0 || stderr.Len() != 0 {
+		t.Fatalf("success: code %d, stderr %q", code, stderr.String())
+	}
+	stderr.Reset()
+	if code := gendocs([]string{"-root", filepath.Join(t.TempDir(), "missing")}, &stderr); code != 1 || !strings.HasPrefix(stderr.String(), "gendocs: ") {
+		t.Fatalf("missing root: code %d, stderr %q", code, stderr.String())
+	}
+	stderr.Reset()
+	if code := gendocs([]string{"-no-such-flag"}, &stderr); code != 2 || !strings.Contains(stderr.String(), "-root") {
+		t.Fatalf("bad flag: code %d, stderr %q", code, stderr.String())
+	}
+	stderr.Reset()
+	if code := gendocs([]string{"-h"}, &stderr); code != 0 || !strings.Contains(stderr.String(), "repository root") {
+		t.Fatalf("-h: code %d, stderr %q", code, stderr.String())
+	}
+}
+
+// unknownSource emits a record no catalog knows.
+type unknownSource struct{}
+
+func (unknownSource) Name() string { return "unknown" }
+func (unknownSource) Kind() string { return "unknown.test" }
+func (unknownSource) Baseline(_ *core.Ctx, ts float64) core.Ev {
+	return core.Ev{TS: ts, Source: "unknown.test", Record: map[string]any{"eventName": "Nope"}}
+}
+func (unknownSource) Scenarios() []core.Scenario {
+	return []core.Scenario{{Name: "unknown_scn", Source: "unknown.test", Gen: func(_ *core.Ctx, ts float64, _ string) []core.Ev {
+		return []core.Ev{{TS: ts, Source: "unknown.test", Record: "not a map"}}
+	}}}
+}
+func (unknownSource) Retime(e *core.Ev, ts, _ float64) { e.TS = ts }
+
+// A registry whose sources emit nothing the catalog knows leaves every catalog row stale, and the events doc
+// has no section for a source without rows.
+func TestCatalogCoverageDetectsStaleRows(t *testing.T) {
+	reg := &core.Registry{}
+	reg.Register(unknownSource{})
+	err := CatalogCoverage(reg)
+	if err == nil || !strings.Contains(err.Error(), "stale rows") || !strings.Contains(err.Error(), "aws.cloudtrail") {
+		t.Fatalf("CatalogCoverage = %v", err)
+	}
+	if _, ok := eventID("unknown.test", map[string]any{"eventName": "Nope"}); ok {
+		t.Fatal("eventID should not know an unregistered source")
+	}
+	doc := EventsDoc(reg)
+	if !strings.HasPrefix(doc, "# Event catalog") || strings.Contains(doc, "\n## ") {
+		t.Fatalf("events doc for a source without rows should have no sections:\n%s", doc)
+	}
+}

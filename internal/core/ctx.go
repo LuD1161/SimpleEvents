@@ -6,10 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
-	"math"
 	"math/rand/v2"
 	"net/netip"
-	"strconv"
 	"time"
 
 	"github.com/LuD1161/SimpleEvents/internal/config"
@@ -26,6 +24,11 @@ type Ctx struct {
 	RNG   *rand.Rand
 	// Sessions is a scratch cache for sources (for example baseline CI sessions). The engine never reads it.
 	Sessions map[string]any
+	// Start and End are the run's window in epoch seconds, set by the engine before generating (both 0 when
+	// unknown). Clock-driven planners use them to count what was planned inside the window.
+	Start, End float64
+
+	trips map[int64][]trip // business trips per week, planned from the seed alone (see where.go)
 }
 
 // NewCtx returns a context over the built-in default world whose RNG is a PCG seeded from seed.
@@ -87,14 +90,10 @@ func (c *Ctx) StableIPIn(p netip.Prefix, parts ...string) string {
 	return hostAt(p, 1+uint32(c.Stable(parts...)%(size-2)))
 }
 
-// HomeIP is the address person p uses at ts in baseline traffic: one of identities.ips_per_person addresses in
-// networks.people, the same one all UTC day and in every source.
-func HomeIP(c *Ctx, p world.Person, ts float64) string {
-	n := uint64(max(1, c.World.Identities.PersonIPs))
-	day := strconv.FormatInt(int64(math.Floor(ts/86400)), 10)
-	i := c.Stable("home-ip-day", p.Handle, day) % n
-	return c.StableIPIn(c.World.Net.People, "home-ip", p.Handle, strconv.FormatUint(i, 10))
-}
+// HomeIP is the address person p uses at ts in baseline traffic, the same all UTC day and in every source: one
+// of identities.ips_per_person addresses in networks.people, or on some days a corporate VPN egress, a mobile
+// carrier address or a hotel's on a business trip (see Whereabouts).
+func HomeIP(c *Ctx, p world.Person, ts float64) string { return Whereabouts(c, p, ts).IP }
 
 // hostAt is the address off hosts above the network address of p.
 func hostAt(p netip.Prefix, off uint32) string {
@@ -184,7 +183,21 @@ func ParseISO(s string) (float64, error) {
 
 // PersonAt picks an active person to act at ts, weighted by who is inside their local working hours then.
 // Baseline traffic uses it so each person is busiest in their own daytime.
-func PersonAt(c *Ctx, ts float64) world.Person { return c.World.PersonAt(ts, c.Float()) }
+// Nobody acts while travelling (see Whereabouts): a pick in transit is drawn again.
+func PersonAt(c *Ctx, ts float64) world.Person {
+	p := c.World.PersonAt(ts, c.Float())
+	for i := 0; i < 4 && InTransit(c, p, ts); i++ {
+		p = c.World.PersonAt(ts, c.Float())
+	}
+	if InTransit(c, p, ts) {
+		for _, q := range c.World.ActivePeople {
+			if !InTransit(c, q, ts) {
+				return q
+			}
+		}
+	}
+	return p
+}
 
 // Choose draws one uniform number and returns the index of the share it falls in; shares are laid end to end
 // from 0 (config.Choose). Baseline generators use it for the share groups of the configuration.

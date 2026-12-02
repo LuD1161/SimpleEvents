@@ -1,0 +1,62 @@
+{
+ "ambiguous_iam_user": [
+  "ambiguous_between:array,confidence:string,kind:string,value:null"
+ ],
+ "baseline": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "break_glass_used": [
+  "confidence:string,kind:string,value:string",
+  "confidence:string,kind:string,value:string,via:array"
+ ],
+ "change_burst": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "ci_terraform_apply": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "clickops_managed_resource": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "cloudtrail_logging_disabled": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "console_session_mfa": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "cross_account_role": [
+  "confidence:string,kind:string,value:string",
+  "confidence:string,kind:string,value:string,via:array"
+ ],
+ "federation_token": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "iam_privilege_escalation": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "offboarded_user_active": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "platform_remediation": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "role_chaining": [
+  "confidence:string,kind:string,value:string",
+  "confidence:string,kind:string,value:string,via:array"
+ ],
+ "root_account_used": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "s3_bucket_made_public": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "saml_federation": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "unattributed_change": [
+  "confidence:string,kind:string,value:null"
+ ],
+ "username_session": [
+  "confidence:string,kind:string,session_name:string,value:null"
+ ]
+}

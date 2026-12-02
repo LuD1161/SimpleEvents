@@ -14,7 +14,6 @@ import (
 	"sync"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/LuD1161/SimpleEvents/internal/core"
 )
@@ -96,11 +95,9 @@ func TestHTTPBatches(t *testing.T) {
 		t.Fatalf("bytes %d", s.Bytes())
 	}
 	status = 500
-	saved := httpBackoff
-	httpBackoff = []time.Duration{0, 0, 0}
 	e := NewHTTP(srv.URL, 1, nil)
+	e.backoff.base = 0 // no wait between the retries on the real network
 	err := e.Write(nil, 1)
-	httpBackoff = saved
 	if err == nil || !strings.Contains(err.Error(), "HTTP 500") || !strings.Contains(err.Error(), "after 4 attempts") {
 		t.Fatalf("want HTTP 500 after the retry chain, got %v", err)
 	}
@@ -198,7 +195,7 @@ func TestBucketIsDeterministicAndRejectsUnknown(t *testing.T) {
 		t.Fatalf("file ids differ across runs: %s vs %s", a, b)
 	}
 	s := NewBucket(t.TempDir(), 1, 0)
-	if err := s.Write(ev("example.log", "", "", "", 1), 1); err == nil || !strings.Contains(err.Error(), "aws and gcp") {
+	if err := s.Write(ev("example.log", "", "", "", 1), 1); err == nil || !strings.Contains(err.Error(), "aws, gcp and okta sources only") {
 		t.Fatalf("want unsupported-source error, got %v", err)
 	}
 	if err := s.WriteLine([]byte("x")); err == nil {

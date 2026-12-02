@@ -131,6 +131,10 @@ func fileEq(a, b string) bool { return sha(a) == sha(b) && sha(a) != "missing" }
 
 func p(name string) string { return filepath.Join(work, name) }
 
+// scrub replaces the temporary directory in recorded commands and error messages with WORK, so the committed
+// results never carry a local path (and with it a user or host name).
+func scrub(b []byte) []byte { return bytes.ReplaceAll(b, []byte(work), []byte("WORK")) }
+
 // ---------- discovery ----------
 
 type mix struct{ Name, Arg string } // Arg "" means the default mix
@@ -143,7 +147,9 @@ func discover() (sources []string, defMix string, hasFlag map[string]bool) {
 		hasFlag[f] = strings.Contains(help, f)
 	}
 	for _, line := range strings.Split(help, "\n") {
-		if !strings.Contains(line, "--sources") {
+		// Only the --sources flag's own line: other flags mention --sources in their text (--scenarios ends in
+		// "(default all)", which is the scenario default, not the source mix).
+		if !strings.HasPrefix(strings.TrimSpace(line), "--sources") {
 			continue
 		}
 		if m := regexp.MustCompile(`Available: ([a-z0-9_.,\- ]+?)\.`).FindStringSubmatch(line); m != nil {
@@ -155,8 +161,51 @@ func discover() (sources []string, defMix string, hasFlag map[string]bool) {
 			defMix = m[1]
 		}
 	}
+	if m := configMix(); m != "" {
+		defMix = m
+	}
 	sort.Strings(sources)
 	return
+}
+
+// configMix reads the default source mix from the mix block of `config default` (what generate uses when
+// --sources is not given), as name=weight pairs in file order, leaving out opt-in sources (weight 0). It returns ""
+// when the binary has no such command or block; discover then keeps the value from generate --help.
+func configMix() string {
+	r := run(true, "config", "default")
+	if r.Code != 0 {
+		return ""
+	}
+	var parts []string
+	in := false
+	for _, line := range strings.Split(string(r.Stdout), "\n") {
+		if strings.HasPrefix(line, "mix:") {
+			in = true
+			continue
+		}
+		if !in {
+			continue
+		}
+		if t := strings.TrimSpace(line); t == "" || t[0] == '#' {
+			continue
+		}
+		if line[0] != ' ' && line[0] != '\t' {
+			break
+		}
+		if i := strings.IndexByte(line, '#'); i >= 0 {
+			line = line[:i]
+		}
+		name, val, ok := strings.Cut(strings.TrimSpace(line), ":")
+		if !ok {
+			continue
+		}
+		w, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
+		if err != nil || w <= 0 {
+			continue
+		}
+		parts = append(parts, strings.TrimSpace(name)+"="+strconv.FormatFloat(w, 'g', -1, 64))
+	}
+	return strings.Join(parts, ",")
 }
 
 func mixes(sources []string) []mix {
@@ -879,7 +928,7 @@ func machine() map[string]any {
 		ram = firstLine(string(b))
 	}
 	return map[string]any{"commit": sh("git", "rev-parse", "HEAD"), "git_dirty": sh("git", "status", "--porcelain", "--", ".") != "",
-		"go": runtime.Version(), "uname": sh("uname", "-a"), "cpu": cpu, "cpus": runtime.NumCPU(), "ram": ram,
+		"go": runtime.Version(), "uname": sh("uname", "-srm"), "cpu": cpu, "cpus": runtime.NumCPU(), "ram": ram,
 		"binary_version": firstLine(sh(bin, "--version"))}
 }
 
@@ -939,8 +988,8 @@ func main() {
 		"command": "eval/reliability/run.sh"}
 	b, _ := json.MarshalIndent(doc, "", "  ")
 	_ = os.MkdirAll(outDir, 0o755)
-	_ = os.WriteFile(filepath.Join(outDir, "reliability.json"), append(b, '\n'), 0o644)
-	_ = os.WriteFile(filepath.Join(outDir, "reliability.md"), []byte(markdown(doc)), 0o644)
+	_ = os.WriteFile(filepath.Join(outDir, "reliability.json"), scrub(append(b, '\n')), 0o644)
+	_ = os.WriteFile(filepath.Join(outDir, "reliability.md"), scrub([]byte(markdown(doc))), 0o644)
 	if !all {
 		os.Exit(1)
 	}
@@ -994,7 +1043,7 @@ func markdown(doc map[string]any) string {
 			b.WriteString(cmd + "\n")
 		}
 	}
-	b.WriteString("```\n\nDeterminism and soak commands vary mix, profile and seed; the first few are shown, the rest differ only in `--sources`, `--profile` and `--seed`. Peak RSS is `VmHWM` of the child process from /proc (what `/usr/bin/time -v` prints; that tool is not installed everywhere).\n")
+	b.WriteString("```\n\nDeterminism and soak commands vary mix, profile and seed; the first few are shown, the rest differ only in `--sources`, `--profile` and `--seed`. `WORK` stands for the harness's temporary directory. Peak RSS is `VmHWM` of the child process from /proc (what `/usr/bin/time -v` prints; that tool is not installed everywhere).\n")
 	return b.String()
 }
 

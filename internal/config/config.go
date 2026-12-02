@@ -31,20 +31,44 @@ func DefaultYAML() []byte { return bytes.Clone(defaultYAML) }
 
 // Config is the whole configuration file.
 type Config struct {
-	Version    int        `yaml:"version" req:"1" doc:"Format version of this file. Only 1 exists."`
-	Company    Company    `yaml:"company" req:"1" doc:"The fictional company every event happens in."`
-	People     []Person   `yaml:"people" req:"1" doc:"People who work at the company."`
-	Networks   Networks   `yaml:"networks" req:"1" doc:"Address ranges events come from (IPv4 CIDR, /30 or larger)."`
-	Locations  []Location `yaml:"locations" req:"1" doc:"Places people sign in from, referred to by name."`
-	CIRepos    []CIRepo   `yaml:"ci_repos" req:"1" doc:"Repositories whose CI deploys with Terraform."`
-	Identities Identities `yaml:"identities" req:"1" doc:"How stable the addresses of baseline traffic are; scenario events always use fresh ones."`
-	Mix        Mix        `yaml:"mix" req:"1" doc:"The default source mix, used when --sources is not given. Weights are relative. Sources whose section is left out are dropped."`
-	Delivery   Delivery   `yaml:"delivery" req:"1" doc:"How events are delivered; the generate flags of the same names override each key."`
-	AWS        *AWS       `yaml:"aws,omitempty" doc:"AWS CloudTrail. Left out, the aws source is unavailable."`
-	GCP        *GCP       `yaml:"gcp,omitempty" doc:"GCP Cloud Audit Logs. Left out, the gcp source is unavailable."`
-	Okta       *Okta      `yaml:"okta,omitempty" doc:"Okta System Log. Left out, the okta source is unavailable."`
-	GitHub     *GitHub    `yaml:"github,omitempty" doc:"GitHub audit log. Left out, the github source is unavailable."`
-	Workspace  *Workspace `yaml:"workspace,omitempty" doc:"Google Workspace audit. Left out, the workspace source is unavailable."`
+	Version       int           `yaml:"version" req:"1" doc:"Format version of this file. Only 1 exists."`
+	Company       Company       `yaml:"company" req:"1" doc:"The fictional company every event happens in."`
+	People        []Person      `yaml:"people" req:"1" doc:"People who work at the company."`
+	Networks      Networks      `yaml:"networks" req:"1" doc:"Address ranges events come from (IPv4 CIDR, /30 or larger)."`
+	Locations     []Location    `yaml:"locations" req:"1" doc:"Places people sign in from, referred to by name."`
+	CIRepos       []CIRepo      `yaml:"ci_repos" req:"1" doc:"Repositories whose CI deploys with Terraform."`
+	NetworkOwners NetworkOwners `yaml:"network_owners" req:"1" doc:"What IP intelligence (Okta securityContext) reports about each network: AS number, owner and whether it is a proxy."`
+	Attackers     Attackers     `yaml:"attackers" req:"1" doc:"Where planted attacks come from. The defaults overlap with benign traffic so no single network rule is perfect."`
+	Identities    Identities    `yaml:"identities" req:"1" doc:"How stable the addresses of baseline traffic are, and the benign days that look unusual (VPN, carrier, business trips); scenario events always use fresh addresses."`
+	Mix           Mix           `yaml:"mix" req:"1" doc:"The default source mix, used when --sources is not given. Weights are relative. Sources whose section is left out are dropped."`
+	Delivery      Delivery      `yaml:"delivery" req:"1" doc:"How events are delivered; the generate flags of the same names override each key."`
+	AWS           *AWS          `yaml:"aws,omitempty" doc:"AWS CloudTrail. Left out, the aws source is unavailable."`
+	GCP           *GCP          `yaml:"gcp,omitempty" doc:"GCP Cloud Audit Logs. Left out, the gcp source is unavailable."`
+	Okta          *Okta         `yaml:"okta,omitempty" doc:"Okta System Log. Left out, the okta source is unavailable."`
+	GitHub        *GitHub       `yaml:"github,omitempty" doc:"GitHub audit log. Left out, the github source is unavailable."`
+	Workspace     *Workspace    `yaml:"workspace,omitempty" doc:"Google Workspace audit. Left out, the workspace source is unavailable."`
+	UpdateCheck   *bool         `yaml:"update_check,omitempty" doc:"Whether release builds check for a newer simple-events on each run (one request that sends only the version and OS/arch; see Network use in the README). Default true; false turns the check off for runs that use this file. SIMPLE_EVENTS_NO_UPDATE_CHECK=1 turns it off for every run."`
+}
+
+// UpdateCheckAllowed reports whether the configuration file at path allows the update check: true for the
+// built-in default (path "") and for a file without update_check. It reads only that one key, leniently, so it
+// can run before the full configuration is loaded; a file that cannot be read or decoded counts as false, so a
+// broken file never sends anything.
+func UpdateCheckAllowed(path string) bool {
+	if path == "" {
+		return true
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var v struct {
+		UpdateCheck *bool `yaml:"update_check"`
+	}
+	if err := yaml.Unmarshal(b, &v); err != nil {
+		return false
+	}
+	return v.UpdateCheck == nil || *v.UpdateCheck
 }
 
 // Company is company-wide identity.
@@ -73,23 +97,28 @@ type Person struct {
 
 // Networks are the address ranges events come from.
 type Networks struct {
-	People     string `yaml:"people" req:"1" doc:"Employees: office, home and VPN."`
+	People     string `yaml:"people" req:"1" doc:"Employees' home and office broadband."`
+	VPN        string `yaml:"vpn" req:"1" doc:"The corporate VPN's egress addresses."`
+	Carrier    string `yaml:"carrier" req:"1" doc:"The mobile carrier employees sometimes work from."`
+	Hotels     string `yaml:"hotels" req:"1" doc:"Hotel and conference networks on business trips."`
 	Servers    string `yaml:"servers" req:"1" doc:"Scripts and servers using long-lived IAM user keys."`
 	CI         string `yaml:"ci" req:"1" doc:"CI runners (GitHub Actions)."`
-	Platform   string `yaml:"platform" req:"1" doc:"The Simplified Security platform's own remediation calls."`
+	Platform   string `yaml:"platform" req:"1" doc:"Calls made by the remediation tool under test (your own security automation, for example an auto-remediation role): actor_is_platform in the labels."`
 	FarAway    string `yaml:"far_away" req:"1" doc:"Sign-ins from another continent or an unknown network."`
 	Unfamiliar string `yaml:"unfamiliar" req:"1" doc:"An unfamiliar network a person signs in from after an MFA reset."`
 }
 
 // Location is a public place with approximate city-centre coordinates.
 type Location struct {
-	Name    string  `yaml:"name" req:"1" doc:"City name; other entries refer to the location by it."`
-	Region  string  `yaml:"region" req:"1" doc:"State or region."`
-	Country string  `yaml:"country" req:"1" doc:"Country."`
-	Postal  string  `yaml:"postal" req:"1" doc:"Postal code."`
-	Lat     float64 `yaml:"lat" req:"1" doc:"Latitude, decimal degrees."`
-	Lon     float64 `yaml:"lon" req:"1" doc:"Longitude, decimal degrees."`
-	TZ      string  `yaml:"timezone" req:"1" doc:"IANA time zone, for example Europe/Berlin."`
+	Name    string `yaml:"name" req:"1" doc:"City name; other entries refer to the location by it."`
+	Region  string `yaml:"region" req:"1" doc:"State or region."`
+	Country string `yaml:"country" req:"1" doc:"Country."`
+	// CountryCode feeds GitHub's actor_location.country_code; left out, GitHub entries carry no actor_location.
+	CountryCode string  `yaml:"country_code,omitempty" doc:"ISO 3166-1 alpha-2 code of the country, for example DE. GitHub audit-log entries of people at this location carry it as actor_location.country_code; left out, they carry no actor_location."`
+	Postal      string  `yaml:"postal" req:"1" doc:"Postal code."`
+	Lat         float64 `yaml:"lat" req:"1" doc:"Latitude, decimal degrees."`
+	Lon         float64 `yaml:"lon" req:"1" doc:"Longitude, decimal degrees."`
+	TZ          string  `yaml:"timezone" req:"1" doc:"IANA time zone, for example Europe/Berlin."`
 }
 
 // CIRepo is a repository whose CI assumes the Terraform role.
@@ -100,15 +129,39 @@ type CIRepo struct {
 
 // AWS is the AWS side of the company.
 type AWS struct {
-	Accounts          []AWSAccount    `yaml:"accounts" req:"1" doc:"Accounts. Envs prod and staging are both required."`
-	Regions           []string        `yaml:"regions" req:"1" doc:"Regions baseline traffic and resources use."`
-	HomeRegion        string          `yaml:"home_region" req:"1" doc:"Region of resources that list no region."`
-	SSOPermissionSets []PermissionSet `yaml:"sso_permission_sets" req:"1" doc:"IAM Identity Center permission sets people sign in with."`
-	CIRole            string          `yaml:"ci_role" req:"1" doc:"Role CI assumes through GitHub OIDC."`
-	RemediationRole   string          `yaml:"remediation_role" req:"1" doc:"Role the platform's own remediation uses."`
-	IAMUsers          []IAMUser       `yaml:"iam_users" req:"1" doc:"Long-lived IAM users."`
-	Resources         []AWSAccountRes `yaml:"resources" req:"1" doc:"Resources per account."`
-	Baseline          AWSBaseline     `yaml:"baseline" req:"1" doc:"Shares that shape everyday CloudTrail traffic."`
+	Accounts          []AWSAccount     `yaml:"accounts" req:"1" doc:"Accounts. Envs prod and staging are both required."`
+	Regions           []string         `yaml:"regions" req:"1" doc:"Regions baseline traffic and resources use."`
+	HomeRegion        string           `yaml:"home_region" req:"1" doc:"Region of resources that list no region."`
+	SSOPermissionSets []PermissionSet  `yaml:"sso_permission_sets" req:"1" doc:"IAM Identity Center permission sets people sign in with."`
+	CIRole            string           `yaml:"ci_role" req:"1" doc:"Role CI assumes through GitHub OIDC."`
+	RemediationRole   string           `yaml:"remediation_role" req:"1" doc:"Role the remediation tool under test uses for its own changes (actor_is_platform in the labels)."`
+	IAMUsers          []IAMUser        `yaml:"iam_users" req:"1" doc:"Long-lived IAM users."`
+	Resources         []AWSAccountRes  `yaml:"resources" req:"1" doc:"Resources per account."`
+	Baseline          AWSBaseline      `yaml:"baseline" req:"1" doc:"Routine CloudTrail traffic: what fills the slots -n gives the aws source."`
+	Schedule          Schedule         `yaml:"schedule" req:"1" doc:"How planned AWS objects fit into the event count."`
+	Events            AWSEventsPlanned `yaml:"events" req:"1" doc:"Planned AWS objects; they follow the clock, not -n."`
+	Writes            AWSWrites        `yaml:"writes" req:"1" doc:"What a write does to a resource."`
+	UserAgents        AWSUserAgents    `yaml:"user_agents" req:"1" doc:"The callers' user agents. The service part of an SDK or CLI user agent is added per call."`
+	Lookalikes        AWSLookalikes    `yaml:"lookalikes" req:"1" doc:"Benign, unlabelled sequences that resemble planted attacks; they follow the clock."`
+}
+
+// AWSUserAgents are the user agents of the clients that call AWS. SDK and CLI user agents name the service of each
+// call, so the generator appends that part per call: api/<id>#<version> for aws-sdk-go-v2 (from sdk_go_modules)
+// and for the JavaScript SDK (its client version), md/command#<command>.<operation> for the AWS CLI.
+type AWSUserAgents struct {
+	CLI          string      `yaml:"cli" req:"1" doc:"AWS CLI v2 user agent up to its command, which is appended per call (md/command#<command>.<operation>)."`
+	SDKGo        string      `yaml:"sdk_go" req:"1" doc:"aws-sdk-go-v2 user agent up to its service part (scripts with an IAM user key, workloads, the platform). Workloads add exec-env/ and every call api/<id>#<version>."`
+	SDKGoModules []SDKModule `yaml:"sdk_go_modules" req:"1" doc:"aws-sdk-go-v2 service modules: for each eventSource service, the api id and module version its user agent names. A service left out gets no api/ part."`
+	Terraform    string      `yaml:"terraform" req:"1" doc:"What the Terraform AWS provider puts before the aws-sdk-go-v2 user agent (CI deploys)."`
+	SDKJS        string      `yaml:"sdk_js" req:"1" doc:"AWS SDK for JavaScript v3 user agent up to its service part (the CI credentials step, AssumeRoleWithWebIdentity); aws-sdk-js/<version> also gives the api/<id>#<version> appended per call."`
+	Console      string      `yaml:"console" req:"1" doc:"Browser user agent of console sessions and sign-ins."`
+}
+
+// SDKModule is one aws-sdk-go-v2 service module.
+type SDKModule struct {
+	Service string `yaml:"service" req:"1" doc:"The eventSource host prefix, for example ec2 or logs."`
+	API     string `yaml:"api" req:"1" doc:"The service id the module names in api/<id>, for example cloudwatchlogs for logs."`
+	Version string `yaml:"version" req:"1" doc:"The module version, for example 1.182.0."`
 }
 
 // AWSAccount is one AWS account.
@@ -121,6 +174,9 @@ type AWSAccount struct {
 type PermissionSet struct {
 	Name string `yaml:"name" req:"1" doc:"Permission set name."`
 	ID   string `yaml:"id" req:"1" doc:"16 hex digits: the suffix of the AWSReservedSSO_<name>_<id> role."`
+	// NotGranted lists read-catalog calls the set's policy does not allow. A person's read picks, among
+	// aws.baseline.permission_sets.reads, a set that grants the call; when none does, the call is denied.
+	NotGranted []string `yaml:"not_granted,omitempty" doc:"Calls of the read catalog (service:Name, as in aws.baseline.reads) the permission set's policy does not grant. A person's read uses a permission set of aws.baseline.permission_sets.reads that grants the call; when none does, the call is denied (with the service's denied error code in aws.baseline.errors.codes)."`
 }
 
 // IAMUser is a long-lived AWS IAM user.
@@ -151,11 +207,22 @@ type AWSResource struct {
 
 // GCP is the GCP side of the company.
 type GCP struct {
-	Projects             []GCPProject    `yaml:"projects" req:"1" doc:"Projects. Envs prod and staging are both required."`
-	Regions              []string        `yaml:"regions" req:"1" doc:"Regions baseline traffic uses."`
-	WorkloadIdentityPool string          `yaml:"workload_identity_pool" req:"1" doc:"Workload identity pool CI federates through."`
-	Resources            []GCPProjectRes `yaml:"resources" req:"1" doc:"Resources per project."`
-	Baseline             GCPBaseline     `yaml:"baseline" req:"1" doc:"Shares that shape everyday Cloud Audit Logs traffic."`
+	Projects             []GCPProject     `yaml:"projects" req:"1" doc:"Projects. Envs prod and staging are both required."`
+	Regions              []string         `yaml:"regions" req:"1" doc:"Regions baseline traffic uses."`
+	WorkloadIdentityPool string           `yaml:"workload_identity_pool" req:"1" doc:"Workload identity pool CI federates through."`
+	Resources            []GCPProjectRes  `yaml:"resources" req:"1" doc:"Resources per project."`
+	Baseline             GCPBaseline      `yaml:"baseline" req:"1" doc:"Routine Cloud Audit Logs traffic."`
+	Schedule             Schedule         `yaml:"schedule" req:"1" doc:"How planned GCP objects fit into the event count."`
+	Events               GCPEventsPlanned `yaml:"events" req:"1" doc:"Planned GCP objects; they follow the clock, not -n."`
+	Writes               GCPWrites        `yaml:"writes" req:"1" doc:"What a write does to a resource."`
+	Lookalikes           GCPLookalikes    `yaml:"lookalikes" req:"1" doc:"Benign, unlabelled sequences that resemble planted attacks; they follow the clock."`
+	GCloudCommands       []GCloudCommand  `yaml:"gcloud_commands" req:"1" doc:"The gcloud command a person runs for each method they call from gcloud. It is the command/<command> part of the gcloud user agent (requestMetadata.callerSuppliedUserAgent). Every method the gcp source lets a person call from gcloud needs an entry."`
+}
+
+// GCloudCommand maps one Cloud Audit Logs method to the gcloud command that calls it.
+type GCloudCommand struct {
+	Method  string `yaml:"method" req:"1" doc:"protoPayload.methodName, as the gcp source writes it."`
+	Command string `yaml:"command" req:"1" doc:"The gcloud command in the dotted form gcloud writes into its user agent, for example gcloud.compute.instances.list."`
 }
 
 // GCPProject is one GCP project.
@@ -198,23 +265,41 @@ type GCPInstance struct {
 
 // Okta is the Okta org.
 type Okta struct {
-	Org          string       `yaml:"org" req:"1" doc:"The Okta org host name."`
-	FarLocations []string     `yaml:"far_locations" req:"1" doc:"Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify."`
-	MinTravelKm  float64      `yaml:"min_travel_km" req:"1" doc:"Least great-circle distance, in km, between a person's home and an impossible-travel sign-in."`
-	Baseline     OktaBaseline `yaml:"baseline" req:"1" doc:"Shares that shape everyday System Log traffic."`
+	Org          string         `yaml:"org" req:"1" doc:"The Okta org host name."`
+	FarLocations []string       `yaml:"far_locations" req:"1" doc:"Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify."`
+	MinTravelKm  float64        `yaml:"min_travel_km" req:"1" doc:"Least great-circle distance, in km, between a person's home and an impossible-travel sign-in."`
+	AdminTeams   []string       `yaml:"admin_teams" req:"1" doc:"Teams whose active people administer the org (deactivations, MFA resets, role grants)."`
+	Baseline     OktaBaseline   `yaml:"baseline" req:"1" doc:"Routine System Log traffic."`
+	Schedule     Schedule       `yaml:"schedule" req:"1" doc:"How planned Okta sequences fit into the event count."`
+	Lookalikes   OktaLookalikes `yaml:"lookalikes" req:"1" doc:"Benign, unlabelled sequences that resemble planted attacks; they follow the clock. VPN, carrier and travel sign-ins come from identities."`
 }
 
 // GitHub is the GitHub organization.
 type GitHub struct {
-	Org      string         `yaml:"org" req:"1" doc:"The GitHub organization."`
-	Repos    []string       `yaml:"repos" req:"1" doc:"Repository names besides the ci_repos ones."`
-	Baseline GitHubBaseline `yaml:"baseline" req:"1" doc:"Shares that shape everyday audit log traffic."`
+	Org        string              `yaml:"org" req:"1" doc:"The GitHub organization."`
+	Repos      []string            `yaml:"repos" req:"1" doc:"Repository names besides the ci_repos ones."`
+	OwnerTeams []string            `yaml:"owner_teams" req:"1" doc:"Teams whose active people are organization owners (invitations, membership changes, token approvals)."`
+	Business   *GitHubBusiness     `yaml:"business,omitempty" doc:"The enterprise account that owns the organization (GitHub Enterprise Cloud). Every audit-log entry then carries business and business_id; left out, the organization belongs to no enterprise and entries carry neither."`
+	Baseline   GitHubBaseline      `yaml:"baseline" req:"1" doc:"Routine audit log traffic: pull request work and CI runs."`
+	Schedule   Schedule            `yaml:"schedule" req:"1" doc:"How planned GitHub objects fit into the event count."`
+	Events     GitHubEventsPlanned `yaml:"events" req:"1" doc:"Planned changes to the organization; they follow the clock, not -n."`
+	Lookalikes GitHubLookalikes    `yaml:"lookalikes" req:"1" doc:"Benign, unlabelled entries that resemble planted attacks; they follow the clock."`
+}
+
+// GitHubBusiness is the enterprise account an organization belongs to.
+type GitHubBusiness struct {
+	Name string `yaml:"name" req:"1" doc:"The enterprise slug, as audit-log entries carry it in business."`
+	ID   int64  `yaml:"id" req:"1" doc:"The enterprise's numeric id (business_id)."`
 }
 
 // Workspace is the Google Workspace tenant.
 type Workspace struct {
-	CustomerID string            `yaml:"customer_id" req:"1" doc:"The Workspace customer id carried in every record."`
-	Baseline   WorkspaceBaseline `yaml:"baseline" req:"1" doc:"Shares that shape everyday Workspace audit traffic."`
+	CustomerID string                 `yaml:"customer_id" req:"1" doc:"The Workspace customer id carried in every record."`
+	AdminTeams []string               `yaml:"admin_teams" req:"1" doc:"Teams whose active people make admin console changes."`
+	Baseline   WorkspaceBaseline      `yaml:"baseline" req:"1" doc:"Routine Workspace audit traffic."`
+	Schedule   Schedule               `yaml:"schedule" req:"1" doc:"How planned Workspace objects fit into the event count."`
+	Events     WorkspaceEventsPlanned `yaml:"events" req:"1" doc:"Planned admin console changes; they follow the clock, not -n."`
+	Lookalikes WorkspaceLookalikes    `yaml:"lookalikes" req:"1" doc:"Benign, unlabelled sequences that resemble planted attacks; they follow the clock."`
 }
 
 // Options change how strictly a file is checked.

@@ -8,8 +8,7 @@ import (
 	"testing"
 
 	"github.com/LuD1161/SimpleEvents/internal/core"
-	"github.com/LuD1161/SimpleEvents/internal/sources/aws"
-	"github.com/LuD1161/SimpleEvents/internal/sources/gcp"
+	_ "github.com/LuD1161/SimpleEvents/sources/all"
 )
 
 const end = 1_793_491_200.0 // 2026-11-01T00:00:00Z
@@ -19,8 +18,10 @@ func gen(seed int64, n int) []core.Ev {
 }
 
 func TestSourceKindsMatchTheSources(t *testing.T) {
-	if awsKind != aws.Kind || gcpKind != gcp.Kind {
-		t.Fatalf("kinds drifted: %s %s", aws.Kind, gcp.Kind)
+	for _, k := range []string{awsKind, gcpKind} {
+		if _, ok := core.Default.ByKind(k); !ok {
+			t.Fatalf("kind %s drifted: no registered source has it", k)
+		}
 	}
 }
 

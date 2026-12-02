@@ -1,7 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SimpleEvents label",
-  "description": "Ground truth for one emitted event: one JSON object per line of a file written by `simple-events generate --labels`.",
+  "description": "Ground truth for one emitted event: one JSON object per line of a file written by `simple-events generate --labels`. Label schema version 1 (recorded in the run manifest written next to the labels file). Later minor versions may add optional fields, so objects are open: ignore fields you do not know.",
+  "x-label-schema-version": 1,
   "type": "object",
   "properties": {
     "event_id": {
@@ -19,19 +20,30 @@
       "type": "string",
       "description": "Scenario name, baseline for background traffic, poison for injected bad records."
     },
+    "class": {
+      "type": "string",
+      "enum": [
+        "attack",
+        "misconfiguration",
+        "notable_change",
+        "attribution_case",
+        "benign_control"
+      ],
+      "description": "Scenario events only: what the scenario is (see simple-events scenarios). attack: malicious activity. misconfiguration: a risky change made by an insider. notable_change: a legitimate change a security team wants to see. attribution_case: benign, tests who made a change. benign_control: benign, must not raise an alert. Absent on baseline, poison and no_event rows."
+    },
     "incident": {
       "type": [
         "string",
         "null"
       ],
-      "description": "Incident id: the scenario name, a dash and a counter. null for baseline traffic."
+      "description": "Incident id: the scenario name, a dash and a counter starting at 1. null for baseline traffic. Unique within one run only: two labels files must not be concatenated and scored as one."
     },
     "story": {
       "type": [
         "string",
         "null"
       ],
-      "description": "Story id when the event belongs to a cross-source story, else null."
+      "description": "Name of the cross-source story (equal to scenario) when the event belongs to one, else null. The incident field identifies the instance."
     },
     "write": {
       "type": [
@@ -48,7 +60,18 @@
       "properties": {
         "kind": {
           "type": "string",
-          "description": "What the actor is: person, repo, service, platform, none, ..."
+          "enum": [
+            "person",
+            "repo",
+            "aws_service",
+            "gcp_service",
+            "service",
+            "okta_system",
+            "platform",
+            "root",
+            "none"
+          ],
+          "description": "What the actor is. person: a human, value is the email. repo: a CI pipeline, value is repo@ref. aws_service, gcp_service: the cloud provider acting on its own behalf. service: an in-cluster controller. okta_system: Okta itself. platform: the remediation tool under test (see actor_is_platform). root: an AWS account root user, value is the account id. none: nobody can be named."
         },
         "value": {
           "type": [
@@ -59,7 +82,13 @@
         },
         "confidence": {
           "type": "string",
-          "description": "high, medium, low or none: how sure a perfect system could be."
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            "none"
+          ],
+          "description": "How sure a perfect system could be."
         },
         "via": {
           "type": "array",
@@ -85,7 +114,6 @@
         "value",
         "confidence"
       ],
-      "additionalProperties": false,
       "description": "The correct attribution. null for poison records."
     },
     "technique": {
@@ -104,7 +132,6 @@
         }
       },
       "required": [],
-      "additionalProperties": false,
       "description": "Public technique ids for scenario events, else null."
     },
     "planned_in_code": {
@@ -120,7 +147,7 @@
     },
     "actor_is_platform": {
       "type": "boolean",
-      "description": "True when the actor is the platform itself (remediation): it must never raise alerts."
+      "description": "True when the actor is the remediation tool under test (your own security automation, for example an auto-remediation role): it must never raise alerts."
     },
     "detections": {
       "type": "array",
@@ -128,6 +155,21 @@
         "type": "string"
       },
       "description": "Detection ids this event should trigger."
+    },
+    "anchor_for": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Detection ids of the incident for which an alert on this event is an acceptable stand-in for an alert on the event that carries them in detections (the step holding the discriminating evidence, or the last step a sequence rule fires on). Scoring by event counts such an alert as the hit."
+    },
+    "lookalike": {
+      "type": "string",
+      "description": "Baseline events only: name of the benign lookalike sequence this event belongs to (for example helpdesk_mfa_reset), a planted near-miss of an attack. It carries no detections: an alert on it is a false positive."
+    },
+    "noise": {
+      "type": "string",
+      "description": "Baseline events only: name of the hostile background activity this event belongs to (for example credential_stuffing: a script on the internet trying passwords against employees' addresses). Real streams carry such traffic and no scenario plants it; it carries no detections, and an alert on it is neither a true nor a false positive."
     },
     "person": {
       "type": "string",
@@ -184,7 +226,6 @@
         "actor",
         "would_be_visible_via"
       ],
-      "additionalProperties": false,
       "description": "Present only on scenario no_event: a real change that left no audit record. There is no event, so event_id is null."
     }
   },
@@ -201,6 +242,5 @@
     "clickops",
     "actor_is_platform",
     "detections"
-  ],
-  "additionalProperties": false
+  ]
 }

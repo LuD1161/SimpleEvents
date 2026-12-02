@@ -73,6 +73,21 @@ func (k *checker) err() error {
 
 func joinLines(s []string) string { return strings.Join(s, "; ") }
 
+// structFields lists the keys of a struct type in order: its own fields, with the fields of an embedded struct
+// tagged `yaml:",inline"` (such as Rate) in its place.
+func structFields(t reflect.Type) []reflect.StructField {
+	var out []reflect.StructField
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if f.Anonymous && strings.Contains(f.Tag.Get("yaml"), "inline") {
+			out = append(out, structFields(f.Type)...)
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
 // fieldKey is the YAML key of a struct field.
 func fieldKey(f reflect.StructField) string {
 	name, _, _ := strings.Cut(f.Tag.Get("yaml"), ",")
@@ -109,8 +124,7 @@ func (k *checker) walk(n *yaml.Node, t reflect.Type, path string) {
 		}
 		fields := map[string]reflect.StructField{}
 		var known []string
-		for i := 0; i < t.NumField(); i++ {
-			f := t.Field(i)
+		for _, f := range structFields(t) {
 			fields[fieldKey(f)] = f
 			known = append(known, fieldKey(f))
 		}
@@ -123,7 +137,7 @@ func (k *checker) walk(n *yaml.Node, t reflect.Type, path string) {
 			f, ok := fields[key.Value]
 			if !ok {
 				msg := fmt.Sprintf("unknown key %q%s", key.Value, inWhere(path))
-				if s := suggest(key.Value, known); s != "" {
+				if s := Suggest(key.Value, known); s != "" {
 					msg += fmt.Sprintf(" (did you mean %q?)", s)
 					suggested[s] = true
 				}
@@ -197,8 +211,9 @@ func describe(n *yaml.Node) string {
 	return kindName[n.Kind]
 }
 
-// suggest returns the known key closest to key, if it is close enough to be a likely typo.
-func suggest(key string, known []string) string {
+// Suggest returns the known name closest to key, if it is close enough to be a likely typo, or "". It names
+// unknown config keys and, in `score`, unknown detection ids.
+func Suggest(key string, known []string) string {
 	best, bestD := "", 1<<30
 	for _, k := range known {
 		if d := editDistance(strings.ToLower(key), k); d < bestD {

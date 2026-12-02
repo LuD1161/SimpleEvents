@@ -11,12 +11,25 @@ simple-events --version
 |---|---|
 | [`generate`](#generate) | generate events (backfill by default, live with --rate) |
 | [`replay`](#replay) | re-emit a JSONL(.gz) file byte for byte (poison lines included) |
-| [`scenarios`](#scenarios) | list scenarios and the detections they should trigger |
-| [`world`](#world) | write the fictional company and its Terraform state |
+| [`scenarios`](#scenarios) | show every attack scenario: its class, source and the detection ids it should trigger |
+| [`world`](#world) | write the fictional company every event is about (people, accounts, repositories) and its Terraform state, to inspect or to feed a scanner |
 | [`config`](#config) | print, show or check the configuration (the fictional company) |
 | [`score`](#score) | score predictions against a ground-truth labels file |
+| [`completion`](#completion) | print a shell completion script for bash, zsh, fish or powershell |
 
-Flags may be written `-flag` or `--flag`, with a space or `=` before the value. Flags and positional arguments may be mixed.
+Long flags take two dashes (`--seed 1` or `--seed=1`) and one-letter aliases one (`-n 100`). Flags and positional arguments may be mixed. `simple-events <command> -h` prints one line per flag; `--help` prints the full descriptions below.
+
+## Global flags
+
+Every command takes these, before or after its name, as in `simple-events -q generate`.
+
+| Flag | Default | Description |
+|---|---|---|
+| `--log-level LEVEL` | `info` | stderr detail: error, warn, info or debug |
+| `-q, --quiet` | none | only warnings and errors on stderr (same as --log-level warn) |
+| `-v, --verbose` | none | add debug detail on stderr (same as --log-level debug) |
+| `--log-format NAME` | `text` | stderr format: text (readable lines; a long message such as a list continues on indented lines) or json (one JSON object per message, one per line) |
+| `--color WHEN` | `auto` | style output for people (bold titles, dim notes, green passes, red failures): auto (only on a terminal, and not when NO_COLOR is set), always, or never. --json, --log-format json, events and labels are never styled |
 
 ## generate
 
@@ -28,34 +41,41 @@ simple-events generate [flags]
 
 | Flag | Default | Description |
 |---|---|---|
-| `-n, --count N` | `100000` | events to generate, planted scenario events included; --duplicates re-deliveries and --poison records come on top. With the default --scenarios and --per-scenario, an N too small for every incident plants fewer (a note on stderr says so) |
+| `-n, --count N` | `100000` | events to generate, planted scenario events included; --duplicates re-deliveries and --poison records come on top. With the default --scenarios and --per-scenario, an N too small for every incident plants fewer (a warning on stderr says so) |
 | `--sources MIX` | `aws=0.5,gcp=0.25,okta=0.25` | sources and weights, name=weight pairs separated by commas (default: mix in the configuration). Available: aws, gcp, github, okta, workspace. Opt-in (not in the default mix): github, workspace |
-| `--scenarios LIST` | `all` | all, none, or comma-separated scenario names (see `simple-events scenarios`) |
+| `--scenarios LIST` | `all` | all, none, or comma-separated scenario names (see `simple-events scenarios`). A scenario named here is planted even when its source is not in --sources |
 | `--per-scenario N` | `3` | incidents per scenario |
 | `--days D` | `7` | backfill window length in days, ending at --end |
-| `--start TIME` | none | window start: RFC 3339 time (2026-11-01T00:00:00Z), a date, or `now` |
+| `--start TIME` | none | window start: RFC 3339 time (2026-11-01T00:00:00Z), a date, or `now`. The window must lie between 1900-01-01 and 2200-01-01. With --rate, a start in the future waits until then (an info line on stderr says so) |
 | `--end TIME` | `now` | window end, same formats as --start |
 | `--rate N` | none | stream live at N events/second instead of backfilling |
-| `--duplicates F` | `0.001` | fraction of events delivered twice (default: delivery.duplicates in the configuration) |
-| `--late F` | `0.01` | fraction of events delivered 1-15 minutes late (default: delivery.late in the configuration) |
+| `--duplicates F` | `0.001` | fraction of events delivered twice; the default comes from delivery.duplicates in the configuration |
+| `--late F` | `0.01` | fraction of events delivered 1-15 minutes late; the default comes from delivery.late in the configuration |
 | `--poison RATE` | `0` | extra labelled poison records per good event, e.g. 0.01 (0 = none) |
 | `--no-events RATE` | `0` | extra label-only records per emitted event for real changes that leave no audit record, e.g. 0.01 (0 = none). They appear in --labels only, never in the output; needs --labels. See README: Changes with no event |
-| `--profile NAME` | `steady` | delivery profile: steady, spiky (3-5 bursts at 10-50x rate) or outage (no deliveries for --outage-minutes, then the backlog floods out) (default: delivery.profile in the configuration) |
-| `--outage-minutes M` | `10` | outage length for --profile outage (default: delivery.outage_minutes in the configuration) |
+| `--profile NAME` | `steady` | delivery profile: steady, spiky (3-5 bursts at 10-50x rate) or outage (no deliveries for --outage-minutes, then the backlog floods out); the default comes from delivery.profile in the configuration |
+| `--outage-minutes M` | `10` | outage length for --profile outage; the default comes from delivery.outage_minutes in the configuration |
 | `--format NAME` | `raw` | record shape for sources that offer several: raw, eventbridge or lookup (AWS) |
 | `-o, --out PATH` | `-` | `-` stdout, file.jsonl or file.jsonl.gz, a directory with --layout bucket, or an http(s):// URL |
 | `--layout NAME` | `jsonl` | jsonl, or bucket for the CloudTrail S3 and GCP log-export folder layouts |
-| `--batch N` | `500` | records per HTTP POST |
-| `--http-header NAME=VALUE` | none | extra header on every POST when --out is an http(s):// URL, e.g. Authorization=Splunk 1234 (repeatable; Content-Type comes from --http-format) |
-| `--http-format NAME` | `raw` | HTTP body shape when --out is an http(s):// URL: raw NDJSON records, splunk-hec ({"time", "event"} per record) or elastic-bulk (an index action per record) |
-| `--elastic-index NAME` | `simple-events` | target index for --http-format elastic-bulk |
 | `--labels PATH` | none | write ground-truth labels (JSONL) here, one per emitted event, same order |
 | `--seed N` | `1` | same seed and same arguments give byte-identical output; pin --end (--start with --rate); both default to now |
 | `--telemetry PATH` | none | write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit |
 | `--cpuprofile PATH` | none | write a pprof CPU profile of the run |
-| `-q, --quiet` | none | no summary line on stderr |
 | `--config FILE` | none | configuration file describing the fictional company; replaces the built-in default entirely (nothing is merged). Without it the built-in default is used: see `simple-events config default` and docs/config.md |
-| `--allow-real-values` | none | accept configuration values that look real (non-example domains, addresses outside the RFC 5737 documentation ranges, account ids that are not obviously synthetic) |
+| `--allow-real-values` | none | by default a configuration may hold only dummy values, so no real company, person or address can end up in the output: domains reserved for examples (example.com, .example, .test), IP addresses in the RFC 5737 documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), account ids of one repeated digit (111111111111). This flag accepts values that look real |
+
+Sending to a SIEM or collector over HTTP (only when --out is an http(s):// URL):
+
+| Flag | Default | Description |
+|---|---|---|
+| `--batch N` | `500` | records per HTTP POST |
+| `--http-header NAME=VALUE` | none | extra header on every POST, e.g. Authorization=Splunk <token> (repeatable; Content-Type comes from --http-format) |
+| `--http-format NAME` | `auto` | HTTP body shape. auto reads it from the URL: a path ending in /_bulk is elastic-bulk, one containing /services/collector is splunk-hec, anything else is raw. raw sends the records as NDJSON; splunk-hec wraps each record in the HEC envelope with its source's sourcetype (see README, Splunk sourcetypes); elastic-bulk puts an index action before each record, into the index the URL names (/INDEX/_bulk), else simple-events. The records themselves are never changed |
+| `--http-rps N` | none | most HTTP requests per second, retries included, a finite number > 0 (default: delivery.http.<format>.requests_per_second in the configuration, else 10) |
+| `--http-max-bytes N` | none | largest HTTP request body in bytes; a batch that would pass it is sent early (default: delivery.http.<format>.max_request_bytes in the configuration, else 1048576 raw, 1000000 splunk-hec, 10485760 elastic-bulk) |
+| `--http-timeout DURATION` | `30s` | how long one HTTP request may take, response included, e.g. 10s or 2m; a request that times out is retried like a connection failure, within the retry limits |
+| `--http-flush-interval DURATION` | `1s` | with --rate (live streaming), send a partial batch once its oldest record has waited this long, so events arrive within about that time instead of once per --batch records (0: full batches only) |
 
 ## replay
 
@@ -67,17 +87,26 @@ simple-events replay FILE [flags]
 
 | Flag | Default | Description |
 |---|---|---|
-| `--rate N` | none | lines per second (default: as fast as possible) |
+| `--rate N` | none | lines per second, at least 0.001 (default: as fast as possible) |
 | `-o, --out PATH` | `-` | `-` stdout, file.jsonl[.gz], or an http(s):// URL |
+| `--config FILE` | none | configuration file whose delivery.http limits apply when --out is an http(s):// URL; replay uses nothing else from it (default: the built-in configuration) |
+| `--allow-real-values` | none | by default a configuration may hold only dummy values, so no real company, person or address can end up in the output: domains reserved for examples (example.com, .example, .test), IP addresses in the RFC 5737 documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), account ids of one repeated digit (111111111111). This flag accepts values that look real |
+
+Sending to a SIEM or collector over HTTP (only when --out is an http(s):// URL):
+
+| Flag | Default | Description |
+|---|---|---|
 | `--batch N` | `500` | lines per HTTP POST |
-| `--http-header NAME=VALUE` | none | extra header on every POST when --out is an http(s):// URL, e.g. Authorization=ApiKey xyz (repeatable; Content-Type comes from --http-format) |
-| `--http-format NAME` | `raw` | HTTP body shape when --out is an http(s):// URL: raw NDJSON records, splunk-hec ({"event"} per line) or elastic-bulk (an index action per line) |
-| `--elastic-index NAME` | `simple-events` | target index for --http-format elastic-bulk |
-| `-q, --quiet` | none | no summary line on stderr |
+| `--http-header NAME=VALUE` | none | extra header on every POST, e.g. Authorization=ApiKey <key> (repeatable; Content-Type comes from --http-format) |
+| `--http-format NAME` | `auto` | HTTP body shape. auto reads it from the URL: a path ending in /_bulk is elastic-bulk, one containing /services/collector is splunk-hec, anything else is raw. raw sends the records as NDJSON; splunk-hec wraps each record in the HEC envelope with its source's sourcetype (see README, Splunk sourcetypes); elastic-bulk puts an index action before each record, into the index the URL names (/INDEX/_bulk), else simple-events. The records themselves are never changed |
+| `--http-rps N` | none | most HTTP requests per second, retries included, a finite number > 0 (default: delivery.http.<format>.requests_per_second in the configuration, else 10) |
+| `--http-max-bytes N` | none | largest HTTP request body in bytes; a batch that would pass it is sent early (default: delivery.http.<format>.max_request_bytes in the configuration, else 1048576 raw, 1000000 splunk-hec, 10485760 elastic-bulk) |
+| `--http-timeout DURATION` | `30s` | how long one HTTP request may take, response included, e.g. 10s or 2m; a request that times out is retried like a connection failure, within the retry limits |
+| `--http-flush-interval DURATION` | `1s` | with --rate (live streaming), send a partial batch once its oldest record has waited this long, so events arrive within about that time instead of once per --batch records (0: full batches only) |
 
 ## scenarios
 
-List scenarios and the detections they should trigger.
+Show every attack scenario: its class, source and the detection ids it should trigger.
 
 ```
 simple-events scenarios
@@ -85,7 +114,7 @@ simple-events scenarios
 
 ## world
 
-Write the fictional company and its Terraform state.
+Write the fictional company every event is about (people, accounts, repositories) and its Terraform state, to inspect or to feed a scanner.
 
 ```
 simple-events world [flags]
@@ -95,7 +124,7 @@ simple-events world [flags]
 |---|---|---|
 | `-o, --out DIR` | `world` | directory to write world.json and terraform/<account>.tfstate into |
 | `--config FILE` | none | configuration file describing the fictional company; replaces the built-in default entirely (nothing is merged). Without it the built-in default is used: see `simple-events config default` and docs/config.md |
-| `--allow-real-values` | none | accept configuration values that look real (non-example domains, addresses outside the RFC 5737 documentation ranges, account ids that are not obviously synthetic) |
+| `--allow-real-values` | none | by default a configuration may hold only dummy values, so no real company, person or address can end up in the output: domains reserved for examples (example.com, .example, .test), IP addresses in the RFC 5737 documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), account ids of one repeated digit (111111111111). This flag accepts values that look real |
 
 ## config
 
@@ -108,7 +137,7 @@ simple-events config default | config show [--config FILE] | config check FILE
 | Flag | Default | Description |
 |---|---|---|
 | `--config FILE` | none | configuration file describing the fictional company; replaces the built-in default entirely (nothing is merged). Without it the built-in default is used: see `simple-events config default` and docs/config.md |
-| `--allow-real-values` | none | accept configuration values that look real (non-example domains, addresses outside the RFC 5737 documentation ranges, account ids that are not obviously synthetic) |
+| `--allow-real-values` | none | by default a configuration may hold only dummy values, so no real company, person or address can end up in the output: domains reserved for examples (example.com, .example, .test), IP addresses in the RFC 5737 documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), account ids of one repeated digit (111111111111). This flag accepts values that look real |
 
 ## score
 
@@ -122,8 +151,18 @@ simple-events score --truth FILE --predictions FILE [flags]
 |---|---|---|
 | `--truth PATH` | none | labels JSONL from `generate --labels` (required) |
 | `--predictions PATH` | none | predictions JSONL, one row per event_id (required) |
-| `--match MODE` | `event` | event: score detections per labelled event; incident: a detection counts once per incident, so an alert on any step of an attack counts as one hit (values: event, incident) |
+| `--match MODE` | `incident` | incident: a detection counts once per incident, so an alert on any step of an attack counts as one hit; event: one positive per labelled event, found by an alert on that event or on one of the incident's anchor events for the detection (anchor_for), for exactly-once and per-event work (values: incident, event) |
+| `--detections ID,ID` | none | score only these detection ids (comma-separated): per-id rows, the micro average, incident recall and detection gates leave the others out; attribution, ClickOps and platform alerts are unchanged |
+| `--explain N` | `0` | after the report, list up to N false positives and N misses, one line each with the event_id, detection, scenario, incident, source and attribution from the truth label, and LOOKALIKE=name on a false positive that fell on a planted benign lookalike (0: off) |
 | `--json` | none | print machine-readable JSON instead of a table |
-| `--fail-under METRIC=VALUE` | none | exit 1 if METRIC is below VALUE, e.g. detection_f1=0.9 (repeatable) |
-| `--fail-over METRIC=VALUE` | none | exit 1 if METRIC is above VALUE, e.g. platform_alerts=0 (repeatable) |
+| `--fail-under METRIC=VALUE` | none | exit 1 if METRIC is below VALUE, e.g. detection_f1=0.9 (repeatable). METRIC is one of: detection_f1, detection_precision, detection_recall, detection_f1.ID, detection_precision.ID, detection_recall.ID, incident_recall, attribution_accuracy, attribution_accuracy_high, attribution_accuracy_medium, attribution_accuracy_low, attribution_accuracy_none, unexplained_pct, clickops_precision, clickops_recall, platform_alerts, repeated_prediction_rows, unknown_predictions, missing_predictions, visibility_gap (ID is a detection id; incident_recall needs --match incident) |
+| `--fail-over METRIC=VALUE` | none | exit 1 if METRIC is above VALUE, e.g. platform_alerts=0 (repeatable); same metric names as --fail-under |
 | `--allow-empty-predictions` | none | do not fail when the predictions file has no rows (by default that is an error: the detector under test most likely produced nothing) |
+
+## completion
+
+Print a shell completion script for bash, zsh, fish or powershell.
+
+```
+simple-events completion bash|zsh|fish|powershell
+```

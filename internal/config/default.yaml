@@ -54,40 +54,72 @@ people:
   - {handle: diego.hernandez, name: Diego Hernández, team: backend, home: Mexico City}
   - {handle: emily.carter, name: Emily Carter, team: frontend, home: New York}
   - {handle: noah.johnson, name: Noah Johnson, team: platform, home: San Francisco}
+  # People who have left. Okta still lists them until an admin deactivates them; a default week plants six
+  # deactivations (okta_user_deactivated and story_offboarded_still_active, three each), and each one targets a
+  # different person, so the world needs six. Three still own an IAM user (iam_users below): the offboarding
+  # story uses them, the plain deactivation scenario the other three.
   - {handle: mateo.rossi, name: Mateo Rossi, team: backend, home: Milan, offboarded: true}
+  - {handle: ines.duarte, name: Inês Duarte, team: frontend, home: Madrid, offboarded: true}
+  - {handle: tomasz.nowak, name: Tomasz Nowak, team: data, home: Berlin, offboarded: true}
+  - {handle: grace.mwangi, name: Grace Mwangi, team: platform, home: London, offboarded: true}
+  - {handle: ravi.iyer, name: Ravi Iyer, team: backend, home: Bengaluru, offboarded: true}
+  - {handle: julia.santos, name: Júlia Santos, team: data, home: São Paulo, offboarded: true}
 
 # Address ranges events come from (IPv4 CIDR, /30 or larger). Defaults are RFC 5737 documentation ranges.
+# people, vpn, carrier and hotels must not overlap: each address has one owner (network_owners).
 networks:
-  people: 203.0.113.0/24           # employees: office, home and VPN
+  people: 203.0.113.0/25           # employees' home and office broadband
+  hotels: 203.0.113.128/26         # hotel and conference networks on business trips
+  carrier: 203.0.113.192/27        # the mobile carrier employees sometimes work from
+  vpn: 203.0.113.224/28            # the corporate VPN's egress addresses
   servers: 192.0.2.0/24            # scripts and servers using long-lived IAM user keys
   ci: 198.51.100.0/24              # CI runners (GitHub Actions)
-  platform: 198.51.100.0/24        # the Simplified Security platform's own remediation calls
+  platform: 198.51.100.0/24        # calls made by the remediation tool under test (your own security automation)
   far_away: 198.51.100.0/24        # sign-ins from another continent or an unknown network
   unfamiliar: 192.0.2.0/24         # an unfamiliar network a person signs in from after an MFA reset
 
+# What IP intelligence (Okta securityContext) reports about each network people sign in from. asn: AS number
+# (RFC 5398 documentation range 64496 to 64511); asns: how many consecutive numbers the network spreads over;
+# org: asOrg and isp; domain; proxy: isProxy.
+network_owners:
+  people: {asn: 64496, asns: 8, org: example-isp, domain: example.net, proxy: false}  # home and office broadband
+  hotels: {asn: 64504, asns: 4, org: example-hotel-net, domain: example.net, proxy: false}  # hotel networks
+  carrier: {asn: 64509, asns: 1, org: example-mobile, domain: example.net, proxy: true}  # a mobile carrier, flagged as a proxy
+  vpn: {asn: 64510, asns: 1, org: example-corp-vpn, domain: example.com, proxy: true}  # the company itself, flagged as a proxy
+  far_away: {asn: 64511, asns: 1, org: example-hosting, domain: example.org, proxy: true}  # hosting and anonymizing proxies
+  unfamiliar: {asn: 64496, asns: 8, org: example-isp, domain: example.net, proxy: false}  # a residential ISP, like employees' own
+
+# Where planted attacks come from, relative weights over the networks above. They overlap with benign traffic on
+# purpose: some attacks arrive through the carrier employees use, some from the broadband ranges employees use, so
+# neither isProxy nor the owner (asOrg) alone separates attacks from people.
+attackers:
+  sign_in_networks: {far_away: 0.7, carrier: 0.2, people: 0.1}   # okta_suspicious_session, workspace_suspicious_login
+  mfa_enrol_networks: {unfamiliar: 0.8, carrier: 0.2}            # okta_mfa_factor_reset re-enrolment
+
 # Places people live and sign in from, referred to by name. Public city-centre coordinates, no real
-# person's location. name: city; region: state or region; country; postal: postal code; lat, lon: decimal
+# person's location. name: city; region: state or region; country; country_code: ISO 3166-1 alpha-2
+# code (GitHub actor_location; optional); postal: postal code; lat, lon: decimal
 # degrees; timezone: IANA time zone.
 locations:
-  - {name: Bengaluru, region: Karnataka, country: India, postal: "560001", lat: 12.9716, lon: 77.5946, timezone: Asia/Kolkata}
-  - {name: Pune, region: Maharashtra, country: India, postal: "411001", lat: 18.5204, lon: 73.8567, timezone: Asia/Kolkata}
-  - {name: Singapore, region: Central Singapore, country: Singapore, postal: "048616", lat: 1.2847, lon: 103.8610, timezone: Asia/Singapore}
-  - {name: Tokyo, region: Tokyo, country: Japan, postal: 100-0005, lat: 35.6812, lon: 139.7671, timezone: Asia/Tokyo}
-  - {name: Seoul, region: Seoul, country: South Korea, postal: "04524", lat: 37.5665, lon: 126.9780, timezone: Asia/Seoul}
-  - {name: Lagos, region: Lagos, country: Nigeria, postal: "101001", lat: 6.4541, lon: 3.3947, timezone: Africa/Lagos}
-  - {name: Accra, region: Greater Accra, country: Ghana, postal: GA-143, lat: 5.5600, lon: -0.2057, timezone: Africa/Accra}
-  - {name: London, region: England, country: United Kingdom, postal: EC2N, lat: 51.5155, lon: -0.0905, timezone: Europe/London}
-  - {name: Berlin, region: Land Berlin, country: Germany, postal: "10117", lat: 52.5170, lon: 13.3888, timezone: Europe/Berlin}
-  - {name: Madrid, region: Comunidad de Madrid, country: Spain, postal: "28013", lat: 40.4168, lon: -3.7038, timezone: Europe/Madrid}
-  - {name: Istanbul, region: Istanbul, country: Türkiye, postal: "34110", lat: 41.0082, lon: 28.9784, timezone: Europe/Istanbul}
-  - {name: Dubai, region: Dubai, country: United Arab Emirates, postal: "00000", lat: 25.2048, lon: 55.2708, timezone: Asia/Dubai}
-  - {name: São Paulo, region: São Paulo, country: Brazil, postal: "01310", lat: -23.5614, lon: -46.6559, timezone: America/Sao_Paulo}
-  - {name: Mexico City, region: Ciudad de México, country: Mexico, postal: "06000", lat: 19.4326, lon: -99.1332, timezone: America/Mexico_City}
-  - {name: New York, region: New York, country: United States, postal: "10004", lat: 40.7013, lon: -74.0129, timezone: America/New_York}
-  - {name: San Francisco, region: California, country: United States, postal: "94105", lat: 37.7898, lon: -122.3942, timezone: America/Los_Angeles}
-  - {name: Milan, region: Lombardy, country: Italy, postal: "20121", lat: 45.4642, lon: 9.1900, timezone: Europe/Rome}
-  - {name: Sydney, region: New South Wales, country: Australia, postal: "2000", lat: -33.8688, lon: 151.2093, timezone: Australia/Sydney}
-  - {name: Johannesburg, region: Gauteng, country: South Africa, postal: "2001", lat: -26.2041, lon: 28.0473, timezone: Africa/Johannesburg}
+  - {name: Bengaluru, region: Karnataka, country: India, country_code: IN, postal: "560001", lat: 12.9716, lon: 77.5946, timezone: Asia/Kolkata}
+  - {name: Pune, region: Maharashtra, country: India, country_code: IN, postal: "411001", lat: 18.5204, lon: 73.8567, timezone: Asia/Kolkata}
+  - {name: Singapore, region: Central Singapore, country: Singapore, country_code: SG, postal: "048616", lat: 1.2847, lon: 103.8610, timezone: Asia/Singapore}
+  - {name: Tokyo, region: Tokyo, country: Japan, country_code: JP, postal: 100-0005, lat: 35.6812, lon: 139.7671, timezone: Asia/Tokyo}
+  - {name: Seoul, region: Seoul, country: South Korea, country_code: KR, postal: "04524", lat: 37.5665, lon: 126.9780, timezone: Asia/Seoul}
+  - {name: Lagos, region: Lagos, country: Nigeria, country_code: NG, postal: "101001", lat: 6.4541, lon: 3.3947, timezone: Africa/Lagos}
+  - {name: Accra, region: Greater Accra, country: Ghana, country_code: GH, postal: GA-143, lat: 5.5600, lon: -0.2057, timezone: Africa/Accra}
+  - {name: London, region: England, country: United Kingdom, country_code: GB, postal: EC2N, lat: 51.5155, lon: -0.0905, timezone: Europe/London}
+  - {name: Berlin, region: Land Berlin, country: Germany, country_code: DE, postal: "10117", lat: 52.5170, lon: 13.3888, timezone: Europe/Berlin}
+  - {name: Madrid, region: Comunidad de Madrid, country: Spain, country_code: ES, postal: "28013", lat: 40.4168, lon: -3.7038, timezone: Europe/Madrid}
+  - {name: Istanbul, region: Istanbul, country: Türkiye, country_code: TR, postal: "34110", lat: 41.0082, lon: 28.9784, timezone: Europe/Istanbul}
+  - {name: Dubai, region: Dubai, country: United Arab Emirates, country_code: AE, postal: "00000", lat: 25.2048, lon: 55.2708, timezone: Asia/Dubai}
+  - {name: São Paulo, region: São Paulo, country: Brazil, country_code: BR, postal: "01310", lat: -23.5614, lon: -46.6559, timezone: America/Sao_Paulo}
+  - {name: Mexico City, region: Ciudad de México, country: Mexico, country_code: MX, postal: "06000", lat: 19.4326, lon: -99.1332, timezone: America/Mexico_City}
+  - {name: New York, region: New York, country: United States, country_code: US, postal: "10004", lat: 40.7013, lon: -74.0129, timezone: America/New_York}
+  - {name: San Francisco, region: California, country: United States, country_code: US, postal: "94105", lat: 37.7898, lon: -122.3942, timezone: America/Los_Angeles}
+  - {name: Milan, region: Lombardy, country: Italy, country_code: IT, postal: "20121", lat: 45.4642, lon: 9.1900, timezone: Europe/Rome}
+  - {name: Sydney, region: New South Wales, country: Australia, country_code: AU, postal: "2000", lat: -33.8688, lon: 151.2093, timezone: Australia/Sydney}
+  - {name: Johannesburg, region: Gauteng, country: South Africa, country_code: ZA, postal: "2001", lat: -26.2041, lon: 28.0473, timezone: Africa/Johannesburg}
 
 # Repositories whose CI deploys with Terraform (AWS through the CI role, GCP through workload identity).
 # repo: owner/name on GitHub; ref: the git ref the workflow runs on.
@@ -103,6 +135,15 @@ ci_repos:
 identities:
   ips_per_person: 2                # addresses in networks.people per person (home and office), 1 to 16
   ips_per_iam_user: 1              # addresses in networks.servers per long-lived IAM user, 1 to 16
+  # Benign days that look unusual (none is labelled; README "Lookalikes" says how each differs from an attack).
+  vpn_days: 0.05                   # share of person-days on the corporate VPN (networks.vpn)
+  vpn_egress_ips: 2                # egress addresses of the VPN, shared by everyone on it
+  proxy_isp_days: 0.02             # share of person-days on the mobile carrier (networks.carrier, flagged as a proxy)
+  travel:                          # business trips: working from another configured location for a few days
+    trips_per_week: 2              # trips starting per week (at most one per person at a time)
+    stay_days: {min: 2, max: 5}    # days at the destination
+    max_speed_kmh: 800             # an airliner's cruise; a one-way trip takes min_gap_hours + km / max_speed_kmh
+    min_gap_hours: 2               # door-to-door overhead of a one-way trip
 
 # The default source mix: what `generate` uses when --sources is not given. Weights are relative, like
 # name=weight in --sources. A source left out (or 0) is opt-in: it runs only when --sources names it.
@@ -120,6 +161,26 @@ delivery:
   duplicates: 0.001                # share of events delivered twice (--duplicates)
   profile: steady                  # steady, spiky or outage (--profile)
   outage_minutes: 10               # outage length for the outage profile (--outage-minutes)
+  # Request limits when --out is an http(s):// URL, one block per --http-format. --http-rps and --http-max-bytes
+  # override the first two keys for one run. Sources for these values: README, Rate limits.
+  http:
+    raw:                           # a generic collector or webhook
+      requests_per_second: 10      # our conservative choice; no vendor limit
+      max_request_bytes: 1048576   # nginx's default client_max_body_size (1m)
+      max_retries: 3               # resends of one request after 408, 429, 5xx or a network error
+      max_retry_wait_seconds: 60   # total wait between the retries of one request
+    splunk_hec:                    # Splunk HTTP Event Collector
+      # Optional: sourcetypes: {aws: ..., gcp: ..., okta: ..., github: ..., workspace: ...} replaces the sourcetype
+      # each source's Splunk add-on documents (README, Splunk sourcetypes).
+      requests_per_second: 10      # our conservative choice; Splunk publishes no HEC request rate
+      max_request_bytes: 1000000   # Splunk Cloud Platform HEC payload limit (1 MB)
+      max_retries: 3               # as for raw
+      max_retry_wait_seconds: 60   # as for raw
+    elastic_bulk:                  # Elasticsearch bulk API
+      requests_per_second: 10      # our conservative choice; Elasticsearch answers 429 when it cannot keep up
+      max_request_bytes: 10485760  # 10 MiB, under the "couple tens of megabytes" Elastic advises (hard limit 100mb)
+      max_retries: 3               # as for raw
+      max_retry_wait_seconds: 60   # as for raw
 
 # AWS CloudTrail. Leave the section out to make the aws source unavailable.
 aws:
@@ -130,13 +191,17 @@ aws:
   regions: [us-east-1, us-west-2, eu-west-1]   # regions baseline traffic and resources use
   home_region: us-east-1           # region of resources that list no region (global services, S3, SSM)
   # IAM Identity Center permission sets people sign in with. name: permission set; id: the 16-hex-digit
-  # suffix of the AWSReservedSSO_<name>_<id> role it creates.
+  # suffix of the AWSReservedSSO_<name>_<id> role it creates; not_granted: read-catalog calls its policy does not
+  # allow. These sets carry the AWS managed policies of the same name: PowerUserAccess (v12) allows everything but
+  # iam:*, organizations:* and account:* (iam:ListRoles is added back), and ReadOnlyAccess (v192) grants
+  # kms:Describe*, kms:Get*, kms:List* and secretsmanager:Describe*, GetResourcePolicy, List* only. See
+  # https://docs.aws.amazon.com/aws-managed-policy/latest/reference/PowerUserAccess.html and ReadOnlyAccess.html.
   sso_permission_sets:
     - {name: AdministratorAccess, id: 0a1b2c3d4e5f6a7b}
-    - {name: PowerUserAccess, id: 1b2c3d4e5f6a7b8c}
-    - {name: ReadOnlyAccess, id: 2c3d4e5f6a7b8c9d}
+    - {name: PowerUserAccess, id: 1b2c3d4e5f6a7b8c, not_granted: [iam:GetRole, iam:ListAttachedRolePolicies, iam:GetRolePolicy]}
+    - {name: ReadOnlyAccess, id: 2c3d4e5f6a7b8c9d, not_granted: [kms:Decrypt, kms:GenerateDataKey, secretsmanager:GetSecretValue]}
   ci_role: github-actions-terraform  # role CI assumes through GitHub OIDC
-  remediation_role: simplified-remediation  # role the platform's own remediation uses
+  remediation_role: remediation-bot  # role the remediation tool under test uses for its own changes
   # Long-lived IAM users. name: user name; owner: handle of the person in the user's `owner` tag (left out:
   # untagged); display_name: the `display-name` tag. The scenarios need one user owned by an active person,
   # one owned by an offboarded person, one untagged user without a display name, and two untagged users that
@@ -148,6 +213,8 @@ aws:
     - {name: mateo-cli, owner: mateo.rossi}
     - {name: wei.chen-ops, display_name: Wei Chen}
     - {name: cwei-admin, display_name: Chen Wei}
+    - {name: grace-terraform, owner: grace.mwangi}  # more offboarded owners: the offboarding story varies its person
+    - {name: ravi-cli, owner: ravi.iyer}
   # Resources per account. account: an env from accounts. Every resource has a name (the id for security
   # groups and instances), an optional region (default home_region) and terraform: its resource name in
   # Terraform state. A resource without terraform is not managed in Terraform (changes to it are ClickOps).
@@ -176,8 +243,8 @@ aws:
       trails:                      # aws_cloudtrail
         - {name: org-trail, terraform: org_trail}
       instances:                   # aws_instance
-        - {name: i-010f00dbabe1234567, region: us-east-1, terraform: worker_0}
-        - {name: i-011f00dbabe1234567, region: us-west-2, terraform: worker_1}
+        - {name: i-010f00dbabe123456, region: us-east-1, terraform: worker_0}
+        - {name: i-011f00dbabe123456, region: us-west-2, terraform: worker_1}
     - account: staging             # the same shapes in the staging account
       s3_buckets:
         - {name: example-staging-assets, terraform: assets}
@@ -202,25 +269,196 @@ aws:
       trails:
         - {name: org-trail, terraform: org_trail}
       instances:
-        - {name: i-020f00dbabe1234567, region: us-east-1, terraform: worker_0}
-        - {name: i-021f00dbabe1234567, region: us-west-2, terraform: worker_1}
-  # Everyday CloudTrail traffic. Groups marked "sum to 1" are shares of one choice and must add up to 1.
+        - {name: i-020f00dbabe123456, region: us-east-1, terraform: worker_0}
+        - {name: i-021f00dbabe123456, region: us-west-2, terraform: worker_1}
+  # Routine CloudTrail traffic: what fills the slots -n gives the aws source. Groups marked "sum to 1" are shares of
+  # one choice and must add up to 1; "weights" are relative.
   baseline:
     prod_share: 0.7                # share of events in the prod account; the rest go to staging
     session_hours: 8               # a person's IAM Identity Center session keeps its access key this long (1 to 12)
-    events:                        # what an event is (sum to 1)
-      reads: 0.80                  # read-only calls; real CloudTrail is read-heavy
-      ci_changes: 0.12             # CI (Terraform) changes a resource managed in Terraform
-      cli_changes: 0.05            # a person changes an unmanaged resource from the CLI (ClickOps)
+    events:                        # what a routine event is (sum to 1)
+      reads: 0.98                  # read-only calls; real CloudTrail is read-heavy
       console_logins: 0.02         # console sign-in through IAM Identity Center
-      autoscaling: 0.01            # Auto Scaling launches an instance
     readers:                       # who makes a read (sum to 1)
-      services: 0.40               # AWS services acting for the account
+      services: 0.40               # AWS services and workloads acting for the account (services below)
       people: 0.35                 # people through IAM Identity Center
-      ci: 0.17                     # CI sessions
+      ci: 0.17                     # CI sessions (see ci_reads_only_in_deploys)
       iam_users: 0.08              # the IAM user owned by an active person (a script with an access key)
-    access_denied: 0.03            # share of reads that fail with AccessDenied
-    ci_session_reuse: 0.97         # chance a CI call reuses a live session instead of starting one
+    services:                      # which service or workload makes a services read (weights)
+      lambda: 1                    # Lambda function code, as its execution role (AssumedRole)
+      ecs_task: 1                  # ECS task code, as its task role (AssumedRole)
+      autoscaling: 1               # Auto Scaling through its service-linked role
+      cloudformation: 1            # CloudFormation (AWSService)
+      config: 1                    # AWS Config (AWSService)
+    workloads:                     # roles workloads call with (iam_roles of every account)
+      lambda_role: app-api-role  # execution role of Lambda functions
+      ecs_task_role: data-pipeline-role  # task role of ECS tasks
+      ecs_tasks: 2                 # running ECS tasks per account, one role session each
+      credential_hours: 6          # role credentials of a workload rotate this often
+    permission_sets:               # IAM Identity Center permission sets people use
+      reads: [ReadOnlyAccess, PowerUserAccess]  # for reads, one at random per read
+      console: AdministratorAccess # for console sign-ins
+      changes: PowerUserAccess     # for hand-made changes
+    ci_reads_only_in_deploys: true # CI reads only while a deploy's session is live (else the slot is a service read)
+    # Failed reads. A failing read draws among the rows of its call and of its service (weights). denied: an
+    # authorization failure, also what a call gets when the person's permission set does not grant it. EC2 logs
+    # its codes with a Client. prefix (corpus/flaws_stats.json); the IAM-style message is AWS's documented format
+    # (https://docs.aws.amazon.com/IAM/latest/UserGuide/troubleshoot_access-denied.html). Codes of the JSON
+    # services (kms, ssm, logs, lambda, secretsmanager, cloudtrail) are our choice until a capture shows them.
+    # sts:GetCallerIdentity is never denied: it needs no permission.
+    errors:
+      share: 0.03                  # share of reads that fail
+      codes:                       # error codes by call (service:Name) or service; call, code, message, denied, weight
+        - {call: ec2, code: Client.UnauthorizedOperation, denied: true, weight: 3, message: "You are not authorized to perform this operation. User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: ec2, code: Client.RequestLimitExceeded, weight: 1, message: "Request limit exceeded."}
+        - {call: s3, code: AccessDenied, denied: true, weight: 2, message: "Access Denied"}
+        - {call: s3:GetBucketPolicy, code: NoSuchBucketPolicy, weight: 4, message: "The bucket policy does not exist"}
+        - {call: iam, code: AccessDenied, denied: true, weight: 3, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: iam:GetRolePolicy, code: NoSuchEntity, weight: 3, message: "The role policy with name {p.policyName} cannot be found."}
+        - {call: iam, code: Throttling, weight: 1, message: "Rate exceeded"}
+        - {call: kms, code: AccessDenied, denied: true, weight: 3, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: kms, code: ThrottlingException, weight: 1, message: "Rate exceeded"}
+        - {call: ssm, code: AccessDenied, denied: true, weight: 2, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: ssm:GetParameter, code: ParameterNotFound, weight: 2, message: "Parameter {p.name} not found."}
+        - {call: lambda, code: AccessDenied, denied: true, weight: 2, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: logs, code: AccessDenied, denied: true, weight: 2, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: logs, code: ThrottlingException, weight: 1, message: "Rate exceeded"}
+        - {call: cloudtrail, code: AccessDenied, denied: true, weight: 1, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: secretsmanager, code: AccessDenied, denied: true, weight: 2, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: secretsmanager, code: ResourceNotFoundException, weight: 1, message: "Secrets Manager can't find the specified secret."}
+    reads:                         # the read API mix (weights): key and identity calls are the most frequent
+      - {call: ec2:DescribeInstances, weight: 7}
+      - {call: ec2:DescribeInstanceStatus, weight: 3}
+      - {call: ec2:DescribeSecurityGroups, weight: 4}
+      - {call: ec2:DescribeVpcs, weight: 2}
+      - {call: ec2:DescribeSubnets, weight: 2}
+      - {call: ec2:DescribeVolumes, weight: 2}
+      - {call: ec2:DescribeNetworkInterfaces, weight: 2}
+      - {call: ec2:DescribeImages, weight: 1}
+      - {call: s3:ListBuckets, weight: 3}
+      - {call: s3:GetBucketPolicy, weight: 2}
+      - {call: iam:ListRoles, weight: 2}
+      - {call: iam:GetRole, weight: 3}
+      - {call: iam:ListAttachedRolePolicies, weight: 2}
+      - {call: iam:GetRolePolicy, weight: 1}
+      - {call: sts:GetCallerIdentity, weight: 7}
+      - {call: lambda:ListFunctions20150331, weight: 2}
+      - {call: lambda:GetFunction20150331v2, weight: 2}
+      - {call: lambda:GetFunctionConfiguration20150331v2, weight: 2}
+      - {call: cloudtrail:DescribeTrails, weight: 2}
+      - {call: cloudtrail:GetTrailStatus, weight: 1}
+      - {call: ssm:GetParameter, weight: 5}
+      - {call: ssm:GetParameters, weight: 2}
+      - {call: ssm:DescribeParameters, weight: 1}
+      - {call: logs:DescribeLogGroups, weight: 2}
+      - {call: logs:DescribeLogStreams, weight: 2}
+      - {call: logs:FilterLogEvents, weight: 2}
+      - {call: kms:Decrypt, weight: 8}
+      - {call: kms:GenerateDataKey, weight: 5}
+      - {call: kms:DescribeKey, weight: 2}
+      - {call: kms:ListAliases, weight: 1}
+      - {call: secretsmanager:GetSecretValue, weight: 3}
+      - {call: ec2:DescribeRegions, weight: 2}
+      - {call: ec2:DescribeRouteTables, weight: 1}
+      - {call: ec2:DescribeInternetGateways, weight: 1}
+      - {call: ec2:DescribeNetworkAcls, weight: 1}
+      - {call: ec2:DescribeDhcpOptions, weight: 0.5}
+      - {call: ec2:DescribeAddresses, weight: 1}
+      - {call: ec2:DescribeKeyPairs, weight: 0.5}
+      - {call: ec2:DescribeSnapshots, weight: 1}
+      - {call: ec2:DescribeVpcPeeringConnections, weight: 0.5}
+      - {call: ec2:DescribeVpnGateways, weight: 0.5}
+      - {call: s3:GetBucketLocation, weight: 2}
+      - {call: s3:GetBucketAcl, weight: 1}
+      - {call: s3:GetBucketEncryption, weight: 1}
+      - {call: s3:GetBucketVersioning, weight: 1}
+      - {call: s3:GetBucketLogging, weight: 0.5}
+      - {call: s3:GetBucketLifecycle, weight: 0.5}
+      - {call: kms:ListKeys, weight: 1}
+      - {call: kms:GetKeyPolicy, weight: 0.5}
+      - {call: kms:GetKeyRotationStatus, weight: 0.5}
+      - {call: kms:ListResourceTags, weight: 0.5}
+      - {call: ssm:DescribeInstanceInformation, weight: 1}
+      - {call: secretsmanager:ListSecrets, weight: 1}
+  # How planned objects fit into the event count. They take routine slots; when -n leaves too few, sequences are
+  # dropped and a warning says how many (the run telemetry counts them per kind).
+  schedule:
+    max_share: 0.1                 # most of the source's slots planned events may take (1: no limit)
+    max_wait_minutes: 120          # a planned sequence waits at most this long for a slot
+    counts: exact                  # exact: each period gets the rate (fractions carried); poisson: a Poisson draw
+  # Planned objects: they follow the clock, not -n. A rate is one of per_day, per_workday, per_week, per_month.
+  events:
+    deploy:                        # terraform apply by CI, per CI repository
+      per_workday: 3  # deploys per CI repository per working day
+      resources: {min: 1, max: 3}  # resources one deploy changes
+      resource_kinds: [aws_s3_bucket, aws_security_group, aws_iam_role, aws_lambda_function, aws_ssm_parameter, aws_instance]  # kinds a deploy changes (not trails)
+      session_minutes: 60          # the deploy's OIDC session; CI reads happen inside it
+      first_call_seconds: {min: 5, max: 30}  # from the session to the first call
+      gap_seconds: {min: 1, max: 15}  # between two calls
+    hand_change:                   # a person changing a resource from the CLI, per active person
+      per_week: 0.75  # changes per active person per week
+      resource_kinds: [aws_s3_bucket, aws_security_group, aws_lambda_function, aws_ssm_parameter, aws_instance]  # no IAM roles
+      terraform_managed_share: 0   # share made to Terraform-managed resources (drift)
+      look_seconds: {min: 20, max: 300}  # from the read to the write
+    scale_out:                     # Auto Scaling launching an instance
+      per_day: 6  # instances launched per day
+  # What a write does to a resource: relative weights among the writes possible in the resource's current state.
+  writes:
+    repeat_identical: false        # false: every write is a real change, so an identical write never follows itself
+    s3_bucket: {versioning: 0.3, lifecycle: 0.2, tagging: 0.5}  # PutBucketVersioning, PutBucketLifecycle, PutBucketTagging
+    security_group: {authorize: 0.6, revoke: 0.4}  # Authorize/RevokeSecurityGroupIngress
+    iam_role: {attach_policy: 0.25, detach_policy: 0.25, inline_policy: 0.5}  # Attach/DetachRolePolicy, PutRolePolicy
+    lambda_function: {code: 0.75, memory: 0.125, timeout: 0.125}  # UpdateFunctionCode, UpdateFunctionConfiguration
+    instance: {tags: 0.85, instance_type: 0.15}  # CreateTags, ModifyInstanceAttribute
+  # Callers' user agents. The service part is added per call: api/<id>#<version> for the SDKs (the Go module
+  # versions below; the JavaScript client version is the aws-sdk-js one) and md/command#<command>.<operation> for
+  # the CLI. Formats: aws-sdk-go-v2 aws/middleware/user_agent.go and each client's api_client.go
+  # (https://github.com/aws/aws-sdk-go-v2/blob/v1.32.2/aws/middleware/user_agent.go), the JavaScript SDK's
+  # util-user-agent-node, aws-cli v2's add_command_lineage_to_user_agent_extra, and the Terraform provider's
+  # APN prefix (hashicorp/aws-sdk-go-base). Module versions: the last release of each module on or before
+  # 2024-10-16, when s3 1.66.0 came out (proxy.golang.org).
+  user_agents:
+    # AWS CLI v2 (people), up to md/command#
+    cli: "aws-cli/2.17.50 md/awscrt#0.21.2 ua/2.0 os/macos#24.1.0 md/arch#arm64 lang/python#3.12.6 md/pyimpl#CPython cfg/retry-mode#standard md/installer#exe md/prompt#off"
+    # aws-sdk-go-v2 (scripts, workloads, the platform), up to exec-env/ and api/
+    sdk_go: "aws-sdk-go-v2/1.32.2 os/linux lang/go#1.23.2 md/GOOS#linux md/GOARCH#amd64"
+    sdk_go_modules:                # per eventSource service: the api id and module version in api/<id>#<version>
+      - {service: cloudtrail, api: cloudtrail, version: 1.44.2}
+      - {service: ec2, api: ec2, version: 1.182.0}
+      - {service: iam, api: iam, version: 1.37.2}
+      - {service: kms, api: kms, version: 1.37.2}
+      - {service: lambda, api: lambda, version: 1.63.2}
+      - {service: logs, api: cloudwatchlogs, version: 1.41.2}
+      - {service: s3, api: s3, version: 1.66.0}
+      - {service: secretsmanager, api: secretsmanager, version: 1.34.2}
+      - {service: ssm, api: ssm, version: 1.55.2}
+      - {service: sts, api: sts, version: 1.32.2}
+    # the Terraform AWS provider prefix before the aws-sdk-go-v2 user agent (CI deploys)
+    terraform: "APN/1.0 HashiCorp/1.0 Terraform/1.9.8 (+https://www.terraform.io) terraform-provider-aws/5.72.1 (+https://registry.terraform.io/providers/hashicorp/aws)"
+    # AWS SDK for JavaScript v3 (the CI credentials step), up to api/
+    sdk_js: "aws-sdk-js/3.665.0 ua/2.1 os/linux#6.5.0-1025-azure lang/js md/nodejs#20.18.0"
+    # the browser of console sessions and sign-ins
+    console: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15"
+  lookalikes:                      # benign, unlabelled sequences that resemble an attack
+    # Rates of the lookalikes are our choice, not measured: about as many a week as a default run plants
+    # incidents of the attack they resemble (--per-scenario 3), so a rule on the event name alone pays for them.
+    service_iam_user:              # a service IAM user created with tags, a narrow policy and an access key
+      per_week: 3  # occurrences per week
+      teams: [platform, security]  # teams whose people create them
+      permission_set: AdministratorAccess  # the session they create it from
+      policies: ["arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess", "arn:aws:iam::aws:policy/CloudWatchReadOnlyAccess", "arn:aws:iam::aws:policy/AWSBillingReadOnlyAccess"]  # narrow managed policies, one picked
+      gap_seconds: {min: 5, max: 60}  # between two steps
+    test_trail:                    # CI creates, starts, stops and deletes a short-lived trail in staging
+      per_workday: 1  # occurrences per working day
+      gap_seconds: {min: 10, max: 120}  # between two calls
+    bucket_policy_update:          # Terraform rewrites a managed bucket's policy: a role Allow and a TLS-only Deny
+      per_week: 3  # occurrences per week
+      gap_seconds: {min: 1, max: 15}  # from the refresh read to the write
+    log_delivery_acl:              # Terraform grants the S3 log delivery group write access to a managed bucket
+      per_week: 3  # occurrences per week
+    root_account_check:            # break-glass check: root signs in with MFA from the VPN egress and reads the trail status
+      per_week: 1.5  # occurrences per week (our choice: root is rare, but a quiet week still shows one or two)
+      gap_seconds: {min: 20, max: 180}  # between two steps
 
 # GCP Cloud Audit Logs. Leave the section out to make the gcp source unavailable.
 gcp:
@@ -269,18 +507,61 @@ gcp:
         - {name: etl, terraform: etl}
       log_sinks:
         - {name: siem-export, terraform: siem_export}
-  # Everyday Cloud Audit Logs traffic. Groups marked "sum to 1" must add up to 1.
+  # Routine Cloud Audit Logs traffic. Groups marked "sum to 1" must add up to 1.
   baseline:
     prod_share: 0.7                # share of events in the prod project; the rest go to staging
-    events:                        # what an event is (sum to 1)
-      reads: 0.80                  # data access reads
-      ci_changes: 0.14             # CI (Terraform through workload identity) changes a managed resource
-      user_changes: 0.06           # a person changes an unmanaged resource with gcloud
     readers:                       # who makes a read (sum to 1)
       service_agents: 0.45         # Google-managed service agents of the project
       people: 0.40                 # people with gcloud
       ci: 0.15                     # CI through workload identity
     permission_denied: 0.02        # share of reads that are denied
+    receive_lag_seconds: {min: 0.2, max: 3}  # receiveTimestamp after timestamp (Cloud Logging ingestion)
+    reads:                         # the read method mix (weights)
+      - {call: storage.objects.get, weight: 1}
+      - {call: storage.objects.list, weight: 1}
+      - {call: v1.compute.instances.list, weight: 1}
+      - {call: google.iam.admin.v1.GetServiceAccount, weight: 1}
+      - {call: GetIamPolicy, weight: 1}
+  schedule: {max_share: 0.1, max_wait_minutes: 120, counts: exact}  # as for aws
+  events:                          # planned objects, by the clock as for aws
+    deploy:                        # terraform apply by CI through workload identity, per CI repository
+      per_workday: 2  # deploys per CI repository per working day
+      resources: {min: 1, max: 3}  # resources one deploy changes
+      gap_seconds: {min: 2, max: 20}  # between two writes
+    hand_change:                   # gcloud changes, per active person, to resources not in Terraform
+      per_week: 0.5  # changes per active person per week
+      terraform_managed_share: 0  # share made to Terraform-managed resources (drift)
+  writes:  # what a write does
+    repeat_identical: false        # a firewall or sink write always changes the rule or filter
+  lookalikes:                      # benign, unlabelled sequences that resemble an attack (rates: our choice, as for aws)
+    internal_firewall:             # Terraform creates a firewall rule open to internal or health check ranges
+      per_week: 3  # occurrences per week
+    debug_sink:                    # an engineer creates a temporary log sink and deletes it again
+      per_week: 3  # occurrences per week
+      keep_minutes: {min: 20, max: 240}  # from creating the sink to deleting it
+    sa_key_rotation:               # a scheduled job rotates the key of a service account an integration needs
+      per_week: 3  # occurrences per week
+      rotator: key-rotator         # service account the job runs as
+      service_account: etl         # prod service account whose key is rotated
+      gap_seconds: {min: 5, max: 60}  # from the new key to deleting the old one
+    bucket_group_grant:            # Terraform grants a team's Google group read access to a managed bucket
+      per_week: 3  # occurrences per week
+  # The gcloud command behind each method a person calls from gcloud: gcloud writes it into its user agent as
+  # command/<command> (googlecloudsdk/core/transport.py, MakeUserAgentString). Every such method needs an entry.
+  gcloud_commands:
+    - {method: storage.objects.get, command: gcloud.storage.cat}
+    - {method: storage.objects.list, command: gcloud.storage.ls}
+    - {method: v1.compute.instances.list, command: gcloud.compute.instances.list}
+    - {method: google.iam.admin.v1.GetServiceAccount, command: gcloud.iam.service-accounts.describe}
+    - {method: GetIamPolicy, command: gcloud.projects.get-iam-policy}
+    - {method: storage.buckets.update, command: gcloud.storage.buckets.update}
+    - {method: v1.compute.firewalls.patch, command: gcloud.compute.firewall-rules.update}
+    - {method: v1.compute.instances.setLabels, command: gcloud.compute.instances.add-labels}
+    - {method: google.iam.admin.v1.PatchServiceAccount, command: gcloud.iam.service-accounts.update}
+    - {method: google.logging.v2.ConfigServiceV2.UpdateSink, command: gcloud.logging.sinks.update}
+    - {method: google.logging.v2.ConfigServiceV2.CreateSink, command: gcloud.logging.sinks.create}
+    - {method: google.logging.v2.ConfigServiceV2.DeleteSink, command: gcloud.logging.sinks.delete}
+    - {method: google.iam.admin.v1.CreateServiceAccountKey, command: gcloud.iam.service-accounts.keys.create}
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:
@@ -289,40 +570,94 @@ okta:
   # min_travel_km from their home qualify.
   far_locations: [Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]
   min_travel_km: 5000              # great-circle km between home and the far sign-in
-  # Everyday System Log traffic.
+  admin_teams: [security]          # teams whose people administer the org
+  # Routine System Log traffic.
   baseline:
-    events:                        # what an event is (sum to 1)
-      sign_ins: 0.22               # user.session.start, success
-      failed_sign_ins: 0.08        # user.session.start, invalid credentials
+    events:                        # what a routine event is (sum to 1)
+      sign_ins: 0.282              # user.session.start, success
+      failed_sign_ins: 0.012       # user.session.start, invalid credentials, by an employee (our choice: about 4% of their sign-ins)
+      outside_failed_sign_ins: 0.006  # user.session.start, invalid credentials, for an employee's address from outside_networks (unlabelled)
       app_sso: 0.25                # user.authentication.sso into an application
       oauth_tokens: 0.20           # app.oauth2.token.grant.*
       policy_evaluations: 0.17     # policy.evaluate_sign_on
       sign_outs: 0.08              # user.session.end
     mfa_challenge: 0.10            # share of policy evaluations that ask for MFA again (usual place and device)
+    refresh_tokens: 0.5            # share of token grants that are refresh_token (the rest access_token)
+    outside_networks: {far_away: 0.8, unfamiliar: 0.2}  # where outside failed sign-ins come from (weights)
+  schedule: {max_share: 0.2, max_wait_minutes: 120, counts: exact}  # how planned sequences fit into -n, as for aws
+  lookalikes:                      # benign, unlabelled sequences that resemble an attack
+    helpdesk_mfa_reset:            # an admin resets a person's MFA; they re-enrol from their usual network
+      per_week: 3  # occurrences per week (our choice, as for aws.lookalikes)
+      enrol_after_seconds: {min: 120, max: 1200}  # from the reset to the re-enrolment
+      sign_in_after_seconds: {min: 30, max: 300}  # from the re-enrolment to the sign-in
+    mistyped_password:             # failed sign-ins, then a success, from the usual address
+      per_week: 4  # occurrences per week
+      failures: {min: 1, max: 3}  # failed attempts before the success
+      gap_seconds: {min: 5, max: 60}  # between two steps
+    temporary_admin_grant:         # an admin grants Read-only Administrator for a task and revokes it later
+      per_week: 3  # occurrences per week (our choice)
+      revoke_after_hours: {min: 2, max: 8}  # from the grant to the revocation
+    test_account_cleanup:          # the end-to-end test suite's service app deactivates a temporary test account
+      per_week: 3  # occurrences per week (our choice)
+      login_prefix: qa-e2e-        # test account logins: <prefix><hex>@e2e.<company domain>
+      app: qa-e2e-cleanup          # display name of the API service app that deactivates them
 
 # GitHub audit log. Leave the section out to make the github source unavailable.
 github:
   org: example-org                 # the GitHub organization
   repos: [frontend, docs, data-pipeline, internal-tools]  # repositories besides the ci_repos ones
-  # Everyday audit log traffic.
+  owner_teams: [security, platform]  # teams whose people are organization owners
+  # The enterprise account that owns the organization (GitHub Enterprise Cloud): entries then carry business and
+  # business_id. Leave it out for an organization outside any enterprise.
+  business: {name: example-corp, id: 111111}
+  # Routine audit log traffic.
   baseline:
-    actors:                        # who acts (sum to 1)
-      people: 0.75                 # people of the company
-      ci: 0.20                     # github-actions[bot]
-      platform: 0.05               # the platform's own remediation app
-    actions:                       # which everyday action (sum to 1)
-      team_add_member: 0.17        # team.add_member
-      repo_add_member: 0.17        # repo.add_member
-      org_invite_member: 0.17      # org.invite_member
-      repo_create: 0.17            # repo.create
-      team_create: 0.16            # team.create
-      token_requests: 0.16         # personal_access_token.request_created
+    actors:                        # who acts in routine traffic (sum to 1)
+      people: 0.65                 # people of the company (one of the actions below)
+      ci: 0.35                     # github-actions[bot] finishing a workflow run
+    actions:                       # which routine action a person takes (sum to 1)
+      pull_request_create: 0.27    # pull_request.create
+      pull_request_merge: 0.22     # pull_request.merge
+      pull_request_close: 0.05     # pull_request.close, without merging
+      reviews: 0.46                # pull_request_review.submit
+    workflow_failures: 0.08        # share of workflow runs that fail
+    workflow_pull_requests: 0.6    # share of workflow runs triggered by a pull request
+  schedule: {max_share: 0.2, max_wait_minutes: 120, counts: exact}  # as for aws
+  # Organization changes are rare in a small company; they follow the clock, not -n.
+  events:
+    org_invite_member: {per_month: 3, accept_hours: {min: 1, max: 48}}  # then team.add_member once accepted
+    team_add_member: {per_month: 2}  # team.add_member by an owner
+    team_remove_member: {per_month: 2}  # team.remove_member by an owner
+    repo_add_member: {per_month: 2}  # repo.add_member by an owner
+    repo_create: {per_month: 2}  # repo.create (private)
+    repo_add_topic: {per_month: 4}  # repo.add_topic
+    repo_remove_topic: {per_month: 2}  # repo.remove_topic
+    token_request: {per_month: 4, approve_minutes: {min: 10, max: 240}}  # then access_granted by an owner
+    branch_protection_update: {per_week: 2}  # the remediation tool's app re-applying protection
+  lookalikes:                      # benign, unlabelled entries that resemble an attack (rates: our choice, as for aws)
+    internal_oauth_app: {per_week: 3}  # an owner registers an internal tool's OAuth app
+    release_branch_unprotect: {per_week: 3}  # an owner removes protection from a retired release branch
+    archived_repo_delete: {per_week: 3}  # an owner deletes an archived repository
 
 # Google Workspace audit. Leave the section out to make the workspace source unavailable.
 workspace:
   customer_id: C0a1b2c3d4e         # the Workspace customer id carried in every record
-  # Everyday Workspace audit traffic.
+  admin_teams: [security]          # teams whose people make admin console changes
+  # Routine Workspace audit traffic: every routine event is a successful sign-in.
   baseline:
-    events:                        # what an event is (sum to 1)
-      logins: 0.90                 # successful sign-ins by people
-      admin_changes: 0.10          # routine admin console changes by the security team
+    login_types: {google_password: 0.67, reauth: 0.33}  # login_type of a routine sign-in (sum to 1)
+    flagged_reauth: 0.02           # share of routine reauth sign-ins Google flags is_suspicious
+    two_step:                      # 2-Step Verification on password sign-ins (login_challenge_method)
+      enrolled: 0.8                # share of people enrolled (our choice: most of a security-minded company)
+      methods: {google_prompt: 0.6, google_authenticator: 0.2, security_key: 0.15, idv_preregistered_phone: 0.05}  # second step per enrolled person (weights)
+  schedule: {max_share: 0.2, max_wait_minutes: 120, counts: exact}  # as for aws
+  events:  # planned objects, by the clock
+    admin:                         # routine admin console changes
+      change_application_setting: {per_week: 2}  # CHANGE_APPLICATION_SETTING
+      rename_user: {per_month: 1}  # RENAME_USER
+      create_group: {per_month: 2}  # CREATE_GROUP
+  lookalikes:  # benign, unlabelled sequences that resemble an attack
+    mistyped_password:             # a mistyped password, then a success from the same usual address
+      per_week: 3  # occurrences per week
+      failures: {min: 1, max: 1}  # one failed attempt before the success
+      gap_seconds: {min: 10, max: 90}  # between two attempts

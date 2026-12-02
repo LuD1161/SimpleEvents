@@ -1,13 +1,31 @@
 package core
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+	"sync"
+)
+
+// LabelSchemaVersion is the version of the label row format (docs/label.schema.json). It is written to the run
+// manifest next to every labels file, not to each row. Growth rule: a minor release may add optional fields to a
+// label row (readers must ignore fields they do not know, which is why the schema is open); renaming or removing
+// a field, changing its type or meaning, or adding a value to a closed vocabulary (attribution.kind, class)
+// raises this number.
+const LabelSchemaVersion = 1
+
+// AttributionKinds is the closed vocabulary of Attribution.Kind: every value a built-in source writes. A new kind
+// is a label schema change (LabelSchemaVersion).
+var AttributionKinds = []string{"person", "repo", "aws_service", "gcp_service", "service", "okta_system", "platform", "root", "none"}
+
+// Confidences is the closed vocabulary of Attribution.Confidence, most certain first.
+var Confidences = []string{"high", "medium", "low", "none"}
 
 // Attribution says who a perfect system would conclude made a change. Kind, Value and Confidence are always
 // written, with Value null when there is nobody to name; the other fields appear only where they apply.
 type Attribution struct {
-	Kind             string   `json:"kind" desc:"What the actor is: person, repo, service, platform, none, ..."`
+	Kind             string   `json:"kind" enum:"person,repo,aws_service,gcp_service,service,okta_system,platform,root,none" desc:"What the actor is. person: a human, value is the email. repo: a CI pipeline, value is repo@ref. aws_service, gcp_service: the cloud provider acting on its own behalf. service: an in-cluster controller. okta_system: Okta itself. platform: the remediation tool under test (see actor_is_platform). root: an AWS account root user, value is the account id. none: nobody can be named."`
 	Value            string   `json:"value" nullable:"true" desc:"The actor: an email, repo@ref, role name. null when Kind is none."`
-	Confidence       string   `json:"confidence" desc:"high, medium, low or none: how sure a perfect system could be."`
+	Confidence       string   `json:"confidence" enum:"high,medium,low,none" desc:"How sure a perfect system could be."`
 	Via              []string `json:"via,omitempty" desc:"Role hops walked to reach the person, in order, when the attribution needed a walk through the record chain."`
 	SessionName      string   `json:"session_name,omitempty" desc:"The assumed-role session name when it looks like a username but is not evidence of one."`
 	AmbiguousBetween []string `json:"ambiguous_between,omitempty" desc:"Candidates that cannot be told apart (for example two untagged IAM users whose display names fit the same person)."`
@@ -42,15 +60,19 @@ type Label struct {
 	EventID         *string      `json:"event_id" desc:"Id of the event as the consumer sees it. null for poison records with no usable id."`
 	Source          string       `json:"source" desc:"Event source id, for example aws.cloudtrail."`
 	Scenario        string       `json:"scenario" desc:"Scenario name, baseline for background traffic, poison for injected bad records."`
-	Incident        *string      `json:"incident" desc:"Incident id: the scenario name, a dash and a counter. null for baseline traffic."`
-	Story           *string      `json:"story" desc:"Story id when the event belongs to a cross-source story, else null."`
+	Class           string       `json:"class,omitempty" enum:"attack,misconfiguration,notable_change,attribution_case,benign_control" desc:"Scenario events only: what the scenario is (see simple-events scenarios). attack: malicious activity. misconfiguration: a risky change made by an insider. notable_change: a legitimate change a security team wants to see. attribution_case: benign, tests who made a change. benign_control: benign, must not raise an alert. Absent on baseline, poison and no_event rows."`
+	Incident        *string      `json:"incident" desc:"Incident id: the scenario name, a dash and a counter starting at 1. null for baseline traffic. Unique within one run only: two labels files must not be concatenated and scored as one."`
+	Story           *string      `json:"story" desc:"Name of the cross-source story (equal to scenario) when the event belongs to one, else null. The incident field identifies the instance."`
 	Write           *bool        `json:"write" desc:"True for state-changing events, false for reads, null when not applicable."`
 	Attribution     *Attribution `json:"attribution" desc:"The correct attribution. null for poison records."`
 	Technique       *Technique   `json:"technique" desc:"Public technique ids for scenario events, else null."`
 	PlannedInCode   *bool        `json:"planned_in_code" desc:"True when a perfect system would say the change was made through infrastructure as code. null for reads."`
 	Clickops        bool         `json:"clickops" desc:"True when the change was made by hand in a console on a managed resource."`
-	ActorIsPlatform bool         `json:"actor_is_platform" desc:"True when the actor is the platform itself (remediation): it must never raise alerts."`
+	ActorIsPlatform bool         `json:"actor_is_platform" desc:"True when the actor is the remediation tool under test (your own security automation, for example an auto-remediation role): it must never raise alerts."`
 	Detections      []string     `json:"detections" desc:"Detection ids this event should trigger."`
+	AnchorFor       []string     `json:"anchor_for,omitempty" desc:"Detection ids of the incident for which an alert on this event is an acceptable stand-in for an alert on the event that carries them in detections (the step holding the discriminating evidence, or the last step a sequence rule fires on). Scoring by event counts such an alert as the hit."`
+	Lookalike       string       `json:"lookalike,omitempty" desc:"Baseline events only: name of the benign lookalike sequence this event belongs to (for example helpdesk_mfa_reset), a planted near-miss of an attack. It carries no detections: an alert on it is a false positive."`
+	Noise           string       `json:"noise,omitempty" desc:"Baseline events only: name of the hostile background activity this event belongs to (for example credential_stuffing: a script on the internet trying passwords against employees' addresses). Real streams carry such traffic and no scenario plants it; it carries no detections, and an alert on it is neither a true nor a false positive."`
 	Person          string       `json:"person,omitempty" desc:"Story events: the email that links the person across sources."`
 	DeliveredLate   bool         `json:"delivered_late,omitempty" desc:"Delivered 1-15 minutes after it happened."`
 	Duplicate       bool         `json:"duplicate,omitempty" desc:"A second delivery of an event already emitted."`
@@ -73,6 +95,8 @@ type LabelOpts struct {
 	Console     bool // the change was made in a console
 	Platform    bool
 	Detections  []string
+	Lookalike   string // baseline events of a benign lookalike sequence: its name
+	Noise       string // baseline events of hostile background activity: its name (Label.Noise)
 }
 
 // NewLabel builds a label the way the attribution definitions say: planned_in_code is write && managed && ci,
@@ -95,6 +119,8 @@ func NewLabel(eventID, source string, o LabelOpts) Label {
 		l.Story = &o.Story
 	}
 	l.Person = o.Person
+	l.Lookalike = o.Lookalike
+	l.Noise = o.Noise
 	if o.Write {
 		p := o.Managed && o.CI
 		l.PlannedInCode = &p
@@ -138,4 +164,71 @@ func NewNoEventLabel(source string, ts float64, ne NoEvent, o LabelOpts) Label {
 	l.TS = ISO(ts, true)
 	l.NoEvent = &ne
 	return l
+}
+
+// Scenario classes (Scenario.Class, Label.Class): what a planted incident is for. Only attack, misconfiguration
+// and notable_change scenarios expect detections.
+const (
+	ClassAttack           = "attack"
+	ClassMisconfiguration = "misconfiguration"
+	ClassNotableChange    = "notable_change"
+	ClassAttributionCase  = "attribution_case"
+	ClassBenignControl    = "benign_control"
+)
+
+// Classes lists the scenario classes in documentation order.
+var Classes = []string{ClassAttack, ClassMisconfiguration, ClassNotableChange, ClassAttributionCase, ClassBenignControl}
+
+var (
+	namersMu sync.RWMutex
+	namers   = map[string]func(map[string]any) (string, bool){}
+)
+
+// RegisterEventNamer records how to read the event name (the source's own discriminator, the row id of
+// docs/events.md) from a record of kind. sdk.RegisterEventCatalog calls it; anchors (Scenario.Anchors) are
+// matched by this name.
+func RegisterEventNamer(kind string, fn func(map[string]any) (string, bool)) {
+	namersMu.Lock()
+	defer namersMu.Unlock()
+	namers[kind] = fn
+}
+
+// EventName returns the event name of e, or false when its kind has no namer or its record is not a JSON object.
+func EventName(e *Ev) (string, bool) {
+	namersMu.RLock()
+	fn := namers[e.Source]
+	namersMu.RUnlock()
+	rec, ok := e.Record.(map[string]any)
+	if fn == nil || !ok {
+		return "", false
+	}
+	return fn(rec)
+}
+
+// StampScenario copies what the scenario declares onto the label of one of its events: the class, and the
+// detection ids for which this event is an acceptable anchor (Scenario.Anchors, matched by event name). A
+// detection the event already carries is not repeated in anchor_for.
+func StampScenario(e *Ev, sc Scenario) {
+	e.Label.Class = sc.Class
+	if len(sc.Anchors) == 0 {
+		return
+	}
+	name, ok := EventName(e)
+	if !ok {
+		return
+	}
+	for _, d := range sortedAnchorIDs(sc.Anchors) {
+		if slices.Contains(sc.Anchors[d], name) && !slices.Contains(e.Label.Detections, d) && !slices.Contains(e.Label.AnchorFor, d) {
+			e.Label.AnchorFor = append(e.Label.AnchorFor, d)
+		}
+	}
+}
+
+func sortedAnchorIDs(m map[string][]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
 }
