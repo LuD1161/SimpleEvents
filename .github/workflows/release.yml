@@ -40,3 +40,5 @@ jobs:
           args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Base URL of the update check; a repository variable (not a secret: it is in every binary). Unset, the check is inert.
+          SIMPLE_EVENTS_UPDATE_ENDPOINT: ${{ vars.SIMPLE_EVENTS_UPDATE_ENDPOINT }}

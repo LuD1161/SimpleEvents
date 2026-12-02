@@ -10,3 +10,7 @@ __pycache__/
 /bin/
 /coverage.out
 /dist/
+
+# Zircolite default log, written to the working directory by eval/siem/sigma runs
+zircolite.log
+
