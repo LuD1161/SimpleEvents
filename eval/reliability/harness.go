@@ -139,6 +139,26 @@ func scrub(b []byte) []byte { return bytes.ReplaceAll(b, []byte(work), []byte("W
 
 type mix struct{ Name, Arg string } // Arg "" means the default mix
 
+// sourcesFlagText returns the --sources entry of `generate --help` as one line: help wraps descriptions to the
+// terminal width, so a list such as "Available: aws, gcp, ..." can span lines.
+func sourcesFlagText(help string) string {
+	var b []string
+	in := false
+	for _, line := range strings.Split(help, "\n") {
+		t := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(t, "--sources"):
+			in = true
+		case in && (t == "" || strings.HasPrefix(t, "-")):
+			return strings.Join(b, " ")
+		}
+		if in {
+			b = append(b, t)
+		}
+	}
+	return strings.Join(b, " ")
+}
+
 func discover() (sources []string, defMix string, hasFlag map[string]bool) {
 	r := run(true, "generate", "--help")
 	help := string(r.Stdout) + r.Stderr
@@ -146,12 +166,9 @@ func discover() (sources []string, defMix string, hasFlag map[string]bool) {
 	for _, f := range []string{"--poison", "--profile", "--rate", "--telemetry", "--labels", "--no-events"} {
 		hasFlag[f] = strings.Contains(help, f)
 	}
-	for _, line := range strings.Split(help, "\n") {
-		// Only the --sources flag's own line: other flags mention --sources in their text (--scenarios ends in
-		// "(default all)", which is the scenario default, not the source mix).
-		if !strings.HasPrefix(strings.TrimSpace(line), "--sources") {
-			continue
-		}
+	// Only the --sources flag's own entry, joined into one line: other flags mention --sources in their text
+	// (--scenarios ends in "(default none)", the scenario default, not the source mix).
+	for _, line := range []string{sourcesFlagText(help)} {
 		if m := regexp.MustCompile(`Available: ([a-z0-9_.,\- ]+?)\.`).FindStringSubmatch(line); m != nil {
 			for _, s := range strings.Split(m[1], ",") {
 				sources = append(sources, strings.TrimSpace(s))

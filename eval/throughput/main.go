@@ -359,8 +359,29 @@ func (h *harness) measure(s spec) cell {
 var helpAvail = regexp.MustCompile(`Available: ([a-z0-9_., \-]+?)\.`)
 var helpDefault = regexp.MustCompile(`--sources MIX.*?\(default ([^)]*)\)`)
 
+// sourcesFlagText returns the --sources entry of `generate --help` as one line: help wraps descriptions to the
+// terminal width, so a list such as "Available: aws, gcp, ..." can span lines.
+func sourcesFlagText(help string) string {
+	var b []string
+	in := false
+	for _, line := range strings.Split(help, "\n") {
+		t := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(t, "--sources"):
+			in = true
+		case in && (t == "" || strings.HasPrefix(t, "-")):
+			return strings.Join(b, " ")
+		}
+		if in {
+			b = append(b, t)
+		}
+	}
+	return strings.Join(b, " ")
+}
+
 func sources() (names []string, def string) {
 	out, _ := sh("", nil, goBin, "generate", "--help")
+	out = sourcesFlagText(out)
 	if m := helpAvail.FindStringSubmatch(out); m != nil {
 		for _, n := range strings.Split(m[1], ",") {
 			names = append(names, strings.TrimSpace(n))
