@@ -152,3 +152,11 @@ func BenchmarkCount(b *testing.B) {
 		})
 	}
 }
+
+func TestSummaryWithoutScenarios(t *testing.T) {
+	var c Counters
+	c.Events.Store(10)
+	if got := c.Summary(time.Second, 0, false); strings.Contains(got, "scenarios") || !strings.HasPrefix(got, "10 events in") {
+		t.Fatalf("summary of a run with nothing planted: %q", got)
+	}
+}

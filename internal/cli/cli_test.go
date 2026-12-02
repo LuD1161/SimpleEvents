@@ -926,7 +926,7 @@ func TestHugeCountsAreUsageErrors(t *testing.T) {
 // no planted incident; --scenarios all plants them.
 func TestGenerateDefaultPlantsNothing(t *testing.T) {
 	r := runDefault(t, context.Background(), nil, "generate", "-n", "3000", "--seed", "1", "--end", fixed, "--days", "1")
-	if r.code != 0 || !strings.Contains(r.err, "0 from 0 scenarios") || !strings.Contains(r.err, "no attack scenarios planted") {
+	if r.code != 0 || strings.Contains(r.err, "scenarios;") || strings.Contains(r.err, "from 0 scenarios") || !strings.Contains(r.err, "no attack scenarios planted") {
 		t.Fatalf("default run: code %d err %q", r.code, r.err)
 	}
 	all := run(t, "generate", "-n", "3000", "--seed", "1", "--end", fixed, "--days", "1")

@@ -98,7 +98,10 @@ func (c *Counters) CountNoEvent(reason string) {
 func (c *Counters) Summary(d time.Duration, nScenarios int, poison bool) string {
 	sec := max(d.Seconds(), 1e-6)
 	n := c.Events.Load()
-	s := fmt.Sprintf("%s events in %.1fs (%s/s); %s from %d scenarios", Comma(n), sec, Comma(int64(float64(n)/sec)), Comma(c.planted()), nScenarios)
+	s := fmt.Sprintf("%s events in %.1fs (%s/s)", Comma(n), sec, Comma(int64(float64(n)/sec)))
+	if nScenarios > 0 { // a run with nothing planted says so in its own line, not "0 from 0 scenarios"
+		s += fmt.Sprintf("; %s from %d scenarios", Comma(c.planted()), nScenarios)
+	}
 	if poison {
 		s += ", " + Comma(c.ByScenario["poison"]) + " poison"
 	}

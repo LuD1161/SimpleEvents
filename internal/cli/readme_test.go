@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -51,7 +52,7 @@ func TestReadmeQuickStart(t *testing.T) {
 				args = append(args, f)
 			}
 		}
-		r := run(t, args...)
+		r := runDefault(t, context.Background(), nil, args...) // exactly as written: no --scenarios added
 		if r.code != 0 || strings.Contains(r.err, "FAIL:") {
 			t.Fatalf("README quick start fails: %s\nexit %d\n%s", line, r.code, r.err)
 		}
@@ -66,12 +67,22 @@ func TestReadmeQuickStart(t *testing.T) {
 			if strings.Contains(r.err, "warning:") || strings.Contains(r.err, "planted no scenarios") {
 				t.Fatalf("README quick start plants fewer scenarios than it promises: %s\n%s", line, r.err)
 			}
+			if !strings.Contains(line, "--scenarios") {
+				if !strings.Contains(r.err, "no attack scenarios planted") {
+					t.Errorf("README quick start run without --scenarios planted something: %s\n%s", line, r.err)
+				}
+				break
+			}
 			m := regexp.MustCompile(`from (\d+) scenarios`).FindStringSubmatch(r.err)
 			if m == nil {
 				t.Fatalf("generate planted no scenarios: %s", r.err)
 			}
-			if want := fmt.Sprintf("each of the %s scenarios", m[1]); !bytes.Contains(readme, []byte(want)) {
-				t.Errorf("README quick start must say %q: the default run plants %s scenarios", want, m[1])
+			// The summary line the README shows must name the same number of scenarios.
+			if !bytes.Contains(readme, []byte(fmt.Sprintf(" from %s scenarios", m[1]))) {
+				t.Errorf("README quick start shows no summary with %s scenarios for: %s", m[1], line)
+			}
+			if want := fmt.Sprintf("each of the %s scenarios", m[1]); strings.Contains(line, "--scenarios all") && !bytes.Contains(readme, []byte(want)) {
+				t.Errorf("README quick start must say %q: --scenarios all plants %s scenarios", want, m[1])
 			}
 		case "score":
 			if !strings.Contains(line, "--fail-under") {
@@ -97,8 +108,14 @@ func TestReadmeQuickStart(t *testing.T) {
 func quickstartCommands(t *testing.T, path string) []string {
 	t.Helper()
 	var cmds []string
+	// A quick start block mixes commands with comments (#) and trimmed output: only the lines that start with a
+	// command run; "simple-events: ..." summary lines and anything else are output.
 	for _, b := range readmeBlocks(t, path, quickstartMarker) {
-		cmds = append(cmds, b.cmds...)
+		for _, line := range b.cmds {
+			if strings.HasPrefix(line, "simple-events ") || line == standInJQ {
+				cmds = append(cmds, line)
+			}
+		}
 	}
 	if len(cmds) == 0 {
 		t.Fatalf("%s has no fenced block after a %q marker", path, quickstartMarker)
