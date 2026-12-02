@@ -400,7 +400,7 @@ func TestEndToEndLabelsAlignAndReplayRoundTrips(t *testing.T) {
 	dir := t.TempDir()
 	ev, lab := filepath.Join(dir, "e.jsonl"), filepath.Join(dir, "l.jsonl")
 	mk := func(out string, extra ...string) []string {
-		return append([]string{"generate", "-n", "3000", "--end", "2026-11-01T00:00:00Z", "--days", "1", "--duplicates", "0",
+		return append([]string{"generate", "--scenarios", "all", "-n", "3000", "--end", "2026-11-01T00:00:00Z", "--days", "1", "--duplicates", "0",
 			"--sources", "example=1", "--poison", "0.05", "-o", out, "-q"}, extra...)
 	}
 	gen(t, mk(ev, "--labels", lab)...)
@@ -452,7 +452,7 @@ func TestEndToEndLabelsAlignAndReplayRoundTrips(t *testing.T) {
 }
 
 func TestNoPoisonByDefault(t *testing.T) {
-	out := gen(t, "generate", "-n", "500", "--end", "2026-11-01T00:00:00Z", "--days", "1", "-q", "--sources", "example=1", "--labels", filepath.Join(t.TempDir(), "l"))
+	out := gen(t, "generate", "--scenarios", "all", "-n", "500", "--end", "2026-11-01T00:00:00Z", "--days", "1", "-q", "--sources", "example=1", "--labels", filepath.Join(t.TempDir(), "l"))
 	if strings.Contains(out, "mutated") {
 		t.Fatal("poison without --poison")
 	}

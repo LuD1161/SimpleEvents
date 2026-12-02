@@ -1,6 +1,7 @@
 // Command gendocs writes the generated documentation: docs/cli.md (CLI reference), docs/label.schema.json (the
 // label JSON Schema), docs/config.md and docs/config.schema.json (the configuration reference and schema, with
-// the built-in default.yaml inside the reference) and the scenarios table inside README.md. Run it through `go generate ./...`.
+// the built-in default.yaml inside the reference), the scenarios table inside docs/scenarios.md and the NoEvent reasons
+// table inside docs/scoring.md. Run it through `go generate ./...`.
 // CI fails when the committed files differ from what it writes.
 package main
 
@@ -82,19 +83,23 @@ func run(root string) error {
 	if err := os.WriteFile(filepath.Join(root, "docs", "config.md"), []byte(config.Reference()), 0o644); err != nil {
 		return err
 	}
-	readme := filepath.Join(root, "README.md")
-	b, err := os.ReadFile(readme)
+	if err := replaceInFile(filepath.Join(root, "docs", "scenarios.md"), begin, end, ScenarioTable(reg)); err != nil {
+		return err
+	}
+	return replaceInFile(filepath.Join(root, "docs", "scoring.md"), neBegin, neEnd, NoEventTable())
+}
+
+// replaceInFile rewrites the generated block between begin and end in the file at path.
+func replaceInFile(path, begin, end, body string) error {
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	out, err := ReplaceBlock(string(b), ScenarioTable(reg))
-	if err == nil {
-		out, err = replaceBetween(out, neBegin, neEnd, NoEventTable())
-	}
+	out, err := replaceBetween(string(b), begin, end, body)
 	if err != nil {
-		return fmt.Errorf("%s: %w", readme, err)
+		return fmt.Errorf("%s: %w", path, err)
 	}
-	return os.WriteFile(readme, []byte(out), 0o644)
+	return os.WriteFile(path, []byte(out), 0o644)
 }
 
 // ReplaceBlock swaps the text between the generated-scenarios markers.
@@ -260,7 +265,7 @@ func specTable(sb *strings.Builder, specs []cli.Spec) {
 	}
 }
 
-// NoEventTable renders the README table of NoEvent reasons with the documentation behind each.
+// NoEventTable renders the docs/scoring.md table of NoEvent reasons with the documentation behind each.
 func NoEventTable() string {
 	var sb strings.Builder
 	sb.WriteString("| Reason | What it means | Modelled as | Documentation |\n|---|---|---|---|\n")

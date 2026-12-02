@@ -139,7 +139,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `delivery.duplicates` | number | yes | `0.001` | Share of events delivered twice, in [0, 1]. --duplicates overrides. |
 | `delivery.profile` | string | yes | `steady` | Delivery profile: steady, spiky (3 to 5 bursts at 10 to 50 times the rate) or outage (no deliveries for outage_minutes, then the backlog floods out). --profile overrides. |
 | `delivery.outage_minutes` | number | yes | `10` | Outage length in minutes for the outage profile, > 0. --outage-minutes overrides. |
-| `delivery.http` | mapping | no | none | Request limits when --out is an http(s):// URL, one block per --http-format. Left out, a block or key takes the built-in default for that format; README, Rate limits, lists the defaults and their sources. |
+| `delivery.http` | mapping | no | none | Request limits when --out is an http(s):// URL, one block per --http-format. Left out, a block or key takes the built-in default for that format; docs/sending.md, Rate limits, lists the defaults and their sources. |
 | `delivery.http.raw` | mapping | no | none | Limits for --http-format raw (a generic collector or webhook). |
 | `delivery.http.raw.requests_per_second` | number | no | `10` | Most requests started per second, retries included, > 0. Requests are spaced evenly. --http-rps overrides. |
 | `delivery.http.raw.max_request_bytes` | integer | no | `1048576` | Largest request body in bytes, >= 1; a batch that would grow past it is sent early. --http-max-bytes overrides. |
@@ -660,7 +660,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `workspace.lookalikes.mistyped_password.gap_seconds` | mapping | yes | none | Seconds between two attempts. |
 | `workspace.lookalikes.mistyped_password.gap_seconds.min` | number | yes | `10` | Least value, >= 0. |
 | `workspace.lookalikes.mistyped_password.gap_seconds.max` | number | yes | `90` | Greatest value, >= min. |
-| `update_check` | boolean | no | none | Whether release builds check for a newer simple-events on each run (one request that sends only the version and OS/arch; see Network use in the README). Default true; false turns the check off for runs that use this file. SIMPLE_EVENTS_NO_UPDATE_CHECK=1 turns it off for every run. |
+| `update_check` | boolean | no | none | Whether release builds check for a newer simple-events on each run (one request that sends only the version and OS/arch; see Network use in docs/stability.md). Default true; false turns the check off for runs that use this file. SIMPLE_EVENTS_NO_UPDATE_CHECK=1 turns it off for every run. |
 
 ## The built-in default
 
@@ -804,7 +804,7 @@ ci_repos:
 identities:
   ips_per_person: 2                # addresses in networks.people per person (home and office), 1 to 16
   ips_per_iam_user: 1              # addresses in networks.servers per long-lived IAM user, 1 to 16
-  # Benign days that look unusual (none is labelled; README "Lookalikes" says how each differs from an attack).
+  # Benign days that look unusual (none is labelled; docs/scoring.md "Lookalikes" says how each differs from an attack).
   vpn_days: 0.05                   # share of person-days on the corporate VPN (networks.vpn)
   vpn_egress_ips: 2                # egress addresses of the VPN, shared by everyone on it
   proxy_isp_days: 0.02             # share of person-days on the mobile carrier (networks.carrier, flagged as a proxy)
@@ -831,7 +831,7 @@ delivery:
   profile: steady                  # steady, spiky or outage (--profile)
   outage_minutes: 10               # outage length for the outage profile (--outage-minutes)
   # Request limits when --out is an http(s):// URL, one block per --http-format. --http-rps and --http-max-bytes
-  # override the first two keys for one run. Sources for these values: README, Rate limits.
+  # override the first two keys for one run. Sources for these values: docs/sending.md, Rate limits.
   http:
     raw:                           # a generic collector or webhook
       requests_per_second: 10      # our conservative choice; no vendor limit
@@ -840,7 +840,7 @@ delivery:
       max_retry_wait_seconds: 60   # total wait between the retries of one request
     splunk_hec:                    # Splunk HTTP Event Collector
       # Optional: sourcetypes: {aws: ..., gcp: ..., okta: ..., github: ..., workspace: ...} replaces the sourcetype
-      # each source's Splunk add-on documents (README, Splunk sourcetypes).
+      # each source's Splunk add-on documents (docs/sending.md, Splunk sourcetypes).
       requests_per_second: 10      # our conservative choice; Splunk publishes no HEC request rate
       max_request_bytes: 1000000   # Splunk Cloud Platform HEC payload limit (1 MB)
       max_retries: 3               # as for raw

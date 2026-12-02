@@ -5,7 +5,7 @@
 // scenario no_event and a no_event object; there is no event, so nothing is written to the output.
 //
 // Every statement about what a platform does or does not log is a claim about the real world. Each template
-// below cites the public documentation it rests on, and the README table "Changes with no event" repeats the
+// below cites the public documentation it rests on, and the docs/scoring.md table "Changes with no event" repeats the
 // citations. A template without a citation must not be added.
 //
 // Citations (all retrieved 2026-11-14):
@@ -229,7 +229,7 @@ func Count(rate float64, events int) int {
 	return int(math.Round(rate * float64(events)))
 }
 
-// Doc is one row of the README table "Changes with no event", generated from this package.
+// Doc is one row of the docs/scoring.md table "Changes with no event", generated from this package.
 type Doc struct {
 	Reason   string
 	Meaning  string

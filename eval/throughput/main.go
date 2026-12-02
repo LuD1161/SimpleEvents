@@ -272,7 +272,7 @@ type harness struct {
 func (h *harness) build(s spec) (cmd []string, out string) {
 	out = map[string]string{"file": filepath.Join(h.tmp, "out.jsonl"), "gz": filepath.Join(h.tmp, "out.jsonl.gz"),
 		"devnull": "/dev/null", "http": h.ln.URL}[s.sink]
-	cmd = []string{goBin, "generate", "-n", strconv.Itoa(s.count), "--seed", seed, "--end", endTime, "--profile", s.profile, "-q"}
+	cmd = []string{goBin, "generate", "--scenarios", "all", "-n", strconv.Itoa(s.count), "--seed", seed, "--end", endTime, "--profile", s.profile, "-q"}
 	if s.mix != "default" {
 		cmd = append(cmd, "--sources", s.mix+"=1")
 	}
@@ -442,7 +442,7 @@ func telemetryOverhead() *overhead {
 	tdir, err := os.MkdirTemp("", "se-eval-tel-")
 	check(err)
 	defer func() { _ = os.RemoveAll(tdir) }()
-	base := []string{goBin, "generate", "-n", "100000", "--seed", seed, "--end", endTime, "-q", "-o", "/dev/null"}
+	base := []string{goBin, "generate", "--scenarios", "all", "-n", "100000", "--seed", seed, "--end", endTime, "-q", "-o", "/dev/null"}
 	on := append(slices.Clone(base), "--telemetry", filepath.Join(tdir, "t.json"))
 	o := &overhead{RunsEach: max(envInt("OVERHEAD_RUNS", 20), 2), Events: 100_000, Order: "alternating pairs: off,on then on,off",
 		CommandOff: fmtCmd(base), CommandOn: "simple-events " + strings.Join(on[1:len(on)-1], " ") + " PATH"}

@@ -41,9 +41,9 @@ simple-events generate [flags]
 
 | Flag | Default | Description |
 |---|---|---|
-| `-n, --count N` | `100000` | events to generate, planted scenario events included; --duplicates re-deliveries and --poison records come on top. With the default --scenarios and --per-scenario, an N too small for every incident plants fewer (a warning on stderr says so) |
+| `-n, --count N` | `100000` | events to generate, planted scenario events included; --duplicates re-deliveries and --poison records come on top. With --scenarios all and the default --per-scenario, an N too small for every incident plants fewer (a warning on stderr says so) |
 | `--sources MIX` | `aws=0.5,gcp=0.25,okta=0.25` | sources and weights, name=weight pairs separated by commas (default: mix in the configuration). Available: aws, gcp, github, okta, workspace. Opt-in (not in the default mix): github, workspace |
-| `--scenarios LIST` | `all` | all, none, or comma-separated scenario names (see `simple-events scenarios`). A scenario named here is planted even when its source is not in --sources |
+| `--scenarios LIST` | `none` | attack scenarios to plant: none (ordinary traffic only), all, or comma-separated scenario names (see `simple-events scenarios`). Nothing is planted unless you ask. A scenario named here is planted even when its source is not in --sources |
 | `--per-scenario N` | `3` | incidents per scenario |
 | `--days D` | `7` | backfill window length in days, ending at --end |
 | `--start TIME` | none | window start: RFC 3339 time (2026-11-01T00:00:00Z), a date, or `now`. The window must lie between 1900-01-01 and 2200-01-01. With --rate, a start in the future waits until then (an info line on stderr says so) |
@@ -52,7 +52,7 @@ simple-events generate [flags]
 | `--duplicates F` | `0.001` | fraction of events delivered twice; the default comes from delivery.duplicates in the configuration |
 | `--late F` | `0.01` | fraction of events delivered 1-15 minutes late; the default comes from delivery.late in the configuration |
 | `--poison RATE` | `0` | extra labelled poison records per good event, e.g. 0.01 (0 = none) |
-| `--no-events RATE` | `0` | extra label-only records per emitted event for real changes that leave no audit record, e.g. 0.01 (0 = none). They appear in --labels only, never in the output; needs --labels. See README: Changes with no event |
+| `--no-events RATE` | `0` | extra label-only records per emitted event for real changes that leave no audit record, e.g. 0.01 (0 = none). They appear in --labels only, never in the output; needs --labels. See docs/scoring.md: Changes with no event |
 | `--profile NAME` | `steady` | delivery profile: steady, spiky (3-5 bursts at 10-50x rate) or outage (no deliveries for --outage-minutes, then the backlog floods out); the default comes from delivery.profile in the configuration |
 | `--outage-minutes M` | `10` | outage length for --profile outage; the default comes from delivery.outage_minutes in the configuration |
 | `--format NAME` | `raw` | record shape for sources that offer several: raw, eventbridge or lookup (AWS) |
@@ -71,7 +71,7 @@ Sending to a SIEM or collector over HTTP (only when --out is an http(s):// URL):
 |---|---|---|
 | `--batch N` | `500` | records per HTTP POST |
 | `--http-header NAME=VALUE` | none | extra header on every POST, e.g. Authorization=Splunk <token> (repeatable; Content-Type comes from --http-format) |
-| `--http-format NAME` | `auto` | HTTP body shape. auto reads it from the URL: a path ending in /_bulk is elastic-bulk, one containing /services/collector is splunk-hec, anything else is raw. raw sends the records as NDJSON; splunk-hec wraps each record in the HEC envelope with its source's sourcetype (see README, Splunk sourcetypes); elastic-bulk puts an index action before each record, into the index the URL names (/INDEX/_bulk), else simple-events. The records themselves are never changed |
+| `--http-format NAME` | `auto` | HTTP body shape. auto reads it from the URL: a path ending in /_bulk is elastic-bulk, one containing /services/collector is splunk-hec, anything else is raw. raw sends the records as NDJSON; splunk-hec wraps each record in the HEC envelope with its source's sourcetype (see docs/sending.md, Splunk sourcetypes); elastic-bulk puts an index action before each record, into the index the URL names (/INDEX/_bulk), else simple-events. The records themselves are never changed |
 | `--http-rps N` | none | most HTTP requests per second, retries included, a finite number > 0 (default: delivery.http.<format>.requests_per_second in the configuration, else 10) |
 | `--http-max-bytes N` | none | largest HTTP request body in bytes; a batch that would pass it is sent early (default: delivery.http.<format>.max_request_bytes in the configuration, else 1048576 raw, 1000000 splunk-hec, 10485760 elastic-bulk) |
 | `--http-timeout DURATION` | `30s` | how long one HTTP request may take, response included, e.g. 10s or 2m; a request that times out is retried like a connection failure, within the retry limits |
@@ -98,7 +98,7 @@ Sending to a SIEM or collector over HTTP (only when --out is an http(s):// URL):
 |---|---|---|
 | `--batch N` | `500` | lines per HTTP POST |
 | `--http-header NAME=VALUE` | none | extra header on every POST, e.g. Authorization=ApiKey <key> (repeatable; Content-Type comes from --http-format) |
-| `--http-format NAME` | `auto` | HTTP body shape. auto reads it from the URL: a path ending in /_bulk is elastic-bulk, one containing /services/collector is splunk-hec, anything else is raw. raw sends the records as NDJSON; splunk-hec wraps each record in the HEC envelope with its source's sourcetype (see README, Splunk sourcetypes); elastic-bulk puts an index action before each record, into the index the URL names (/INDEX/_bulk), else simple-events. The records themselves are never changed |
+| `--http-format NAME` | `auto` | HTTP body shape. auto reads it from the URL: a path ending in /_bulk is elastic-bulk, one containing /services/collector is splunk-hec, anything else is raw. raw sends the records as NDJSON; splunk-hec wraps each record in the HEC envelope with its source's sourcetype (see docs/sending.md, Splunk sourcetypes); elastic-bulk puts an index action before each record, into the index the URL names (/INDEX/_bulk), else simple-events. The records themselves are never changed |
 | `--http-rps N` | none | most HTTP requests per second, retries included, a finite number > 0 (default: delivery.http.<format>.requests_per_second in the configuration, else 10) |
 | `--http-max-bytes N` | none | largest HTTP request body in bytes; a batch that would pass it is sent early (default: delivery.http.<format>.max_request_bytes in the configuration, else 1048576 raw, 1000000 splunk-hec, 10485760 elastic-bulk) |
 | `--http-timeout DURATION` | `30s` | how long one HTTP request may take, response included, e.g. 10s or 2m; a request that times out is retried like a connection failure, within the retry limits |

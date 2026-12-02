@@ -1356,7 +1356,7 @@
         },
         "http": {
           "additionalProperties": false,
-          "description": "Request limits when --out is an http(s):// URL, one block per --http-format. Left out, a block or key takes the built-in default for that format; README, Rate limits, lists the defaults and their sources.",
+          "description": "Request limits when --out is an http(s):// URL, one block per --http-format. Left out, a block or key takes the built-in default for that format; docs/sending.md, Rate limits, lists the defaults and their sources.",
           "properties": {
             "elastic_bulk": {
               "additionalProperties": false,
@@ -3503,7 +3503,7 @@
       "type": "array"
     },
     "update_check": {
-      "description": "Whether release builds check for a newer simple-events on each run (one request that sends only the version and OS/arch; see Network use in the README). Default true; false turns the check off for runs that use this file. SIMPLE_EVENTS_NO_UPDATE_CHECK=1 turns it off for every run.",
+      "description": "Whether release builds check for a newer simple-events on each run (one request that sends only the version and OS/arch; see Network use in docs/stability.md). Default true; false turns the check off for runs that use this file. SIMPLE_EVENTS_NO_UPDATE_CHECK=1 turns it off for every run.",
       "type": "boolean"
     },
     "version": {

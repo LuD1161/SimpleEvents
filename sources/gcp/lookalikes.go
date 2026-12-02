@@ -11,7 +11,7 @@ import (
 )
 
 // Lookalikes that give an attack's method a benign twin in the baseline (gcp.lookalikes), so a rule on the method
-// name alone pays for it. Each differs from the planted attack in one field README "Lookalikes" names. Rates and
+// name alone pays for it. Each differs from the planted attack in one field docs/scoring.md "Lookalikes" names. Rates and
 // gaps are configuration; the records are built here.
 
 // internalRanges are the source ranges of the firewall rules Terraform creates: private ranges only.

@@ -39,7 +39,7 @@ else
 fi
 
 # The pinned night. Changing any of these changes every number in the results.
-gen_args=(generate -n 20000 --seed 1 --end 2026-11-01T00:00:00Z
+gen_args=(generate --scenarios all -n 20000 --seed 1 --end 2026-11-01T00:00:00Z
   --sources aws=0.4,gcp=0.2,okta=0.2,github=0.1,workspace=0.1 --labels "$WORK/truth.jsonl")
 "$bin" "${gen_args[@]}" > "$WORK/events.jsonl" 2> "$WORK/generate.log"
 "$bin" scenarios > "$WORK/scenarios.txt"

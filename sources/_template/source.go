@@ -76,7 +76,7 @@ func (source) Retime(e *sdk.Ev, ts, _ float64) {
 }
 
 // Scenarios lists the planted incidents of this source, in documentation order. Summary is required: the
-// README scenario table and docs/events.md are generated from it.
+// docs/scenarios.md scenario table and docs/events.md are generated from it.
 //
 // TODO(scenarios): add one entry per incident. Name it "<name>_<what happens>". List the detection ids a good
 // rule should raise, the MITRE ATT&CK (Attack) or Stratus Red Team (Stratus) id when one maps, and the Class

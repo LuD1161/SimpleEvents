@@ -135,7 +135,7 @@ ci_repos:
 identities:
   ips_per_person: 2                # addresses in networks.people per person (home and office), 1 to 16
   ips_per_iam_user: 1              # addresses in networks.servers per long-lived IAM user, 1 to 16
-  # Benign days that look unusual (none is labelled; README "Lookalikes" says how each differs from an attack).
+  # Benign days that look unusual (none is labelled; docs/scoring.md "Lookalikes" says how each differs from an attack).
   vpn_days: 0.05                   # share of person-days on the corporate VPN (networks.vpn)
   vpn_egress_ips: 2                # egress addresses of the VPN, shared by everyone on it
   proxy_isp_days: 0.02             # share of person-days on the mobile carrier (networks.carrier, flagged as a proxy)
@@ -162,7 +162,7 @@ delivery:
   profile: steady                  # steady, spiky or outage (--profile)
   outage_minutes: 10               # outage length for the outage profile (--outage-minutes)
   # Request limits when --out is an http(s):// URL, one block per --http-format. --http-rps and --http-max-bytes
-  # override the first two keys for one run. Sources for these values: README, Rate limits.
+  # override the first two keys for one run. Sources for these values: docs/sending.md, Rate limits.
   http:
     raw:                           # a generic collector or webhook
       requests_per_second: 10      # our conservative choice; no vendor limit
@@ -171,7 +171,7 @@ delivery:
       max_retry_wait_seconds: 60   # total wait between the retries of one request
     splunk_hec:                    # Splunk HTTP Event Collector
       # Optional: sourcetypes: {aws: ..., gcp: ..., okta: ..., github: ..., workspace: ...} replaces the sourcetype
-      # each source's Splunk add-on documents (README, Splunk sourcetypes).
+      # each source's Splunk add-on documents (docs/sending.md, Splunk sourcetypes).
       requests_per_second: 10      # our conservative choice; Splunk publishes no HEC request rate
       max_request_bytes: 1000000   # Splunk Cloud Platform HEC payload limit (1 MB)
       max_retries: 3               # as for raw

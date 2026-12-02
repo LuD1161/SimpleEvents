@@ -78,9 +78,9 @@ func newGenerate(env *Env) *Command {
 		srcHelp += ". Opt-in (not in the default mix): " + strings.Join(optIn, ", ")
 	}
 	specs := []Spec{
-		{"count", "n", "N", "100000", "events to generate, planted scenario events included; --duplicates re-deliveries and --poison records come on top. With the default --scenarios and --per-scenario, an N too small for every incident plants fewer (a warning on stderr says so)"},
+		{"count", "n", "N", "100000", "events to generate, planted scenario events included; --duplicates re-deliveries and --poison records come on top. With --scenarios all and the default --per-scenario, an N too small for every incident plants fewer (a warning on stderr says so)"},
 		{"sources", "", "MIX", mix, srcHelp},
-		{"scenarios", "", "LIST", "all", "all, none, or comma-separated scenario names (see `simple-events scenarios`). A scenario named here is planted even when its source is not in --sources"},
+		{"scenarios", "", "LIST", "none", "attack scenarios to plant: none (ordinary traffic only), all, or comma-separated scenario names (see `simple-events scenarios`). Nothing is planted unless you ask. A scenario named here is planted even when its source is not in --sources"},
 		{"per-scenario", "", "N", "3", "incidents per scenario"},
 		{"days", "", "D", "7", "backfill window length in days, ending at --end"},
 		{"start", "", "TIME", "", "window start: RFC 3339 time (2026-11-01T00:00:00Z), a date, or `now`. The window must lie between " + windowMinText + " and " + windowMaxText + ". With --rate, a start in the future waits until then (an info line on stderr says so)"},
@@ -89,7 +89,7 @@ func newGenerate(env *Env) *Command {
 		{"duplicates", "", "F", ff(d.Duplicates), "fraction of events delivered twice" + fromConfig("delivery.duplicates")},
 		{"late", "", "F", ff(d.Late), "fraction of events delivered 1-15 minutes late" + fromConfig("delivery.late")},
 		{"poison", "", "RATE", "0", "extra labelled poison records per good event, e.g. 0.01 (0 = none)"},
-		{"no-events", "", "RATE", "0", "extra label-only records per emitted event for real changes that leave no audit record, e.g. 0.01 (0 = none). They appear in --labels only, never in the output; needs --labels. See README: Changes with no event"},
+		{"no-events", "", "RATE", "0", "extra label-only records per emitted event for real changes that leave no audit record, e.g. 0.01 (0 = none). They appear in --labels only, never in the output; needs --labels. See docs/scoring.md: Changes with no event"},
 		{"profile", "", "NAME", d.Profile, "delivery profile: steady, spiky (3-5 bursts at 10-50x rate) or outage (no deliveries for --outage-minutes, then the backlog floods out)" + fromConfig("delivery.profile")},
 		{"outage-minutes", "", "M", ff(d.OutageMinutes), "outage length for --profile outage" + fromConfig("delivery.outage_minutes")},
 		{"format", "", "NAME", "raw", "record shape for sources that offer several: raw, eventbridge or lookup (AWS)"},
@@ -108,7 +108,7 @@ func newGenerate(env *Env) *Command {
 	c.bind = func(fs *pflag.FlagSet) {
 		fs.IntVar(&o.count, "count", 100000, "")
 		fs.StringVar(&o.sources, "sources", mix, "")
-		fs.StringVar(&o.scenarios, "scenarios", "all", "")
+		fs.StringVar(&o.scenarios, "scenarios", "none", "")
 		fs.IntVar(&o.perScenario, "per-scenario", 3, "")
 		fs.Float64Var(&o.days, "days", 7, "")
 		fs.StringVar(&o.start, "start", "", "")
@@ -475,8 +475,8 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		inject, err := engine.NewInjector(c, o.poison, names)
 		return c, inject, err
 	}
-	// A small -n with the default scenarios plants fewer incidents instead of failing. Incidents are placed before
-	// any event is generated, so the plan is fitted here, before any output is opened. Explicit --scenarios or
+	// A small -n with --scenarios all plants fewer incidents instead of failing. Incidents are placed before any
+	// event is generated, so the plan is fitted here, before any output is opened. Named scenarios or an explicit
 	// --per-scenario keep the error: the caller asked for exactly that.
 	fits := func() error {
 		c, _, err := newCtx()
@@ -488,7 +488,9 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	}
 	var small *engine.CountTooSmallError
 	if err := fits(); errors.As(err, &small) {
-		if given("scenarios") || given("per-scenario") {
+		// Only --scenarios all is shrunk to fit; named scenarios or an explicit --per-scenario keep the error: the
+		// caller asked for exactly that.
+		if o.scenarios != "all" || given("per-scenario") {
 			return usageErr("%v", err)
 		}
 		first := *small
@@ -670,6 +672,9 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		s += "; profile=" + o.profile
 	}
 	lg.Info(s)
+	if nScen == 0 && o.scenarios == "none" {
+		lg.Info("no attack scenarios planted (ordinary traffic only); add --scenarios all, or names from `simple-events scenarios`")
+	}
 	if hs, ok := sink.(*sinks.HTTP); ok {
 		lg.Info(httpSummary(hs))
 	}

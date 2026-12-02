@@ -60,17 +60,19 @@ func TestCommittedDocsAreFresh(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(tmp, "docs"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	readme, err := os.ReadFile(filepath.Join(root, "README.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(tmp, "README.md"), readme, 0o644); err != nil {
-		t.Fatal(err)
+	for _, f := range []string{"docs/scenarios.md", "docs/scoring.md"} {
+		b, err := os.ReadFile(filepath.Join(root, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tmp, f), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := run(tmp); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"README.md", "docs/cli.md", "docs/label.schema.json", "docs/config.md", "docs/config.schema.json"} {
+	for _, f := range []string{"docs/scenarios.md", "docs/scoring.md", "docs/cli.md", "docs/label.schema.json", "docs/config.md", "docs/config.schema.json"} {
 		want, _ := os.ReadFile(filepath.Join(tmp, f))
 		got, err := os.ReadFile(filepath.Join(root, f))
 		if err != nil || string(got) != string(want) {

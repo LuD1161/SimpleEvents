@@ -3,7 +3,7 @@ package all
 // Scoring contract of the planted scenarios: every scenario declares its class, anchors name real steps of the
 // incident, lookalike sequences are marked in the labels, attribution kinds stay inside the closed vocabulary,
 // and for every lookalike pair a naive rule (one that cannot tell the attack from its lookalike) never outscores
-// the rule the README documents as correct, in either match mode.
+// the rule docs/scoring.md documents as correct, in either match mode.
 
 import (
 	"fmt"
@@ -140,7 +140,7 @@ func TestLookalikesAreMarked(t *testing.T) {
 }
 
 // pair is a lookalike pair: an attack scenario, the detection it should raise, and two rules over the run's
-// events. naive cannot tell the attack from its lookalike; correct uses the field the README names.
+// events. naive cannot tell the attack from its lookalike; correct uses the field docs/scoring.md names.
 type pair struct {
 	name, scenario, detection string
 	mix                       []core.Weighted

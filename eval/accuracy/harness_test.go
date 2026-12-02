@@ -90,7 +90,7 @@ type gen struct {
 func (h *harness) generate(tag string, flags ...string) (*gen, error) {
 	ev := filepath.Join(h.work, tag+".events.jsonl")
 	lb := filepath.Join(h.work, tag+".labels.jsonl")
-	args := append([]string{"generate", "-q", "--end", evalEnd, "--seed", evalSeed, "-o", ev, "--labels", lb}, flags...)
+	args := append([]string{"generate", "--scenarios", "all", "-q", "--end", evalEnd, "--seed", evalSeed, "-o", ev, "--labels", lb}, flags...)
 	out, err := h.goCLI(args...)
 	if err != nil {
 		return nil, fmt.Errorf("generate %s: %w\n%s", tag, err, out)

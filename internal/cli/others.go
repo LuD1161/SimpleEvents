@@ -385,7 +385,7 @@ const httpFormatAuto = "auto"
 
 var httpFormatSpec = Spec{"http-format", "", "NAME", httpFormatAuto, "HTTP body shape. auto reads it from the URL: a path ending in " +
 	"/_bulk is elastic-bulk, one containing /services/collector is splunk-hec, anything else is raw. raw sends the records as " +
-	"NDJSON; splunk-hec wraps each record in the HEC envelope with its source's sourcetype (see README, Splunk sourcetypes); " +
+	"NDJSON; splunk-hec wraps each record in the HEC envelope with its source's sourcetype (see docs/sending.md, Splunk sourcetypes); " +
 	"elastic-bulk puts an index action before each record, into the index the URL names (/INDEX/_bulk), else simple-events. " +
 	"The records themselves are never changed"}
 

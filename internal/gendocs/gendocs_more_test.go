@@ -19,17 +19,25 @@ func stubCatalog(t *testing.T, err error) {
 	t.Cleanup(func() { checkCatalog = old })
 }
 
-const goodReadme = "intro\n" + begin + "\nold\n" + end + "\nmiddle\n" + neBegin + "\nold\n" + neEnd + "\nend\n"
+// goodScenarios and goodScoring hold the generated blocks of docs/scenarios.md and docs/scoring.md.
+const (
+	goodScenarios = "intro\n" + begin + "\nold\n" + end + "\nend\n"
+	goodScoring   = "intro\n" + neBegin + "\nold\n" + neEnd + "\nend\n"
+)
 
-// tree makes a repository root with docs/ and a README holding readme.
-func tree(t *testing.T, readme string) string {
+// tree makes a repository root with docs/scenarios.md and docs/scoring.md holding scenarios and scoring; an empty
+// string leaves that file out.
+func tree(t *testing.T, scenarios, scoring string) string {
 	t.Helper()
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "docs"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if readme != "" {
-		if err := os.WriteFile(filepath.Join(root, "README.md"), []byte(readme), 0o644); err != nil {
+	for name, body := range map[string]string{"scenarios.md": scenarios, "scoring.md": scoring} {
+		if body == "" {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(root, "docs", name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -38,7 +46,7 @@ func tree(t *testing.T, readme string) string {
 
 func TestRunWritesEveryFile(t *testing.T) {
 	stubCatalog(t, nil)
-	root := tree(t, goodReadme)
+	root := tree(t, goodScenarios, goodScoring)
 	if err := run(root); err != nil {
 		t.Fatal(err)
 	}
@@ -47,31 +55,35 @@ func TestRunWritesEveryFile(t *testing.T) {
 			t.Errorf("%s not written: %v", f, err)
 		}
 	}
-	b, _ := os.ReadFile(filepath.Join(root, "README.md"))
-	s := string(b)
-	if strings.Contains(s, "\nold\n") || !strings.HasPrefix(s, "intro\n") || !strings.HasSuffix(s, "end\n") ||
-		!strings.Contains(s, "| Scenario |") || !strings.Contains(s, "| Reason |") {
-		t.Fatalf("README blocks not replaced or text around them lost:\n%.400s", s)
+	for f, want := range map[string]string{"docs/scenarios.md": "| Scenario |", "docs/scoring.md": "| Reason |"} {
+		b, _ := os.ReadFile(filepath.Join(root, f))
+		s := string(b)
+		if strings.Contains(s, "\nold\n") || !strings.HasPrefix(s, "intro\n") || !strings.HasSuffix(s, "end\n") ||
+			!strings.Contains(s, want) {
+			t.Fatalf("%s block not replaced or text around it lost:\n%.400s", f, s)
+		}
 	}
 }
 
 func TestRunReportsEachFailure(t *testing.T) {
 	stubCatalog(t, nil)
 	for _, c := range []struct {
-		name   string
-		readme string
-		block  string // a directory created at this path so writing the file fails
-		want   string
+		name      string
+		scenarios string
+		scoring   string
+		block     string // a directory created at this path so writing the file fails
+		want      string
 	}{
-		{"events.md", goodReadme, "docs/events.md", "events.md"},
-		{"label schema", goodReadme, "docs/label.schema.json", "label.schema.json"},
-		{"config schema", goodReadme, "docs/config.schema.json", "config.schema.json"},
-		{"config reference", goodReadme, "docs/config.md", "config.md"},
-		{"no README", "", "", "README.md"},
-		{"no scenario markers", "nothing here\n", "", "scenarios"},
-		{"no no-event markers", begin + "\n" + end + "\n", "", "no-event reasons"},
+		{"events.md", goodScenarios, goodScoring, "docs/events.md", "events.md"},
+		{"label schema", goodScenarios, goodScoring, "docs/label.schema.json", "label.schema.json"},
+		{"config schema", goodScenarios, goodScoring, "docs/config.schema.json", "config.schema.json"},
+		{"config reference", goodScenarios, goodScoring, "docs/config.md", "config.md"},
+		{"no scenarios doc", "", goodScoring, "", "scenarios.md"},
+		{"no scoring doc", goodScenarios, "", "", "scoring.md"},
+		{"no scenario markers", "nothing here\n", goodScoring, "", "scenarios"},
+		{"no no-event markers", goodScenarios, "nothing here\n", "", "no-event reasons"},
 	} {
-		root := tree(t, c.readme)
+		root := tree(t, c.scenarios, c.scoring)
 		if c.block != "" {
 			if err := os.MkdirAll(filepath.Join(root, c.block), 0o755); err != nil {
 				t.Fatal(err)
@@ -86,7 +98,7 @@ func TestRunReportsEachFailure(t *testing.T) {
 
 func TestRunStopsOnCatalogMismatch(t *testing.T) {
 	stubCatalog(t, errors.New("catalog out of sync: test"))
-	root := tree(t, goodReadme)
+	root := tree(t, goodScenarios, goodScoring)
 	if err := run(root); err == nil || !strings.Contains(err.Error(), "catalog out of sync") {
 		t.Fatalf("run = %v", err)
 	}
@@ -98,7 +110,7 @@ func TestRunStopsOnCatalogMismatch(t *testing.T) {
 func TestGendocsExitCodes(t *testing.T) {
 	stubCatalog(t, nil)
 	var stderr bytes.Buffer
-	if code := gendocs([]string{"-root", tree(t, goodReadme)}, &stderr); code != 0 || stderr.Len() != 0 {
+	if code := gendocs([]string{"-root", tree(t, goodScenarios, goodScoring)}, &stderr); code != 0 || stderr.Len() != 0 {
 		t.Fatalf("success: code %d, stderr %q", code, stderr.String())
 	}
 	stderr.Reset()

@@ -192,20 +192,24 @@ func standIn(t *testing.T, truth, out string) {
 	}
 }
 
-// firstIncidentMarker precedes each block of the README's "Your first incident" walkthrough.
+// firstIncidentMarker precedes each block of the README's "Your first incident" walkthrough and of the MFA example in
+// docs/scoring.md, "Scoring by incident or by event".
 const firstIncidentMarker = "<!-- first-incident:"
 
-// TestReadmeFirstIncident runs the README walkthrough with the real jq and checks that every line the README shows
+// TestReadmeFirstIncident runs the README walkthrough and the docs/scoring.md MFA example with the real jq and checks that every line the README shows
 // as output is printed by the commands above it, so the example cannot drift from what the tool does.
 func TestReadmeFirstIncident(t *testing.T) {
 	jq, err := exec.LookPath("jq")
 	if err != nil {
 		t.Skip("jq is not installed; the README walkthrough uses it")
 	}
-	path := filepath.Join("..", "..", "README.md")
-	blocks := readmeBlocks(t, path, firstIncidentMarker)
-	if len(blocks) == 0 {
-		t.Fatalf("README has no block under a %q marker", firstIncidentMarker)
+	var blocks []readmeBlock
+	for _, name := range []string{"README.md", filepath.Join("docs", "scoring.md")} {
+		bs := readmeBlocks(t, filepath.Join("..", "..", name), firstIncidentMarker)
+		if len(bs) == 0 {
+			t.Fatalf("%s has no block under a %q marker", name, firstIncidentMarker)
+		}
+		blocks = append(blocks, bs...)
 	}
 	dir := t.TempDir()
 	for _, b := range blocks {
@@ -265,7 +269,7 @@ func TestReadmeFirstIncident(t *testing.T) {
 	}
 }
 
-// siemMarker precedes the README's example rule mapping in "From your SIEM to `score`".
+// siemMarker precedes the example rule mapping in docs/scoring.md, "From your SIEM to `score`".
 const siemMarker = "<!-- siem-example:"
 
 // siemRule is a stand-in SIEM rule set: it names the rule that fires on a record, or "". Besides the three rules
@@ -292,7 +296,7 @@ func siemRule(r map[string]any) string {
 	return ""
 }
 
-// TestReadmeSIEMExample runs docs/examples/alerts_to_predictions.py, as the README shows it, on alert exports in
+// TestReadmeSIEMExample runs docs/examples/alerts_to_predictions.py, as docs/scoring.md shows it, on alert exports in
 // each format the README documents (Splunk JSON and CSV with _raw, an Elasticsearch search response with
 // kibana.alert.rule.name), built from a generated night by siemRule. Every export must give the same predictions,
 // every id must be in the truth, and score must find every planted event of the five rules.
@@ -302,7 +306,8 @@ func TestReadmeSIEMExample(t *testing.T) {
 		t.Skip("python3 is not installed; the README SIEM example uses it")
 	}
 	root := filepath.Join("..", "..")
-	readme, err := os.ReadFile(filepath.Join(root, "README.md"))
+	doc := filepath.Join(root, "docs", "scoring.md")
+	readme, err := os.ReadFile(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,12 +317,12 @@ func TestReadmeSIEMExample(t *testing.T) {
 	}
 	const cmdLine = "python3 docs/examples/alerts_to_predictions.py --mapping mapping.json alerts.json > pred.jsonl"
 	if !bytes.Contains(readme, []byte(cmdLine)) {
-		t.Fatalf("README no longer shows %q; update this test with it", cmdLine)
+		t.Fatalf("docs/scoring.md no longer shows %q; update this test with it", cmdLine)
 	}
 	// The README's mapping, as written, plus the two extra rules of siemRule.
-	blocks := readmeBlocks(t, filepath.Join(root, "README.md"), siemMarker)
+	blocks := readmeBlocks(t, doc, siemMarker)
 	if len(blocks) != 1 {
-		t.Fatalf("README has %d blocks under a %q marker, want 1 (the mapping)", len(blocks), siemMarker)
+		t.Fatalf("docs/scoring.md has %d blocks under a %q marker, want 1 (the mapping)", len(blocks), siemMarker)
 	}
 	mapping := map[string][]string{}
 	if err := json.Unmarshal([]byte(strings.Join(blocks[0].cmds, "\n")), &mapping); err != nil {

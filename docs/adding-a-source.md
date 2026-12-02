@@ -7,7 +7,7 @@ A source is one folder, `sources/<name>`. It imports only the public `sdk/...` p
 Read these first. They are short.
 
 - [docs/decisions.md](decisions.md), "The generator encodes mechanics; the configuration encodes realism" and "Public sdk and one folder per source".
-- [README.md](../README.md), "Ground truth" (what each label field means) and "Scenarios".
+- [scoring.md](scoring.md), "Ground truth" (what each label field means), and [scenarios.md](scenarios.md), "Scenarios".
 - `sources/example` (the smallest source) and `sources/github` (a full one).
 
 In this guide, `<name>` is your source's `--sources` key, for example `jira`. `<kind>` is its event kind, for example `jira.audit`.
@@ -63,7 +63,7 @@ Never write the reference type from the generator's own output. Keep `TestConfor
 
 Open `source.go`, `Scenarios()`. A scenario is one planted incident: a script of events, each with a ground-truth label.
 
-- Name it `<name>_<what happens>`. Write a one-sentence `Summary`. It is required: the README scenario table is generated from it.
+- Name it `<name>_<what happens>`. Write a one-sentence `Summary`. It is required: the scenario table in docs/scenarios.md is generated from it.
 - List the detection ids a good rule should raise in `Detections`. Reuse an existing id when it means the same thing (for example `offboarded_still_active`). Add `Attack` (MITRE ATT&CK) or `Stratus` (Stratus Red Team) ids when they map.
 - In `Gen`, the first event must be the earliest. Every event carries `Scenario` and `Incident`. Only the step a rule should fire on carries the detection. Set `Class` (`sdk.ClassAttack`, ...; a test fails on a scenario without one). When the evidence that tells the attack from its lookalike sits on another step, or a sequence rule fires on a later step, list that step's event name (its row id in docs/events.md) in `Anchors`: `score --match event` then accepts an alert there as the hit. In the default incident mode an alert on any step of the incident counts. A benign lookalike of a scenario (a planned sequence that resembles the attack) wraps its `Next` with `cadence.Lookalike("<name>", next)`, so its labels carry `lookalike` and `score` can count the false positives that fall on it.
 - Build labels with `sdk.NewLabel` and `sdk.LabelOpts`. Set `Write` for changes. Set `Attribution` to who really acted and how sure a tool can be. Set `Managed`, `CI`, `Console` and `Platform` where they apply: `planned_in_code` and `clickops` are derived from them. A platform action (`Platform: true`) never carries a detection.
@@ -128,7 +128,7 @@ Run these from the repository root:
 gofmt -l .                                         # must print nothing
 go vet ./...
 go test ./sources/<name> ./sources/all ./internal/sanity
-go generate ./...                                  # README scenario table, docs/events.md, docs/cli.md
+go generate ./...                                  # docs/scenarios.md table, docs/events.md, docs/cli.md
 UPDATE_GOLDEN=1 go test ./internal/cli -run TestGolden
 git diff --stat                                    # review every generated change
 go test ./...
@@ -137,7 +137,7 @@ go run ./cmd/simple-events generate --sources <name>=1 -n 20 --seed 1 --labels t
 
 `TestGolden` fails until golden files exist for your source. `TestCommittedDocsAreFresh` fails until the generated docs are committed. Review the new golden files before you commit them.
 
-Then update the hand-written text that counts things. The README says how many sources and scenarios exist ("35 scenarios across all five sources", "plants 30 of the 35"), and no test checks those numbers. Add a line under `## Unreleased` in `CHANGELOG.md`.
+Then update the hand-written text that counts things. README.md and docs/scenarios.md say how many sources and scenarios exist (the scenarios badge, "35 scenarios across all five sources", "plants 30 of the 35"), and no test checks those numbers. Add a line under `## Unreleased` in `CHANGELOG.md`.
 
 ## 11. Open the pull request
 

@@ -128,7 +128,7 @@ func NewLabel(eventID, source string, o LabelOpts) Label {
 	return l
 }
 
-// NoEvent reasons: why a real change left nothing a log consumer could see. The README table "Changes with no
+// NoEvent reasons: why a real change left nothing a log consumer could see. The docs/scoring.md table "Changes with no
 // event" cites the public documentation behind each one.
 const (
 	ReasonNotLoggedByDefault = "not_logged_by_default"

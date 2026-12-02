@@ -45,8 +45,8 @@ jobs:
       - run: go build -o /tmp/simple-events ./cmd/simple-events
       - name: 100k events smoke test, twice, byte-identical
         run: |
-          /tmp/simple-events generate -n 100000 --seed 1 --end 2026-11-01T00:00:00Z -o /tmp/a.jsonl --labels /tmp/al.jsonl
-          /tmp/simple-events generate -n 100000 --seed 1 --end 2026-11-01T00:00:00Z -o /tmp/b.jsonl --labels /tmp/bl.jsonl --telemetry /tmp/telemetry.json
+          /tmp/simple-events generate --scenarios all -n 100000 --seed 1 --end 2026-11-01T00:00:00Z -o /tmp/a.jsonl --labels /tmp/al.jsonl
+          /tmp/simple-events generate --scenarios all -n 100000 --seed 1 --end 2026-11-01T00:00:00Z -o /tmp/b.jsonl --labels /tmp/bl.jsonl --telemetry /tmp/telemetry.json
           cmp /tmp/a.jsonl /tmp/b.jsonl && cmp /tmp/al.jsonl /tmp/bl.jsonl
           cat /tmp/telemetry.json
       - name: Benchmark and telemetry overhead gate (telemetry on vs off)

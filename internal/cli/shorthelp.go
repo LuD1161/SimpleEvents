@@ -7,7 +7,7 @@ package cli
 var shortHelp = map[string]string{
 	"count":                   "events to generate",
 	"sources":                 "sources and weights, name=weight,...",
-	"scenarios":               "all, none, or names from `simple-events scenarios`",
+	"scenarios":               "attacks to plant: none, all, or scenario names",
 	"per-scenario":            "incidents per scenario",
 	"days":                    "window length in days, ending at --end",
 	"start":                   "window start: RFC 3339 time, a date, or now",

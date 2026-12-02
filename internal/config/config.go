@@ -47,7 +47,7 @@ type Config struct {
 	Okta          *Okta         `yaml:"okta,omitempty" doc:"Okta System Log. Left out, the okta source is unavailable."`
 	GitHub        *GitHub       `yaml:"github,omitempty" doc:"GitHub audit log. Left out, the github source is unavailable."`
 	Workspace     *Workspace    `yaml:"workspace,omitempty" doc:"Google Workspace audit. Left out, the workspace source is unavailable."`
-	UpdateCheck   *bool         `yaml:"update_check,omitempty" doc:"Whether release builds check for a newer simple-events on each run (one request that sends only the version and OS/arch; see Network use in the README). Default true; false turns the check off for runs that use this file. SIMPLE_EVENTS_NO_UPDATE_CHECK=1 turns it off for every run."`
+	UpdateCheck   *bool         `yaml:"update_check,omitempty" doc:"Whether release builds check for a newer simple-events on each run (one request that sends only the version and OS/arch; see Network use in docs/stability.md). Default true; false turns the check off for runs that use this file. SIMPLE_EVENTS_NO_UPDATE_CHECK=1 turns it off for every run."`
 }
 
 // UpdateCheckAllowed reports whether the configuration file at path allows the update check: true for the

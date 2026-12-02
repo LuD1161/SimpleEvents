@@ -6,7 +6,7 @@ import (
 )
 
 // Lookalikes that give an attack's action a benign twin in the baseline (github.lookalikes), so a rule on the
-// action alone pays for it. Each differs from the planted attack in one field README "Lookalikes" names. Rates
+// action alone pays for it. Each differs from the planted attack in one field docs/scoring.md "Lookalikes" names. Rates
 // are configuration; the entries are built here.
 
 // internalOAuthApp is the lookalike of github_oauth_app_created: an owner registers the sign-in app of an internal

@@ -43,7 +43,7 @@ type Delivery struct {
 	Duplicates    float64       `yaml:"duplicates" req:"1" doc:"Share of events delivered twice, in [0, 1]. --duplicates overrides."`
 	Profile       string        `yaml:"profile" req:"1" doc:"Delivery profile: steady, spiky (3 to 5 bursts at 10 to 50 times the rate) or outage (no deliveries for outage_minutes, then the backlog floods out). --profile overrides."`
 	OutageMinutes float64       `yaml:"outage_minutes" req:"1" doc:"Outage length in minutes for the outage profile, > 0. --outage-minutes overrides."`
-	HTTP          *DeliveryHTTP `yaml:"http,omitempty" doc:"Request limits when --out is an http(s):// URL, one block per --http-format. Left out, a block or key takes the built-in default for that format; README, Rate limits, lists the defaults and their sources."`
+	HTTP          *DeliveryHTTP `yaml:"http,omitempty" doc:"Request limits when --out is an http(s):// URL, one block per --http-format. Left out, a block or key takes the built-in default for that format; docs/sending.md, Rate limits, lists the defaults and their sources."`
 }
 
 // ---------------------------------------------------------------- shared shapes
@@ -158,7 +158,7 @@ type Identities struct {
 	PersonIPs  int `yaml:"ips_per_person" req:"1" doc:"Addresses in networks.people each person uses (home, office, phone), 1 to 16. A person uses one of them per UTC day, the same one in every source."`
 	IAMUserIPs int `yaml:"ips_per_iam_user" req:"1" doc:"Addresses in networks.servers each long-lived IAM user calls from, 1 to 16."`
 	// The keys below add benign traffic that looks like an attack at first sight, so a detection's precision can be
-	// measured at all. None of it is labelled (detections stay empty); README "Lookalikes" names the field that
+	// measured at all. None of it is labelled (detections stay empty); docs/scoring.md "Lookalikes" names the field that
 	// tells each one apart from the planted attack.
 	VPNDays      float64 `yaml:"vpn_days" req:"1" doc:"Share of person-days spent on the corporate VPN, in [0, 1]. That day the person's address is one of vpn_egress_ips addresses in networks.vpn, in every source, and Okta reports network_owners.vpn."`
 	VPNEgressIPs int     `yaml:"vpn_egress_ips" req:"1" doc:"Egress addresses the corporate VPN has in networks.vpn, 1 to 16. Everyone on the VPN shares them."`

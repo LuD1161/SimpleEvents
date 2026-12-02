@@ -101,7 +101,7 @@ func TestMovedSourcesAreComplete(t *testing.T) {
 				t.Errorf("%s registers no sanity rules (sanity.Register)", s.Kind())
 			}
 			for _, sc := range s.Scenarios() {
-				if sc.Summary == "" { // the README scenario table and docs are generated from it
+				if sc.Summary == "" { // the docs/scenarios.md table and docs are generated from it
 					t.Errorf("scenario %s has no summary", sc.Name)
 				}
 			}

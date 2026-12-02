@@ -15,7 +15,7 @@ The export may be any of:
 
 Each result needs the rule name (the first of --rule-field that is present) and the matched record: either the
 record's own fields, or the whole record as JSON in a "_raw" field (Splunk). The event_id is taken from the
-record the way `simple-events score` expects it (README, "Writing a predictions file"):
+record the way `simple-events score` expects it (scoring.md, "Writing a predictions file"):
 
     aws        eventID
     okta       uuid

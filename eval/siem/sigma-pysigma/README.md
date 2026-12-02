@@ -2,7 +2,7 @@
 
 This engine answers: if a security team takes the public Sigma rules for these five log sources and deploys them the usual way, what do the rules catch? "The usual way" means: convert the rules with `sigma-cli` and the official backend for the team's SIEM, using the processing pipelines that ship with that backend, then run the converted searches in the SIEM over vendor logs that the vendor's own integration has parsed.
 
-It is the normal-deployment counterpart of the Zircolite engine in [`../sigma/`](../sigma/README.md). Zircolite runs the rules over the raw JSON records with a field mapping this harness builds. Here nothing is built:
+It is the normal-deployment counterpart of the Zircolite engine in [`../sigma/`](../README.md#the-sigma-modes). Zircolite runs the rules over the raw JSON records with a field mapping this harness builds. Here nothing is built:
 - no rule is edited;
 - no field mapping is added;
 - the SIEM parses the logs with its own published integration.

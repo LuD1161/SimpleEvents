@@ -8,7 +8,7 @@ import (
 )
 
 // Lookalikes that give an attack's event type a benign twin in the baseline (okta.lookalikes), so a rule on the
-// event type alone pays for it. Each differs from the planted attack in one field README "Lookalikes" names.
+// event type alone pays for it. Each differs from the planted attack in one field docs/scoring.md "Lookalikes" names.
 // Rates and gaps are configuration; the records are built here.
 
 // readOnlyAdmin is the role the temporary grant gives: Okta's standard Read-only Administrator.

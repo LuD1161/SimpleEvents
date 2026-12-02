@@ -224,7 +224,7 @@ func mixes(sources []string) []mix {
 }
 
 func genArgs(m mix, n int, seed int, profile string, extra ...string) []string {
-	a := []string{"generate", "-q", "-n", strconv.Itoa(n), "--seed", strconv.Itoa(seed), "--end", endTime}
+	a := []string{"generate", "--scenarios", "all", "-q", "-n", strconv.Itoa(n), "--seed", strconv.Itoa(seed), "--end", endTime}
 	if m.Arg != "" {
 		a = append(a, "--sources", m.Arg)
 	}
@@ -781,7 +781,7 @@ func robustness(ms []mix, hasPoison bool) {
 	var erows []map[string]any
 	epass := true
 	for _, e := range edge {
-		args := append([]string{"generate", "-q", "--end", endTime, "-o", p("e.jsonl")}, e...)
+		args := append([]string{"generate", "--scenarios", "all", "-q", "--end", endTime, "-o", p("e.jsonl")}, e...)
 		if !contains(e, "-n") {
 			args = append(args, "-n", "2000")
 		}
@@ -793,7 +793,7 @@ func robustness(ms []mix, hasPoison bool) {
 	record(Check{Name: "generate_edge_flags", Pass: epass, Data: map[string]any{"rows": erows}, Detail: "odd flag values never panic and exit 0, 1 or 2"})
 
 	// score with hostile prediction files
-	run(false, "generate", "-q", "-n", "2000", "--end", endTime, "-o", p("t.jsonl"), "--labels", p("t.labels"))
+	run(false, "generate", "--scenarios", "all", "-q", "-n", "2000", "--end", endTime, "-o", p("t.jsonl"), "--labels", p("t.labels"))
 	big := strings.Repeat("x", 20<<20)
 	preds := map[string]string{
 		"empty":            "",

@@ -18,7 +18,7 @@ Everything below is wanted. Open an issue before the big ones so we can agree th
 
 ## Setup
 
-Go is pinned in `go.mod` (`go` and `toolchain` lines). Nothing else is needed to build or test. Install [golangci-lint](https://golangci-lint.run/) v2 to run the linter locally.
+Go is pinned in `go.mod` (`go` and `toolchain` lines). Nothing else is needed to build or test: `go build -o simple-events ./cmd/simple-events` builds the binary from a checkout. Install [golangci-lint](https://golangci-lint.run/) v2 to run the linter locally.
 
 ## Checks (CI runs all of these)
 
@@ -28,7 +28,7 @@ go vet ./...
 golangci-lint run ./...                      # config in .golangci.yml
 go test -race -cover ./...                   # CI gates total coverage at 90%
 scripts/coverage-floor.sh                    # every package with statements at >= 80% by its own tests (COVERAGE_FLOOR to change)
-go generate ./... && git diff --exit-code    # docs/cli.md, docs/config.md, docs/events.md, docs/*.schema.json and the README scenario table
+go generate ./... && git diff --exit-code    # docs/cli.md, docs/config.md, docs/events.md, docs/*.schema.json and the generated tables in docs/scenarios.md and docs/scoring.md
 SIMPLE_EVENTS_BENCH=1 go test ./internal/engine -run TestTelemetryOverhead -v   # telemetry on vs off
 go test ./internal/engine -run '^$' -bench BenchmarkGenerate
 eval/accuracy/run.sh                         # accuracy against real-world references (SIMPLE_EVENTS_EVAL=1; writes eval/results/accuracy.*)

@@ -9,7 +9,7 @@ import (
 )
 
 // Lookalikes that give an attack's event name a benign twin in the baseline (aws.lookalikes), so a rule on the
-// event name alone pays for it. Each differs from the planted attack in one field README "Lookalikes" names.
+// event name alone pays for it. Each differs from the planted attack in one field docs/scoring.md "Lookalikes" names.
 // Rates and gaps are configuration; the records are built here.
 
 // ciCalls runs a CI session in account: the OIDC session record first, then each call of steps in turn, the

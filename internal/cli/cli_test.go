@@ -36,7 +36,33 @@ func run(t *testing.T, args ...string) result {
 	return runCtx(t, context.Background(), nil, args...)
 }
 
+// runCtx runs the command line. A generate run plants every scenario (--scenarios all) unless the test names
+// --scenarios itself, because most tests here are about planted incidents; runDefault keeps the real default.
 func runCtx(t *testing.T, ctx context.Context, stdout io.Writer, args ...string) result {
+	t.Helper()
+	return runDefault(t, ctx, stdout, withAllScenarios(args)...)
+}
+
+// withAllScenarios appends --scenarios all to a generate command line that does not choose scenarios or ask for
+// help or completion.
+func withAllScenarios(args []string) []string {
+	cmd := ""
+	for _, a := range args {
+		switch {
+		case a == "--scenarios" || strings.HasPrefix(a, "--scenarios=") || a == "-h" || a == "--help" || a == "__complete":
+			return args
+		case cmd == "" && !strings.HasPrefix(a, "-"):
+			cmd = a
+		}
+	}
+	if cmd != "generate" {
+		return args
+	}
+	return append(slices.Clone(args), "--scenarios", "all")
+}
+
+// runDefault runs the command line exactly as given.
+func runDefault(t *testing.T, ctx context.Context, stdout io.Writer, args ...string) result {
 	t.Helper()
 	var out, errb bytes.Buffer
 	if stdout == nil {
@@ -257,11 +283,11 @@ func TestGenerateRejectsBadInput(t *testing.T) {
 	if r := run(t, "scenarios", "extra"); r.code != 2 || !strings.Contains(r.err, `unexpected argument "extra"`) {
 		t.Errorf("scenarios with an argument: %+v", r)
 	}
-	// With the default scenarios, a small -n plants what fits in half of it and says so, instead of failing: one
+	// With --scenarios all (added by runCtx), a small -n plants what fits in half of it and says so, instead of failing: one
 	// incident each of as many scenarios as fit, not none.
 	if r := gen(t, "-n", "3"); r.code != 0 || len(lines(r.out)) != 3 || !strings.Contains(r.err, "simple-events: warning: -n 3 is smaller than the") ||
 		!strings.Contains(r.err, "planted 1 incident each of 1 of the 11 scenarios (only example_ci_change)") || !strings.Contains(r.err, "1 from 1 scenarios") {
-		t.Errorf("small -n with default scenarios: code %d err %s", r.code, r.err)
+		t.Errorf("small -n with --scenarios all: code %d err %s", r.code, r.err)
 	}
 	if r := run(t, "generate", "--rate", "100", "--start", "bad", "-n", "5"); r.code != 2 || !strings.Contains(r.err, "--start:") {
 		t.Fatal("bad --start with --rate")
@@ -893,5 +919,18 @@ func TestHugeCountsAreUsageErrors(t *testing.T) {
 	}
 	if r := run(t, "generate", "-n", "10", "--per-scenario", "1000000000"); r.code != 2 || !strings.Contains(r.err, "--per-scenario") {
 		t.Fatalf("huge --per-scenario: %+v", r)
+	}
+}
+
+// TestGenerateDefaultPlantsNothing: without --scenarios a run is ordinary traffic only, says so, and labels hold
+// no planted incident; --scenarios all plants them.
+func TestGenerateDefaultPlantsNothing(t *testing.T) {
+	r := runDefault(t, context.Background(), nil, "generate", "-n", "3000", "--seed", "1", "--end", fixed, "--days", "1")
+	if r.code != 0 || !strings.Contains(r.err, "0 from 0 scenarios") || !strings.Contains(r.err, "no attack scenarios planted") {
+		t.Fatalf("default run: code %d err %q", r.code, r.err)
+	}
+	all := run(t, "generate", "-n", "3000", "--seed", "1", "--end", fixed, "--days", "1")
+	if all.code != 0 || strings.Contains(all.err, "no attack scenarios planted") || strings.Contains(all.err, "from 0 scenarios") {
+		t.Fatalf("--scenarios all: code %d err %q", all.code, all.err)
 	}
 }

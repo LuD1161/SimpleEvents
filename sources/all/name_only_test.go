@@ -3,7 +3,7 @@ package all
 // The name-only gap: a detection whose labelled event name never occurs in benign traffic scores precision 1.0
 // for any rule that matches the name, so its precision measures nothing. Every labelled event name must occur in
 // a default week's baseline, and each lookalike added to close the gap must cost a name-only rule false
-// positives while the rule using the field README "Lookalikes" documents stays perfect.
+// positives while the rule using the field docs/scoring.md "Lookalikes" documents stays perfect.
 
 import (
 	"encoding/json"
@@ -68,7 +68,7 @@ func TestEveryDetectionNameOccursInBaseline(t *testing.T) {
 		for key := range labelled[d] {
 			if n := baseline[key]; n < minBaselineSameName {
 				t.Errorf("%s is labelled on %s, which occurs %d times in the baseline of a default week (want at least %d): "+
-					"a rule on the event name alone scores precision 1.0; add a lookalike (README, Lookalikes)", d, key, n, minBaselineSameName)
+					"a rule on the event name alone scores precision 1.0; add a lookalike (docs/scoring.md, Lookalikes)", d, key, n, minBaselineSameName)
 			}
 		}
 	}
