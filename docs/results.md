@@ -20,22 +20,22 @@ Still unverified, and said so rather than assumed: GCP, GitHub, Okta and Workspa
 
 Every number below is generated, reproducible and pinned: the harnesses record the commit, seed, arguments, machine and raw output they measured (house rule: no numbers, no claim). Machine for all of them: a 16-thread Linux workstation.
 
-**Accuracy** (eval/results/accuracy.md, commit cc85ac7, seed 1): every generated record of every source checked field-by-field against its vendor reference: aws 4,684, gcp 3,163, github 3,064, workspace 3,062, okta 3,243 events, **0 violations**. Label integrity on a 30,034-event all-source run: labels equal events, 0 violations, with and without poison.
+**Accuracy** (eval/results/accuracy.md, commit b70d258, seed 1): every generated record of every source checked field-by-field against its vendor reference: aws 4,684, gcp 3,165, github 3,061, workspace 3,062, okta 3,243 events, **0 violations**. Label integrity on a 30,034-event all-source run: labels equal events, 0 violations, with and without poison.
 
-**Reliability** (eval/results/reliability.md, full harness, 1558 s wall):
+**Reliability** (eval/results/reliability.md, commit b70d258, full harness, 1655 s wall, all 12 checks pass):
 
 | What | Result |
 |---|---|
 | Determinism | 504 runs (7 mixes × 4 profiles × 3 seeds × 3+3 with telemetry on/off), 20k events each: **0 mismatches**; different seeds always differ |
-| Throughput (soak, 14 × 1M events, gzip + labels) | 30.0k events/s (gcp) to 84.4k events/s (github); default mix (aws 0.5 / gcp 0.25 / okta 0.25) ≈ 34k events/s |
-| Delivery rates over 1M events | duplicates 0.00096-0.00102 of `--duplicates 0.001`; late 0.0098-0.0102 of `--late 0.01`, all within 5σ |
-| Stream pacing | `--rate 200` → 199.99 delivered/s, `--rate 2000` → 2000.39/s; they finish in 20.02 s and 20.01 s against a nominal 20 s |
-| Memory, stream | flat: peak RSS 40/47/54 MB at 100k/1M/3M events (`--rate 200000`; the 64-session CI pool is bounded, baseline times are generated lazily) |
-| Memory, backfill | grows ≤ 24.2 bytes per added event, against a 64 B bound (one timestamp per baseline event by design) |
+| Throughput (soak, 14 × 1M events, gzip + labels) | 29.1k events/s (gcp) to 63.7k events/s (github); default mix (aws 0.5 / gcp 0.25 / okta 0.25) 32-34k events/s |
+| Delivery rates over 1M events | duplicates 0.00097-0.00102 of `--duplicates 0.001`; late 0.0097-0.0102 of `--late 0.01`, all within 5σ |
+| Stream pacing | `--rate 200` → 199.8 delivered/s, `--rate 2000` → 2000.54/s; they finish in 20.04 s and 20.02 s against a nominal 20 s |
+| Memory, stream | flat: peak RSS 38/37/47 MB at 100k/1M/3M events (`--rate 200000`; the 64-session CI pool is bounded, baseline times are generated lazily) |
+| Memory, backfill | grows ≤ 25.1 bytes per added event (all profiles), against a 64 B bound (one timestamp per baseline event by design) |
 | Replay | `.jsonl` and `.jsonl.gz` → stdout, file, gzip and HTTP: byte-identical, poison included |
 | Hostile inputs | malformed, empty, binary and 20 MB-line files: no panics, clean one-line errors, non-zero exit |
 
-**SIEM** (method, definitions and caveats in [eval/siem](../eval/siem/README.md)). Public detection content, run over one pinned generated week: 22 detection scenarios (19 attack, 2 misconfiguration, 1 notable change), 66 planted incidents, and 13 benign scenarios that should not alert. Each row says what actually ran. Every measured row is from the same night (events sha256 `c3275501d2ba...`), and all counts are at any severity level.
+**SIEM** (method, definitions and caveats in [eval/siem](../eval/siem/README.md)). These SIEM rows were measured on commit cc85ac7 (2026-11-24), before the v0.1.0 changes to the baseline (more offboarded people, a root break-glass lookalike) and to the `generate` defaults; a re-run on v0.1.0 will replace them. Public detection content, run over one pinned generated week: 22 detection scenarios (19 attack, 2 misconfiguration, 1 notable change), 66 planted incidents, and 13 benign scenarios that should not alert. Each row says what actually ran. Every measured row is from the same night (events sha256 `c3275501d2ba...`), and all counts are at any severity level.
 
 | engine, and what ran | scenarios | caught for the specific behaviour | incidents | benign scenarios alerted | baseline FP events | result file |
 |---|---|---|---|---|---|---|
