@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Reliability harness for SimpleEvents. Writes eval/results/reliability.{json,md}.
-#   eval/reliability/run.sh              full run (about 10 to 20 minutes)
+#   eval/reliability/run.sh              full run (about 30 minutes)
 #   QUICK=1 eval/reliability/run.sh      small counts, a few minutes at most
 #   ONLY=determinism,replay ...          run a subset (determinism soak memory stream replay features robustness fuzz)
 #   SE_BIN=/path/to/simple-events        use a prebuilt binary instead of building HEAD

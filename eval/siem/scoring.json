@@ -1,0 +1,45 @@
+{
+ "_about": "Scoring inputs for score.py that are data, not code. generic_rules: per detection scenario, the rule titles that match the scenario's API call whatever its content (for example any S3 ACL write), so a catch by them alone is not a catch of the scenario's behaviour. The report counts such a scenario as caught, and also prints how many were caught by at least one rule not listed here. neutral_labels: label markers for events that are neither a true nor a false positive (for example unlabelled internet noise once the generator marks it); alerts on them are left out of every count. An event is neutral when label[field] is one of values, or is present and not empty when values is [\"*\"].",
+ "generic_rules": {
+  "offboarded_user_active": [
+   "AWS S3 PutBucketAcl",
+   "Potential Bucket Enumeration on AWS",
+   "Detect New Open S3 buckets"
+  ],
+  "story_offboarded_still_active": [
+   "AWS S3 PutBucketAcl",
+   "Potential Bucket Enumeration on AWS",
+   "Detect New Open S3 buckets"
+  ],
+  "github_offboarded_repo_destroyed": [
+   "Github Delete Action Invoked",
+   "GitHub Repository Deleted",
+   "GitHub Enterprise Repository Deleted",
+   "GitHub Organizations Repository Deleted"
+  ],
+  "gcp_firewall_open_to_world": [
+   "Google Cloud Firewall Modified or Deleted",
+   "GCP Firewall Rule Creation"
+  ],
+  "gcs_bucket_made_public": [
+   "GCP Storage Bucket Permissions Modification"
+  ],
+  "break_glass_used": [
+   "AWS STS Role Assumption by User"
+  ]
+ },
+ "neutral_labels": [
+  {
+   "field": "class",
+   "values": [
+    "noise"
+   ]
+  },
+  {
+   "field": "noise",
+   "values": [
+    "*"
+   ]
+  }
+ ]
+}

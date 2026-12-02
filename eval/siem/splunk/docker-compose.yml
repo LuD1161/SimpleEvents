@@ -1,0 +1,63 @@
+# Single Splunk Enterprise instance at the version pinned in pins.env, for the Splunk engine of the SIEM harness.
+# engine.sh starts it under a unique container name (se-splunk-eval-<pid>) on free localhost ports, and removes it
+# again, with its data, at the end of the run, unless SPLUNK_KEEP=1. To start one by hand:
+#
+#   SE_SPLUNK_NAME=se-splunk-eval-manual SPLUNK_PASSWORD=<choose one> SPLUNK_HEC_TOKEN=<a new UUID> \
+#     docker compose -p se-splunk-eval-manual -f eval/siem/splunk/docker-compose.yml up -d
+#   docker compose -p se-splunk-eval-manual -f eval/siem/splunk/docker-compose.yml down -v
+#
+# Splunk starts directly with `splunk start`, as the splunk user, instead of through the image's Ansible provisioning.
+# That provisioning first changes the owner of every file under /opt/splunk, which on Docker's overlay storage copies
+# the whole 2.5 GB installation and took more than 15 minutes on the test machine. Nothing it sets matters here:
+# the admin password is seeded from user-seed.conf and the HEC token from inputs.conf, both written by shell
+# built-ins inside the container, so neither secret appears in a process listing or in a file of this repository.
+#
+# Trial licence, evaluation only. Every port is bound to 127.0.0.1: web UI SE_SPLUNK_WEB_PORT (default 18000), HEC
+# SE_SPLUNK_HEC_PORT (18088, plain HTTP), management REST API SE_SPLUNK_MGMT_PORT (18089). Memory is capped
+# (SE_SPLUNK_MEM, default 3500m, including the tmpfs below) so the engine can run next to an Elasticsearch and Kibana stack on the same machine.
+services:
+  splunk:
+    image: splunk/splunk:9.4.1
+    container_name: ${SE_SPLUNK_NAME:-se-splunk-eval}
+    mem_limit: ${SE_SPLUNK_MEM:-3500m}
+    # Indexes and search artifacts live in memory (tmpfs, counted in mem_limit): the run is disposable, and it keeps
+    # the engine off a busy disk. A run needs well under 1 GB there. Splunk refuses tmpfs for indexes unless
+    # OPTIMISTIC_ABOUT_FILE_LOCKING=1 is set in splunk-launch.conf (done below).
+    tmpfs:
+      - /opt/splunk/var:mode=1777,size=1g
+    user: splunk
+    # An init process as PID 1 reaps exited processes; without it, splunkd processes stopped by `splunk restart`
+    # stay as zombies and the next restart waits for them forever.
+    init: true
+    environment:
+      - SPLUNK_PASSWORD=${SPLUNK_PASSWORD:?set SPLUNK_PASSWORD}
+      - SPLUNK_HEC_TOKEN=${SPLUNK_HEC_TOKEN:?set SPLUNK_HEC_TOKEN}
+      - TZ=UTC
+      # The image keeps its configuration in /opt/splunk-etc and copies it into the /opt/splunk/etc volume on first
+      # start (another 800 MB copy); Splunk reads it in place instead.
+      - SPLUNK_ETC=/opt/splunk-etc
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -e
+        [ -e $$SPLUNK_ETC/splunk-launch.conf ] || { cat $$SPLUNK_ETC/splunk-launch.conf.default; printf '\nSPLUNK_HOME=/opt/splunk\nSPLUNK_ETC=/opt/splunk-etc\nOPTIMISTIC_ABOUT_FILE_LOCKING=1\n'; } > $$SPLUNK_ETC/splunk-launch.conf
+        mkdir -p $$SPLUNK_ETC/system/local $$SPLUNK_ETC/apps/splunk_httpinput/local
+        printf '[user_info]\nUSERNAME = admin\nPASSWORD = %s\n' "$$SPLUNK_PASSWORD" > $$SPLUNK_ETC/system/local/user-seed.conf
+        # Indexing pauses when free space under /opt/splunk/var drops below minFreeSpace (5000 MB by default); the
+        # 1 GB tmpfs is far smaller than that and far larger than a run needs.
+        grep -qs '^\[diskUsage\]' $$SPLUNK_ETC/system/local/server.conf || printf '\n[diskUsage]\nminFreeSpace = 100\n' >> $$SPLUNK_ETC/system/local/server.conf
+        printf '[http]\ndisabled = 0\nenableSSL = 0\n\n[http://se-eval]\ndisabled = 0\ntoken = %s\n' "$$SPLUNK_HEC_TOKEN" > $$SPLUNK_ETC/apps/splunk_httpinput/local/inputs.conf
+        # The container lives on after splunk start returns (it also returns non-zero when Splunk Web is slow to
+        # come up, or is restarted while it waits); engine.sh restarts splunkd inside it after installing apps.
+        /opt/splunk/bin/splunk start --accept-license --answer-yes --no-prompt || true
+        exec tail -f /dev/null
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sk -o /dev/null -w %{http_code} https://127.0.0.1:8089/services/server/info | grep -q 401"]
+      interval: 15s
+      timeout: 60s
+      retries: 3
+      start_period: 30s
+    ports:
+      - "127.0.0.1:${SE_SPLUNK_WEB_PORT:-18000}:8000"
+      - "127.0.0.1:${SE_SPLUNK_HEC_PORT:-18088}:8088"
+      - "127.0.0.1:${SE_SPLUNK_MGMT_PORT:-18089}:8089"

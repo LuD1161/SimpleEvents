@@ -23,13 +23,21 @@ jobs:
         with:
           version: v2.15.0
       - name: Tests with race detector and coverage gate
-        # Gate: 90% of statements. The code is at about 95% today; the gate leaves room for a hard-to-reach
+        # Gate: 90% of statements. The code is at about 97% today; the gate leaves room for a hard-to-reach
         # error branch but fails a change that adds a feature without tests. Raise it, never lower it, without an ADR.
         run: |
-          go test -race -count=1 -coverprofile=coverage.out ./...
+          set -o pipefail
+          go test -race -count=1 -coverprofile=coverage.out ./... | tee "$RUNNER_TEMP/go-test.out"
           total=$(go tool cover -func=coverage.out | awk '/^total:/ {sub("%","",$3); print $3}')
           echo "total coverage: ${total}%"
           awk -v t="$total" 'BEGIN { if (t + 0 < 90) { print "coverage " t "% is under the 90% gate"; exit 1 } }'
+      - name: Per-package coverage floor
+        # Every package with statements must reach 80% by its own tests, so a well-tested package cannot hide an
+        # untested one under the total. Reads the per-package lines of the run above; prints the packages below.
+        run: scripts/coverage-floor.sh "$RUNNER_TEMP/go-test.out"
+      - name: Source template still builds and passes
+        # ./... skips folders whose names start with an underscore, so the template is tested by name.
+        run: go test -count=1 ./sources/_template
       - name: Generated docs are up to date
         run: |
           go generate ./...

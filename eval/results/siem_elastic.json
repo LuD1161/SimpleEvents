@@ -1,0 +1,4984 @@
+{
+ "schema": "simple-events/eval/siem/v1",
+ "meta": {
+  "generated_utc": "2026-11-25T09:10:25Z",
+  "repo_commit": "cc85ac79cef8-dirty",
+  "simple_events_version": "0.0.0-20261124075508-cc85ac79cef8+dirty",
+  "simple_events_binary": "built from this tree",
+  "simple_events_sha256": "ad616df455cf6cee04f64931a06903968b000ea1273b78324d823a4a3811a8f2",
+  "go_version": "go1.27.4",
+  "python_version": "3.11.2",
+  "machine": "Linux 6.1.0-44-amd64 x86_64",
+  "cpu": "AMD Ryzen 7 8845HS w/ Radeon 780M Graphics, 16 logical CPUs, 29583452 kB RAM",
+  "seed": 1,
+  "generate_command": "simple-events generate -n 20000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=0.4,gcp=0.2,okta=0.2,github=0.1,workspace=0.1 --labels $WORK/truth.jsonl",
+  "generate_summary": [
+   "simple-events: config: built-in default (sha256 c72c22a88774)",
+   "simple-events: 20,030 events in 0.6s (34,585/s); 330 from 35 scenarios"
+  ],
+  "events_sha256": "c3275501d2ba102a5147ee7adcf935e8c9db88c16bec90b0eb8e597ede65cf66",
+  "truth_sha256": "6fbe3712014e4a578bbad077f9130262f0bb47d14eaae78e5c1074ca229658dc",
+  "engines_skipped": [],
+  "commands": [
+   "go build -o $WORK/simple-events ./cmd/simple-events",
+   "$WORK/simple-events generate -n 20000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=0.4,gcp=0.2,okta=0.2,github=0.1,workspace=0.1 --labels $WORK/truth.jsonl > $WORK/events.jsonl",
+   "$WORK/simple-events scenarios > $WORK/scenarios.txt",
+   "eval/siem/elastic/engine.sh $WORK/events.jsonl $WORK/truth.jsonl $WORK/runs/elastic",
+   "python3 -I eval/siem/score.py --truth $WORK/truth.jsonl --scenarios $WORK/scenarios.txt --events $WORK/events.jsonl --run elastic=$WORK/runs/elastic --json ./elastic-real/final/results/siem.json --md ./elastic-real/final/results/siem.md"
+  ],
+  "harness_seconds": 7124.08
+ },
+ "data": {
+  "events": 20030,
+  "distinct_event_ids": 20000,
+  "duplicate_deliveries": 30,
+  "baseline_events": 19646,
+  "days": 7,
+  "detection_scenarios": [
+   "break_glass_used",
+   "clickops_managed_resource",
+   "cloudtrail_logging_disabled",
+   "gcp_firewall_open_to_world",
+   "gcp_logging_sink_deleted",
+   "gcp_service_account_key_created",
+   "gcs_bucket_made_public",
+   "github_oauth_app_created",
+   "github_offboarded_repo_destroyed",
+   "github_protected_branch_destroyed",
+   "iam_privilege_escalation",
+   "offboarded_user_active",
+   "okta_admin_role_granted",
+   "okta_mfa_factor_reset",
+   "okta_suspicious_session",
+   "okta_user_deactivated",
+   "root_account_used",
+   "s3_bucket_made_public",
+   "story_offboarded_still_active",
+   "story_okta_admin_then_aws_admin",
+   "workspace_offboarded_login",
+   "workspace_suspicious_login"
+  ],
+  "incidents": 66,
+  "detection_scenarios_by_class": {
+   "attack": [
+    "break_glass_used",
+    "cloudtrail_logging_disabled",
+    "gcp_logging_sink_deleted",
+    "gcp_service_account_key_created",
+    "gcs_bucket_made_public",
+    "github_oauth_app_created",
+    "github_offboarded_repo_destroyed",
+    "github_protected_branch_destroyed",
+    "iam_privilege_escalation",
+    "offboarded_user_active",
+    "okta_admin_role_granted",
+    "okta_mfa_factor_reset",
+    "okta_suspicious_session",
+    "root_account_used",
+    "s3_bucket_made_public",
+    "story_offboarded_still_active",
+    "story_okta_admin_then_aws_admin",
+    "workspace_offboarded_login",
+    "workspace_suspicious_login"
+   ],
+   "misconfiguration": [
+    "clickops_managed_resource",
+    "gcp_firewall_open_to_world"
+   ],
+   "notable_change": [
+    "okta_user_deactivated"
+   ]
+  },
+  "neutral_events": 24,
+  "generic_rules": {
+   "break_glass_used": [
+    "AWS STS Role Assumption by User"
+   ],
+   "gcp_firewall_open_to_world": [
+    "GCP Firewall Rule Creation",
+    "Google Cloud Firewall Modified or Deleted"
+   ],
+   "gcs_bucket_made_public": [
+    "GCP Storage Bucket Permissions Modification"
+   ],
+   "github_offboarded_repo_destroyed": [
+    "GitHub Repository Deleted",
+    "Github Delete Action Invoked"
+   ],
+   "offboarded_user_active": [
+    "AWS S3 PutBucketAcl",
+    "Potential Bucket Enumeration on AWS"
+   ],
+   "story_offboarded_still_active": [
+    "AWS S3 PutBucketAcl",
+    "Potential Bucket Enumeration on AWS"
+   ]
+  },
+  "incidents_by_scenario": {
+   "break_glass_used": 3,
+   "clickops_managed_resource": 3,
+   "cloudtrail_logging_disabled": 3,
+   "gcp_firewall_open_to_world": 3,
+   "gcp_logging_sink_deleted": 3,
+   "gcp_service_account_key_created": 3,
+   "gcs_bucket_made_public": 3,
+   "github_oauth_app_created": 3,
+   "github_offboarded_repo_destroyed": 3,
+   "github_protected_branch_destroyed": 3,
+   "iam_privilege_escalation": 3,
+   "offboarded_user_active": 3,
+   "okta_admin_role_granted": 3,
+   "okta_mfa_factor_reset": 3,
+   "okta_suspicious_session": 3,
+   "okta_user_deactivated": 3,
+   "root_account_used": 3,
+   "s3_bucket_made_public": 3,
+   "story_offboarded_still_active": 3,
+   "story_okta_admin_then_aws_admin": 3,
+   "workspace_offboarded_login": 3,
+   "workspace_suspicious_login": 3
+  },
+  "benign_scenarios": [
+   "ambiguous_iam_user",
+   "change_burst",
+   "ci_terraform_apply",
+   "console_session_mfa",
+   "cross_account_role",
+   "federation_token",
+   "gcp_ci_terraform_apply",
+   "gcp_platform_remediation",
+   "platform_remediation",
+   "role_chaining",
+   "saml_federation",
+   "unattributed_change",
+   "username_session"
+  ],
+  "detection_scenarios_by_labels_differ": [],
+  "listed_detection_scenarios_not_generated": []
+ },
+ "headline": "elastic",
+ "runs": {
+  "elastic": {
+   "dir": "elastic-real/final/runs/elastic",
+   "engine": {
+    "engine": "elastic",
+    "mode": "kibana",
+    "events": "./elastic-real/final/events.jsonl",
+    "versions": {
+     "elasticsearch": "8.17.0",
+     "kibana": "8.17.0",
+     "aws": "aws-2.45.2",
+     "okta": "okta-3.4.2",
+     "gcp": "gcp-2.47.2",
+     "github": "github-2.14.0",
+     "google_workspace": "google_workspace-2.31.0",
+     "rules": "security_detection_engine-8.17.14",
+     "pinned": true
+    },
+    "steps": [
+     {
+      "step": "setup-install",
+      "seconds": 103.258,
+      "command": "python3 -I eval/siem/elastic/setup.py $ELASTIC_PKG_DIR $WORK/runs/elastic/setup.json install"
+     },
+     {
+      "step": "history",
+      "seconds": 1.002,
+      "command": "simple-events generate -n 42921 --seed 2 --days 15 --end 2026-10-25T00:00:00Z --scenarios none --sources aws=0.409,gcp=0.196,github=0.098,okta=0.194,workspace=0.103 -o $WORK/runs/elastic/history.jsonl"
+     },
+     {
+      "step": "ingest-history",
+      "seconds": 26.909,
+      "command": "python3 -I eval/siem/elastic/ingest.py --fleet $ELASTIC_PKG_DIR $WORK/runs/elastic/history.jsonl default $WORK/runs/elastic/ingest-history.json"
+     },
+     {
+      "step": "ingest-night",
+      "seconds": 10.934,
+      "command": "python3 -I eval/siem/elastic/ingest.py --fleet --append $ELASTIC_PKG_DIR $WORK/events.jsonl default $WORK/runs/elastic/ingest.json"
+     },
+     {
+      "step": "setup-enable",
+      "seconds": 12.57,
+      "command": "python3 -I eval/siem/elastic/setup.py $ELASTIC_PKG_DIR $WORK/runs/elastic/setup.json enable"
+     },
+     {
+      "step": "detect",
+      "seconds": 6967.176,
+      "command": "python3 -I eval/siem/elastic/detect.py $WORK/runs/elastic/setup.json eval/siem/eventids.py $WORK/events.jsonl 2026-10-25T00:00:00Z 2026-11-01T00:00:00Z $WORK/runs/elastic/alerts.jsonl $WORK/runs/elastic/detect.json"
+     }
+    ],
+    "pipeline_errors": {
+     "aws.cloudtrail": {
+      "records": 8194,
+      "documents": 8194,
+      "indexed": 25748,
+      "duplicates_dropped": 0,
+      "bulk_rejected": 0,
+      "pipeline_errors": 0,
+      "error_samples": []
+     },
+     "okta.system": {
+      "records": 3881,
+      "documents": 3881,
+      "indexed": 12242,
+      "duplicates_dropped": 6,
+      "bulk_rejected": 0,
+      "pipeline_errors": 0,
+      "error_samples": []
+     },
+     "gcp.audit": {
+      "records": 3928,
+      "documents": 3928,
+      "indexed": 12350,
+      "duplicates_dropped": 0,
+      "bulk_rejected": 0,
+      "pipeline_errors": 0,
+      "error_samples": []
+     },
+     "github.audit": {
+      "records": 1956,
+      "documents": 1956,
+      "indexed": 6114,
+      "duplicates_dropped": 3,
+      "bulk_rejected": 0,
+      "pipeline_errors": 0,
+      "error_samples": []
+     },
+     "google_workspace.login": {
+      "records": 2069,
+      "documents": 2069,
+      "indexed": 6501,
+      "duplicates_dropped": 2,
+      "bulk_rejected": 0,
+      "pipeline_errors": 0,
+      "error_samples": []
+     },
+     "google_workspace.admin": {
+      "records": 2,
+      "documents": 2,
+      "indexed": 7,
+      "duplicates_dropped": 0,
+      "bulk_rejected": 0,
+      "pipeline_errors": 0,
+      "error_samples": []
+     }
+    },
+    "window": {
+     "start": "2026-10-25T00:00:00Z",
+     "end": "2026-11-01T00:00:00Z"
+    },
+    "history": "simple-events generate -n 42921 --seed 2 --days 15 --end 2026-10-25T00:00:00Z --scenarios none --sources aws=0.409,gcp=0.196,github=0.098,okta=0.194,workspace=0.103 -o $WORK/runs/elastic/history.jsonl",
+    "history_ingest": {
+     "aws.cloudtrail": {
+      "records": 17554,
+      "documents": 17554,
+      "pipeline_errors": 0
+     },
+     "okta.system": {
+      "records": 8374,
+      "documents": 8374,
+      "pipeline_errors": 0
+     },
+     "gcp.audit": {
+      "records": 8422,
+      "documents": 8422,
+      "pipeline_errors": 0
+     },
+     "github.audit": {
+      "records": 4165,
+      "documents": 4165,
+      "pipeline_errors": 0
+     },
+     "google_workspace.login": {
+      "records": 4437,
+      "documents": 4437,
+      "pipeline_errors": 0
+     },
+     "google_workspace.admin": {
+      "records": 5,
+      "documents": 5,
+      "pipeline_errors": 0
+     }
+    },
+    "setup": {
+     "packages": {
+      "aws": {
+       "version": "2.45.2",
+       "seconds": 12.4
+      },
+      "okta": {
+       "version": "3.4.2",
+       "seconds": 1.7
+      },
+      "gcp": {
+       "version": "2.47.2",
+       "seconds": 11.9
+      },
+      "github": {
+       "version": "2.14.0",
+       "seconds": 14.8
+      },
+      "google_workspace": {
+       "version": "2.31.0",
+       "seconds": 12.9
+      },
+      "security_detection_engine": {
+       "version": "8.17.14",
+       "seconds": 15.8
+      }
+     },
+     "prebuilt_rules_package": "8.17.14",
+     "prebuilt_rules_installed": 1345,
+     "rules_for_these_sources": 229,
+     "enabled": 224,
+     "not_enabled_machine_learning": [
+      "Rare AWS Error Code",
+      "Spike in AWS Error Messages",
+      "Unusual AWS Command for a User",
+      "Unusual City For an AWS Command",
+      "Unusual Country For an AWS Command"
+     ],
+     "enable_errors": []
+    },
+    "backfill": {
+     "start": "2026-10-25T00:00:00Z",
+     "end": "2026-11-01T00:00:00Z",
+     "rules_scheduled": 224,
+     "schedule_errors": [],
+     "executions_scheduled": 361424,
+     "seconds": 6944.3
+    },
+    "detect": {
+     "rules_enabled": 224,
+     "rules_by_type": {
+      "query": 136,
+      "eql": 31,
+      "new_terms": 39,
+      "threat_match": 6,
+      "threshold": 12
+     },
+     "executions": 361425,
+     "executions_by_outcome": {
+      "success": 357057,
+      "failure": 4368
+     },
+     "rules_with_failed_executions": 4,
+     "rules_with_engine_warnings": 4,
+     "rules_that_alerted": 29,
+     "rules_never_executed": [],
+     "alerts": 364,
+     "execution_type:manual": 364,
+     "building_block_alerts": 79,
+     "shown_alerts": 285,
+     "alerts_without_source_events": 6,
+     "sequence_missing_event_placeholders": 24,
+     "alerts_without_source_by_rule": {
+      "no source: MFA Deactivation with no Re-Activation for Okta User Account (eql)": 6
+     }
+    },
+    "rules": [
+     {
+      "name": "AWS EC2 Security Group Configuration Change",
+      "rule_id": "29052c19-ff3e-42fd-8363-7be14d7c5469",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 70
+     },
+     {
+      "name": "First Time Seen AWS Secret Value Accessed in Secrets Manager",
+      "rule_id": "a00681e3-9ed6-447c-ab2c-be648821c622",
+      "type": "new_terms",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 48
+     },
+     {
+      "name": "First Occurrence of IP Address For GitHub User",
+      "rule_id": "3af4cb9b-973f-4c54-be2b-7623c0e21b2b",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 44
+     },
+     {
+      "name": "AWS Lambda Function Created or Updated",
+      "rule_id": "1251b98a-ff45-11ee-89a1-f661ea17fbce",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 22
+     },
+     {
+      "name": "GCP Firewall Rule Modification",
+      "rule_id": "2783d84f-5091-4d7d-9319-9fceda8fa71b",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 19
+     },
+     {
+      "name": "MFA Deactivation with no Re-Activation for Okta User Account",
+      "rule_id": "cd89602e-9db0-48e3-9391-ae3bf241acd8",
+      "type": "eql",
+      "interval": "6h",
+      "from": "now-12h",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 28,
+      "executions": 28,
+      "outcomes": {
+       "success": 28
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 18
+     },
+     {
+      "name": "GCP Storage Bucket Configuration Modification",
+      "rule_id": "97359fd8-757d-4b1d-9af1-ef29e4a8680e",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 14
+     },
+     {
+      "name": "AWS S3 Bucket Expiration Lifecycle Configuration Added",
+      "rule_id": "ff320c56-f8fa-11ee-8c44-f661ea17fbce",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 12
+     },
+     {
+      "name": "AWS Systems Manager SecureString Parameter Request with Decryption Flag",
+      "rule_id": "fd332492-0bc6-11ef-b5be-f661ea17fbcc",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 11
+     },
+     {
+      "name": "Administrator Role Assigned to an Okta User",
+      "rule_id": "f06414a6-f2a4-466d-8eba-10f85e8abf71",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 9
+     },
+     {
+      "name": "GCP Storage Bucket Permissions Modification",
+      "rule_id": "2326d1b2-9acf-4dee-bd21-867ea7378b4d",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 9
+     },
+     {
+      "name": "New Okta Authentication Behavior Detected",
+      "rule_id": "260486ee-7d98-11ee-9599-f661ea17fbcd",
+      "type": "query",
+      "interval": "15m",
+      "from": "now-30m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 672,
+      "executions": 672,
+      "outcomes": {
+       "success": 672
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 9
+     },
+     {
+      "name": "GitHub Protected Branch Settings Changed",
+      "rule_id": "07639887-da3a-4fbf-9532-8ce748ff8c50",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 8
+     },
+     {
+      "name": "AWS CloudTrail Log Suspended",
+      "rule_id": "1aa8fa52-44a7-4dae-b058-f3333b91c8d7",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 7
+     },
+     {
+      "name": "AWS CloudTrail Log Deleted",
+      "rule_id": "7024e2a0-315d-4334-bb1a-441c593e16ab",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 6
+     },
+     {
+      "name": "Attempt to Reset MFA Factors for an Okta User Account",
+      "rule_id": "729aa18d-06a6-41c7-b175-b65b739b1181",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 6
+     },
+     {
+      "name": "GCP Firewall Rule Creation",
+      "rule_id": "30562697-9859-4ae0-a8c5-dab45d664170",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 6
+     },
+     {
+      "name": "GCP Logging Sink Deletion",
+      "rule_id": "51859fa0-d86b-4214-bf48-ebb30ed91305",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 6
+     },
+     {
+      "name": "GCP Service Account Key Creation",
+      "rule_id": "0e5acaae-6a64-4bbc-adb8-27649c03f7e1",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 6
+     },
+     {
+      "name": "GitHub Repository Deleted",
+      "rule_id": "345889c4-23a8-4bc0-b7ca-756bd17ce83b",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 6
+     },
+     {
+      "name": "AWS CloudTrail Log Created",
+      "rule_id": "594e0cbf-86cc-45aa-9ff7-ff27db27d3ed",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 5
+     },
+     {
+      "name": "GCP Logging Sink Modification",
+      "rule_id": "184dfe52-2999-42d9-b9d1-d1ca54495a61",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 5
+     },
+     {
+      "name": "AWS STS Role Assumption by User",
+      "rule_id": "288a198e-9b9b-11ef-a0a8-f661ea17fbcd",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 4
+     },
+     {
+      "name": "AWS Management Console Root Login",
+      "rule_id": "e2a67480-3b79-403d-96e3-fdd2992c50ef",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 3
+     },
+     {
+      "name": "AWS S3 Bucket Policy Added to Share with External Account",
+      "rule_id": "e8c9ff14-fd1e-11ee-a0df-f661ea17fbce",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 3
+     },
+     {
+      "name": "AWS STS GetSessionToken Abuse",
+      "rule_id": "b45ab1d2-712f-4f01-a751-df3826969807",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 3
+     },
+     {
+      "name": "GCP IAM Service Account Key Deletion",
+      "rule_id": "9890ee61-d061-403d-9bf6-64934c51f638",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 3
+     },
+     {
+      "name": "First Occurrence of STS GetFederationToken Request by User",
+      "rule_id": "7a5cc9a8-5ea3-11ef-beec-f661ea17fbce",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 1
+     },
+     {
+      "name": "First Occurrence of User-Agent For a GitHub User",
+      "rule_id": "41761cd3-380f-4d4d-89f3-46d6853ee35d",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 1
+     },
+     {
+      "name": "AWS CLI with Kali Linux Fingerprint Identified",
+      "rule_id": "f80ea920-f6f5-4c8a-9761-84ac97ec0cb2",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS CloudTrail Log Evasion",
+      "rule_id": "9ebd48ac-a0e2-430a-a219-fe072a50146b",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS CloudTrail Log Updated",
+      "rule_id": "3e002465-876f-4f04-b016-84ef48ce7e5d",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS CloudWatch Alarm Deletion",
+      "rule_id": "f772ec8a-e182-483c-91d2-72058f76a44c",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS CloudWatch Log Group Deletion",
+      "rule_id": "68a7a5a5-a2fc-4a76-ba9f-26849de881b4",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS CloudWatch Log Stream Deletion",
+      "rule_id": "d624f0ae-3dd1-4856-9aad-ccfe4d4bfa17",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS Config Resource Deletion",
+      "rule_id": "7024e2a0-315d-4334-bb1a-552d604f27bc",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS Configuration Recorder Stopped",
+      "rule_id": "fbd44836-0d69-4004-a0b4-03c20370c435",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS Deletion of RDS Instance or Cluster",
+      "rule_id": "9055ece6-2689-4224-a0e0-b04881e1f8ad",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS DynamoDB Scan by Unusual User",
+      "rule_id": "96b2a03e-003b-11f0-8541-f661ea17fbcd",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS DynamoDB Table Exported to S3",
+      "rule_id": "e8ea6f58-0040-11f0-a243-f661ea17fbcd",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS EC2 Deprecated AMI Discovery",
+      "rule_id": "264c641e-c202-11ef-993e-f661ea17fbce",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS EC2 Encryption Disabled",
+      "rule_id": "bb9b13b2-1700-48a8-a750-b43b0a72ab69",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS EC2 Full Network Packet Capture Detected",
+      "rule_id": "c1812764-0788-470f-8e74-eb4a14d47573",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS EC2 Instance Connect SSH Public Key Uploaded",
+      "rule_id": "873b5452-074e-11ef-852e-f661ea17fbcc",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS EC2 Instance Console Login via Assumed Role",
+      "rule_id": "d1e5e410-3e34-412e-9b1f-dd500b3b55cd",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS EC2 Instance Interaction with IAM Service",
+      "rule_id": "a44bcb58-5109-4870-a7c6-11f5fe7dd4b1",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS EC2 Network Access Control List Creation",
+      "rule_id": "39144f38-5284-4f8e-a2ae-e3fd628d90b0",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS EC2 Network Access Control List Deletion",
+      "rule_id": "8623535c-1e17-44e1-aa97-7a0699c3037d",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS EC2 Route Table Modified or Deleted",
+      "rule_id": "e7cd5982-17c8-4959-874c-633acde7d426",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS EC2 Unauthorized Admin Credential Fetch via Assumed Role",
+      "rule_id": "8446517c-f789-11ee-8ad0-f661ea17fbce",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS EC2 User Data Retrieval for EC2 Instance",
+      "rule_id": "c1e79a70-fa6f-11ee-8bc8-f661ea17fbce",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS EC2 VM Export Failure",
+      "rule_id": "e919611d-6b6f-493b-8314-7ed6ac2e413b",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS EFS File System or Mount Deleted",
+      "rule_id": "536997f7-ae73-447d-a12d-bff1e8f5f0a0",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS ElastiCache Security Group Created",
+      "rule_id": "7b3da11a-60a2-412e-8aa7-011e1eb9ed47",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS ElastiCache Security Group Modified or Deleted",
+      "rule_id": "1ba5160d-f5a2-4624-b0ff-6a1dc55d2516",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS EventBridge Rule Disabled or Deleted",
+      "rule_id": "87594192-4539-4bc4-8543-23bc3d5bd2b4",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-20m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS GuardDuty Detector Deletion",
+      "rule_id": "523116c0-d89d-4d7c-82c2-39e6845a78ef",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM API Calls via Temporary Session Tokens",
+      "rule_id": "c70d9f0d-8cb6-4cfc-85df-a95c1ccf4eab",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM Assume Role Policy Update",
+      "rule_id": "a60326d7-dca7-4fb7-93eb-1ca03a1febbd",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM Brute Force of Assume Role Policy",
+      "rule_id": "ea248a02-bc47-4043-8e94-2885b19b2636",
+      "type": "threshold",
+      "interval": "5m",
+      "from": "now-20m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM CompromisedKeyQuarantine Policy Attached to User",
+      "rule_id": "0b79f5c0-2c31-4fea-86cd-e62644278205",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM Create User via Assumed Role on EC2 Instance",
+      "rule_id": "f7a1c536-9ac0-11ef-9911-f661ea17fbcd",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM Customer-Managed Policy Attached to Role by Rare User",
+      "rule_id": "f6d07a70-9ad0-11ef-954f-f661ea17fbcd",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM Deactivation of MFA Device",
+      "rule_id": "d8fc1cca-93ed-43c1-bbb6-c0dd3eff2958",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM Group Creation",
+      "rule_id": "169f3a93-efc7-4df2-94d6-0d9438c310d1",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM Group Deletion",
+      "rule_id": "867616ec-41e5-4edc-ada2-ab13ab45de8a",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM Login Profile Added to User",
+      "rule_id": "10445cf0-0748-11ef-ba75-f661ea17fbcc",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM Password Recovery Requested",
+      "rule_id": "69c420e8-6c9e-4d28-86c0-8a2be2d1e78c",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM Roles Anywhere Profile Creation",
+      "rule_id": "1d4ca9c0-ff1e-11ee-91cc-f661ea17fbce",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-30m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM Roles Anywhere Trust Anchor Created with External CA",
+      "rule_id": "71de53ea-ff3b-11ee-b572-f661ea17fbce",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-30m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM SAML Provider Updated",
+      "rule_id": "979729e7-0c52-4c4c-b71e-88103304a79f",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM User Addition to Group",
+      "rule_id": "333de828-8190-4cf5-8d7c-7575846f6fe0",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS IAM Virtual MFA Device Registration Attempt with Session Token",
+      "rule_id": "e4feea34-3b62-4c83-b77f-018fbef48c00",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS KMS Customer Managed Key Disabled or Scheduled for Deletion",
+      "rule_id": "6951f15e-533c-4a60-8014-a3c3ab851a1b",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS Lambda Function Policy Updated to Allow Public Invocation",
+      "rule_id": "151d8f72-0747-11ef-a0c2-f661ea17fbcc",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS Lambda Layer Added to Existing Function",
+      "rule_id": "7d091a76-0737-11ef-8469-f661ea17fbcc",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS Management Console Brute Force of Root User Identity",
+      "rule_id": "4d50a94f-2844-43fa-8395-6afbd5e1c5ef",
+      "type": "threshold",
+      "interval": "5m",
+      "from": "now-20m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS RDS Cluster Creation",
+      "rule_id": "e14c5fd7-fdd7-49c2-9e5b-ec49d817bc8d",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS RDS DB Instance Made Public",
+      "rule_id": "9efb3f79-b77b-466a-9fa0-3645d22d1e7f",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS RDS DB Instance Restored",
+      "rule_id": "bf1073bf-ce26-4607-b405-ba1ed8e9e204",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS RDS DB Instance or Cluster Deletion Protection Disabled",
+      "rule_id": "f6652fb5-cd8e-499c-8311-2ce2bb6cac62",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS RDS DB Instance or Cluster Password Modified",
+      "rule_id": "f2015527-7c46-4bb9-80db-051657ddfb69",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS RDS DB Snapshot Created",
+      "rule_id": "68c5c9d1-38e5-48bb-b1b2-8b5951d39738",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS RDS DB Snapshot Shared with Another Account",
+      "rule_id": "4577ef08-61d1-4458-909f-25a4b10c87fe",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS RDS Instance Creation",
+      "rule_id": "f30f3443-4fbb-4c27-ab89-c3ad49d62315",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS RDS Instance/Cluster Stoppage",
+      "rule_id": "ecf2b32c-e221-4bd4-aa3b-c7d59b3bc01d",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS RDS Security Group Creation",
+      "rule_id": "378f9024-8a0c-46a5-aa08-ce147ac73a4e",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS RDS Security Group Deletion",
+      "rule_id": "863cdf31-7fd3-41cf-a185-681237ea277b",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS RDS Snapshot Deleted",
+      "rule_id": "b36c99af-b944-4509-a523-7e0fad275be1",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS RDS Snapshot Export",
+      "rule_id": "119c8877-8613-416d-a98a-96b6664ee73a",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS Redshift Cluster Creation",
+      "rule_id": "015cca13-8832-49ac-a01b-a396114809f6",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS Root Login Without MFA",
+      "rule_id": "bc0c6f0d-dab0-47a3-b135-0925f0a333bc",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS Route 53 Domain Transfer Lock Disabled",
+      "rule_id": "12051077-0124-4394-9522-8f4f4db1d674",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS Route 53 Domain Transferred to Another Account",
+      "rule_id": "2045567e-b0af-444a-8c0b-0b6e2dae9e13",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS Route Table Created",
+      "rule_id": "e12c0318-99b1-44f2-830c-3a38a43207ca",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS Route53 private hosted zone associated with a VPC",
+      "rule_id": "e3c27562-709a-42bd-82f2-3ed926cced19",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS S3 Bucket Configuration Deletion",
+      "rule_id": "227dc608-e558-43d9-b521-150772250bae",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS S3 Bucket Replicated to Another Account",
+      "rule_id": "d488f026-7907-4f56-ad51-742feb3db01c",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS S3 Bucket Server Access Logging Disabled",
+      "rule_id": "a6788d4b-b241-4bf0-8986-a3b4315c5b70",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS S3 Object Versioning Suspended",
+      "rule_id": "30b5bb96-c7db-492c-80e9-1eab00db580b",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS S3 Unauthenticated Bucket Access by Rare Source",
+      "rule_id": "59bf26c2-bcbe-11ef-a215-f661ea17fbce",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS SNS Email Subscription by Rare User",
+      "rule_id": "3df49ff6-985d-11ef-88a1-f661ea17fbcd",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS SNS Topic Created by Rare User",
+      "rule_id": "3c3f65b8-e8b4-11ef-9511-f661ea17fbce",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS SQS Queue Purge",
+      "rule_id": "bab88bb8-cdd9-11ef-bd9a-f661ea17fbcd",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS SSM Command Document Created by Rare User",
+      "rule_id": "50a2bdea-9876-11ef-89db-f661ea17fbcd",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS SSM `SendCommand` Execution by Rare User",
+      "rule_id": "37b211e8-4e2f-440f-86d8-06cc8f158cfa",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS STS AssumeRole with New MFA Device",
+      "rule_id": "a22f566b-5b23-4412-880d-c6c957acd321",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS STS AssumeRoot by Rare User and Member Account",
+      "rule_id": "962a71ae-aac9-11ef-9348-f661ea17fbce",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS STS GetCallerIdentity API Called for the First Time",
+      "rule_id": "30fbf4db-c502-4e68-a239-2e99af0f70da",
+      "type": "new_terms",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS STS Role Assumption by Service",
+      "rule_id": "93075852-b0f5-4b8b-89c3-a226efae5726",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS VPC Flow Logs Deletion",
+      "rule_id": "9395fd2c-9947-4472-86ef-4aceb2f7e872",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS WAF Access Control List Deletion",
+      "rule_id": "91d04cd4-47a9-4334-ab14-084abe274d49",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "AWS WAF Rule or Rule Group Deletion",
+      "rule_id": "5beaebc1-cc13-4bfc-9949-776f9e0dc318",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Administrator Privileges Assigned to an Okta Group",
+      "rule_id": "b8075894-0b62-46e5-977c-31275da34419",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Agent Spoofing - Mismatched Agent ID",
+      "rule_id": "3115bd2c-0baa-4df0-80ea-45e474b5ef93",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Agent Spoofing - Multiple Hosts Using Same Agent",
+      "rule_id": "493834ca-f861-414c-8602-150d5505b777",
+      "type": "threshold",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Application Added to Google Workspace Domain",
+      "rule_id": "785a404b-75aa-4ffd-8be5-3334a5a544dd",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Application Removed from Blocklist in Google Workspace",
+      "rule_id": "495e5f2e-2480-11ed-bea8-f661ea17fbce",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempt to Create Okta API Token",
+      "rule_id": "96b9f4ea-0e8c-435b-8d53-2096e75fcac5",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempt to Deactivate an Okta Application",
+      "rule_id": "edb91186-1c7e-4db8-b53e-bfa33a1a0a8a",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempt to Deactivate an Okta Network Zone",
+      "rule_id": "8a5c1e5f-ad63-481e-b53a-ef959230f7f1",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempt to Deactivate an Okta Policy",
+      "rule_id": "b719a170-3bdb-4141-b0e3-13e3cf627bfe",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempt to Deactivate an Okta Policy Rule",
+      "rule_id": "cc92c835-da92-45c9-9f29-b4992ad621a0",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempt to Delete an Okta Application",
+      "rule_id": "d48e1c13-4aca-4d1f-a7b1-a9161c0ad86f",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempt to Delete an Okta Network Zone",
+      "rule_id": "c749e367-a069-4a73-b1f2-43a3798153ad",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempt to Delete an Okta Policy",
+      "rule_id": "b4bb1440-0fcb-4ed1-87e5-b06d58efc5e9",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempt to Delete an Okta Policy Rule",
+      "rule_id": "d5d86bf5-cf0c-4c06-b688-53fdc072fdfd",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempt to Modify an Okta Application",
+      "rule_id": "c74fd275-ab2c-4d49-8890-e2943fa65c09",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempt to Modify an Okta Network Zone",
+      "rule_id": "e48236ca-b67a-4b4e-840c-fdc7782bc0c3",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempt to Modify an Okta Policy",
+      "rule_id": "6731fbf2-8f28-49ed-9ab9-9a918ceb5a45",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempt to Modify an Okta Policy Rule",
+      "rule_id": "000047bb-b27a-47ec-8b62-ef1a5d2c9e19",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempt to Revoke Okta API Token",
+      "rule_id": "676cff2b-450b-4cf1-8ed2-c0c58a4a2dd7",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempted Bypass of Okta MFA",
+      "rule_id": "3805c3dc-f82c-4f8d-891e-63c24d3102b0",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Attempts to Brute Force an Okta User Account",
+      "rule_id": "e08ccd49-0380-4b2b-8d71-8000377d6e49",
+      "type": "threshold",
+      "interval": "5m",
+      "from": "now-180m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Deprecated - AWS EC2 Snapshot Activity",
+      "rule_id": "98fd7407-0bd5-5817-cda0-3fcc33113a56",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Domain Added to Google Workspace Trusted Domains",
+      "rule_id": "cf549724-c577-4fd6-8f9b-d1b8ec519ec0",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "EC2 AMI Shared with Another Account",
+      "rule_id": "6a309864-fc3f-11ee-b8cc-f661ea17fbce",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Excessive AWS S3 Object Encryption with SSE-C",
+      "rule_id": "909bf7c8-d371-11ef-bcc3-f661ea17fbcd",
+      "type": "threshold",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "External Alerts",
+      "rule_id": "eb079c62-4481-4d6e-9643-3ca499df7aaa",
+      "type": "query",
+      "interval": "1m",
+      "from": "now-2m",
+      "max_signals": 1000,
+      "building_block": false,
+      "runs_scheduled": 10080,
+      "executions": 10081,
+      "outcomes": {
+       "success": 10081
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "External User Added to Google Workspace Group",
+      "rule_id": "38f384e0-aef8-11ed-9a38-f661ea17fbcc",
+      "type": "eql",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "failure": 1008
+      },
+      "error_messages": [
+       "verification_exception\n\tRoot causes:\n\t\tverification_exception: Found 1 problem\nline 2:16: Unknown column [user.target.email], did you mean [user.target.group.domain]?"
+      ],
+      "engine_status": {
+       "failed": 1020
+      },
+      "engine_messages": [
+       "verification_exception\n\tRoot causes:\n\t\tverification_exception: Found 1 problem\nline 2:16: Unknown column [user.target.email], did you mean [user.target.group.domain]?"
+      ],
+      "alerts": 0
+     },
+     {
+      "name": "First Occurrence GitHub Event for a Personal Access Token (PAT)",
+      "rule_id": "ce08b55a-f67d-4804-92b5-617b0fe5a5b5",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "First Occurrence of GitHub Repo Interaction From a New IP",
+      "rule_id": "0294f105-d7af-4a02-ae90-35f56763ffa2",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "First Occurrence of GitHub User Interaction with Private Repo",
+      "rule_id": "01c49712-25bc-49d2-a27d-d7ce52f5dc49",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "First Occurrence of IP Address For GitHub Personal Access Token (PAT)",
+      "rule_id": "fc909baa-fb34-4c46-9691-be276ef4234c",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "First Occurrence of Okta User Session Started via Proxy",
+      "rule_id": "6f1bb4b2-7dc8-11ee-92b2-f661ea17fbcd",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "First Occurrence of Personal Access Token (PAT) Use For a GitHub User",
+      "rule_id": "f94e898e-94f1-4545-8923-03e4b2866211",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "First Occurrence of Private Repo Event from Specific GitHub Personal Access Token (PAT)",
+      "rule_id": "1e9b271c-8caa-4e20-aed8-e91e34de9283",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "First Occurrence of User Agent For a GitHub Personal Access Token (PAT)",
+      "rule_id": "0e4367a0-a483-439d-ad2e-d90500b925fd",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "First Time AWS Cloudformation Stack Creation by User",
+      "rule_id": "0415258b-a7b2-48a6-891a-3367cd9d4d31",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "First Time Seen Google Workspace OAuth Login from Third-Party Application",
+      "rule_id": "21bafdf0-cf17-11ed-bd57-f661ea17fbcc",
+      "type": "new_terms",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Forwarded Google Workspace Security Alert",
+      "rule_id": "f1a6d0f4-95b8-11ed-9517-f661ea17fbcc",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP Firewall Rule Deletion",
+      "rule_id": "ff9b571e-61d6-4f6c-9561-eb4cca3bafe1",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP IAM Custom Role Creation",
+      "rule_id": "aa8007f0-d1df-49ef-8520-407857594827",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP IAM Role Deletion",
+      "rule_id": "e2fb5b18-e33c-4270-851e-c3d675c9afcd",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP Logging Bucket Deletion",
+      "rule_id": "5663b693-0dea-4f2e-8275-f1ae5ff2de8e",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP Pub/Sub Subscription Creation",
+      "rule_id": "d62b64a8-a7c9-43e5-aee3-15a725a794e7",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP Pub/Sub Subscription Deletion",
+      "rule_id": "cc89312d-6f47-48e4-a87c-4977bd4633c3",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP Pub/Sub Topic Creation",
+      "rule_id": "a10d3d9d-0f65-48f1-8b25-af175e2594f5",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP Pub/Sub Topic Deletion",
+      "rule_id": "3202e172-01b1-4738-a932-d024c514ba72",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP Service Account Creation",
+      "rule_id": "7ceb2216-47dd-4e64-9433-cddc99727623",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP Service Account Deletion",
+      "rule_id": "8fb75dda-c47a-4e34-8ecd-34facf7aad13",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP Service Account Disabled",
+      "rule_id": "bca7d28e-4a48-47b1-adb7-5074310e9a61",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP Storage Bucket Deletion",
+      "rule_id": "bc0f2d83-32b8-4ae2-b0e6-6a45772e9331",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP Virtual Private Cloud Network Deletion",
+      "rule_id": "c58c3081-2e1d-4497-8491-e73a45d1a6d6",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP Virtual Private Cloud Route Creation",
+      "rule_id": "9180ffdf-f3d0-4db3-bf66-7a14bcff71b8",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GCP Virtual Private Cloud Route Deletion",
+      "rule_id": "a17bcc91-297b-459b-b5ce-bc7460d8f82a",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GitHub App Deleted",
+      "rule_id": "fd01b949-81be-46d5-bcf8-284395d5f56d",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GitHub Owner Role Granted To User",
+      "rule_id": "9b343b62-d173-4cfd-bd8b-e6379f964ca4",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GitHub PAT Access Revoked",
+      "rule_id": "8a0fd93a-7df8-410d-8808-4cc5e340f2b9",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GitHub Repo Created",
+      "rule_id": "6cea88e4-6ce2-4238-9981-a54c140d6336",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "GitHub User Blocked From Organization",
+      "rule_id": "4030c951-448a-4017-a2da-ed60f6d14f4f",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Google Drive Ownership Transferred via Google Workspace",
+      "rule_id": "07b5f85a-240f-11ed-b3d9-f661ea17fbce",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace 2SV Policy Disabled",
+      "rule_id": "5e161522-2545-11ed-ac47-f661ea17fbce",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace API Access Granted via Domain-Wide Delegation",
+      "rule_id": "acbc8bb9-2486-49a8-8779-45fb5f9a93ee",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace Admin Role Assigned to a User",
+      "rule_id": "68994a6c-c7ba-4e82-b476-26a26877adf6",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace Admin Role Deletion",
+      "rule_id": "93e63c3e-4154-4fc6-9f86-b411e0987bbf",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace Bitlocker Setting Disabled",
+      "rule_id": "7caa8e60-2df0-11ed-b814-f661ea17fbce",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace Custom Admin Role Created",
+      "rule_id": "ad3f2807-2b3e-47d7-b282-f84acbbe14be",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace Custom Gmail Route Created or Modified",
+      "rule_id": "9510add4-3392-11ed-bd01-f661ea17fbce",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace Drive Encryption Key(s) Accessed from Anonymous User",
+      "rule_id": "980b70a0-c820-11ed-8799-f661ea17fbcc",
+      "type": "eql",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "failure": 1008
+      },
+      "error_messages": [
+       "verification_exception\n\tRoot causes:\n\t\tverification_exception: Found 2 problems\nline 2:5: Unknown column [google_workspace.drive.visibility]\nline 3:5: Unknown column [file.extension]"
+      ],
+      "engine_status": {
+       "failed": 1020
+      },
+      "engine_messages": [
+       "verification_exception\n\tRoot causes:\n\t\tverification_exception: Found 2 problems\nline 2:5: Unknown column [google_workspace.drive.visibility]\nline 3:5: Unknown column [file.extension]"
+      ],
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace MFA Enforcement Disabled",
+      "rule_id": "cad4500a-abd7-4ef3-b5d3-95524de7cfe1",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace Object Copied to External Drive with App Consent",
+      "rule_id": "f33e68a4-bd19-11ed-b02f-f661ea17fbcc",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "failure": 2016
+      },
+      "error_messages": [
+       "verification_exception\n\tRoot causes:\n\t\tverification_exception: Found 4 problems\nline 5:5: Unknown column [google_workspace.drive.owner_is_team_drive]\nline 5:63: Unknown column [google_workspace.drive.copy_type]\nline 8:5: Unknown column [google_workspace.drive.file.type]\nline 13:5: Unknown column [go"
+      ],
+      "engine_status": {
+       "failed": 2040
+      },
+      "engine_messages": [
+       "verification_exception\n\tRoot causes:\n\t\tverification_exception: Found 4 problems\nline 5:5: Unknown column [google_workspace.drive.owner_is_team_drive]\nline 5:63: Unknown column [google_workspace.drive.copy_type]\nline 8:5: Unknown column [google_workspace.drive.file.type]\nline 13:5: Unknown column [go"
+      ],
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace Password Policy Modified",
+      "rule_id": "a99f82f5-8e77-4f8b-b3ce-10c0f6afbc73",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace Restrictions for Marketplace Modified to Allow Any App",
+      "rule_id": "a2795334-2499-11ed-9e1a-f661ea17fbce",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace Role Modified",
+      "rule_id": "6f435062-b7fc-4af9-acea-5b1ead65c5a5",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace Suspended User Account Renewed",
+      "rule_id": "00678712-b2df-11ed-afe9-f661ea17fbcc",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Google Workspace User Organizational Unit Changed",
+      "rule_id": "cc6a8a20-2df2-11ed-8378-f661ea17fbce",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "High Number of Cloned GitHub Repos From PAT",
+      "rule_id": "fb0afac5-bbd6-49b0-b4f8-44e5381e1587",
+      "type": "threshold",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "High Number of Okta User Password Reset or Unlock Attempts",
+      "rule_id": "e90ee3af-45fc-432e-a850-4a58cf14a457",
+      "type": "threshold",
+      "interval": "5m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Insecure AWS EC2 VPC Security Group Ingress Rule Added",
+      "rule_id": "25e7fee6-fc25-11ee-ba0f-f661ea17fbce",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "MFA Disabled for Google Workspace Organization",
+      "rule_id": "e555105c-ba6d-481f-82bb-9b633e7b4827",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-130m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Member Removed From GitHub Organization",
+      "rule_id": "095b6a58-8f88-4b59-827c-ab584ad4e759",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Modification or Removal of an Okta Application Sign-On Policy",
+      "rule_id": "cd16fb10-0261-46e8-9932-a0336278cdbe",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Multiple Okta Sessions Detected for a Single User",
+      "rule_id": "621e92b6-7e54-11ee-bdc0-f661ea17fbcd",
+      "type": "threshold",
+      "interval": "30m",
+      "from": "now-35m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 336,
+      "executions": 336,
+      "outcomes": {
+       "success": 336
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Multiple Okta User Auth Events with Same Device Token Hash Behind a Proxy",
+      "rule_id": "50887ba8-7ff7-11ee-a038-f661ea17fbcd",
+      "type": "threshold",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "My First Rule",
+      "rule_id": "a198fbbd-9413-45ec-a269-47ae4ccf59ce",
+      "type": "threshold",
+      "interval": "30m",
+      "from": "now-35m",
+      "max_signals": 1,
+      "building_block": false,
+      "runs_scheduled": 336,
+      "executions": 336,
+      "outcomes": {
+       "success": 336
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "New GitHub App Installed",
+      "rule_id": "1ca62f14-4787-4913-b7af-df11745a49da",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "New GitHub Owner Added",
+      "rule_id": "24401eca-ad0b-4ff9-9431-487a8e183af9",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "New Okta Identity Provider (IdP) Added by Admin",
+      "rule_id": "29b53942-7cd4-11ee-b70e-f661ea17fbcd",
+      "type": "query",
+      "interval": "15m",
+      "from": "now-30m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 672,
+      "executions": 672,
+      "outcomes": {
+       "success": 672
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "New User Added To GitHub Organization",
+      "rule_id": "61336fe6-c043-4743-ab6e-41292f439603",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": true,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Okta Brute Force or Password Spraying Attack",
+      "rule_id": "42bf698b-4738-445b-8231-c834ddefd8a0",
+      "type": "threshold",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Okta FastPass Phishing Detection",
+      "rule_id": "ee39a9f7-5a79-4b0a-9815-d36b3cf28d3e",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Okta Sign-In Events via Third-Party IdP",
+      "rule_id": "1ceb05c4-7d25-11ee-9562-f661ea17fbcd",
+      "type": "query",
+      "interval": "15m",
+      "from": "now-30m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 672,
+      "executions": 672,
+      "outcomes": {
+       "success": 672
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Okta ThreatInsight Threat Suspected Promotion",
+      "rule_id": "6885d2ae-e008-4762-b98a-e8e1cd3a81e9",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Okta User Session Impersonation",
+      "rule_id": "cdbebdc1-dc97-43c6-a538-f26a20c0a911",
+      "type": "query",
+      "interval": "15m",
+      "from": "now-30m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 672,
+      "executions": 672,
+      "outcomes": {
+       "success": 672
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Possible Okta DoS Attack",
+      "rule_id": "e6e3ecff-03dd-48ec-acbd-54a04de10c68",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Potential Okta MFA Bombing via Push Notifications",
+      "rule_id": "8a0fbd26-867f-11ee-947c-f661ea17fbcd",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Potentially Successful MFA Bombing via Push Notifications",
+      "rule_id": "97a8e584-fd3b-421f-9b9d-9c9d9e57e9d7",
+      "type": "eql",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Rapid Secret Retrieval Attempts from AWS SecretsManager",
+      "rule_id": "185c782e-f86a-11ee-9d9f-f661ea17fbce",
+      "type": "threshold",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Rapid7 Threat Command CVEs Correlation",
+      "rule_id": "3a657da0-1df2-11ef-a327-f661ea17fbcc",
+      "type": "threat_match",
+      "interval": "30m",
+      "from": "now-35m",
+      "max_signals": 1000,
+      "building_block": false,
+      "runs_scheduled": 336,
+      "executions": 336,
+      "outcomes": {
+       "failure": 336
+      },
+      "error_messages": [
+       "An error occurred during rule execution: message: \"index_not_found_exception\n\tRoot causes:\n\t\tindex_not_found_exception: no such index [logs-ti_rapid7_threat_command_latest.vulnerability]\""
+      ],
+      "engine_status": {
+       "failed": 340
+      },
+      "engine_messages": [
+       "An error occurred during rule execution: message: \"index_not_found_exception\n\tRoot causes:\n\t\tindex_not_found_exception: no such index [logs-ti_rapid7_threat_command_latest.vulnerability]\""
+      ],
+      "alerts": 0
+     },
+     {
+      "name": "Route53 Resolver Query Log Configuration Deleted",
+      "rule_id": "453183fa-f903-11ee-8e88-f661ea17fbce",
+      "type": "query",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "SNS Topic Message Publish by Rare User",
+      "rule_id": "2112ecce-cd34-11ef-873f-f661ea17fbcd",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "SSM Session Started to EC2 Instance",
+      "rule_id": "804a7ac8-fc00-11ee-924b-f661ea17fbce",
+      "type": "new_terms",
+      "interval": "10m",
+      "from": "now-60m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 1008,
+      "executions": 1008,
+      "outcomes": {
+       "success": 1008
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Stolen Credentials Used to Login to Okta Account After MFA Reset",
+      "rule_id": "5610b192-7f18-11ee-825b-f661ea17fbcd",
+      "type": "eql",
+      "interval": "6h",
+      "from": "now-12h",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 28,
+      "executions": 28,
+      "outcomes": {
+       "success": 28
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Successful Application SSO from Rare Unknown Client Device",
+      "rule_id": "1502a836-84b2-11ef-b026-f661ea17fbcc",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Suspicious Activity Reported by Okta User",
+      "rule_id": "f994964f-6fce-4d75-8e79-e16ccc412588",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Threat Intel Email Indicator Match",
+      "rule_id": "fcf18de8-ad7d-4d01-b3f7-a11d5b3883af",
+      "type": "threat_match",
+      "interval": "1h",
+      "from": "now-65m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 168,
+      "executions": 168,
+      "outcomes": {
+       "success": 168
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Threat Intel Hash Indicator Match",
+      "rule_id": "aab184d3-72b3-4639-b242-6597c99d8bca",
+      "type": "threat_match",
+      "interval": "1h",
+      "from": "now-65m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 168,
+      "executions": 168,
+      "outcomes": {
+       "success": 168
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Threat Intel IP Address Indicator Match",
+      "rule_id": "0c41e478-5263-4c69-8f9e-7dfd2c22da64",
+      "type": "threat_match",
+      "interval": "1h",
+      "from": "now-65m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 168,
+      "executions": 168,
+      "outcomes": {
+       "success": 168
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Threat Intel URL Indicator Match",
+      "rule_id": "f3e22c8b-ea47-45d1-b502-b57b6de950b3",
+      "type": "threat_match",
+      "interval": "1h",
+      "from": "now-65m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 168,
+      "executions": 168,
+      "outcomes": {
+       "success": 168
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Threat Intel Windows Registry Indicator Match",
+      "rule_id": "a61809f3-fb5b-465c-8bff-23a8a068ac60",
+      "type": "threat_match",
+      "interval": "1h",
+      "from": "now-65m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 168,
+      "executions": 168,
+      "outcomes": {
+       "success": 168
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Unauthorized Access to an Okta Application",
+      "rule_id": "4edd3e1a-3aa0-499b-8147-4d2ea43b1613",
+      "type": "query",
+      "interval": "5m",
+      "from": "now-6m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Unauthorized Scope for Public App OAuth2 Token Grant with Client Credentials",
+      "rule_id": "6649e656-6f85-11ef-8876-f661ea17fbcc",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     },
+     {
+      "name": "Unusual AWS S3 Object Encryption with SSE-C",
+      "rule_id": "c1a9ed70-d349-11ef-841c-f661ea17fbcd",
+      "type": "new_terms",
+      "interval": "5m",
+      "from": "now-9m",
+      "max_signals": 100,
+      "building_block": false,
+      "runs_scheduled": 2016,
+      "executions": 2016,
+      "outcomes": {
+       "success": 2016
+      },
+      "error_messages": [],
+      "engine_status": null,
+      "engine_messages": null,
+      "alerts": 0
+     }
+    ]
+   },
+   "score": {
+    "alerts": 285,
+    "alert_event_lines": 285,
+    "unknown_event_ids": 0,
+    "unknown_event_ids_sample": [],
+    "neutral_alerts": 0,
+    "neutral_events_alerted": 0,
+    "cumulative": [
+     {
+      "min_level": "informational",
+      "alerts": 285,
+      "scenarios": 14,
+      "scenarios_specific": 10,
+      "scenarios_on_labelled_event": 13,
+      "incidents": 40,
+      "benign_alerted": 7,
+      "fp_events": 160,
+      "fp_events_pct": 0.8,
+      "fp_alerts": 163,
+      "caught": [
+       "break_glass_used",
+       "cloudtrail_logging_disabled",
+       "gcp_firewall_open_to_world",
+       "gcp_logging_sink_deleted",
+       "gcp_service_account_key_created",
+       "gcs_bucket_made_public",
+       "github_offboarded_repo_destroyed",
+       "github_protected_branch_destroyed",
+       "okta_admin_role_granted",
+       "okta_mfa_factor_reset",
+       "okta_suspicious_session",
+       "root_account_used",
+       "s3_bucket_made_public",
+       "story_okta_admin_then_aws_admin"
+      ],
+      "caught_by_generic_rule_only": {
+       "break_glass_used": [
+        "AWS STS Role Assumption by User"
+       ],
+       "gcp_firewall_open_to_world": [
+        "GCP Firewall Rule Creation"
+       ],
+       "gcs_bucket_made_public": [
+        "GCP Storage Bucket Permissions Modification"
+       ],
+       "github_offboarded_repo_destroyed": [
+        "GitHub Repository Deleted"
+       ]
+      }
+     },
+     {
+      "min_level": "low",
+      "alerts": 285,
+      "scenarios": 14,
+      "scenarios_specific": 10,
+      "scenarios_on_labelled_event": 13,
+      "incidents": 40,
+      "benign_alerted": 7,
+      "fp_events": 160,
+      "fp_events_pct": 0.8,
+      "fp_alerts": 163,
+      "caught": [
+       "break_glass_used",
+       "cloudtrail_logging_disabled",
+       "gcp_firewall_open_to_world",
+       "gcp_logging_sink_deleted",
+       "gcp_service_account_key_created",
+       "gcs_bucket_made_public",
+       "github_offboarded_repo_destroyed",
+       "github_protected_branch_destroyed",
+       "okta_admin_role_granted",
+       "okta_mfa_factor_reset",
+       "okta_suspicious_session",
+       "root_account_used",
+       "s3_bucket_made_public",
+       "story_okta_admin_then_aws_admin"
+      ],
+      "caught_by_generic_rule_only": {
+       "break_glass_used": [
+        "AWS STS Role Assumption by User"
+       ],
+       "gcp_firewall_open_to_world": [
+        "GCP Firewall Rule Creation"
+       ],
+       "gcs_bucket_made_public": [
+        "GCP Storage Bucket Permissions Modification"
+       ],
+       "github_offboarded_repo_destroyed": [
+        "GitHub Repository Deleted"
+       ]
+      }
+     },
+     {
+      "min_level": "medium",
+      "alerts": 158,
+      "scenarios": 10,
+      "scenarios_specific": 8,
+      "scenarios_on_labelled_event": 10,
+      "incidents": 30,
+      "benign_alerted": 2,
+      "fp_events": 117,
+      "fp_events_pct": 0.6,
+      "fp_alerts": 117,
+      "caught": [
+       "cloudtrail_logging_disabled",
+       "gcp_logging_sink_deleted",
+       "gcs_bucket_made_public",
+       "github_offboarded_repo_destroyed",
+       "github_protected_branch_destroyed",
+       "okta_admin_role_granted",
+       "okta_suspicious_session",
+       "root_account_used",
+       "s3_bucket_made_public",
+       "story_okta_admin_then_aws_admin"
+      ],
+      "caught_by_generic_rule_only": {
+       "gcs_bucket_made_public": [
+        "GCP Storage Bucket Permissions Modification"
+       ],
+       "github_offboarded_repo_destroyed": [
+        "GitHub Repository Deleted"
+       ]
+      }
+     },
+     {
+      "min_level": "high",
+      "alerts": 0,
+      "scenarios": 0,
+      "scenarios_specific": 0,
+      "scenarios_on_labelled_event": 0,
+      "incidents": 0,
+      "benign_alerted": 0,
+      "fp_events": 0,
+      "fp_events_pct": 0.0,
+      "fp_alerts": 0,
+      "caught": [],
+      "caught_by_generic_rule_only": {}
+     },
+     {
+      "min_level": "critical",
+      "alerts": 0,
+      "scenarios": 0,
+      "scenarios_specific": 0,
+      "scenarios_on_labelled_event": 0,
+      "incidents": 0,
+      "benign_alerted": 0,
+      "fp_events": 0,
+      "fp_events_pct": 0.0,
+      "fp_alerts": 0,
+      "caught": [],
+      "caught_by_generic_rule_only": {}
+     }
+    ],
+    "per_level": [
+     {
+      "level": "low",
+      "alerts": 127,
+      "tp": 13,
+      "baseline_fp": 46,
+      "benign_scenario": 68,
+      "precision": 0.1,
+      "baseline_fp_per_day": 6.6,
+      "grouped_per_day": 6.1
+     },
+     {
+      "level": "medium",
+      "alerts": 158,
+      "tp": 33,
+      "baseline_fp": 117,
+      "benign_scenario": 8,
+      "precision": 0.21,
+      "baseline_fp_per_day": 16.7,
+      "grouped_per_day": 15.0
+     }
+    ],
+    "by_class": {
+     "attack": {
+      "caught": 13,
+      "caught_specific": 10,
+      "total": 19,
+      "incidents_caught": 37,
+      "incidents": 57,
+      "missed": [
+       "github_oauth_app_created",
+       "iam_privilege_escalation",
+       "offboarded_user_active",
+       "story_offboarded_still_active",
+       "workspace_offboarded_login",
+       "workspace_suspicious_login"
+      ],
+      "caught_by_generic_rule_only": [
+       "break_glass_used",
+       "gcs_bucket_made_public",
+       "github_offboarded_repo_destroyed"
+      ]
+     },
+     "misconfiguration": {
+      "caught": 1,
+      "caught_specific": 0,
+      "total": 2,
+      "incidents_caught": 3,
+      "incidents": 6,
+      "missed": [
+       "clickops_managed_resource"
+      ],
+      "caught_by_generic_rule_only": [
+       "gcp_firewall_open_to_world"
+      ]
+     },
+     "notable_change": {
+      "caught": 0,
+      "caught_specific": 0,
+      "total": 1,
+      "incidents_caught": 0,
+      "incidents": 3,
+      "missed": [
+       "okta_user_deactivated"
+      ],
+      "caught_by_generic_rule_only": []
+     }
+    },
+    "by_source": {
+     "aws.cloudtrail": {
+      "caught": 4,
+      "caught_specific": 3,
+      "total": 7,
+      "incidents_caught": 10,
+      "incidents": 21,
+      "missed": [
+       "clickops_managed_resource",
+       "iam_privilege_escalation",
+       "offboarded_user_active"
+      ],
+      "caught_by_generic_rule_only": [
+       "break_glass_used"
+      ]
+     },
+     "gcp.audit": {
+      "caught": 4,
+      "caught_specific": 2,
+      "total": 4,
+      "incidents_caught": 12,
+      "incidents": 12,
+      "missed": [],
+      "caught_by_generic_rule_only": [
+       "gcp_firewall_open_to_world",
+       "gcs_bucket_made_public"
+      ]
+     },
+     "github.audit": {
+      "caught": 2,
+      "caught_specific": 1,
+      "total": 3,
+      "incidents_caught": 6,
+      "incidents": 9,
+      "missed": [
+       "github_oauth_app_created"
+      ],
+      "caught_by_generic_rule_only": [
+       "github_offboarded_repo_destroyed"
+      ]
+     },
+     "google.workspace": {
+      "caught": 0,
+      "caught_specific": 0,
+      "total": 2,
+      "incidents_caught": 0,
+      "incidents": 6,
+      "missed": [
+       "workspace_offboarded_login",
+       "workspace_suspicious_login"
+      ],
+      "caught_by_generic_rule_only": []
+     },
+     "okta.system_log": {
+      "caught": 3,
+      "caught_specific": 3,
+      "total": 4,
+      "incidents_caught": 9,
+      "incidents": 12,
+      "missed": [
+       "okta_user_deactivated"
+      ],
+      "caught_by_generic_rule_only": []
+     },
+     "okta.system_log+aws.cloudtrail": {
+      "caught": 1,
+      "caught_specific": 1,
+      "total": 2,
+      "incidents_caught": 3,
+      "incidents": 6,
+      "missed": [
+       "story_offboarded_still_active"
+      ],
+      "caught_by_generic_rule_only": []
+     }
+    },
+    "missed": [
+     "clickops_managed_resource",
+     "github_oauth_app_created",
+     "iam_privilege_escalation",
+     "offboarded_user_active",
+     "okta_user_deactivated",
+     "story_offboarded_still_active",
+     "workspace_offboarded_login",
+     "workspace_suspicious_login"
+    ],
+    "rules": [
+     {
+      "rule": "First Time Seen AWS Secret Value Accessed in Secrets Manager",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 48,
+      "tp": 0,
+      "baseline_fp": 48,
+      "benign": 0
+     },
+     {
+      "rule": "GCP Firewall Rule Modification",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 19,
+      "tp": 0,
+      "baseline_fp": 18,
+      "benign": 1
+     },
+     {
+      "rule": "AWS Systems Manager SecureString Parameter Request with Decryption Flag",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 11,
+      "tp": 0,
+      "baseline_fp": 11,
+      "benign": 0
+     },
+     {
+      "rule": "GCP Storage Bucket Configuration Modification",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 14,
+      "tp": 0,
+      "baseline_fp": 10,
+      "benign": 4
+     },
+     {
+      "rule": "GitHub Protected Branch Settings Changed",
+      "precision": 0.38,
+      "level": "medium",
+      "alerts": 8,
+      "tp": 3,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "AWS CloudTrail Log Suspended",
+      "precision": 0.29,
+      "level": "medium",
+      "alerts": 7,
+      "tp": 2,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "AWS CloudTrail Log Deleted",
+      "precision": 0.17,
+      "level": "medium",
+      "alerts": 6,
+      "tp": 1,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "Administrator Role Assigned to an Okta User",
+      "precision": 0.67,
+      "level": "medium",
+      "alerts": 9,
+      "tp": 6,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "New Okta Authentication Behavior Detected",
+      "precision": 0.67,
+      "level": "medium",
+      "alerts": 9,
+      "tp": 6,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "GCP Logging Sink Deletion",
+      "precision": 0.5,
+      "level": "medium",
+      "alerts": 6,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "GCP Storage Bucket Permissions Modification",
+      "precision": 0.33,
+      "level": "medium",
+      "alerts": 9,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 3
+     },
+     {
+      "rule": "GitHub Repository Deleted",
+      "precision": 0.5,
+      "level": "medium",
+      "alerts": 6,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Management Console Root Login",
+      "precision": 1.0,
+      "level": "medium",
+      "alerts": 3,
+      "tp": 3,
+      "baseline_fp": 0,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 Bucket Policy Added to Share with External Account",
+      "precision": 1.0,
+      "level": "medium",
+      "alerts": 3,
+      "tp": 3,
+      "baseline_fp": 0,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 Bucket Expiration Lifecycle Configuration Added",
+      "precision": 0.0,
+      "level": "low",
+      "alerts": 12,
+      "tp": 0,
+      "baseline_fp": 12,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 Security Group Configuration Change",
+      "precision": 0.0,
+      "level": "low",
+      "alerts": 70,
+      "tp": 0,
+      "baseline_fp": 9,
+      "benign": 61
+     },
+     {
+      "rule": "AWS CloudTrail Log Created",
+      "precision": 0.0,
+      "level": "low",
+      "alerts": 5,
+      "tp": 0,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "GCP Logging Sink Modification",
+      "precision": 0.0,
+      "level": "low",
+      "alerts": 5,
+      "tp": 0,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "Attempt to Reset MFA Factors for an Okta User Account",
+      "precision": 0.5,
+      "level": "low",
+      "alerts": 6,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "GCP Firewall Rule Creation",
+      "precision": 0.5,
+      "level": "low",
+      "alerts": 6,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "GCP Service Account Key Creation",
+      "precision": 0.5,
+      "level": "low",
+      "alerts": 6,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "MFA Deactivation with no Re-Activation for Okta User Account",
+      "precision": 0.5,
+      "level": "low",
+      "alerts": 6,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "GCP IAM Service Account Key Deletion",
+      "precision": 0.0,
+      "level": "low",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS STS Role Assumption by User",
+      "precision": 0.25,
+      "level": "low",
+      "alerts": 4,
+      "tp": 1,
+      "baseline_fp": 0,
+      "benign": 3
+     },
+     {
+      "rule": "AWS STS GetSessionToken Abuse",
+      "precision": 0.0,
+      "level": "low",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 0,
+      "benign": 3
+     },
+     {
+      "rule": "First Occurrence of STS GetFederationToken Request by User",
+      "precision": 0.0,
+      "level": "low",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 0,
+      "benign": 1
+     }
+    ]
+   }
+  }
+ }
+}

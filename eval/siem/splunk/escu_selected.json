@@ -1,0 +1,3335 @@
+{
+ "escu_version": "6.11.1",
+ "rule": "see the module docstring of select_escu.py",
+ "detections": [
+  {
+   "name": "ESCU - AWS AMI Attribute Modification for Exfiltration - Rule",
+   "title": "AWS AMI Attribute Modification for Exfiltration",
+   "id": "f2132d74-cf81-4c5e-8799-ab069e67dc9f",
+   "version": "11",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail ModifyImageAttribute"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Anomalous Secrets Manager Batch Retrieval - Rule",
+   "title": "AWS Anomalous Secrets Manager Batch Retrieval",
+   "id": "93646bda-291b-4a59-a926-19f08e26f7cd",
+   "version": "1",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "low",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Bedrock Delete GuardRails - Rule",
+   "title": "AWS Bedrock Delete GuardRails",
+   "id": "7a5e3d62-f743-11ee-9f6e-acde48001122",
+   "version": "7",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail DeleteGuardrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Bedrock Delete Knowledge Base - Rule",
+   "title": "AWS Bedrock Delete Knowledge Base",
+   "id": "8b4e3d62-f743-11ee-9f6e-acde48001123",
+   "version": "6",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail DeleteKnowledgeBase"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Bedrock Delete Model Invocation Logging Configuration - Rule",
+   "title": "AWS Bedrock Delete Model Invocation Logging Configuration",
+   "id": "9c5e3d62-f743-11ee-9f6e-acde48001124",
+   "version": "7",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail DeleteModelInvocationLoggingConfiguration"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Bedrock High Number List Foundation Model Failures - Rule",
+   "title": "AWS Bedrock High Number List Foundation Model Failures",
+   "id": "e84b3c74-f742-11ee-9f6e-acde48001122",
+   "version": "6",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Bedrock Invoke Model Access Denied - Rule",
+   "title": "AWS Bedrock Invoke Model Access Denied",
+   "id": "c53a8e62-f741-11ee-9f6e-acde48001122",
+   "version": "6",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Concurrent Sessions From Different Ips - Rule",
+   "title": "AWS Concurrent Sessions From Different Ips",
+   "id": "51c04fdb-2746-465a-b86e-b413a09c9085",
+   "version": "12",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail DescribeEventAggregates"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Console Login Failed During MFA Challenge - Rule",
+   "title": "AWS Console Login Failed During MFA Challenge",
+   "id": "55349868-5583-466f-98ab-d3beb321961e",
+   "version": "11",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail ConsoleLogin"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Create Policy Version to allow all resources - Rule",
+   "title": "AWS Create Policy Version to allow all resources",
+   "id": "2a9b80d3-6340-4345-b5ad-212bf3d0dac4",
+   "version": "14",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail CreatePolicyVersion"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS CreateAccessKey - Rule",
+   "title": "AWS CreateAccessKey",
+   "id": "2a9b80d3-6340-4345-11ad-212bf3d0d111",
+   "version": "12",
+   "type": "Hunting",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail CreateAccessKey"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS CreateLoginProfile - Rule",
+   "title": "AWS CreateLoginProfile",
+   "id": "2a9b80d3-6340-4345-11ad-212bf444d111",
+   "version": "12",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail ConsoleLogin AND AWS CloudTrail CreateLoginProfile"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Credential Access Failed Login - Rule",
+   "title": "AWS Credential Access Failed Login",
+   "id": "a19b354d-0d7f-47f3-8ea6-1a7c36434968",
+   "version": "11",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail ConsoleLogin"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Credential Access GetPasswordData - Rule",
+   "title": "AWS Credential Access GetPasswordData",
+   "id": "4d347c4a-306e-41db-8d10-b46baf71b3e2",
+   "version": "11",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail GetPasswordData"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Credential Access RDS Password reset - Rule",
+   "title": "AWS Credential Access RDS Password reset",
+   "id": "6153c5ea-ed30-4878-81e6-21ecdb198189",
+   "version": "13",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail ModifyDBInstance"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Defense Evasion Delete CloudWatch Log Group - Rule",
+   "title": "AWS Defense Evasion Delete CloudWatch Log Group",
+   "id": "d308b0f1-edb7-4a62-a614-af321160710f",
+   "version": "12",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail DeleteLogGroup"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Defense Evasion Delete Cloudtrail - Rule",
+   "title": "AWS Defense Evasion Delete Cloudtrail",
+   "id": "82092925-9ca1-4e06-98b8-85a2d3889552",
+   "version": "12",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail DeleteTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Defense Evasion Impair Security Services - Rule",
+   "title": "AWS Defense Evasion Impair Security Services",
+   "id": "b28c4957-96a6-47e0-a965-6c767aac1458",
+   "version": "14",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail DeleteAlarms",
+    "AWS CloudTrail DeleteDetector",
+    "AWS CloudTrail DeleteIPSet",
+    "AWS CloudTrail DeleteLogStream",
+    "AWS CloudTrail DeleteLoggingConfiguration",
+    "AWS CloudTrail DeleteRule",
+    "AWS CloudTrail DeleteRuleGroup",
+    "AWS CloudTrail DeleteWebACL"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Defense Evasion PutBucketLifecycle - Rule",
+   "title": "AWS Defense Evasion PutBucketLifecycle",
+   "id": "ce1c0e2b-9303-4903-818b-0d9002fc6ea4",
+   "version": "10",
+   "type": "Hunting",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail PutBucketLifecycle"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Defense Evasion Stop Logging Cloudtrail - Rule",
+   "title": "AWS Defense Evasion Stop Logging Cloudtrail",
+   "id": "8a2f3ca2-4eb5-4389-a549-14063882e537",
+   "version": "12",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail StopLogging"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Defense Evasion Update Cloudtrail - Rule",
+   "title": "AWS Defense Evasion Update Cloudtrail",
+   "id": "7c921d28-ef48-4f1b-85b3-0af8af7697db",
+   "version": "12",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail UpdateTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Detect Users creating keys with encrypt policy without MFA - Rule",
+   "title": "AWS Detect Users creating keys with encrypt policy without MFA",
+   "id": "c79c164f-4b21-4847-98f9-cf6a9f49179e",
+   "version": "11",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail CreateKey",
+    "AWS CloudTrail PutKeyPolicy"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Detect Users with KMS keys performing encryption S3 - Rule",
+   "title": "AWS Detect Users with KMS keys performing encryption S3",
+   "id": "884a5f59-eec7-4f4a-948b-dbde18225fdc",
+   "version": "11",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Disable Bucket Versioning - Rule",
+   "title": "AWS Disable Bucket Versioning",
+   "id": "657902a9-987d-4879-a1b2-e7a65512824b",
+   "version": "10",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail PutBucketVersioning"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS EC2 Multiple SSH Public Keys Uploaded by a Single Identity - Rule",
+   "title": "AWS EC2 Multiple SSH Public Keys Uploaded by a Single Identity",
+   "id": "62afb4a9-d9d0-464a-9326-aacf61c5a9f2",
+   "version": "1",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS EC2 Snapshot Shared Externally - Rule",
+   "title": "AWS EC2 Snapshot Shared Externally",
+   "id": "2a9b80d3-6340-4345-b5ad-290bf3d222c4",
+   "version": "12",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail ModifySnapshotAttribute"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS EC2 Startup Script Modified on Stopped Instance - Rule",
+   "title": "AWS EC2 Startup Script Modified on Stopped Instance",
+   "id": "84578867-02bf-475e-9815-6e8e0d798253",
+   "version": "1",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS ECR Container Scanning Findings High - Rule",
+   "title": "AWS ECR Container Scanning Findings High",
+   "id": "30a0e9f8-f1dd-4f9d-8fc2-c622461d781c",
+   "version": "13",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail DescribeImageScanFindings"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS ECR Container Scanning Findings Low Informational Unknown - Rule",
+   "title": "AWS ECR Container Scanning Findings Low Informational Unknown",
+   "id": "cbc95e44-7c22-443f-88fd-0424478f5589",
+   "version": "13",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail DescribeImageScanFindings"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS ECR Container Scanning Findings Medium - Rule",
+   "title": "AWS ECR Container Scanning Findings Medium",
+   "id": "0b80e2c8-c746-4ddb-89eb-9efd892220cf",
+   "version": "13",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail DescribeImageScanFindings"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS ECR Container Upload Outside Business Hours - Rule",
+   "title": "AWS ECR Container Upload Outside Business Hours",
+   "id": "d4c4d4eb-3994-41ca-a25e-a82d64e125bb",
+   "version": "12",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail PutImage"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS ECR Container Upload Unknown User - Rule",
+   "title": "AWS ECR Container Upload Unknown User",
+   "id": "300688e4-365c-4486-a065-7c884462b31d",
+   "version": "12",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail PutImage"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Excessive Security Scanning - Rule",
+   "title": "AWS Excessive Security Scanning",
+   "id": "1fdd164a-def8-4762-83a9-9ffe24e74d5a",
+   "version": "10",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Exfiltration via Anomalous GetObject API Activity - Rule",
+   "title": "AWS Exfiltration via Anomalous GetObject API Activity",
+   "id": "e4384bbf-5835-4831-8d85-694de6ad2cc6",
+   "version": "10",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail GetObject"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Exfiltration via Batch Service - Rule",
+   "title": "AWS Exfiltration via Batch Service",
+   "id": "04455dd3-ced7-480f-b8e6-5469b99e98e2",
+   "version": "10",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail JobCreated"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Exfiltration via Bucket Replication - Rule",
+   "title": "AWS Exfiltration via Bucket Replication",
+   "id": "eeb432d6-2212-43b6-9e89-fcd753f7da4c",
+   "version": "10",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail PutBucketReplication"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Exfiltration via DataSync Task - Rule",
+   "title": "AWS Exfiltration via DataSync Task",
+   "id": "05c4b09f-ea28-4c7c-a7aa-a246f665c8a2",
+   "version": "11",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail CreateTask"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Exfiltration via EC2 Snapshot - Rule",
+   "title": "AWS Exfiltration via EC2 Snapshot",
+   "id": "ac90b339-13fc-4f29-a18c-4abbba1f2171",
+   "version": "10",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail CreateSnapshot",
+    "AWS CloudTrail DeleteSnapshot",
+    "AWS CloudTrail DescribeSnapshotAttribute",
+    "AWS CloudTrail ModifySnapshotAttribute"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS High Number Of Failed Authentications For User - Rule",
+   "title": "AWS High Number Of Failed Authentications For User",
+   "id": "e3236f49-daf3-4b70-b808-9290912ac64d",
+   "version": "10",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail ConsoleLogin"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS High Number Of Failed Authentications From Ip - Rule",
+   "title": "AWS High Number Of Failed Authentications From Ip",
+   "id": "f75b7f1a-b8eb-4975-a214-ff3e0a944757",
+   "version": "11",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail ConsoleLogin"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS IAM AccessDenied Discovery Events - Rule",
+   "title": "AWS IAM AccessDenied Discovery Events",
+   "id": "3e1f1568-9633-11eb-a69c-acde48001122",
+   "version": "11",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS IAM Assume Role Policy Brute Force - Rule",
+   "title": "AWS IAM Assume Role Policy Brute Force",
+   "id": "f19e09b0-9308-11eb-b7ec-acde48001122",
+   "version": "10",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS IAM Delete Policy - Rule",
+   "title": "AWS IAM Delete Policy",
+   "id": "ec3a9362-92fe-11eb-99d0-acde48001122",
+   "version": "8",
+   "type": "Hunting",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail DeletePolicy"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS IAM Failure Group Deletion - Rule",
+   "title": "AWS IAM Failure Group Deletion",
+   "id": "723b861a-92eb-11eb-93b8-acde48001122",
+   "version": "12",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail DeleteGroup"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS IAM Role Created with External Trust - Rule",
+   "title": "AWS IAM Role Created with External Trust",
+   "id": "6b7f646b-5ddc-48c9-baa3-fd66ac202c18",
+   "version": "1",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS IAM Successful Group Deletion - Rule",
+   "title": "AWS IAM Successful Group Deletion",
+   "id": "e776d06c-9267-11eb-819b-acde48001122",
+   "version": "10",
+   "type": "Hunting",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail DeleteGroup"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Lambda UpdateFunctionCode - Rule",
+   "title": "AWS Lambda UpdateFunctionCode",
+   "id": "211b80d3-6340-4345-11ad-212bf3d0d111",
+   "version": "9",
+   "type": "Hunting",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Multi-Factor Authentication Disabled - Rule",
+   "title": "AWS Multi-Factor Authentication Disabled",
+   "id": "374832b1-3603-420c-b456-b373e24d34c0",
+   "version": "12",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail DeactivateMFADevice",
+    "AWS CloudTrail DeleteVirtualMFADevice"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Multiple Failed MFA Requests For User - Rule",
+   "title": "AWS Multiple Failed MFA Requests For User",
+   "id": "1fece617-e614-4329-9e61-3ba228c0f353",
+   "version": "11",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail ConsoleLogin"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Multiple Users Failing To Authenticate From Ip - Rule",
+   "title": "AWS Multiple Users Failing To Authenticate From Ip",
+   "id": "71e1fb89-dd5f-4691-8523-575420de4630",
+   "version": "11",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail ConsoleLogin"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Network Access Control List Created with All Open Ports - Rule",
+   "title": "AWS Network Access Control List Created with All Open Ports",
+   "id": "ada0f478-84a8-4641-a3f1-d82362d6bd75",
+   "version": "13",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail CreateNetworkAclEntry",
+    "AWS CloudTrail ReplaceNetworkAclEntry"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Network Access Control List Deleted - Rule",
+   "title": "AWS Network Access Control List Deleted",
+   "id": "ada0f478-84a8-4641-a3f1-d82362d6fd75",
+   "version": "13",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail DeleteNetworkAclEntry"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS New MFA Method Registered For User - Rule",
+   "title": "AWS New MFA Method Registered For User",
+   "id": "4e3c26f2-4fb9-4bd7-ab46-1b76ffa2a23b",
+   "version": "12",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail CreateVirtualMFADevice"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Password Policy Changes - Rule",
+   "title": "AWS Password Policy Changes",
+   "id": "aee4a575-7064-4e60-b511-246f9baf9895",
+   "version": "8",
+   "type": "Hunting",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail DeleteAccountPasswordPolicy",
+    "AWS CloudTrail GetAccountPasswordPolicy",
+    "AWS CloudTrail UpdateAccountPasswordPolicy"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Repeated CloudWatch Logs Read Operations - Rule",
+   "title": "AWS Repeated CloudWatch Logs Read Operations",
+   "id": "3f0ba9e1-c6cf-4317-a6bc-c4bcab2b5a06",
+   "version": "1",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS SAML Update identity provider - Rule",
+   "title": "AWS SAML Update identity provider",
+   "id": "2f0604c6-6030-11eb-ae93-0242ac130002",
+   "version": "12",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail UpdateSAMLProvider"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS SetDefaultPolicyVersion - Rule",
+   "title": "AWS SetDefaultPolicyVersion",
+   "id": "2a9b80d3-6340-4345-11ad-212bf3d0dac4",
+   "version": "11",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail SetDefaultPolicyVersion"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Successful Console Authentication From Multiple IPs - Rule",
+   "title": "AWS Successful Console Authentication From Multiple IPs",
+   "id": "395e50e1-2b87-4fa3-8632-0dfbdcbcd2cb",
+   "version": "12",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail ConsoleLogin"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Successful Single-Factor Authentication - Rule",
+   "title": "AWS Successful Single-Factor Authentication",
+   "id": "a520b1fe-cc9e-4f56-b762-18354594c52f",
+   "version": "11",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail ConsoleLogin"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS Unusual Number of Failed Authentications From Ip - Rule",
+   "title": "AWS Unusual Number of Failed Authentications From Ip",
+   "id": "0b5c9c2b-e2cb-4831-b4f1-af125ceb1386",
+   "version": "15",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail ConsoleLogin"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - AWS UpdateLoginProfile - Rule",
+   "title": "AWS UpdateLoginProfile",
+   "id": "2a9b80d3-6a40-4115-11ad-212bf3d0d111",
+   "version": "14",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail UpdateLoginProfile"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Cloud API Calls From Previously Unseen User Roles - Rule",
+   "title": "Cloud API Calls From Previously Unseen User Roles",
+   "id": "2181ad1f-1e73-4d0c-9780-e8880482a08f",
+   "version": "12",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [
+    "previously_seen_cloud_api_calls_per_user_role"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Cloud Compute Instance Created By Previously Unseen User - Rule",
+   "title": "Cloud Compute Instance Created By Previously Unseen User",
+   "id": "37a0ec8d-827e-4d6d-8025-cedf31f3a149",
+   "version": "13",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [
+    "previously_seen_cloud_compute_creations_by_user"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Cloud Compute Instance Created In Previously Unused Region - Rule",
+   "title": "Cloud Compute Instance Created In Previously Unused Region",
+   "id": "fa4089e2-50e3-40f7-8469-d2cc1564ca59",
+   "version": "11",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [
+    "previously_seen_cloud_regions"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Cloud Compute Instance Created With Previously Unseen Image - Rule",
+   "title": "Cloud Compute Instance Created With Previously Unseen Image",
+   "id": "bc24922d-987c-4645-b288-f8c73ec194c4",
+   "version": "11",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [
+    "previously_seen_cloud_compute_images"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Cloud Compute Instance Created With Previously Unseen Instance Type - Rule",
+   "title": "Cloud Compute Instance Created With Previously Unseen Instance Type",
+   "id": "c6ddbf53-9715-49f3-bb4c-fb2e8a309cda",
+   "version": "12",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [
+    "previously_seen_cloud_compute_instance_types"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Cloud Instance Modified By Previously Unseen User - Rule",
+   "title": "Cloud Instance Modified By Previously Unseen User",
+   "id": "7fb15084-b14e-405a-bd61-a6de15a40722",
+   "version": "13",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [
+    "previously_seen_cloud_instance_modifications_by_user"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Cloud Provisioning Activity From Previously Unseen City - Rule",
+   "title": "Cloud Provisioning Activity From Previously Unseen City",
+   "id": "e7ecc5e0-88df-48b9-91af-51104c68f02f",
+   "version": "10",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [
+    "previously_seen_cloud_provisioning_activity_sources"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Cloud Provisioning Activity From Previously Unseen Country - Rule",
+   "title": "Cloud Provisioning Activity From Previously Unseen Country",
+   "id": "94994255-3acf-4213-9b3f-0494df03bb31",
+   "version": "10",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [
+    "previously_seen_cloud_provisioning_activity_sources"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Cloud Provisioning Activity From Previously Unseen IP Address - Rule",
+   "title": "Cloud Provisioning Activity From Previously Unseen IP Address",
+   "id": "f86a8ec9-b042-45eb-92f4-e9ed1d781078",
+   "version": "10",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [
+    "previously_seen_cloud_provisioning_activity_sources"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Cloud Provisioning Activity From Previously Unseen Region - Rule",
+   "title": "Cloud Provisioning Activity From Previously Unseen Region",
+   "id": "5aba1860-9617-4af9-b19d-aecac16fe4f2",
+   "version": "10",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [
+    "previously_seen_cloud_provisioning_activity_sources"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Cloud Security Groups Modifications by User - Rule",
+   "title": "Cloud Security Groups Modifications by User",
+   "id": "cfe7cca7-2746-4bdf-b712-b01ed819b9de",
+   "version": "9",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Detect AWS Console Login by New User - Rule",
+   "title": "Detect AWS Console Login by New User",
+   "id": "bc91a8cd-35e7-4bb2-6140-e756cc46fd71",
+   "version": "11",
+   "type": "Hunting",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Authentication"
+   ],
+   "lookups": [
+    "previously_seen_users_console_logins"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Detect AWS Console Login by User from New City - Rule",
+   "title": "Detect AWS Console Login by User from New City",
+   "id": "121b0b11-f8ac-4ed6-a132-3800ca4fc07a",
+   "version": "9",
+   "type": "Hunting",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Authentication"
+   ],
+   "lookups": [
+    "previously_seen_users_console_logins"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Detect AWS Console Login by User from New Country - Rule",
+   "title": "Detect AWS Console Login by User from New Country",
+   "id": "67bd3def-c41c-4bf6-837b-ae196b4257c6",
+   "version": "9",
+   "type": "Hunting",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Authentication"
+   ],
+   "lookups": [
+    "previously_seen_users_console_logins"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Detect AWS Console Login by User from New Region - Rule",
+   "title": "Detect AWS Console Login by User from New Region",
+   "id": "9f31aa8e-e37c-46bc-bce1-8b3be646d026",
+   "version": "9",
+   "type": "Hunting",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Authentication"
+   ],
+   "lookups": [
+    "previously_seen_users_console_logins"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Detect New Open GCP Storage Buckets - Rule",
+   "title": "Detect New Open GCP Storage Buckets",
+   "id": "f6ea3466-d6bb-11ea-87d0-0242ac130003",
+   "version": "8",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [],
+   "data_source_macros": [
+    "google_gcp_pubsub_message"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Detect New Open S3 Buckets over AWS CLI - Rule",
+   "title": "Detect New Open S3 Buckets over AWS CLI",
+   "id": "39c61d09-8b30-4154-922b-2d0a694ecc22",
+   "version": "11",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Detect New Open S3 buckets - Rule",
+   "title": "Detect New Open S3 buckets",
+   "id": "2a9b80d3-6340-4345-b5ad-290bf3d0dac4",
+   "version": "11",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Detect Spike in S3 Bucket deletion - Rule",
+   "title": "Detect Spike in S3 Bucket deletion",
+   "id": "e733a326-59d2-446d-b8db-14a17151aa68",
+   "version": "8",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "datamodels": [],
+   "lookups": [
+    "s3_deletion_baseline"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GCP Authentication Failed During MFA Challenge - Rule",
+   "title": "GCP Authentication Failed During MFA Challenge",
+   "id": "345f7e1d-a3fe-4158-abd8-e630f9878323",
+   "version": "13",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "Google Workspace login_failure"
+   ],
+   "data_source_macros": [
+    "gws_login_mfa_methods",
+    "gws_reports_login"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GCP Detect gcploit framework - Rule",
+   "title": "GCP Detect gcploit framework",
+   "id": "a1c5a85e-a162-410c-a5d9-99ff639e5a52",
+   "version": "8",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [],
+   "data_source_macros": [
+    "google_gcp_pubsub_message"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GCP Multi-Factor Authentication Disabled - Rule",
+   "title": "GCP Multi-Factor Authentication Disabled",
+   "id": "b9bc5513-6fc1-4821-85a3-e1d81e451c83",
+   "version": "13",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "Google Workspace"
+   ],
+   "data_source_macros": [
+    "gws_reports_admin"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GCP Multiple Failed MFA Requests For User - Rule",
+   "title": "GCP Multiple Failed MFA Requests For User",
+   "id": "cbb3cb84-c06f-4393-adcc-5cb6195621f1",
+   "version": "12",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "Google Workspace"
+   ],
+   "data_source_macros": [
+    "gws_login_mfa_methods",
+    "gws_reports_login"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GCP Multiple Users Failing To Authenticate From Ip - Rule",
+   "title": "GCP Multiple Users Failing To Authenticate From Ip",
+   "id": "da20828e-d6fb-4ee5-afb7-d0ac200923d5",
+   "version": "11",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "Google Workspace"
+   ],
+   "data_source_macros": [
+    "gws_reports_login"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GCP Successful Single-Factor Authentication - Rule",
+   "title": "GCP Successful Single-Factor Authentication",
+   "id": "40e17d88-87da-414e-b253-8dc1e4f9555b",
+   "version": "13",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "Google Workspace"
+   ],
+   "data_source_macros": [
+    "gws_login_mfa_methods",
+    "gws_reports_login"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GCP Unusual Number of Failed Authentications From Ip - Rule",
+   "title": "GCP Unusual Number of Failed Authentications From Ip",
+   "id": "bd8097ed-958a-4873-87d9-44f2b4d85705",
+   "version": "11",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "Google Workspace"
+   ],
+   "data_source_macros": [
+    "gws_reports_login"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Geographic Improbable Location - Rule",
+   "title": "Geographic Improbable Location",
+   "id": "64f91df1-49ec-46aa-81bd-2282d3cea765",
+   "version": "4",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [
+    "okta"
+   ],
+   "datamodels": [
+    "Authentication"
+   ],
+   "lookups": [
+    "asn_lookup_by_cidr",
+    "identity_lookup_expanded",
+    "known_devices_public_ip_filter.csv"
+   ],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Enterprise Delete Branch Ruleset - Rule",
+   "title": "GitHub Enterprise Delete Branch Ruleset",
+   "id": "6169ea23-3719-439f-957a-0ea5174b70e2",
+   "version": "9",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Enterprise Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_enterprise"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Enterprise Disable 2FA Requirement - Rule",
+   "title": "GitHub Enterprise Disable 2FA Requirement",
+   "id": "5a773226-ebd7-480c-a819-fccacfeddcd9",
+   "version": "8",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Enterprise Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_enterprise"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Enterprise Disable Audit Log Event Stream - Rule",
+   "title": "GitHub Enterprise Disable Audit Log Event Stream",
+   "id": "7bc111cc-7f1b-4be7-99fa-50cf8d2e7564",
+   "version": "9",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Enterprise Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_enterprise"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Enterprise Disable Classic Branch Protection Rule - Rule",
+   "title": "GitHub Enterprise Disable Classic Branch Protection Rule",
+   "id": "372176ba-450c-4abd-9b86-419bb44c1b76",
+   "version": "8",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Enterprise Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_enterprise"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Enterprise Disable Dependabot - Rule",
+   "title": "GitHub Enterprise Disable Dependabot",
+   "id": "787dd1c1-eb3a-4a31-8e8c-2ad24b214bc8",
+   "version": "8",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Enterprise Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_enterprise"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Enterprise Disable IP Allow List - Rule",
+   "title": "GitHub Enterprise Disable IP Allow List",
+   "id": "afed020e-edcd-4913-a675-cebedf81d4fb",
+   "version": "8",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Enterprise Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_enterprise"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Enterprise Modify Audit Log Event Stream - Rule",
+   "title": "GitHub Enterprise Modify Audit Log Event Stream",
+   "id": "99abf2e1-863c-4ec6-82f8-714391590a4c",
+   "version": "9",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Enterprise Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_enterprise"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Enterprise Pause Audit Log Event Stream - Rule",
+   "title": "GitHub Enterprise Pause Audit Log Event Stream",
+   "id": "21083dcb-276d-4ef9-8f7e-2113ca5e8094",
+   "version": "9",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Enterprise Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_enterprise"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Enterprise Register Self Hosted Runner - Rule",
+   "title": "GitHub Enterprise Register Self Hosted Runner",
+   "id": "b27685a2-8826-4123-ab78-2d9d0d419ed0",
+   "version": "9",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Enterprise Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_enterprise"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Enterprise Remove Organization - Rule",
+   "title": "GitHub Enterprise Remove Organization",
+   "id": "94cb89aa-aec1-4585-91b1-affcdacf357e",
+   "version": "7",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Enterprise Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_enterprise"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Enterprise Repository Archived - Rule",
+   "title": "GitHub Enterprise Repository Archived",
+   "id": "8367cb99-bae1-4748-ae3b-0927bb381424",
+   "version": "8",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Enterprise Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_enterprise"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Enterprise Repository Deleted - Rule",
+   "title": "GitHub Enterprise Repository Deleted",
+   "id": "f709e736-3e6c-492f-b865-bc7696cc24a7",
+   "version": "8",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Enterprise Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_enterprise"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Organizations Delete Branch Ruleset - Rule",
+   "title": "GitHub Organizations Delete Branch Ruleset",
+   "id": "8e454f64-4bd6-45e6-8a94-1b482593d721",
+   "version": "10",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Organizations Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_organizations"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Organizations Disable 2FA Requirement - Rule",
+   "title": "GitHub Organizations Disable 2FA Requirement",
+   "id": "3ed0d6ba-4791-4fa8-a1ef-403e438c7033",
+   "version": "9",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Organizations Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_organizations"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Organizations Disable Classic Branch Protection Rule - Rule",
+   "title": "GitHub Organizations Disable Classic Branch Protection Rule",
+   "id": "33cffee0-41ee-402e-a238-d37825f2d788",
+   "version": "9",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Organizations Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_organizations"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Organizations Disable Dependabot - Rule",
+   "title": "GitHub Organizations Disable Dependabot",
+   "id": "69078d8c-0de6-45de-bb00-14e78e042fd6",
+   "version": "9",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Organizations Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_organizations"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Organizations Repository Archived - Rule",
+   "title": "GitHub Organizations Repository Archived",
+   "id": "4f568a0e-896f-4d94-a2f7-fa6d82ab1f77",
+   "version": "9",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Organizations Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_organizations"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - GitHub Organizations Repository Deleted - Rule",
+   "title": "GitHub Organizations Repository Deleted",
+   "id": "9ff4ca95-fdae-4eea-9ffa-6d8e1c202a71",
+   "version": "9",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "GitHub Organizations Audit Logs"
+   ],
+   "data_source_macros": [
+    "github_organizations"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta Authentication Failed During MFA Challenge - Rule",
+   "title": "Okta Authentication Failed During MFA Challenge",
+   "id": "e2b99e7d-d956-411a-a120-2b14adfdde93",
+   "version": "11",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Authentication"
+   ],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta IDP Lifecycle Modifications - Rule",
+   "title": "Okta IDP Lifecycle Modifications",
+   "id": "e0be2c83-5526-4219-a14f-c3db2e763d15",
+   "version": "9",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [
+    "okta"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta MFA Exhaustion Hunt - Rule",
+   "title": "Okta MFA Exhaustion Hunt",
+   "id": "97e2fe57-3740-402c-988a-76b64ce04b8d",
+   "version": "9",
+   "type": "Hunting",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [
+    "okta"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta Mismatch Between Source and Response for Verify Push Request - Rule",
+   "title": "Okta Mismatch Between Source and Response for Verify Push Request",
+   "id": "8085b79b-9b85-4e67-ad63-351c9e9a5e9a",
+   "version": "11",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [
+    "okta"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta Multi-Factor Authentication Disabled - Rule",
+   "title": "Okta Multi-Factor Authentication Disabled",
+   "id": "7c0348ce-bdf9-45f6-8a57-c18b5976f00a",
+   "version": "13",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta Multiple Accounts Locked Out - Rule",
+   "title": "Okta Multiple Accounts Locked Out",
+   "id": "a511426e-184f-4de6-8711-cfd2af29d1e1",
+   "version": "10",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta Multiple Failed MFA Requests For User - Rule",
+   "title": "Okta Multiple Failed MFA Requests For User",
+   "id": "826dbaae-a1e6-4c8c-b384-d16898956e73",
+   "version": "12",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [
+    "okta"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta Multiple Failed Requests to Access Applications - Rule",
+   "title": "Okta Multiple Failed Requests to Access Applications",
+   "id": "1c21fed1-7000-4a2e-9105-5aaafa437247",
+   "version": "6",
+   "type": "Hunting",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [
+    "okta"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta Multiple Users Failing To Authenticate From Ip - Rule",
+   "title": "Okta Multiple Users Failing To Authenticate From Ip",
+   "id": "de365ffa-42f5-46b5-b43f-fa72290b8218",
+   "version": "11",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Authentication"
+   ],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta New API Token Created - Rule",
+   "title": "Okta New API Token Created",
+   "id": "c3d22720-35d3-4da4-bd0a-740d37192bd4",
+   "version": "14",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta New Device Enrolled on Account - Rule",
+   "title": "Okta New Device Enrolled on Account",
+   "id": "bb27cbce-d4de-432c-932f-2e206e9130fb",
+   "version": "14",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Change"
+   ],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta Non-Standard VPN Usage - Rule",
+   "title": "Okta Non-Standard VPN Usage",
+   "id": "58eb9f80-896c-42f8-86c6-27ab59026c9c",
+   "version": "4",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [
+    "okta"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta Phishing Detection with FastPass Origin Check - Rule",
+   "title": "Okta Phishing Detection with FastPass Origin Check",
+   "id": "f4ca0057-cbf3-44f8-82ea-4e330ee901d3",
+   "version": "9",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [
+    "okta"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta Successful Single Factor Authentication - Rule",
+   "title": "Okta Successful Single Factor Authentication",
+   "id": "98f6ad4f-4325-4096-9d69-45dc8e638e82",
+   "version": "11",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [
+    "okta"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta Suspicious Activity Reported - Rule",
+   "title": "Okta Suspicious Activity Reported",
+   "id": "bfc840f5-c9c6-454c-aa13-b46fd0bf1e79",
+   "version": "12",
+   "type": "TTP",
+   "deprecated": false,
+   "level": "medium",
+   "notable": true,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [
+    "okta"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta Suspicious Use of a Session Cookie - Rule",
+   "title": "Okta Suspicious Use of a Session Cookie",
+   "id": "71ad47d1-d6bd-4e0a-b35c-020ad9a6959e",
+   "version": "12",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [
+    "okta"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta ThreatInsight Threat Detected - Rule",
+   "title": "Okta ThreatInsight Threat Detected",
+   "id": "140504ae-5fe2-4d65-b2bc-a211813fbca6",
+   "version": "12",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [
+    "okta"
+   ],
+   "datamodels": [],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta Unauthorized Access to Application - Rule",
+   "title": "Okta Unauthorized Access to Application",
+   "id": "5f661629-9750-4cb9-897c-1f05d6db8727",
+   "version": "10",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Authentication"
+   ],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Okta User Logins from Multiple Cities - Rule",
+   "title": "Okta User Logins from Multiple Cities",
+   "id": "a3d1df37-c2a9-41d0-aa8f-59f82d6192a8",
+   "version": "9",
+   "type": "Anomaly",
+   "deprecated": false,
+   "level": "informational",
+   "notable": false,
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [],
+   "datamodels": [
+    "Authentication"
+   ],
+   "lookups": [],
+   "cron_schedule": "0 * * * *",
+   "earliest": "-70m@m",
+   "latest": "-10m@m"
+  }
+ ],
+ "support_searches": [
+  {
+   "name": "ESCU - Baseline of S3 Bucket deletion activity by ARN",
+   "title": "Baseline of S3 Bucket deletion activity by ARN",
+   "writes": [
+    "s3_deletion_baseline"
+   ],
+   "datamodels": [],
+   "data_source_macros": [
+    "cloudtrail"
+   ],
+   "cron_schedule": "10 0 * * *",
+   "earliest": "-1450m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Previously Seen Cloud API Calls Per User Role - Initial",
+   "title": "Previously Seen Cloud API Calls Per User Role - Initial",
+   "writes": [
+    "previously_seen_cloud_api_calls_per_user_role"
+   ],
+   "datamodels": [
+    "Change"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "0 2 * * 0",
+   "earliest": "-90d@d",
+   "latest": "-1d@d"
+  },
+  {
+   "name": "ESCU - Previously Seen Cloud API Calls Per User Role - Update",
+   "title": "Previously Seen Cloud API Calls Per User Role - Update",
+   "writes": [
+    "previously_seen_cloud_api_calls_per_user_role"
+   ],
+   "datamodels": [
+    "Change"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "10 0 * * *",
+   "earliest": "-1450m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Previously Seen Cloud Compute Creations By User - Initial",
+   "title": "Previously Seen Cloud Compute Creations By User - Initial",
+   "writes": [
+    "previously_seen_cloud_compute_creations_by_user"
+   ],
+   "datamodels": [
+    "Change"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "0 2 * * 0",
+   "earliest": "-90d@d",
+   "latest": "-1d@d"
+  },
+  {
+   "name": "ESCU - Previously Seen Cloud Compute Creations By User - Update",
+   "title": "Previously Seen Cloud Compute Creations By User - Update",
+   "writes": [
+    "previously_seen_cloud_compute_creations_by_user"
+   ],
+   "datamodels": [
+    "Change"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "10 0 * * *",
+   "earliest": "-1450m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Previously Seen Cloud Compute Images - Initial",
+   "title": "Previously Seen Cloud Compute Images - Initial",
+   "writes": [
+    "previously_seen_cloud_compute_images"
+   ],
+   "datamodels": [
+    "Change"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "0 2 * * 0",
+   "earliest": "-90d@d",
+   "latest": "-1d@d"
+  },
+  {
+   "name": "ESCU - Previously Seen Cloud Compute Images - Update",
+   "title": "Previously Seen Cloud Compute Images - Update",
+   "writes": [
+    "previously_seen_cloud_compute_images"
+   ],
+   "datamodels": [
+    "Change"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "10 0 * * *",
+   "earliest": "-1450m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Previously Seen Cloud Compute Instance Types - Initial",
+   "title": "Previously Seen Cloud Compute Instance Types - Initial",
+   "writes": [
+    "previously_seen_cloud_compute_instance_types"
+   ],
+   "datamodels": [
+    "Change"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "0 2 * * 0",
+   "earliest": "-90d@d",
+   "latest": "-1d@d"
+  },
+  {
+   "name": "ESCU - Previously Seen Cloud Compute Instance Types - Update",
+   "title": "Previously Seen Cloud Compute Instance Types - Update",
+   "writes": [
+    "previously_seen_cloud_compute_instance_types"
+   ],
+   "datamodels": [
+    "Change"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "10 0 * * *",
+   "earliest": "-1450m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Previously Seen Cloud Instance Modifications By User - Initial",
+   "title": "Previously Seen Cloud Instance Modifications By User - Initial",
+   "writes": [
+    "previously_seen_cloud_instance_modifications_by_user"
+   ],
+   "datamodels": [
+    "Change"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "0 2 * * 0",
+   "earliest": "-90d@d",
+   "latest": "-1d@d"
+  },
+  {
+   "name": "ESCU - Previously Seen Cloud Instance Modifications By User - Update",
+   "title": "Previously Seen Cloud Instance Modifications By User - Update",
+   "writes": [
+    "previously_seen_cloud_instance_modifications_by_user"
+   ],
+   "datamodels": [
+    "Change"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "10 0 * * *",
+   "earliest": "-1450m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Previously Seen Cloud Provisioning Activity Sources - Initial",
+   "title": "Previously Seen Cloud Provisioning Activity Sources - Initial",
+   "writes": [
+    "previously_seen_cloud_provisioning_activity_sources"
+   ],
+   "datamodels": [
+    "Change"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "0 2 * * 0",
+   "earliest": "-90d@d",
+   "latest": "-1d@d"
+  },
+  {
+   "name": "ESCU - Previously Seen Cloud Provisioning Activity Sources - Update",
+   "title": "Previously Seen Cloud Provisioning Activity Sources - Update",
+   "writes": [
+    "previously_seen_cloud_provisioning_activity_sources"
+   ],
+   "datamodels": [
+    "Change"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "10 0 * * *",
+   "earliest": "-1450m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Previously Seen Cloud Regions - Initial",
+   "title": "Previously Seen Cloud Regions - Initial",
+   "writes": [
+    "previously_seen_cloud_regions"
+   ],
+   "datamodels": [
+    "Change"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "0 2 * * 0",
+   "earliest": "-90d@d",
+   "latest": "-1d@d"
+  },
+  {
+   "name": "ESCU - Previously Seen Cloud Regions - Update",
+   "title": "Previously Seen Cloud Regions - Update",
+   "writes": [
+    "previously_seen_cloud_regions"
+   ],
+   "datamodels": [
+    "Change"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "10 0 * * *",
+   "earliest": "-1450m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Previously Seen Users In CloudTrail - Update",
+   "title": "Previously Seen Users In CloudTrail - Update",
+   "writes": [
+    "previously_seen_users_console_logins"
+   ],
+   "datamodels": [
+    "Authentication"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "10 0 * * *",
+   "earliest": "-1450m@m",
+   "latest": "-10m@m"
+  },
+  {
+   "name": "ESCU - Previously Seen Users in CloudTrail - Initial",
+   "title": "Previously Seen Users in CloudTrail - Initial",
+   "writes": [
+    "previously_seen_users_console_logins"
+   ],
+   "datamodels": [
+    "Authentication"
+   ],
+   "data_source_macros": [],
+   "cron_schedule": "0 2 * * 0",
+   "earliest": "-90d@d",
+   "latest": "-1d@d"
+  }
+ ],
+ "excluded": [
+  {
+   "name": "ESCU - ASL AWS Concurrent Sessions From Different Ips - Rule",
+   "type": "Anomaly",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Create Access Key - Rule",
+   "type": "Hunting",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Create Policy Version to allow all resources - Rule",
+   "type": "TTP",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Credential Access GetPasswordData - Rule",
+   "type": "Anomaly",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Credential Access RDS Password reset - Rule",
+   "type": "TTP",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Defense Evasion Delete CloudWatch Log Group - Rule",
+   "type": "TTP",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Defense Evasion Delete Cloudtrail - Rule",
+   "type": "TTP",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Defense Evasion Impair Security Services - Rule",
+   "type": "Hunting",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Defense Evasion PutBucketLifecycle - Rule",
+   "type": "Hunting",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Defense Evasion Stop Logging Cloudtrail - Rule",
+   "type": "TTP",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Defense Evasion Update Cloudtrail - Rule",
+   "type": "TTP",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Detect Users creating keys with encrypt policy without MFA - Rule",
+   "type": "TTP",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Disable Bucket Versioning - Rule",
+   "type": "Anomaly",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS EC2 Snapshot Shared Externally - Rule",
+   "type": "TTP",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS ECR Container Upload Outside Business Hours - Rule",
+   "type": "Anomaly",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS ECR Container Upload Unknown User - Rule",
+   "type": "Anomaly",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS IAM AccessDenied Discovery Events - Rule",
+   "type": "Anomaly",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS IAM Assume Role Policy Brute Force - Rule",
+   "type": "TTP",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS IAM Delete Policy - Rule",
+   "type": "Hunting",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS IAM Failure Group Deletion - Rule",
+   "type": "Anomaly",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS IAM Successful Group Deletion - Rule",
+   "type": "Hunting",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Multi-Factor Authentication Disabled - Rule",
+   "type": "TTP",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Network Access Control List Created with All Open Ports - Rule",
+   "type": "TTP",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS Network Access Control List Deleted - Rule",
+   "type": "Anomaly",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS New MFA Method Registered For User - Rule",
+   "type": "TTP",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS SAML Update identity provider - Rule",
+   "type": "TTP",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - ASL AWS UpdateLoginProfile - Rule",
+   "type": "TTP",
+   "data_source": [
+    "ASL AWS CloudTrail"
+   ],
+   "data_source_macros": [
+    "amazon_security_lake"
+   ],
+   "reason": "reads Amazon Security Lake (OCSF) records; SimpleEvents generates native CloudTrail records, not OCSF"
+  },
+  {
+   "name": "ESCU - Detect GCP Storage access from a new IP - Rule",
+   "type": "Anomaly",
+   "data_source": [],
+   "data_source_macros": [
+    "google_gcp_pubsub_message"
+   ],
+   "reason": "parses Cloud Storage usage logs (CSV, `multikv`), a different log type from the Cloud Audit Logs SimpleEvents generates"
+  },
+  {
+   "name": "ESCU - GCP Kubernetes cluster pod scan detection - Rule",
+   "type": "Hunting",
+   "data_source": [],
+   "data_source_macros": [
+    "google_gcp_pubsub_message"
+   ],
+   "reason": "reads GKE audit logs (category=kube-audit), which SimpleEvents does not generate"
+  },
+  {
+   "name": "ESCU - GSuite Email Suspicious Attachment - Rule",
+   "type": "Anomaly",
+   "data_source": [
+    "G Suite Gmail"
+   ],
+   "data_source_macros": [
+    "gsuite_gmail"
+   ],
+   "reason": "reads Gmail logs exported to BigQuery, which SimpleEvents does not generate"
+  },
+  {
+   "name": "ESCU - Gdrive suspicious file sharing - Rule",
+   "type": "Hunting",
+   "data_source": [],
+   "data_source_macros": [
+    "gsuite_drive"
+   ],
+   "reason": "reads Workspace Drive activity; the night has Workspace login and admin activity only"
+  },
+  {
+   "name": "ESCU - Gsuite Drive Share In External Email - Rule",
+   "type": "Anomaly",
+   "data_source": [
+    "G Suite Drive"
+   ],
+   "data_source_macros": [
+    "gsuite_drive"
+   ],
+   "reason": "reads Workspace Drive activity; the night has Workspace login and admin activity only"
+  },
+  {
+   "name": "ESCU - Gsuite Email Suspicious Subject With Attachment - Rule",
+   "type": "Anomaly",
+   "data_source": [
+    "G Suite Gmail"
+   ],
+   "data_source_macros": [
+    "gsuite_gmail"
+   ],
+   "reason": "reads Gmail logs exported to BigQuery, which SimpleEvents does not generate"
+  },
+  {
+   "name": "ESCU - Gsuite Email With Known Abuse Web Service Link - Rule",
+   "type": "Anomaly",
+   "data_source": [
+    "G Suite Gmail"
+   ],
+   "data_source_macros": [
+    "gsuite_gmail"
+   ],
+   "reason": "reads Gmail logs exported to BigQuery, which SimpleEvents does not generate"
+  },
+  {
+   "name": "ESCU - Gsuite Outbound Email With Attachment To External Domain - Rule",
+   "type": "Hunting",
+   "data_source": [
+    "G Suite Gmail"
+   ],
+   "data_source_macros": [
+    "gsuite_gmail"
+   ],
+   "reason": "reads Gmail logs exported to BigQuery, which SimpleEvents does not generate"
+  },
+  {
+   "name": "ESCU - Gsuite Suspicious Shared File Name - Rule",
+   "type": "Anomaly",
+   "data_source": [
+    "G Suite Drive"
+   ],
+   "data_source_macros": [
+    "gsuite_drive"
+   ],
+   "reason": "reads Workspace Drive activity; the night has Workspace login and admin activity only"
+  },
+  {
+   "name": "ESCU - Gsuite suspicious calendar invite - Rule",
+   "type": "Hunting",
+   "data_source": [],
+   "data_source_macros": [
+    "gsuite_calendar"
+   ],
+   "reason": "reads Workspace Calendar activity; the night has Workspace login and admin activity only"
+  },
+  {
+   "name": "ESCU - Okta Risk Threshold Exceeded - Rule",
+   "type": "Correlation",
+   "data_source": [
+    "Okta"
+   ],
+   "data_source_macros": [],
+   "reason": "a risk correlation over the Risk data model, which only Splunk Enterprise Security (paid) fills"
+  }
+ ],
+ "datamodels": [
+  "Authentication",
+  "Change"
+ ]
+}

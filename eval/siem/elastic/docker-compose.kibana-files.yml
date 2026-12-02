@@ -1,0 +1,13 @@
+# Optional overlay, used by stack.sh when KIBANA_HOME_DIR is set: serve Kibana's node_modules and node runtime from
+# an extracted copy of the official Kibana tarball of the same pinned version, instead of from the image layers.
+# The files are the same release; this only helps on a host whose docker storage disk is too slow to load Kibana's
+# roughly 1.3 GB of JavaScript in reasonable time. stack.sh checks the version in the tarball's package.json.
+services:
+  kibana:
+    volumes:
+      - ${KIBANA_HOME_DIR:?}/node_modules:/usr/share/kibana/node_modules:ro
+      - ${KIBANA_HOME_DIR:?}/node:/usr/share/kibana/node:ro
+  kibana-worker:
+    volumes:
+      - ${KIBANA_HOME_DIR:?}/node_modules:/usr/share/kibana/node_modules:ro
+      - ${KIBANA_HOME_DIR:?}/node:/usr/share/kibana/node:ro

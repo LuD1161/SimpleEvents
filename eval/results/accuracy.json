@@ -22,6 +22,7 @@
     "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-federation_token-aws.events.jsonl --labels $WORK/ref-federation_token-aws.labels.jsonl --sources aws=1 --scenarios federation_token --per-scenario 20 -n 4000",
     "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-console_session_mfa-aws.events.jsonl --labels $WORK/ref-console_session_mfa-aws.labels.jsonl --sources aws=1 --scenarios console_session_mfa --per-scenario 20 -n 4000",
     "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-username_session-aws.events.jsonl --labels $WORK/ref-username_session-aws.labels.jsonl --sources aws=1 --scenarios username_session --per-scenario 20 -n 4000",
+    "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-break_glass_used-aws.events.jsonl --labels $WORK/ref-break_glass_used-aws.labels.jsonl --sources aws=1 --scenarios break_glass_used --per-scenario 20 -n 4000",
     "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-ambiguous_iam_user-aws.events.jsonl --labels $WORK/ref-ambiguous_iam_user-aws.labels.jsonl --sources aws=1 --scenarios ambiguous_iam_user --per-scenario 20 -n 4000",
     "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-gcp_ci_terraform_apply-gcp.events.jsonl --labels $WORK/ref-gcp_ci_terraform_apply-gcp.labels.jsonl --sources gcp=1 --scenarios gcp_ci_terraform_apply --per-scenario 20 -n 4000",
     "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/ref-gcs_bucket_made_public-gcp.events.jsonl --labels $WORK/ref-gcs_bucket_made_public-gcp.labels.jsonl --sources gcp=1 --scenarios gcs_bucket_made_public --per-scenario 20 -n 4000",
@@ -43,9 +44,9 @@
     "$WORK/simple-events generate -q -n 200 --scenarios none --poison 0.05 --end 2026-11-01T00:00:00Z -o -",
     "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/labels-all_sources_all_scenarios.events.jsonl --labels $WORK/labels-all_sources_all_scenarios.labels.jsonl --sources aws=1,gcp=1,github=1,okta=1,workspace=1 --scenarios all --per-scenario 3 -n 30000",
     "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/labels-with_poison.events.jsonl --labels $WORK/labels-with_poison.labels.jsonl --sources aws=1,gcp=1,github=1,okta=1,workspace=1 --scenarios all --per-scenario 3 -n 30000 --poison 0.01",
-    "$WORK/simple-events score --truth $WORK/fx.truth.jsonl --predictions $WORK/fx.perfect.jsonl --json",
-    "$WORK/simple-events score --truth $WORK/fx.truth.jsonl --predictions $WORK/fx.half.jsonl --json",
-    "$WORK/simple-events score --truth $WORK/fx.truth.jsonl --predictions $WORK/fx.empty.jsonl --json --allow-empty-predictions",
+    "$WORK/simple-events score --truth $WORK/fx.truth.jsonl --predictions $WORK/fx.perfect.jsonl --json --match event",
+    "$WORK/simple-events score --truth $WORK/fx.truth.jsonl --predictions $WORK/fx.half.jsonl --json --match event",
+    "$WORK/simple-events score --truth $WORK/fx.truth.jsonl --predictions $WORK/fx.empty.jsonl --json --allow-empty-predictions --match event",
     "$WORK/simple-events generate -q --end 2026-11-01T00:00:00Z --seed 1 -o $WORK/score-large.events.jsonl --labels $WORK/score-large.labels.jsonl --sources aws=1,gcp=1,github=1,okta=1,workspace=1 --scenarios all -n 30000",
     "$WORK/simple-events score --truth $WORK/large.labels.jsonl --predictions $WORK/generated_perfect.pred.jsonl --json",
     "$WORK/simple-events score --truth $WORK/large.labels.jsonl --predictions $WORK/generated_empty.pred.jsonl --json --allow-empty-predictions"
@@ -53,14 +54,14 @@
   "failures": null,
   "labels": {
     "all_sources_all_scenarios": {
-      "baseline_events": 29711,
-      "events": 30033,
+      "baseline_events": 29705,
+      "events": 30035,
       "incidents_per_scenario": 3,
-      "labels": 30033,
+      "labels": 30035,
       "poison_events": 0,
       "samples": [],
-      "scenario_events": 322,
-      "scenarios_covered": 34,
+      "scenario_events": 330,
+      "scenarios_covered": 35,
       "scenarios_without_technique_id": [
         "ambiguous_iam_user",
         "change_burst",
@@ -82,14 +83,14 @@
       "violations": {}
     },
     "with_poison": {
-      "baseline_events": 29710,
-      "events": 30300,
+      "baseline_events": 29704,
+      "events": 30338,
       "incidents_per_scenario": 3,
-      "labels": 30300,
-      "poison_events": 268,
+      "labels": 30338,
+      "poison_events": 304,
       "samples": [],
-      "scenario_events": 322,
-      "scenarios_covered": 34,
+      "scenario_events": 330,
+      "scenarios_covered": 35,
       "scenarios_without_technique_id": [
         "ambiguous_iam_user",
         "change_burst",
@@ -111,27 +112,44 @@
       "violations": {}
     }
   },
+  "machine": {
+    "commit": "cc85ac79cef84b3f40d737975874a89309ed0a7c",
+    "cpu_model": "AMD Ryzen 7 8845HS w/ Radeon 780M Graphics",
+    "cpus": 16,
+    "env_gate": "SIMPLE_EVENTS_EVAL=1",
+    "eval_version": 1,
+    "generated_at": "2026-11-25T04:54:59Z",
+    "go_version": "go1.27.4",
+    "results_files": [
+      "eval/results/accuracy.json",
+      "eval/results/accuracy.md"
+    ],
+    "seed": "1",
+    "tree_dirty": true,
+    "uname": "Linux 6.1.0-44-amd64 x86_64",
+    "window_end": "2026-11-01T00:00:00Z"
+  },
   "pass": true,
   "references": {
     "per_scenario": [
       {
         "Source": "aws.cloudtrail",
         "Scenario": "baseline",
-        "Events": 3006,
+        "Events": 3001,
         "Violations": {},
         "Samples": null
       },
       {
         "Source": "gcp.audit",
         "Scenario": "baseline",
-        "Events": 3001,
+        "Events": 3005,
         "Violations": {},
         "Samples": null
       },
       {
         "Source": "github.audit",
         "Scenario": "baseline",
-        "Events": 3004,
+        "Events": 3001,
         "Violations": {},
         "Samples": null
       },
@@ -145,7 +163,7 @@
       {
         "Source": "google.workspace",
         "Scenario": "baseline",
-        "Events": 3001,
+        "Events": 3002,
         "Violations": {},
         "Samples": null
       },
@@ -201,7 +219,7 @@
       {
         "Source": "aws.cloudtrail",
         "Scenario": "change_burst",
-        "Events": 821,
+        "Events": 820,
         "Violations": {},
         "Samples": null
       },
@@ -258,6 +276,13 @@
         "Source": "aws.cloudtrail",
         "Scenario": "username_session",
         "Events": 40,
+        "Violations": {},
+        "Samples": null
+      },
+      {
+        "Source": "aws.cloudtrail",
+        "Scenario": "break_glass_used",
+        "Events": 60,
         "Violations": {},
         "Samples": null
       },
@@ -405,29 +430,29 @@
     "per_source": {
       "aws.cloudtrail": {
         "aws_checks_run": {
-          "events_allowed_unverified": 880,
-          "events_compared_with_real_records": 2265,
-          "events_known_from_api_model_only": 1483,
-          "identity_checked": 4358,
-          "identity_unverified_type": 270,
-          "request_params_checked_against_api_model": 1854
+          "events_allowed_unverified": 891,
+          "events_compared_with_real_records": 2784,
+          "events_known_from_api_model_only": 1007,
+          "identity_checked": 4570,
+          "identity_unverified_type": 112,
+          "request_params_checked_against_api_model": 1937
         },
-        "events_checked": 4628,
+        "events_checked": 4682,
         "reference": "corpus/aws_cloudtrail_shapes.json (real record shapes) and corpus/api_input_members.json (botocore models)",
         "violations": {}
       },
       "gcp.audit": {
-        "events_checked": 3161,
+        "events_checked": 3165,
         "reference": "cloud.google.com/go/logging/apiv2/loggingpb LogEntry via protojson, DiscardUnknown=false",
         "violations": {}
       },
       "github.audit": {
-        "events_checked": 3064,
-        "reference": "go-github AuditEntry, DisallowUnknownFields, plus the documented extras repo/ip/hashed_ip/user_agent",
+        "events_checked": 3061,
+        "reference": "go-github AuditEntry, DisallowUnknownFields, plus the documented top-level fields go-github does not model (githubExtras)",
         "violations": {}
       },
       "google.workspace": {
-        "events_checked": 3061,
+        "events_checked": 3062,
         "reference": "google.golang.org/api/admin/reports/v1 Activity, DisallowUnknownFields",
         "violations": {}
       },
@@ -458,10 +483,10 @@
         "attribution.accuracy": 1,
         "clickops.f1": 1,
         "detections.micro.f1": 1,
-        "duplicates_double_counted": 0,
         "events": 30000,
         "missing_predictions": 0,
         "platform_alerts": 0,
+        "repeated_prediction_rows": 0,
         "unknown_predictions": 0
       },
       "mismatches": []
@@ -472,11 +497,11 @@
         "attribution.accuracy": 0.125,
         "attribution.unexplained_pct": 100,
         "clickops.f1": 0,
-        "clickops.precision": 1,
+        "clickops.precision": null,
         "clickops.recall": 0,
         "detections.micro.f1": 0,
         "detections.micro.fn": 5,
-        "detections.micro.precision": 1,
+        "detections.micro.precision": null,
         "detections.micro.recall": 0,
         "detections.micro.tp": 0,
         "events": 8,
@@ -513,10 +538,10 @@
         "detections.per_id.d1.recall": 0.6666666666666666,
         "detections.per_id.d2.f1": 0.6666666666666666,
         "detections.per_id.d2.recall": 0.5,
-        "duplicates_double_counted": 1,
         "events": 8,
         "missing_predictions": 4,
         "platform_alerts": 0,
+        "repeated_prediction_rows": 1,
         "unknown_predictions": 1
       },
       "mismatches": []
@@ -532,10 +557,10 @@
         "detections.micro.f1": 1,
         "detections.micro.precision": 1,
         "detections.micro.recall": 1,
-        "duplicates_double_counted": 0,
         "events": 8,
         "missing_predictions": 0,
         "platform_alerts": 0,
+        "repeated_prediction_rows": 0,
         "unknown_predictions": 0
       },
       "mismatches": []

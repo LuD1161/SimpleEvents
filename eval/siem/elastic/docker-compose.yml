@@ -1,0 +1,75 @@
+# Single-node Elasticsearch and Kibana at the version pinned in pins.env, for the Elastic engine of the SIEM harness.
+# stack.sh starts and stops it; it sets every variable below from the environment and never prints a secret.
+#
+# Both ports are bound to 127.0.0.1 only. Security is on (basic auth over plain HTTP on the loopback interface).
+# Machine learning is off: the harness does not run machine_learning rules (they need trained jobs and weeks of
+# baseline). Memory: about 2.5 GB for Elasticsearch and 1.5 GB for Kibana.
+name: ${SEEVAL_PROJECT:-seeval-elastic}
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTICSEARCH_VERSION:?}
+    container_name: ${SEEVAL_PROJECT:-seeval-elastic}-es
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=true
+      - xpack.security.http.ssl.enabled=false
+      - xpack.ml.enabled=false
+      - ELASTIC_PASSWORD=${ES_PASSWORD:?set ES_PASSWORD}
+      # 2 GB heap: with 1 GB, Elasticsearch derives a boolean clause limit too low for Kibana's prebuilt rule install.
+      - ES_JAVA_OPTS=-Xms2g -Xmx2g
+      # Absolute disk watermarks: the default percentages refuse to allocate shards on a large, mostly full disk
+      # even though this test needs well under 1 GB.
+      - cluster.routing.allocation.disk.watermark.low=2gb
+      - cluster.routing.allocation.disk.watermark.high=1gb
+      - cluster.routing.allocation.disk.watermark.flood_stage=500mb
+    ports:
+      - "127.0.0.1:${ES_PORT:-19200}:9200"
+    volumes:
+      # A named volume by default; ES_DATA_DIR puts the data on a chosen disk instead (stack.sh creates it).
+      - ${ES_DATA_DIR:-esdata}:/usr/share/elasticsearch/data
+  kibana:
+    image: docker.elastic.co/kibana/kibana:${ELASTICSEARCH_VERSION:?}
+    container_name: ${SEEVAL_PROJECT:-seeval-elastic}-kibana
+    # stack.sh starts this only after Elasticsearch answers and the kibana_system password is set.
+    depends_on:
+      - elasticsearch
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - ELASTICSEARCH_USERNAME=kibana_system
+      - ELASTICSEARCH_PASSWORD=${KIBANA_SYSTEM_PASSWORD:?}
+      # Alerting and the detection engine refuse to run without an encryption key for saved objects.
+      - XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY:?}
+      - XPACK_SECURITY_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY:?}
+      - XPACK_REPORTING_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY:?}
+      # Keep the detection engine on the pinned prebuilt rules release instead of the newest one the registry has.
+      - XPACK_SECURITYSOLUTION_PREBUILTRULESPACKAGEVERSION=${RULES_PKG_VERSION:?}
+      # Task manager worker slots (Kibana default 10). Only speeds up the manual runs; it does not change any rule.
+      - XPACK_TASK_MANAGER_CAPACITY=${TM_CAPACITY:-10}
+      - TELEMETRY_OPTIN=false
+      - TELEMETRY_ALLOWCHANGINGOPTINSTATUS=false
+      - NODE_OPTIONS=--max-old-space-size=1536
+    ports:
+      - "127.0.0.1:${KIBANA_PORT:-15601}:5601"
+  # Extra Kibana nodes with only the background_tasks role (Elastic's documented way to scale alerting): they share
+  # the rule and manual-run work with the main node. stack.sh starts KIBANA_WORKERS of them (default 0). They
+  # publish no port.
+  kibana-worker:
+    image: docker.elastic.co/kibana/kibana:${ELASTICSEARCH_VERSION:?}
+    profiles: ["workers"]
+    depends_on:
+      - kibana
+    environment:
+      - NODE_ROLES=["background_tasks"]
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - ELASTICSEARCH_USERNAME=kibana_system
+      - ELASTICSEARCH_PASSWORD=${KIBANA_SYSTEM_PASSWORD:?}
+      - XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY:?}
+      - XPACK_SECURITY_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY:?}
+      - XPACK_REPORTING_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY:?}
+      - XPACK_SECURITYSOLUTION_PREBUILTRULESPACKAGEVERSION=${RULES_PKG_VERSION:?}
+      - XPACK_TASK_MANAGER_CAPACITY=${TM_CAPACITY:-10}
+      - TELEMETRY_OPTIN=false
+      - TELEMETRY_ALLOWCHANGINGOPTINSTATUS=false
+      - NODE_OPTIONS=--max-old-space-size=1536
+volumes:
+  esdata:
