@@ -4,9 +4,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+## v0.1.0 - 2026-12-02
+
+### TL;DR
+
+- **Generate** a week of realistic AWS CloudTrail, GCP audit, Okta, GitHub and Google Workspace logs for a fictional company, with every record checked against the vendor's own schema.
+- **Plant** any of 35 attack, misconfiguration and change scenarios on request, with an answer key that labels every event.
+- **Score** a detector or SIEM export against that answer key by incident or by event, with benign lookalikes that punish rules matching only an event name.
+- **Send** the output to a file, a pipe, Splunk HEC or Elasticsearch bulk, at a steady rate or as a backfill.
+
 ### Breaking
 
-No version has been released yet. These change behaviour for anyone running a build of `main` from before this release:
+> [!IMPORTANT]
+> These change behaviour for anyone running a build of `main` from before this release.
 
 - **`generate` plants no attack scenarios unless asked.** `--scenarios` defaults to `none` (was `all`): a run without it is ordinary traffic only, and an info line says so. Plant every scenario with `--scenarios all`, or name the ones you want. The lookalikes, background noise and delivery effects of ordinary traffic are unchanged.
 - **`score` merges repeated rows for one `event_id`** instead of dropping every row after the first, and the metric that counts them is now `repeated_prediction_rows` (was `duplicates_double_counted`; gates on the old name fail as unknown). A SIEM export writes one row per alert and event, so an event two rules hit has two rows: their detections are now joined (clickops and actor_is_platform when any row sets them, the first attribution given), where before the second rule's detection was lost and recall fell (0.91 instead of 1.0 on a split copy of a perfect predictions file).
@@ -24,12 +34,6 @@ No version has been released yet. These change behaviour for anyone running a bu
   - AWS: planted `CreateUser`, `CreateAccessKey`, `ListBuckets` and `AuthorizeSecurityGroupIngress` records are built by the baseline's own builders, so they carry `createDate`, `path`, `userId`, the `Host` request parameter and `securityGroupRuleSet` like baseline. IAM calls name the host `iam.amazonaws.com`.
 - **Label schema**: baseline labels of hostile background traffic carry `noise` (today `credential_stuffing`, the failed Okta sign-ins for employees' addresses from hosting and unfamiliar networks). They stay scenario `baseline` with no detections; `eval/siem/scoring.json` counts an alert on them as neither a true nor a false positive.
 - **Seeded output**: the same seed and arguments give different records than earlier builds (the entries below that say "Seeded output changes"). Record content beyond each vendor's schema is not stable between versions (docs/stability.md, "Stability").
-
-### TL;DR
-
-- **Generate** synthetic audit logs for AWS CloudTrail, Okta, GCP audit, GitHub and Google Workspace from one Go binary, with labelled ground truth.
-- **Score** detector output against the labels, and check accuracy, reliability and throughput with the built-in evaluation harness.
-- **Release** signed archives with SBOMs from a tag, as a draft GitHub release the maintainer publishes.
 
 ### Added
 
