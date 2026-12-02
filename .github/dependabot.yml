@@ -5,6 +5,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    labels: [dependencies, skip-changelog] # dependency bumps change nothing users see; the changelog check skips them
     groups:
       go-modules:
         patterns: ["*"]
@@ -12,6 +13,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    labels: [dependencies, skip-changelog]
     groups:
       actions:
         patterns: ["*"]
