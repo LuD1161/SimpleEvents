@@ -1,0 +1,49 @@
+# SimpleEvents
+
+> SimpleEvents (`simple-events`) generates synthetic security logs in real vendor formats (AWS CloudTrail, GCP Cloud Audit Logs, Okta System Log, GitHub audit log, Google Workspace), hides labelled attack scenarios in a fictional company's ordinary traffic, and scores a detector's alerts against the answer key. Use it to test detection rules, SIEM content and log pipelines without real data.
+
+Everything is synthetic (example.com, RFC 5737 addresses, AWS accounts 111111111111 and 222222222222). Output is deterministic: the same `--seed`, window and flags give the same bytes.
+
+## Install
+
+- `curl -fsSL https://raw.githubusercontent.com/LuD1161/SimpleEvents/main/install.sh | sh`
+- or `go install github.com/LuD1161/SimpleEvents/cmd/simple-events@latest` (Go 1.27+)
+
+## The loop
+
+1. Generate events with planted attacks and the answer key: `simple-events generate -n 20000 --seed 1 --scenarios all --labels truth.jsonl > events.jsonl` (without `--scenarios` nothing is planted: ordinary traffic only)
+2. Run the detector under test over `events.jsonl` (one JSON record per line, each in its vendor's native shape).
+3. Write predictions, one JSON object per line: `{"event_id": "<id>", "detections": ["<detection id>"]}`. The `event_id` is the record's own id: `eventID` for CloudTrail, `uuid` for Okta, `<projectId>/<insertId>` for GCP (see docs/scoring.md, "Writing a predictions file").
+4. Score: `simple-events score --truth truth.jsonl --predictions pred.jsonl --fail-under detection_f1=0.9`. Add `--json` for machine-readable output and `--explain 10` to list false positives and misses.
+
+## Commands
+
+- `generate`: write events (stdout, a file, `.gz`, or an `http(s)://` URL; the URL path picks Splunk HEC (`/services/collector`), Elasticsearch bulk (`/_bulk`) or raw NDJSON). Key flags: `-n`, `--seed`, `--start`/`--end`, `--sources aws=0.5,gcp=0.25,okta=0.25`, `--scenarios all|NAME,...` (default none), `--per-scenario N`, `--labels FILE`, `--config FILE`, `--rate N` (live stream).
+- `scenarios`: list every scenario with its class, source and the detection ids it plants.
+- `score`: grade predictions against `truth.jsonl`; by incident by default, `--match event` per event; `--detections ID,...` to score a subset.
+- `replay`: re-send a JSONL(.gz) file byte for byte.
+- `config default | show | check FILE`: print or validate the YAML that describes the fictional company and its traffic.
+- `world`: write the fictional company (people, accounts, repositories) and its Terraform state.
+
+Every command takes `-h` (one line per flag) and `--help` (full descriptions). Global flags: `-q`, `-v`, `--log-level`, `--log-format json`, `--color never`.
+
+## Files
+
+- Events: JSONL, one vendor-format record per line.
+- Labels (`--labels`): JSONL, one row per event: `event_id`, `scenario` (`baseline` for ordinary traffic), `incident`, `detections` (ids a detector should raise), `class`, `attribution`, `lookalike`, `noise`. Schema: docs/label.schema.json. A manifest `<labels>.manifest.json` records the seed, window, version and config hash.
+- Predictions: JSONL as in step 3; absent fields mean the detector said nothing.
+
+## Exit codes
+
+0 success; 1 a `--fail-under` or `--fail-over` gate failed, or a runtime error; 2 a usage error (unknown flag, bad value); 130 or 143 when interrupted.
+
+## Docs
+
+- [README](README.md): overview, quick start, a first incident walked through
+- [CLI reference](docs/cli.md): every command and flag
+- [Scenarios](docs/scenarios.md): every planted incident and which event carries the label
+- [Ground truth and scoring](docs/scoring.md): labels, lookalikes, predictions, `score`, from a SIEM export to predictions
+- [Configuration](docs/configuration.md) and [reference](docs/config.md): the fictional company's YAML
+- [Sending to a SIEM](docs/sending.md): Splunk HEC, Elasticsearch bulk, rate limits
+- [Event catalog](docs/events.md): every event each source emits
+- [Adding a source](docs/adding-a-source.md)
