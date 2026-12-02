@@ -1,0 +1,231 @@
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/brand/logo-light.svg">
+    <img src="docs/brand/logo-light.svg" alt="SimpleEvents" height="72">
+  </picture>
+</h1>
+
+<p align="center"><em>Synthetic security logs with planted attacks, to test your detections.</em></p>
+
+<p align="center">
+  <a href="https://github.com/LuD1161/SimpleEvents/actions/workflows/ci.yml"><img src="https://github.com/LuD1161/SimpleEvents/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/go-1.27-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.27">
+  <img src="https://img.shields.io/badge/log%20sources-5-2443FF" alt="5 log sources">
+  <a href="docs/scenarios.md#scenarios"><img src="https://img.shields.io/badge/scenarios-35-F5A300" alt="35 scenarios"></a>
+  <a href="eval/results/accuracy.md"><img src="https://img.shields.io/badge/schema%20violations-0-2ea44f" alt="0 vendor schema violations"></a>
+  <img src="https://img.shields.io/badge/data-100%25%20synthetic-57606a" alt="100% synthetic data">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2443FF" alt="Apache-2.0"></a>
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/scenarios.md">Scenarios</a> ·
+  <a href="docs/results.md#accuracy">Accuracy</a> ·
+  <a href="docs/results.md#benchmarks">Benchmarks</a> ·
+  <a href="docs/cli.md">CLI reference</a> ·
+  <a href="#documentation">Docs</a> ·
+  <a href="#contributing">Contributing</a>
+</p>
+
+**Every detection works in the demo. Does yours work at 03:12?**
+
+> `02:39` Kwame signs in to Okta from Accra.<br>
+> `03:12` Kwame signs in again. From Singapore. Through a proxy.
+
+`11,500 km in 33 minutes`. Either Kwame can **teleport**, or someone else has his password.
+
+Your SIEM received both lines. **Did it say anything?**
+
+SimpleEvents writes that night for you, in real AWS, GCP, Okta, GitHub and Workspace log formats, hidden among a fictional company's ordinary traffic. Then you find out, today, whether your detections work, not on the night it really happens.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/scenario-impossible-travel-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/scenario-impossible-travel-light.svg">
+    <img src="docs/images/scenario-impossible-travel-light.svg" alt="Example scenario, impossible travel: kwame.mensah@example.com signs in to Okta from Accra at 02:39:14 and, 33 minutes later, from Singapore through a proxy, about 11,500 km away. Excerpts of both Okta records are shown; the second carries the label okta_impossible_travel." width="900">
+  </picture>
+</p>
+
+## Why I built this
+
+Writing a detection rule is the easy part. Knowing it fires is the hard part, because the attack you wrote it for almost never shows up in your logs. So most rules ship untested, and you find out they're broken on the night it matters (or worse, you never find out).
+
+I wanted a way to throw a realistic night of logs at my rules and get a straight answer. Which attacks did they catch, which did they miss, and how much noise did they make along the way? That's SimpleEvents.
+
+What you get:
+
+- Logs in each vendor's own format, checked against their published schemas in CI, so they go through your parsers as they are.
+- 35 attack and misconfiguration scenarios you can plant, from impossible travel in Okta to someone switching off CloudTrail.
+- Harmless lookalikes around every attack, so a rule that only matches an event name gets caught out.
+- An answer key for every event, and a `score` command that grades your alerts against it.
+
+Everything is fake. The people, accounts and IPs are all made up, so you can share the output with anyone.
+
+## Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/LuD1161/SimpleEvents/main/install.sh | sh
+```
+
+It grabs the right binary for your machine and checks it against the release checksums. If you'd rather read [install.sh](install.sh) first, go for it. You can also grab an archive from the [releases page](https://github.com/LuD1161/SimpleEvents/releases), or use Go:
+
+```bash
+go install github.com/LuD1161/SimpleEvents/cmd/simple-events@latest
+```
+
+## Quick start
+
+Start with a normal week. No attacks, just a company going about its day:
+
+<!-- quickstart: the simple-events and jq lines run in internal/cli/readme_test.go -->
+```bash
+# a week of AWS, GCP and Okta logs for a fictional company
+simple-events generate -n 20000 --seed 1 > events.jsonl
+simple-events: 20,025 events in 0.5s (36,499/s)
+simple-events: no attack scenarios planted (ordinary traffic only); add --scenarios all, or names from `simple-events scenarios`
+```
+
+Only care about CloudTrail? Or want a mix? `--sources` takes a name and a share:
+
+<!-- quickstart: the simple-events and jq lines run in internal/cli/readme_test.go -->
+```bash
+# only AWS CloudTrail
+simple-events generate -n 20000 --seed 1 --sources aws=1 > cloudtrail.jsonl
+# 70% AWS, 30% Okta
+simple-events generate -n 20000 --seed 1 --sources aws=0.7,okta=0.3 > mix.jsonl
+```
+
+The sources are `aws`, `gcp`, `okta`, `github` and `workspace`. Same `--seed`, same bytes, every time.
+
+Now the fun part. Nothing gets planted unless you ask for it, so pick a couple of attacks and keep the answer key:
+
+<!-- quickstart: the simple-events and jq lines run in internal/cli/readme_test.go -->
+```bash
+# see what you can plant
+simple-events scenarios
+SCENARIO                     CLASS     SOURCE            DETECTION IDS
+s3_bucket_made_public        attack    aws.cloudtrail    s3_bucket_public
+    Public access block removed, then a bucket policy with Principal "*".
+...
+# plant two of each, and write the answer key
+simple-events generate -n 20000 --seed 1 --scenarios okta_suspicious_session,s3_bucket_made_public --per-scenario 2 --labels truth.jsonl > attack.jsonl
+simple-events: 20,029 events in 0.6s (31,140/s); 10 from 2 scenarios
+```
+
+`truth.jsonl` has one row per event. Normal traffic says `baseline`, and every planted event says which attack it belongs to and what a good detector should raise.
+
+Then point your detector at the logs and let `score` grade it. Before you have a detector, you can check the plumbing by feeding the answer key straight back (it should score a perfect 1.0, anything real will score lower):
+
+<!-- quickstart: the simple-events and jq lines run in internal/cli/readme_test.go -->
+```bash
+# every scenario, three incidents each
+simple-events generate -n 20000 --seed 1 --scenarios all --labels truth.jsonl > events.jsonl
+simple-events: 20,018 events in 0.5s (39,072/s); 313 from 30 scenarios
+# a fake detector that just repeats the answer key
+jq -c 'select(.event_id != null and .duplicate != true) | {event_id, detections}' truth.jsonl > pred.jsonl
+simple-events score --truth truth.jsonl --predictions pred.jsonl --fail-under detection_f1=0.9
+...
+GATES
+  pass  detection_f1 1.000 >= 0.9
+```
+
+`--scenarios all` plants three incidents in each of the 30 scenarios (GitHub and Workspace join in when you add them to `--sources`). The prediction format and how to get there from a SIEM export are in [docs/scoring.md](docs/scoring.md).
+
+## Your first incident
+
+Let's look at one attack up close. One hour of traffic, one public bucket:
+
+<!-- first-incident: these commands and their output are checked by internal/cli/readme_test.go -->
+```bash
+simple-events generate -n 50 --seed 1 --start 2026-11-02T09:00:00Z --end 2026-11-02T10:00:00Z --scenarios s3_bucket_made_public --per-scenario 1 --labels truth.jsonl > events.jsonl
+jq -c 'select(.eventSource == "s3.amazonaws.com" and .readOnly == false) | {eventName, bucket: .requestParameters.bucketName, who: (.userIdentity.arn | split("/") | last)}' events.jsonl
+```
+
+<!-- first-incident: output -->
+```text
+{"eventName":"DeleteBucketPublicAccessBlock","bucket":"example-prod-scratch","who":"kwame.mensah@example.com"}
+{"eventName":"PutBucketPolicy","bucket":"example-prod-scratch","who":"kwame.mensah@example.com"}
+```
+
+Two lines in a sea of normal traffic. Someone with an admin session removes the bucket's public access block, then a few minutes later attaches a policy with `"Principal": "*"`, and now anyone on the internet can read it. The answer key agrees, and says which of the two your detector should flag:
+
+<!-- first-incident: these commands and their output are checked by internal/cli/readme_test.go -->
+```bash
+jq -c 'select(.incident != null) | {incident, detections}' truth.jsonl
+```
+
+<!-- first-incident: output -->
+```text
+{"incident":"s3_bucket_made_public-1","detections":[]}
+{"incident":"s3_bucket_made_public-1","detections":["s3_bucket_public"]}
+```
+
+Removing the block is just the setup. The policy is what actually makes it public, so that's the event with the label. Now write a tiny detector, one `jq` filter over the events, and grade it:
+
+<!-- first-incident: these commands and their output are checked by internal/cli/readme_test.go -->
+```bash
+jq -c 'select(.eventName == "PutBucketPolicy" and any(.requestParameters.bucketPolicy.Statement[]; .Principal == "*")) | {event_id: .eventID, detections: ["s3_bucket_public"]}' events.jsonl > pred.jsonl
+simple-events score --truth truth.jsonl --predictions pred.jsonl --fail-under detection_f1=0.9
+```
+
+
+<!-- first-incident: output -->
+```text
+match mode: incident   events scored: 50   unknown predictions: 0
+
+ATTRIBUTION  not scored: no prediction carries an attribution or clickops field, so attribution,
+             ClickOps and missing predictions are left out
+
+DETECTIONS
+  DETECTION ID      PRECISION  RECALL     F1    TP    FP    FN
+  (micro avg)           1.000   1.000  1.000     1     0     0
+  s3_bucket_public      1.000   1.000  1.000     1     0     0
+
+INCIDENTS    1 of 1 incidents had at least one expected detection fire   recall 1.000
+
+alerts on actor_is_platform events:  0   (must be 0)
+repeated rows for one event_id:      0   (merged: detections joined, first attribution kept)
+
+note: small samples: ratios of 1 detection id rest on fewer than 10 events or incidents (as few as
+      1), so one event moves them by 1.00 or more. Raise --per-scenario (30 or more) or score
+      several seeds before gating on them.
+
+GATES
+  pass  detection_f1 1.000 >= 0.9
+```
+
+One incident, one hit. Now make it harder: swap in another scenario, raise `-n` to bury it in more noise, or plant more incidents with `--per-scenario`. Your detector will start missing things, and `score` tells you exactly which ones.
+
+## Updates
+
+simple-events checks for a newer release when it runs and tells you if there is one. Turn it off with `SIMPLE_EVENTS_NO_UPDATE_CHECK=1`. Apart from that one request, it collects no telemetry.
+
+## Documentation
+
+| Page | What it covers |
+|---|---|
+| [Scenarios](docs/scenarios.md) | Every planted incident, its class, and which event carries the detection label |
+| [Ground truth and scoring](docs/scoring.md) | The labels file, lookalikes, poison records, changes with no event, predictions and `score` |
+| [Configuration](docs/configuration.md) | The fictional company's YAML file, and logging |
+| [Sending to a SIEM](docs/sending.md) | Splunk HEC, Elasticsearch bulk and raw HTTP output, rate limits, sourcetypes |
+| [How it works](docs/architecture.md) | How traffic, incidents and delivery are generated, and the code layout |
+| [Accuracy and benchmarks](docs/results.md) | Vendor schema checks, reliability numbers and SIEM results |
+| [Stability, telemetry and network use](docs/stability.md) | What is stable in v0.1, the local `--telemetry` file, outbound connections |
+| [CLI reference](docs/cli.md) | Every command and flag |
+| [Configuration reference](docs/config.md) | Every configuration key and the built-in default |
+| [Event catalog](docs/events.md) | Every event each source emits |
+| [Design decisions](docs/decisions.md) | Why each default and design choice is what it is |
+| [Adding a source](docs/adding-a-source.md) | How to write a new log source |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, checks and what to work on |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release |
+| [llms.txt](llms.txt) | A one-page guide for coding agents and LLMs: commands, file formats, the generate, detect, score loop |
+
+## Contributing
+
+New scenarios, new log sources and example detections are all very welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup.
+
+## License
+
+[Apache-2.0](LICENSE).
