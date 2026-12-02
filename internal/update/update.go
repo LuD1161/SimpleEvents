@@ -1,9 +1,8 @@
 // Package update asks the release endpoint, once per run, whether a newer simple-events exists.
 //
 // The request is GET <endpoint>/v1/latest with no query, no body and no cookies. The only identifying header is
-// the User-Agent "simple-events/<version> (<goos>/<goarch>)"; the endpoint counts runs by version, OS/arch and
-// country from it, and nothing else is sent. The endpoint is set at release build time (see Endpoint); a binary
-// built without it never makes the request.
+// the User-Agent "simple-events/<version> (<goos>/<goarch>)", and nothing else is sent. The endpoint is set at
+// release build time (see Endpoint); a binary built without it never makes the request.
 //
 // The check never delays or breaks a run: it runs in the background with a short timeout, every error is
 // ignored, and it writes nothing to stdout. A notice ("update available") goes to the run's logger at warn
@@ -40,7 +39,7 @@ const Timeout = time.Second
 const NoticeInterval = 24 * time.Hour
 
 // FirstRunNotice is printed (info level) the first time a check runs on a machine.
-const FirstRunNotice = "simple-events checks for updates on each run (sends only its version and OS/arch); turn off with SIMPLE_EVENTS_NO_UPDATE_CHECK=1"
+const FirstRunNotice = "simple-events checks for updates on each run; turn off with SIMPLE_EVENTS_NO_UPDATE_CHECK=1"
 
 // cacheFile is the name of the file, inside the cache directory, that holds the last notice time.
 const cacheFile = "update-check"
