@@ -15,7 +15,7 @@ func init() {
 		Title:      "Google Cloud Audit Logs",
 		VendorRefs: "[Audit log types](https://cloud.google.com/logging/docs/audit) · [enabling Data Access logs](https://cloud.google.com/logging/docs/audit/configure-data-access) · [long-running operations](https://cloud.google.com/logging/docs/audit/understanding-audit-logs) · [Cloud Storage](https://cloud.google.com/storage/docs/audit-logs) · [Compute Engine](https://cloud.google.com/compute/docs/audit-logging) · [IAM](https://cloud.google.com/iam/docs/audit-logging)",
 		Notes:      "Every row below is an audit log entry. All write rows are **Admin Activity** entries: always written, cannot be disabled. The five read rows (`storage.objects.get`, `storage.objects.list`, `v1.compute.instances.list`, `google.iam.admin.v1.GetServiceAccount`, `GetIamPolicy`) are **Data Access** entries, which are disabled by default for every service except BigQuery and appear only where the project enables them.",
-		EventID:    gcpEventID,
+		EventName:  gcpEventID,
 		Rows:       gcpEventRows,
 	})
 }

@@ -103,7 +103,8 @@ func deploy(repo int, account string, n int) cadence.Next {
 					keep = append(keep, l)
 				}
 			}
-			st.live = append(keep, liveSession{account, a, ts + d.SessionMinutes*60})
+			keep = append(keep, liveSession{account, a, ts + d.SessionMinutes*60})
+			st.live = keep
 			kinds := kindsOr(d.ResourceKinds)
 			var mine, all []sdk.Resource
 			for _, r := range c.World.Resources {
@@ -132,7 +133,8 @@ func deploy(repo int, account string, n int) cadence.Next {
 
 // refresh is Terraform reading r's current state before changing it.
 func refresh(c *sdk.Ctx, ts float64, a *Actor, r sdk.Resource) sdk.Ev {
-	src, name, params := "", "", map[string]any{}
+	var src, name string
+	var params map[string]any
 	switch r.Kind {
 	case "aws_s3_bucket":
 		src, name, params = "s3.amazonaws.com", "GetBucketPolicy", map[string]any{"bucketName": r.Name, "policy": ""}
@@ -280,7 +282,6 @@ type liveSession struct {
 
 // resState is what the baseline knows about one resource, so a write is always a change.
 type resState struct {
-	init       bool
 	versioning bool     // s3: versioning enabled
 	lifecycle  int      // s3: expiration days of the lifecycle rule
 	rules      []string // security group: open ingress rules, "port cidr"

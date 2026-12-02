@@ -441,7 +441,7 @@ func (s *HTTP) send(ctx context.Context, body []byte, items [][]byte, maxRetries
 			s.log.Warn(fmt.Sprintf("%v; retry %d of %d in %s (%s)", r.err, attempt+1, maxRetries, d.Round(time.Millisecond), why))
 		}
 		if err := s.sleep(ctx, d); err != nil {
-			return fmt.Errorf("POST %s: stopped while waiting to retry: %w (last failure: %v)", s.shown, err, r.err)
+			return fmt.Errorf("POST %s: stopped while waiting to retry: %w (last failure: %w)", s.shown, err, r.err)
 		}
 		waited += d
 		s.stats.BackoffWait += d

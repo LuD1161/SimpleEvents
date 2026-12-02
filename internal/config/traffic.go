@@ -659,7 +659,7 @@ func (v *validator) rate(path string, r Rate) {
 }
 
 // rng checks a Range: finite, lo <= min <= max.
-func (v *validator) rng(path string, r Range, lo float64) {
+func (v *validator) rng(path string, r Range, lo float64) { //nolint:unparam // lo is the lower bound the caller checks against; today every caller uses 0
 	switch {
 	case bad(r.Min) || bad(r.Max):
 		v.addf(path, "min and max must be finite numbers, got %v and %v", r.Min, r.Max)

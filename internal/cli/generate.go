@@ -635,13 +635,14 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		closeErr = errors.Join(closeErr, labels.Close())
 	}
 	if closeErr != nil {
-		if errors.Is(closeErr, syscall.EPIPE) {
+		switch {
+		case errors.Is(closeErr, syscall.EPIPE):
 			if status == engine.StatusOK {
 				status = engine.StatusBrokenPipe
 			}
-		} else if runErr == nil && status != engine.StatusInterrupted {
+		case runErr == nil && status != engine.StatusInterrupted:
 			runErr, status = fmt.Errorf("close sinks: %w", closeErr), engine.StatusError
-		} else if status == engine.StatusInterrupted {
+		case status == engine.StatusInterrupted:
 			lg.Warn(fmt.Sprintf("after the interrupt, the last records could not be written: %v", closeErr))
 		}
 	}

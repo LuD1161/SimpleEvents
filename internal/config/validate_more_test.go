@@ -350,12 +350,12 @@ func TestStructuralErrors(t *testing.T) {
 		{"version: 1", "version: {a: 1}", "version: expected a single value, got a mapping"},
 		{"version: 1", "version:", `version: has no value`},
 	} {
-		if msg := parseErr(t, edit(t, tc.old, tc.new), Options{}); !strings.Contains(msg, tc.want) {
+		if msg := parseErr(t, edit(t, tc.old, tc.new)); !strings.Contains(msg, tc.want) {
 			t.Errorf("%s: got %q, want %q", tc.new, msg, tc.want)
 		}
 	}
 	alias := strings.Replace(edit(t, "version: 1", "version: &v 1"), "domain: example.com", "domain: *v", 1)
-	if msg := parseErr(t, alias, Options{}); !strings.Contains(msg, "company.domain: aliases are not supported") {
+	if msg := parseErr(t, alias); !strings.Contains(msg, "company.domain: aliases are not supported") {
 		t.Errorf("alias: got %q", msg)
 	}
 	for src, want := range map[string]string{
@@ -365,7 +365,7 @@ func TestStructuralErrors(t *testing.T) {
 		"a: [\n":          "test.yaml: yaml:",
 		"version: 1\n#\n": `missing required key "people" at the top level`,
 	} {
-		if msg := parseErr(t, src, Options{}); !strings.Contains(msg, want) {
+		if msg := parseErr(t, src); !strings.Contains(msg, want) {
 			t.Errorf("%q: got %q, want %q", src, msg, want)
 		}
 	}

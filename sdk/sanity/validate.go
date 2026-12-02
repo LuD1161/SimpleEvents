@@ -20,7 +20,6 @@ var (
 	emailRe    = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+/=?^_{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_{|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$`)
 	gcpProjRe  = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
 	gcpNumRe   = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
-	regionRe   = regexp.MustCompile(`^[a-z]{2}(-gov)?-[a-z]+-[0-9]$`)
 	bucketRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 	iamNameRe  = regexp.MustCompile(`^[\w+=,.@-]{1,128}$`)
 	iamPathRe  = regexp.MustCompile(`^(/[\x21-\x7e]+)*$`)

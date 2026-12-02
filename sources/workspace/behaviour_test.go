@@ -108,7 +108,7 @@ func TestDeterministic(t *testing.T) {
 		}
 		return string(b)
 	}
-	if out(3) != out(3) {
+	if first, second := out(3), out(3); first != second {
 		t.Fatal("same seed, different output")
 	}
 	if out(3) == out(4) {
@@ -120,7 +120,7 @@ func TestDeterministic(t *testing.T) {
 func TestProfileID(t *testing.T) {
 	t.Parallel()
 	a := actor{email: "someone@example.com"}
-	if a.profileID() != a.profileID() || a.profileID() == (actor{email: "other@example.com"}).profileID() {
+	if first, second := a.profileID(), a.profileID(); first != second || first == (actor{email: "other@example.com"}).profileID() {
 		t.Fatal("profile ids must be stable per e-mail and differ between people")
 	}
 	if len(a.profileID()) != 20 || !strings.HasPrefix(a.profileID(), "1") {
@@ -146,12 +146,12 @@ func TestCatalogCoversEmittedEvents(t *testing.T) {
 			cat = c
 		}
 	}
-	if cat.EventID == nil {
+	if cat.Namer() == nil {
 		t.Fatal("no event catalog registered for " + Kind)
 	}
 	seen := map[string]bool{}
 	for _, e := range emitted() {
-		id, ok := cat.EventID(rec(e))
+		id, ok := cat.Namer()(rec(e))
 		if !ok {
 			t.Fatalf("no event id in %v", rec(e))
 		}
@@ -168,7 +168,7 @@ func TestCatalogCoversEmittedEvents(t *testing.T) {
 	}
 	for _, r := range []map[string]any{{}, {"id": map[string]any{"applicationName": "login"}, "events": []any{}},
 		{"events": []any{"not-an-object"}}} {
-		if _, ok := cat.EventID(r); ok {
+		if _, ok := cat.Namer()(r); ok {
 			t.Errorf("a record without an event name has no event id: %v", r)
 		}
 	}

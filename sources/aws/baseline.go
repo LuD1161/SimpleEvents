@@ -108,7 +108,7 @@ func resName(c *sdk.Ctx, kind, account, fallback string) string {
 // readParams is the requestParameters the baseline read catalog builds for source's name, so a planted read of
 // the same API carries the same shape as a benign one. It panics on a name the catalog does not have: a
 // programming error caught by the tests.
-func readParams(c *sdk.Ctx, source, name, account, region string) map[string]any {
+func readParams(c *sdk.Ctx, source, name, account, region string) map[string]any { //nolint:unparam // reads in other regions take the same shape
 	for _, r := range reads {
 		if r.source == source && r.name == name {
 			return r.params(c, account, region)

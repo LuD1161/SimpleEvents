@@ -53,7 +53,7 @@ func TestDeliveryHTTPValidation(t *testing.T) {
 		{"    splunk_hec:", "    splunk:", `unknown key "splunk"`},
 	} {
 		src := edit(t, c.old, c.new)
-		if err := parseErr(t, src, Options{}); !strings.Contains(err, c.want) {
+		if err := parseErr(t, src); !strings.Contains(err, c.want) {
 			t.Errorf("%s -> %s: %s", c.old, c.new, err)
 		}
 	}
@@ -67,11 +67,11 @@ func TestHECSourcetypesConfig(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 	bad := edit(t, "      max_retry_wait_seconds: 60   # as for raw\n    elastic_bulk:", "      max_retry_wait_seconds: 60   # as for raw\n      sourcetypes: {okta: \" x\"}\n    elastic_bulk:")
-	if err := parseErr(t, bad, Options{}); !strings.Contains(err, "delivery.http.splunk_hec.sourcetypes.okta") {
+	if err := parseErr(t, bad); !strings.Contains(err, "delivery.http.splunk_hec.sourcetypes.okta") {
 		t.Fatal(err)
 	}
 	unknown := edit(t, "      max_retry_wait_seconds: 60   # as for raw\n    elastic_bulk:", "      max_retry_wait_seconds: 60   # as for raw\n      sourcetypes: {azure: x}\n    elastic_bulk:")
-	if err := parseErr(t, unknown, Options{}); !strings.Contains(err, `unknown key "azure"`) {
+	if err := parseErr(t, unknown); !strings.Contains(err, `unknown key "azure"`) {
 		t.Fatal(err)
 	}
 	if ValidSourcetype("") || ValidSourcetype("a\nb") || !ValidSourcetype("aws:cloudtrail") {

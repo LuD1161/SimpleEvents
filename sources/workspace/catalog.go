@@ -13,7 +13,7 @@ func init() {
 		Title:      "Google Workspace (Admin SDK Reports)",
 		VendorRefs: "[Login activity](https://developers.google.com/workspace/admin/reports/v1/appendix/activity/login) · [Admin user settings](https://developers.google.com/workspace/admin/reports/v1/appendix/activity/admin-user-settings) · [Admin application settings](https://developers.google.com/workspace/admin/reports/v1/appendix/activity/admin-application-settings) · [Admin group settings](https://developers.google.com/workspace/admin/reports/v1/appendix/activity/admin-group-settings)",
 		Notes:      "Event names and parameters follow the Admin SDK Reports activity lists; the documented `login_failure_type` reasons are carried in a deprecated parameter that our records omit.",
-		EventID:    workspaceEventID,
+		EventName:  workspaceEventID,
 		Rows:       workspaceEventRows,
 	})
 }

@@ -895,11 +895,11 @@ func TestScoreDetectionsAndExplain(t *testing.T) {
 func TestTelemetryRedactsSecrets(t *testing.T) {
 	m := map[string]any{
 		"http-header": map[string]string{"Authorization": "Splunk SECRETX"},
-		"out":         "https://user:pass@hec.example.com:8088/services/collector?token=SECRETY&x=1",
+		"out":         "https://user:pass@hec.example.com:8088/services/collector?token=SECRETX&x=1",
 	}
 	redactArgs(m)
 	b, _ := json.Marshal(m)
-	for _, secret := range []string{"SECRETX", "SECRETY", "pass", "user:"} {
+	for _, secret := range []string{"SECRETX", "SECRETX", "pass", "user:"} {
 		if strings.Contains(string(b), secret) {
 			t.Fatalf("telemetry args leak %q: %s", secret, b)
 		}

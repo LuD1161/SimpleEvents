@@ -8,7 +8,7 @@ import (
 // A share group that does not sum to 1 is an error naming the group, its keys and the sum, at the group's line.
 func TestShareGroupsMustSumToOne(t *testing.T) {
 	src := edit(t, "      reads: 0.98                  # read-only calls", "      reads: 0.88                  # read-only calls")
-	msg := parseErr(t, src, Options{})
+	msg := parseErr(t, src)
 	want := "aws.baseline.events: the shares reads + console_logins must sum to 1, got 0.9"
 	if !strings.Contains(msg, want) {
 		t.Fatalf("got %q, want %q", msg, want)
@@ -53,7 +53,7 @@ func TestShareGroupsMustSumToOne(t *testing.T) {
 	noMix := edit(t, "  aws: 0.5 ", "  aws: 0 ")
 	noMix = strings.Replace(noMix, "  gcp: 0.25 ", "  gcp: 0 ", 1)
 	noMix = strings.Replace(noMix, "  okta: 0.25 ", "  okta: 0 ", 1)
-	if msg := parseErr(t, noMix, Options{}); !strings.Contains(msg, "mix: needs a weight above 0") {
+	if msg := parseErr(t, noMix); !strings.Contains(msg, "mix: needs a weight above 0") {
 		t.Fatalf("got %q", msg)
 	}
 }

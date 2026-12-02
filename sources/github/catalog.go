@@ -13,7 +13,7 @@ func init() {
 		Title:      "GitHub organization audit log",
 		VendorRefs: "[Organization audit log events](https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/audit-log-events-for-your-organization)",
 		Notes:      "Action descriptions follow GitHub's organization audit-log events reference. An acceptance of an invite is a separate action (`org.add_member`), not part of the invite itself.",
-		EventID:    githubEventID,
+		EventName:  githubEventID,
 		Rows:       githubEventRows,
 	})
 }

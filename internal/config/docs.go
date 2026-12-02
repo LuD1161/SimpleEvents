@@ -58,8 +58,8 @@ func schemaOf(t reflect.Type) map[string]any {
 }
 
 type keyDoc struct {
-	path, typ, def, doc string
-	required            bool
+	path, typ, doc string
+	required       bool
 }
 
 // keys lists every key in document order with its type and meaning. List items appear as path[].key.

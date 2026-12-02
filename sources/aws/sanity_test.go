@@ -322,12 +322,12 @@ func TestSanityRulesRejectBrokenRecords(t *testing.T) {
 				t.Fatalf("base record already fails %s: %v", tc.rule, got)
 			}
 			got := rule.Event(x, clone(t, tc.base, tc.edits...))
-			switch {
-			case tc.want == "":
+			switch tc.want {
+			case "":
 				if len(got) > 0 {
 					t.Fatalf("%s rejected a valid variant: %v", tc.rule, got)
 				}
-			case tc.want == "*":
+			case "*":
 				if len(got) == 0 {
 					t.Fatalf("%s accepted %s", tc.rule, tc.name)
 				}
@@ -500,7 +500,7 @@ func TestCatalogCoversEmittedEvents(t *testing.T) {
 		}
 		rows[r.ID] = true
 	}
-	if id, ok := cat.EventID(map[string]any{"eventType": "AwsApiCall", "eventName": "ListBuckets"}); !ok || id != "AwsApiCall/ListBuckets" {
+	if id, ok := cat.Namer()(map[string]any{"eventType": "AwsApiCall", "eventName": "ListBuckets"}); !ok || id != "AwsApiCall/ListBuckets" {
 		t.Fatalf("EventID gave %q %v", id, ok)
 	}
 	evs := run(t, 3000, 9, 2)
@@ -508,7 +508,7 @@ func TestCatalogCoversEmittedEvents(t *testing.T) {
 	evs = append(append(evs, off...), adm...)
 	seen := map[string]bool{}
 	for _, e := range evs {
-		id, _ := cat.EventID(rec(e))
+		id, _ := cat.Namer()(rec(e))
 		seen[id] = true
 		if !rows[id] {
 			t.Errorf("emitted %s has no catalog row", id)
@@ -579,7 +579,7 @@ func TestStoryHalves(t *testing.T) {
 			if i == detAt {
 				wantDet = []string{det}
 			}
-			if !slices.Equal(l.Detections, wantDet) && !(len(wantDet) == 0 && len(l.Detections) == 0) {
+			if !slices.Equal(l.Detections, wantDet) && (len(wantDet) != 0 || len(l.Detections) != 0) {
 				t.Fatalf("%s %d: detections %v, want %v", name, i, l.Detections, wantDet)
 			}
 			if i > 0 && evs[i-1].TS >= e.TS {

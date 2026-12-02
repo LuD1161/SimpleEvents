@@ -19,9 +19,9 @@ func mustParse(t *testing.T, src string, o Options) *Config {
 	return c
 }
 
-func parseErr(t *testing.T, src string, o Options) string {
+func parseErr(t *testing.T, src string) string {
 	t.Helper()
-	_, err := Parse("test.yaml", []byte(src), o)
+	_, err := Parse("test.yaml", []byte(src), Options{})
 	if err == nil {
 		t.Fatal("want an error")
 	}
@@ -67,12 +67,12 @@ func TestDefaultParsesAndIsEmbedded(t *testing.T) {
 
 func TestUnknownKeyNamesLineAndSuggests(t *testing.T) {
 	src := edit(t, "{name: deploy-legacy, owner:", "{name: deploy-legacy, ownr:")
-	msg := parseErr(t, src, Options{})
+	msg := parseErr(t, src)
 	want := `unknown key "ownr" in aws.iam_users[0] (did you mean "owner"?)`
 	if !strings.Contains(msg, want) || !strings.HasPrefix(msg, "test.yaml:"+itoa(lineOf(t, src, "ownr"))+":") {
 		t.Fatalf("got %q", msg)
 	}
-	msg = parseErr(t, src+"\nzzz_unrelated: 1\n", Options{})
+	msg = parseErr(t, src+"\nzzz_unrelated: 1\n")
 	if !strings.Contains(msg, `unknown key "zzz_unrelated" at the top level`) || strings.Contains(msg, "zzz_unrelated\" at the top level (did") {
 		t.Fatalf("got %q", msg)
 	}
@@ -80,36 +80,36 @@ func TestUnknownKeyNamesLineAndSuggests(t *testing.T) {
 
 func TestMissingRequiredKey(t *testing.T) {
 	src := edit(t, "  - {handle: hana.kim, name: Hana Kim, team: data, home: Seoul}", "  - {handle: hana.kim, name: Hana Kim, home: Seoul}")
-	msg := parseErr(t, src, Options{})
+	msg := parseErr(t, src)
 	if !strings.Contains(msg, `missing required key "team" in people[4]`) || !strings.Contains(msg, ":"+itoa(lineOf(t, src, "handle: hana.kim"))+":") {
 		t.Fatalf("got %q", msg)
 	}
-	if msg := parseErr(t, "version: 1\n", Options{}); !strings.Contains(msg, `missing required key "people"`) {
+	if msg := parseErr(t, "version: 1\n"); !strings.Contains(msg, `missing required key "people"`) {
 		t.Fatalf("got %q", msg)
 	}
-	if msg := parseErr(t, "", Options{}); !strings.Contains(msg, "empty") {
+	if msg := parseErr(t, ""); !strings.Contains(msg, "empty") {
 		t.Fatalf("got %q", msg)
 	}
-	if msg := parseErr(t, edit(t, "version: 1", "version: one"), Options{}); !strings.Contains(msg, "test.yaml:") {
+	if msg := parseErr(t, edit(t, "version: 1", "version: one")); !strings.Contains(msg, "test.yaml:") {
 		t.Fatalf("type errors name the file: %q", msg)
 	}
 	// A type error names the file, the line and the key path, like every other error.
 	src = edit(t, "version: 1", "version: one")
 	want := "test.yaml:" + itoa(lineOf(t, src, "version: one")) + `: version: expected a whole number, got "one"`
-	if msg := parseErr(t, src, Options{}); msg != want {
+	if msg := parseErr(t, src); msg != want {
 		t.Fatalf("got %q, want %q", msg, want)
 	}
 	src = edit(t, "{handle: hana.kim, name: Hana Kim, team: data, home: Seoul}", "{handle: hana.kim, name: Hana Kim, team: data, home: Seoul, offboarded: lots}")
-	if msg := parseErr(t, src, Options{}); !strings.Contains(msg, `people[4].offboarded: expected true or false, got "lots"`) {
+	if msg := parseErr(t, src); !strings.Contains(msg, `people[4].offboarded: expected true or false, got "lots"`) {
 		t.Fatalf("got %q", msg)
 	}
 	src = edit(t, "outside_hours_weight: 0.3", "outside_hours_weight: lots")
-	if msg := parseErr(t, src, Options{}); !strings.Contains(msg, `outside_hours_weight: expected a number, got "lots"`) || strings.Contains(msg, "unmarshal") {
+	if msg := parseErr(t, src); !strings.Contains(msg, `outside_hours_weight: expected a number, got "lots"`) || strings.Contains(msg, "unmarshal") {
 		t.Fatalf("got %q", msg)
 	}
 	// A misspelled required key is one problem (the unknown key and its suggestion), not two.
 	src = edit(t, "{handle: hana.kim, name: Hana Kim, team: data,", "{handle: hana.kim, name: Hana Kim, taem: data,")
-	if msg := parseErr(t, src, Options{}); !strings.Contains(msg, `unknown key "taem" in people[4] (did you mean "team"?)`) || strings.Contains(msg, "missing required") {
+	if msg := parseErr(t, src); !strings.Contains(msg, `unknown key "taem" in people[4] (did you mean "team"?)`) || strings.Contains(msg, "missing required") {
 		t.Fatalf("got %q", msg)
 	}
 }
@@ -129,7 +129,7 @@ func TestBadReferences(t *testing.T) {
 		{"{id: \"222222222222\", env: staging}", "{id: \"222222222222\", env: prod}", `needs an entry with env staging`},
 		{"workspace:\n  customer_id: C0a1b2c3d4e", "workspace:\n  customer_id: nope", `workspace.customer_id`},
 	} {
-		msg := parseErr(t, edit(t, tc.old, tc.new), Options{})
+		msg := parseErr(t, edit(t, tc.old, tc.new))
 		if !strings.Contains(msg, tc.want) {
 			t.Errorf("%s: got %q, want %q", tc.new, msg, tc.want)
 		}
@@ -143,7 +143,7 @@ func TestBadReferences(t *testing.T) {
 		}
 		src = strings.Replace(src, owned, strings.Split(owned, ",")[0], 1)
 	}
-	if msg := parseErr(t, src, Options{}); !strings.Contains(msg, "needs a user owned by an offboarded person") {
+	if msg := parseErr(t, src); !strings.Contains(msg, "needs a user owned by an offboarded person") {
 		t.Errorf("no offboarded owner: got %q", msg)
 	}
 }
@@ -158,7 +158,7 @@ func TestRealLookingValuesNeedTheFlag(t *testing.T) {
 		{"org: example-org ", "org: acme ", "github.org"},
 	} {
 		src := edit(t, tc.old, tc.new)
-		msg := parseErr(t, src, Options{})
+		msg := parseErr(t, src)
 		if !strings.Contains(msg, tc.key+":") || !strings.Contains(msg, "--allow-real-values") {
 			t.Errorf("%s: got %q", tc.new, msg)
 		}
@@ -186,7 +186,7 @@ func TestSectionsAreOptional(t *testing.T) {
 	if c.GitHub != nil || c.Workspace == nil {
 		t.Fatal("a left-out section stays nil")
 	}
-	if msg := parseErr(t, src[:i]+"github:\n"+src[j:], Options{}); !strings.Contains(msg, "github: empty section") {
+	if msg := parseErr(t, src[:i]+"github:\n"+src[j:]); !strings.Contains(msg, "github: empty section") {
 		t.Fatalf("got %q", msg)
 	}
 }

@@ -35,7 +35,7 @@
  },
  "web_identity_shape": {
   "assume_event": "on AssumeRoleWithWebIdentity itself, userIdentity carries type/principalId/userName/identityProvider (principalId = <provider-arn>:sts.amazonaws.com:<sub>) and sessionContext is ABSENT; webIdFederationData does not appear on the assume event",
-  "follow_on_records": "records made with the assumed session (type AssumedRole) carry sessionContext.webIdFederationData populated: {federatedProvider: <provider-arn>, attributes: {}} \u2014 federatedProvider is the full provider ARN, not the bare URL",
+  "follow_on_records": "records made with the assumed session (type AssumedRole) carry sessionContext.webIdFederationData populated: {federatedProvider: <provider-arn>, attributes: {}} ,  federatedProvider is the full provider ARN, not the bare URL",
   "failed_assumes": "AccessDenied attempts still log WebIdentityUser identity (same shape, empty webIdFederationData, errorCode set)"
  },
  "event_versions": {

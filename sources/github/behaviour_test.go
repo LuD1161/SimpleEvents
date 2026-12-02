@@ -66,7 +66,7 @@ func TestDeterministicBytes(t *testing.T) {
 		}
 		return b
 	}
-	if string(run(4)) != string(run(4)) {
+	if first, second := string(run(4)), string(run(4)); first != second {
 		t.Fatal("same seed, different bytes")
 	}
 	if string(run(4)) == string(run(5)) {

@@ -111,7 +111,7 @@ func TestDeterministic(t *testing.T) {
 		}
 		return string(b)
 	}
-	if run(4) != run(4) {
+	if first, second := run(4), run(4); first != second {
 		t.Fatal("same seed, different output")
 	}
 	if run(4) == run(5) {
@@ -188,12 +188,12 @@ func TestCatalogCoversEmittedEvents(t *testing.T) {
 			cat = c
 		}
 	}
-	if cat.EventID == nil {
+	if cat.Namer() == nil {
 		t.Fatal("no event catalog registered for " + Kind)
 	}
 	seen := map[string]bool{}
 	for _, e := range emitted(t) {
-		id, ok := cat.EventID(rec(e))
+		id, ok := cat.Namer()(rec(e))
 		if !ok {
 			t.Fatalf("no event id in %v", rec(e))
 		}
@@ -208,10 +208,10 @@ func TestCatalogCoversEmittedEvents(t *testing.T) {
 	for id := range seen {
 		t.Errorf("event %s has no catalog row", id)
 	}
-	if _, ok := cat.EventID(map[string]any{"eventType": ""}); ok {
+	if _, ok := cat.Namer()(map[string]any{"eventType": ""}); ok {
 		t.Error("an empty eventType is no event id")
 	}
-	if _, ok := cat.EventID(map[string]any{}); ok {
+	if _, ok := cat.Namer()(map[string]any{}); ok {
 		t.Error("a record without eventType has no event id")
 	}
 }

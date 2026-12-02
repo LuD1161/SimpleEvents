@@ -148,7 +148,7 @@ func TestStoryEventsPassSanityAndCatalog(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s: no catalog for %s", name, evs[i].Source)
 			}
-			id, _ := cat.EventID(evs[i].Record.(map[string]any))
+			id, _ := cat.Namer()(evs[i].Record.(map[string]any))
 			found := false
 			for _, row := range cat.Rows {
 				found = found || row.ID == id

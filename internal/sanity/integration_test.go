@@ -104,5 +104,3 @@ func TestDefaultWeekIsSane(t *testing.T) {
 		t.Errorf("records that do not decode: %v", d[0])
 	}
 }
-
-func worldDefault() *world.World { return world.Default() }

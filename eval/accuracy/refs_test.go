@@ -34,8 +34,7 @@ type Checker interface {
 type violation struct{ Check, Detail string }
 
 func checkerFor(root, kind string) (Checker, error) {
-	switch kind {
-	case "aws.cloudtrail":
+	if kind == "aws.cloudtrail" {
 		return newAWSChecker(root)
 	}
 	if c, ok := conformance.Lookup(kind); ok {

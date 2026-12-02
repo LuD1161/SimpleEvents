@@ -35,7 +35,7 @@ func (o obj) MarshalJSON() ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-func typeSchema(t reflect.Type, desc string) obj {
+func typeSchema(t reflect.Type, desc string) obj { //nolint:unparam // recursive calls pass field descriptions; the top-level call has none
 	nullable := false
 	if t.Kind() == reflect.Pointer {
 		nullable, t = true, t.Elem()

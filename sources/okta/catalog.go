@@ -13,7 +13,7 @@ func init() {
 		Title:      "Okta System Log",
 		VendorRefs: "[Okta event types reference](https://developer.okta.com/docs/reference/api/event-types/)",
 		Notes:      "Event-type descriptions follow Okta's event types reference. Okta documents no ordering between the events of one sign-in transaction, so rows that depend on ordering are marked inferred.",
-		EventID:    oktaEventID,
+		EventName:  oktaEventID,
 		Rows:       oktaEventRows,
 	})
 }

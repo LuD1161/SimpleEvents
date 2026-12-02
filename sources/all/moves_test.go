@@ -34,8 +34,8 @@ var siblingImports = map[string][]string{
 	"stories": {"aws", "okta"},
 }
 
-// allowedInternal reports whether file (slash path relative to sources/) may import the internal package imp.
-func allowedInternal(file, imp string) bool {
+// allowedInternal reports whether file (slash path relative to sources/) may import internal packages.
+func allowedInternal(file string) bool {
 	if dir, name := filepath.Split(file); dir == "all/" && strings.HasSuffix(name, "_test.go") {
 		return true
 	}
@@ -61,7 +61,7 @@ func TestSourcesImportOnlySDK(t *testing.T) {
 			if !ok {
 				continue
 			}
-			if strings.HasPrefix(local, "internal/") && !allowedInternal(rel, local) {
+			if strings.HasPrefix(local, "internal/") && !allowedInternal(rel) {
 				t.Errorf("%s imports %s: sources may import only sdk/... (move the code it needs behind sdk)", rel, p)
 			}
 			if other, ok := strings.CutPrefix(local, "sources/"); ok && svc != "all" {
@@ -85,7 +85,7 @@ func TestSourcesImportOnlySDK(t *testing.T) {
 func TestMovedSourcesAreComplete(t *testing.T) {
 	catalogs := map[string]bool{}
 	for _, c := range sdk.EventCatalogs() {
-		catalogs[c.Kind] = len(c.Rows) > 0 && c.EventID != nil && c.Title != ""
+		catalogs[c.Kind] = len(c.Rows) > 0 && c.Namer() != nil && c.Title != ""
 	}
 	rules := sanity.RegisteredKinds()
 	for _, s := range sdk.Sources() {

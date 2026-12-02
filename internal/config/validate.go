@@ -167,8 +167,8 @@ func unique[T any](v *validator, path string, items []T, key func(T) string) map
 	return seen
 }
 
-func (v *validator) unique(path string, items []string, key func(string) string) map[string]bool {
-	return unique(v, path, items, key)
+func (v *validator) unique(path string, items []string, key func(string) string) {
+	unique(v, path, items, key)
 }
 
 func (v *validator) validatePeople() {
