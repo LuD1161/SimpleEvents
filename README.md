@@ -29,6 +29,8 @@
   <a href="#contributing">Contributing</a>
 </p>
 
+https://github.com/user-attachments/assets/611aecaa-3b34-4e76-a7ff-b524a59e1eb6
+
 **Every detection works in the demo. Does yours work at 03:12?**
 
 > `02:39` Kwame signs in to Okta from Accra.<br>
