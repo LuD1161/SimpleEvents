@@ -1272,6 +1272,160 @@
       ],
       "type": "object"
     },
+    "change_stories": {
+      "additionalProperties": false,
+      "description": "The opt-in change stories (scenarios named change.*), which plant ground truth for change-timeline tools (docs/timeline-truth.md). Left out, the built-in values apply.",
+      "properties": {
+        "bucket_recreate": {
+          "additionalProperties": false,
+          "description": "change.s3_bucket_recreated: an S3 bucket is deleted and created again under the same name.",
+          "properties": {
+            "recreate_after_minutes": {
+              "additionalProperties": false,
+              "description": "Minutes from DeleteBucket to the second CreateBucket of the same name.",
+              "properties": {
+                "max": {
+                  "description": "Greatest value, >= min.",
+                  "type": "number"
+                },
+                "min": {
+                  "description": "Least value, >= 0.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "recreate_after_minutes"
+          ],
+          "type": "object"
+        },
+        "connected_later": {
+          "additionalProperties": false,
+          "description": "change.person_connected_later: one person across Workspace, Okta, GitHub and AWS, AWS history starting later.",
+          "properties": {
+            "aws_after_days": {
+              "additionalProperties": false,
+              "description": "Days from the person's Workspace, Okta and GitHub rows to their first AWS row. Incidents longer than half the window are squeezed to fit it.",
+              "properties": {
+                "max": {
+                  "description": "Greatest value, >= min.",
+                  "type": "number"
+                },
+                "min": {
+                  "description": "Least value, >= 0.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "aws_after_days"
+          ],
+          "type": "object"
+        },
+        "group_rule": {
+          "additionalProperties": false,
+          "description": "change.okta_group_rule: one Okta group rule run adds many people to a group.",
+          "properties": {
+            "max_members": {
+              "description": "People one rule run adds, at least 1. When fewer people are active, all of them.",
+              "type": "integer"
+            },
+            "spacing_ms": {
+              "additionalProperties": false,
+              "description": "Milliseconds between the per-person membership events of one rule run.",
+              "properties": {
+                "max": {
+                  "description": "Greatest value, >= min.",
+                  "type": "number"
+                },
+                "min": {
+                  "description": "Least value, >= 0.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "max_members",
+            "spacing_ms"
+          ],
+          "type": "object"
+        },
+        "recycled_email": {
+          "additionalProperties": false,
+          "description": "change.recycled_email: a leaver's address is given to a new hire.",
+          "properties": {
+            "rehire_after_days": {
+              "additionalProperties": false,
+              "description": "Days from the first owner's deletion to the second owner's creation. Incidents longer than half the window are squeezed to fit it.",
+              "properties": {
+                "max": {
+                  "description": "Greatest value, >= min.",
+                  "type": "number"
+                },
+                "min": {
+                  "description": "Least value, >= 0.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "rehire_after_days"
+          ],
+          "type": "object"
+        },
+        "step_seconds": {
+          "additionalProperties": false,
+          "description": "Seconds between two steps of one story.",
+          "properties": {
+            "max": {
+              "description": "Greatest value, >= min.",
+              "type": "number"
+            },
+            "min": {
+              "description": "Least value, >= 0.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "min",
+            "max"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "step_seconds",
+        "group_rule",
+        "bucket_recreate",
+        "recycled_email",
+        "connected_later"
+      ],
+      "type": "object"
+    },
     "ci_repos": {
       "description": "Repositories whose CI deploys with Terraform.",
       "items": {

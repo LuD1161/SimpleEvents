@@ -1,5 +1,5 @@
 // Command gendocs writes the generated documentation: docs/cli.md (CLI reference), docs/label.schema.json (the
-// label JSON Schema), docs/config.md and docs/config.schema.json (the configuration reference and schema, with
+// label JSON Schema), docs/timeline.schema.json (the change-timeline row schema), docs/config.md and docs/config.schema.json (the configuration reference and schema, with
 // the built-in default.yaml inside the reference), the scenarios table inside docs/scenarios.md and the NoEvent reasons
 // table inside docs/scoring.md. Run it through `go generate ./...`.
 // CI fails when the committed files differ from what it writes.
@@ -71,6 +71,13 @@ func run(root string) error {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(root, "docs", "label.schema.json"), schema, 0o644); err != nil {
+		return err
+	}
+	tlSchema, err := core.TimelineSchema()
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(root, "docs", "timeline.schema.json"), tlSchema, 0o644); err != nil {
 		return err
 	}
 	cfgSchema, err := config.Schema()

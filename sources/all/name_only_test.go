@@ -28,6 +28,9 @@ func TestEveryDetectionNameOccursInBaseline(t *testing.T) {
 	var names []string
 	declared := map[string]bool{}
 	for _, sc := range core.Default.Scenarios() {
+		if sc.OptIn { // the change stories are not part of the default week
+			continue
+		}
 		names = append(names, sc.Name)
 		for _, d := range sc.Detections {
 			declared[d] = true

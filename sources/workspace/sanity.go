@@ -31,8 +31,12 @@ var wsLoginEvents = map[string]wsEvent{
 }
 
 var wsAdminEvents = map[string]wsEvent{
-	"RENAME_USER":  {"USER_SETTINGS", []string{"USER_EMAIL", "NEW_VALUE"}},
-	"CREATE_GROUP": {"GROUP_SETTINGS", []string{"GROUP_EMAIL"}},
+	"RENAME_USER":    {"USER_SETTINGS", []string{"USER_EMAIL", "NEW_VALUE"}},
+	"CREATE_USER":    {"USER_SETTINGS", []string{"USER_EMAIL"}},
+	"SUSPEND_USER":   {"USER_SETTINGS", []string{"USER_EMAIL"}},
+	"UNSUSPEND_USER": {"USER_SETTINGS", []string{"USER_EMAIL"}},
+	"DELETE_USER":    {"USER_SETTINGS", []string{"USER_EMAIL"}},
+	"CREATE_GROUP":   {"GROUP_SETTINGS", []string{"GROUP_EMAIL"}},
 	"CHANGE_APPLICATION_SETTING": {"APPLICATION_SETTINGS", []string{"APPLICATION_EDITION", "APPLICATION_NAME", "GROUP_EMAIL",
 		"NEW_VALUE", "OLD_VALUE", "ORG_UNIT_NAME", "SETTING_NAME"}},
 }
@@ -82,7 +86,7 @@ func WorkspaceRules() []sanity.Rule {
 		},
 		{
 			ID: "workspace.admin_parameters", Source: Kind, Citation: citeWSUser + " " + citeWSGroup + " " + citeWSApp,
-			Description: "admin events have their documented type and parameter names: RENAME_USER (USER_SETTINGS) has USER_EMAIL and NEW_VALUE, CREATE_GROUP (GROUP_SETTINGS) has GROUP_EMAIL, CHANGE_APPLICATION_SETTING (APPLICATION_SETTINGS) has APPLICATION_EDITION, APPLICATION_NAME, GROUP_EMAIL, NEW_VALUE, OLD_VALUE, ORG_UNIT_NAME, SETTING_NAME.",
+			Description: "admin events have their documented type and parameter names: RENAME_USER (USER_SETTINGS) has USER_EMAIL and NEW_VALUE, CREATE_USER, SUSPEND_USER, UNSUSPEND_USER and DELETE_USER (USER_SETTINGS) have USER_EMAIL, CREATE_GROUP (GROUP_SETTINGS) has GROUP_EMAIL, CHANGE_APPLICATION_SETTING (APPLICATION_SETTINGS) has APPLICATION_EDITION, APPLICATION_NAME, GROUP_EMAIL, NEW_VALUE, OLD_VALUE, ORG_UNIT_NAME, SETTING_NAME.",
 			Event:       wsParams("admin", wsAdminEvents),
 		},
 		{

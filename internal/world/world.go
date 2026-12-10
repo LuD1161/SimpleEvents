@@ -49,6 +49,12 @@ func (p Person) Email() string { return p.Handle + "@" + p.Domain }
 // OktaID is the person's Okta user id. The id exists only in Okta.
 func (p Person) OktaID() string { return OktaID("00u", "user:"+p.Handle) }
 
+// RehireOktaID is the Okta user id of the n-th new hire (n from 0) who is given p's address after p left: a new
+// account with a new id under a recycled address (the change.recycled_email story).
+func (p Person) RehireOktaID(n int) string {
+	return OktaID("00u", fmt.Sprintf("user:%s:rehire:%d", p.Handle, n))
+}
+
 // DisplayName is the person's name as directories show it.
 func (p Person) DisplayName() string { return p.Name }
 
@@ -172,6 +178,9 @@ type World struct {
 	Okta      *config.Okta
 	GitHub    *config.GitHub
 	Workspace *config.Workspace
+
+	// ChangeStories shapes the opt-in change stories (the file's section, or the built-in default's).
+	ChangeStories config.ChangeStories
 }
 
 var (
@@ -194,7 +203,8 @@ func Default() *World {
 // New builds the world from a validated configuration.
 func New(c *config.Config) (*World, error) {
 	w := &World{Domain: c.Company.Domain, Mix: c.Mix, Delivery: c.Delivery, Identities: c.Identities, Owners: c.NetworkOwners,
-		Attackers: c.Attackers, AWS: c.AWS, GCP: c.GCP, Okta: c.Okta, GitHub: c.GitHub, Workspace: c.Workspace}
+		Attackers: c.Attackers, AWS: c.AWS, GCP: c.GCP, Okta: c.Okta, GitHub: c.GitHub, Workspace: c.Workspace,
+		ChangeStories: c.Changes()}
 	locs := map[string]Location{}
 	for _, l := range c.Locations {
 		tz, err := time.LoadLocation(l.TZ)

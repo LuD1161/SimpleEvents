@@ -108,3 +108,31 @@ func TestGitHubExtrasMustBeStrings(t *testing.T) {
 		t.Error("non-string actor_ip accepted")
 	}
 }
+
+// Every record of the opt-in change stories passes its source's vendor-type check (AWS records are checked
+// against the corpus in sources/aws, which plants the AWS change stories too).
+func TestChangeStoriesConform(t *testing.T) {
+	checked := 0
+	for _, sc := range sdk.Scenarios() {
+		if !sc.OptIn {
+			continue
+		}
+		for _, e := range sc.Gen(sdktest.Ctx(5), 1793491200, sc.Name+"-1") {
+			check, ok := checks[e.Source]
+			if !ok {
+				continue
+			}
+			b, err := json.Marshal(e.Record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v := check(b); len(v) != 0 {
+				t.Errorf("%s: %s record: %v", sc.Name, e.Source, v)
+			}
+			checked++
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no change-story record checked")
+	}
+}

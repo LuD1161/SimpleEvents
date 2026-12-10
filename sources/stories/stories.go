@@ -10,7 +10,7 @@ import (
 )
 
 func init() {
-	sdk.RegisterStories(offboardedStory(), adminEscalationStory())
+	sdk.RegisterStories(append([]sdk.Scenario{offboardedStory(), adminEscalationStory()}, changeStories()...)...)
 }
 
 // offboardedSubjects are the possible subjects of the offboarding story: offboarded people who still own an IAM

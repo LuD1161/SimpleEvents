@@ -31,7 +31,7 @@ const module = "github.com/LuD1161/SimpleEvents/"
 
 // siblingImports are the service folders allowed to import another service folder.
 var siblingImports = map[string][]string{
-	"stories": {"aws", "okta"},
+	"stories": {"aws", "github", "okta", "workspace"},
 }
 
 // allowedInternal reports whether file (slash path relative to sources/) may import internal packages.

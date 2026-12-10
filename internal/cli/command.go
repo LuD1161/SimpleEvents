@@ -211,7 +211,7 @@ func addFlags(dst *pflag.FlagSet, owner string, specs []Spec, bind func(fs *pfla
 
 // Commands lists the commands in documentation order. The registry decides defaults and help for --sources.
 func Commands(env *Env) []*Command {
-	return []*Command{newGenerate(env), newReplay(), newScenarios(), newWorld(), newConfig(), newScore(), newCompletion()}
+	return []*Command{newGenerate(env), newReplay(), newScenarios(), newWorld(), newConfig(), newScore(), newScoreTimeline(), newCompletion()}
 }
 
 // bindLogFlags declares the shared logging flags (logSpecs); the root command carries them for every command.

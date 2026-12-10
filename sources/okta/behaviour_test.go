@@ -62,6 +62,10 @@ func emitted(t *testing.T) []sdk.Ev {
 	evs = append(evs, AdminGrantStoryHalf(c, t0+30000, pickNonAdmin(c), "story-2", "story_admin", []string{"d2"})...)
 	evs = append(evs, drive(c, helpdeskReset(), t0+40000)...)
 	evs = append(evs, drive(c, mistypedPassword(2), t0+50000)...)
+	// The change stories' halves: a leaver's account, then a new hire under the recycled address.
+	step := func() float64 { return 60 }
+	evs = append(evs, LeaveHalf(c, t0+60000, AccountOf(c.World.Offboarded[0]), "change-1", "change.recycled_email", step)...)
+	evs = append(evs, JoinHalf(c, t0+70000, RehireAccount(c.World.Offboarded[0], 0), "aws-developers", "change-1", "change.recycled_email", step)...)
 	return evs
 }
 
@@ -148,6 +152,12 @@ func TestRecordShape(t *testing.T) {
 			t.Fatal("requestUri and url must agree")
 		}
 		sc := r["securityContext"].(map[string]any)
+		if at(r, "actor.type") == "SystemPrincipal" { // Okta itself (a group rule run): no client, no IP intelligence
+			if sc["asNumber"] != nil || at(r, "client.ipAddress") != nil || r["device"] != nil {
+				t.Fatalf("%s by the system carries client data: %v", r["eventType"], sc)
+			}
+			continue
+		}
 		if asn := sc["asNumber"].(int64); asn < 64496 || asn > 64511 {
 			t.Fatalf("asNumber %d outside the documentation range", asn)
 		}
@@ -164,7 +174,7 @@ func TestRecordShape(t *testing.T) {
 		}
 		dev, ok := r["device"].(map[string]any)
 		if !ok { // only a sign-in attempt from outside the company, or a deactivation (planted or the test suite's), carries no device
-			if r["device"] != nil || (e.Label.Attribution.Kind != "none" && r["eventType"] != "user.lifecycle.deactivate") {
+			if r["device"] != nil || (e.Label.Attribution.Kind != "none" && !adminCall[r["eventType"].(string)]) {
 				t.Fatalf("%s: device %v, attribution %+v", r["eventType"], r["device"], e.Label.Attribution)
 			}
 			continue
@@ -509,6 +519,11 @@ func TestScenarioLabelDetail(t *testing.T) {
 		"okta_suspicious_session": {[]string{"user.session.start", "policy.evaluate_sign_on", "user.session.start"},
 			[][]string{{}, {}, {"okta_impossible_travel", "okta_new_country_login"}}, []bool{false, false, false}},
 	}
+	for name, sc := range byName {
+		if sc.OptIn { // the change stories are checked in change_test.go
+			delete(byName, name)
+		}
+	}
 	if len(wants) != len(byName) {
 		t.Fatalf("scenarios %v", byName)
 	}
@@ -713,3 +728,7 @@ func TestPlantedDeactivationsTargetDistinctPeople(t *testing.T) {
 		t.Fatalf("every leaver owns a key: plain leavers %d, want all %d", got, len(solo.World.Offboarded))
 	}
 }
+
+// adminCall are the administrative API calls: they carry no device object (see deactivate).
+var adminCall = map[string]bool{"user.lifecycle.deactivate": true, "user.lifecycle.create": true, "user.lifecycle.activate": true,
+	"user.lifecycle.delete.initiated": true, "group.user_membership.add": true}

@@ -27,6 +27,9 @@ type Ev struct {
 	// NoEvent marks a change that left no audit record: only Label is written (to the labels stream), there is no
 	// output line, and Record is nil.
 	NoEvent bool
+	// Changes is the timeline truth of a change story's event: one entry per entity the event changes. nil on every
+	// other event. It is written only to --timeline-truth, never to the output or the labels.
+	Changes []Change
 }
 
 // Scenario is a labelled incident a source (or a story spanning sources) can inject.
@@ -46,6 +49,9 @@ type Scenario struct {
 	// Gen builds the events of one incident starting near ts. incident is "<name>-<n>".
 	// The first event must be the earliest; the engine squeezes and retimes incidents through Source.Retime.
 	Gen func(c *Ctx, ts float64, incident string) []Ev
+	// OptIn scenarios are planted only when named: --scenarios all leaves them out (the change stories, which
+	// test change-timeline tools rather than detections).
+	OptIn bool
 }
 
 // Story reports whether the scenario spans several sources.
@@ -186,11 +192,14 @@ func (r *Registry) Scenario(name string) (Scenario, bool) {
 	return Scenario{}, false
 }
 
-// Selectable returns the names of scenarios whose every source is in names (source names): what
-// `--scenarios all` selects.
+// Selectable returns the names of scenarios whose every source is in names (source names), opt-in scenarios
+// left out: what `--scenarios all` selects.
 func (r *Registry) Selectable(names map[string]bool) []string {
 	var out []string
 	for _, sc := range r.Scenarios() {
+		if sc.OptIn {
+			continue
+		}
 		ok := true
 		for _, k := range strings.Split(sc.Source, "+") {
 			src, found := r.ByKind(k)

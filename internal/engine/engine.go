@@ -14,6 +14,7 @@ import (
 
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/noevent"
+	"github.com/LuD1161/SimpleEvents/internal/timeline"
 )
 
 // Plan says what to generate.
@@ -31,6 +32,9 @@ type Plan struct {
 	// NoEventRate adds label-only NoEvent changes: about NoEventRate per emitted event (0 = none). They draw from
 	// their own RNG stream, so every emitted event is identical whatever the rate.
 	NoEventRate float64
+	// Timeline, when set, receives the timeline truth of the planted change stories (docs/timeline-truth.md) once
+	// the incidents are placed. It reads the placed events only, so the output is the same with or without it.
+	Timeline *[]core.TimelineRow
 }
 
 // Profiles lists the valid Plan.Profile values.
@@ -296,6 +300,9 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 	}
 	if len(injected) > p.Count {
 		return nil, &CountTooSmallError{Count: p.Count, ScenarioEvents: len(injected), PerScenario: p.PerScenario, Scenarios: len(p.Scenarios)}
+	}
+	if p.Timeline != nil {
+		*p.Timeline = timeline.Rows(injected)
 	}
 	for _, e := range injected {
 		push(e)

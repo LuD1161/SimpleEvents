@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"regexp"
 	"strings"
@@ -241,5 +242,44 @@ func TestDeriveIsIndependent(t *testing.T) {
 	}
 	if NewCtx(9).Derive(1).Float() != NewCtx(9).Derive(1).Float() || NewCtx(9).Derive(1).Float() == NewCtx(9).Derive(2).Float() {
 		t.Fatal("derive is deterministic per stream")
+	}
+}
+
+// A person key is person:<uuid>, stable per seed and different between seeds.
+func TestPersonKey(t *testing.T) {
+	a, b := PersonKey("a@example.com"), PersonKey("b@example.com")
+	if a != PersonKey("a@example.com") || a == b || !strings.HasPrefix(a, "person:") || len(a) != len("person:")+36 {
+		t.Fatalf("%s %s", a, b)
+	}
+	if err := uuidShape(strings.TrimPrefix(a, "person:")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func uuidShape(s string) error {
+	for i, ch := range s {
+		dash := i == 8 || i == 13 || i == 18 || i == 23
+		if dash != (ch == '-') || (!dash && !strings.ContainsRune("0123456789abcdef", ch)) {
+			return fmt.Errorf("%q is not a lowercase uuid", s)
+		}
+	}
+	return nil
+}
+
+// The timeline schema is valid JSON, carries its version and requires the row key.
+func TestTimelineSchema(t *testing.T) {
+	b, err := TimelineSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Version  int      `json:"x-timeline-schema-version"`
+		Required []string `json:"required"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Version != TimelineSchemaVersion || strings.Join(doc.Required, ",") != "source,source_event_id,subject,entity_key,action,actor" {
+		t.Fatalf("%+v", doc)
 	}
 }

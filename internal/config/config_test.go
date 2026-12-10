@@ -256,3 +256,32 @@ func TestSchemaAndReference(t *testing.T) {
 }
 
 func itoa(i int) string { return strconv.Itoa(i) }
+
+// change_stories is optional (the built-in values apply when it is left out) and its values are checked.
+func TestChangeStories(t *testing.T) {
+	src := string(defaultYAML)
+	i := strings.Index(src, "# The change stories:")
+	if i < 0 {
+		t.Fatal("default.yaml has no change_stories section")
+	}
+	c := mustParse(t, src[:i], Options{})
+	if c.ChangeStories != nil || c.Changes() != *Default().ChangeStories || c.Changes().GroupRule.MaxMembers != 40 {
+		t.Fatalf("left out: %+v", c.Changes())
+	}
+	for _, tc := range []struct{ old, new, want string }{
+		{"max_members: 40", "max_members: 0", "change_stories.group_rule.max_members: must be >= 1"},
+		{"step_seconds: {min: 30, max: 600}", "step_seconds: {min: 30, max: 6}", "change_stories.step_seconds.max"},
+		{"spacing_ms: {min: 20, max: 400}", "spacing_ms: {min: -1, max: 400}", "change_stories.group_rule.spacing_ms.min"},
+		{"recreate_after_minutes: {min: 5, max: 120}", "recreate_after_minutes: {min: 5, max: 1}", "recreate_after_minutes.max"},
+		{"rehire_after_days: {min: 2, max: 4}", "rehire_after_days: {min: 2, max: 1}", "rehire_after_days.max"},
+		{"aws_after_days: {min: 1, max: 3}", "aws_after_days: {min: 1, max: 0}", "aws_after_days.max"},
+	} {
+		if msg := parseErr(t, edit(t, tc.old, tc.new)); !strings.Contains(msg, tc.want) {
+			t.Errorf("%s: got %q, want %q", tc.new, msg, tc.want)
+		}
+	}
+	var none Config
+	if got := none.Changes(); got != *Default().ChangeStories {
+		t.Fatalf("zero config: %+v", got)
+	}
+}

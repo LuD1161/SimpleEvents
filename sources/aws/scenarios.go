@@ -352,7 +352,7 @@ func (source) Scenarios() []sdk.Scenario {
 		}
 		return s
 	}
-	return []sdk.Scenario{
+	return append([]sdk.Scenario{
 		sc("ci_terraform_apply", "GitHub Actions assumes the CI role via OIDC and applies Terraform changes to managed resources (planned in code, attribution high).", nil, "", "", scCIApply, sdk.ClassAttributionCase),
 		sc("clickops_managed_resource", "An engineer signs in to the console and opens SSH to the world on a Terraform-managed security group.",
 			[]string{"unplanned_change_managed_resource", "security_group_open_world"}, "", "", scClickops, sdk.ClassMisconfiguration),
@@ -376,5 +376,5 @@ func (source) Scenarios() []sdk.Scenario {
 		sc("break_glass_used", "A person assumes the break-glass role (kept outside Terraform for emergencies) and attaches AdministratorAccess to a production role, then detaches it. The baseline never uses the role.",
 			[]string{"break_glass_used"}, "", "T1078.004", scBreakGlass, sdk.ClassAttack, "AwsApiCall/AssumeRole", "AwsApiCall/DetachRolePolicy"),
 		sc("ambiguous_iam_user", "Two untagged IAM users carry display-name tags that fit the same person (Wei Chen, Chen Wei): attribution none, never guessed.", nil, "", "", scAmbiguousUser, sdk.ClassAttributionCase),
-	}
+	}, changeScenarios()...)
 }

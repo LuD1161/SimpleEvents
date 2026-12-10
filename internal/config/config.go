@@ -31,23 +31,24 @@ func DefaultYAML() []byte { return bytes.Clone(defaultYAML) }
 
 // Config is the whole configuration file.
 type Config struct {
-	Version       int           `yaml:"version" req:"1" doc:"Format version of this file. Only 1 exists."`
-	Company       Company       `yaml:"company" req:"1" doc:"The fictional company every event happens in."`
-	People        []Person      `yaml:"people" req:"1" doc:"People who work at the company."`
-	Networks      Networks      `yaml:"networks" req:"1" doc:"Address ranges events come from (IPv4 CIDR, /30 or larger)."`
-	Locations     []Location    `yaml:"locations" req:"1" doc:"Places people sign in from, referred to by name."`
-	CIRepos       []CIRepo      `yaml:"ci_repos" req:"1" doc:"Repositories whose CI deploys with Terraform."`
-	NetworkOwners NetworkOwners `yaml:"network_owners" req:"1" doc:"What IP intelligence (Okta securityContext) reports about each network: AS number, owner and whether it is a proxy."`
-	Attackers     Attackers     `yaml:"attackers" req:"1" doc:"Where planted attacks come from. The defaults overlap with benign traffic so no single network rule is perfect."`
-	Identities    Identities    `yaml:"identities" req:"1" doc:"How stable the addresses of baseline traffic are, and the benign days that look unusual (VPN, carrier, business trips); scenario events always use fresh addresses."`
-	Mix           Mix           `yaml:"mix" req:"1" doc:"The default source mix, used when --sources is not given. Weights are relative. Sources whose section is left out are dropped."`
-	Delivery      Delivery      `yaml:"delivery" req:"1" doc:"How events are delivered; the generate flags of the same names override each key."`
-	AWS           *AWS          `yaml:"aws,omitempty" doc:"AWS CloudTrail. Left out, the aws source is unavailable."`
-	GCP           *GCP          `yaml:"gcp,omitempty" doc:"GCP Cloud Audit Logs. Left out, the gcp source is unavailable."`
-	Okta          *Okta         `yaml:"okta,omitempty" doc:"Okta System Log. Left out, the okta source is unavailable."`
-	GitHub        *GitHub       `yaml:"github,omitempty" doc:"GitHub audit log. Left out, the github source is unavailable."`
-	Workspace     *Workspace    `yaml:"workspace,omitempty" doc:"Google Workspace audit. Left out, the workspace source is unavailable."`
-	UpdateCheck   *bool         `yaml:"update_check,omitempty" doc:"Whether release builds check for a newer simple-events on each run (one request that sends only the version and OS/arch; see Network use in docs/stability.md). Default true; false turns the check off for runs that use this file. SIMPLE_EVENTS_NO_UPDATE_CHECK=1 turns it off for every run."`
+	Version       int            `yaml:"version" req:"1" doc:"Format version of this file. Only 1 exists."`
+	Company       Company        `yaml:"company" req:"1" doc:"The fictional company every event happens in."`
+	People        []Person       `yaml:"people" req:"1" doc:"People who work at the company."`
+	Networks      Networks       `yaml:"networks" req:"1" doc:"Address ranges events come from (IPv4 CIDR, /30 or larger)."`
+	Locations     []Location     `yaml:"locations" req:"1" doc:"Places people sign in from, referred to by name."`
+	CIRepos       []CIRepo       `yaml:"ci_repos" req:"1" doc:"Repositories whose CI deploys with Terraform."`
+	NetworkOwners NetworkOwners  `yaml:"network_owners" req:"1" doc:"What IP intelligence (Okta securityContext) reports about each network: AS number, owner and whether it is a proxy."`
+	Attackers     Attackers      `yaml:"attackers" req:"1" doc:"Where planted attacks come from. The defaults overlap with benign traffic so no single network rule is perfect."`
+	Identities    Identities     `yaml:"identities" req:"1" doc:"How stable the addresses of baseline traffic are, and the benign days that look unusual (VPN, carrier, business trips); scenario events always use fresh addresses."`
+	Mix           Mix            `yaml:"mix" req:"1" doc:"The default source mix, used when --sources is not given. Weights are relative. Sources whose section is left out are dropped."`
+	Delivery      Delivery       `yaml:"delivery" req:"1" doc:"How events are delivered; the generate flags of the same names override each key."`
+	AWS           *AWS           `yaml:"aws,omitempty" doc:"AWS CloudTrail. Left out, the aws source is unavailable."`
+	GCP           *GCP           `yaml:"gcp,omitempty" doc:"GCP Cloud Audit Logs. Left out, the gcp source is unavailable."`
+	Okta          *Okta          `yaml:"okta,omitempty" doc:"Okta System Log. Left out, the okta source is unavailable."`
+	GitHub        *GitHub        `yaml:"github,omitempty" doc:"GitHub audit log. Left out, the github source is unavailable."`
+	Workspace     *Workspace     `yaml:"workspace,omitempty" doc:"Google Workspace audit. Left out, the workspace source is unavailable."`
+	ChangeStories *ChangeStories `yaml:"change_stories,omitempty" doc:"The opt-in change stories (scenarios named change.*), which plant ground truth for change-timeline tools (docs/timeline-truth.md). Left out, the built-in values apply."`
+	UpdateCheck   *bool          `yaml:"update_check,omitempty" doc:"Whether release builds check for a newer simple-events on each run (one request that sends only the version and OS/arch; see Network use in docs/stability.md). Default true; false turns the check off for runs that use this file. SIMPLE_EVENTS_NO_UPDATE_CHECK=1 turns it off for every run."`
 }
 
 // UpdateCheckAllowed reports whether the configuration file at path allows the update check: true for the

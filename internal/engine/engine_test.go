@@ -415,3 +415,48 @@ func TestStreamLateAndDuplicateLabelsMatchDelivery(t *testing.T) {
 		t.Fatalf("no coverage: %d late, %d duplicates", late, dups)
 	}
 }
+
+// Plan.Timeline receives the timeline truth of planted events that carry changes, and asking for it changes
+// nothing in the output.
+func TestTimelineTruthLeavesOutputAlone(t *testing.T) {
+	r := &core.Registry{}
+	r.Register(changing{fake{"a", "a.log"}})
+	r.Register(fake{"b", "b.log"})
+	p := plan(400)
+	p.Scenarios = []string{"a_inc"}
+	want := collect(t, r, 4, p)
+	var rows []core.TimelineRow
+	p.Timeline = &rows
+	got := collect(t, r, 4, p)
+	if len(got) != len(want) {
+		t.Fatalf("%d events with the truth, %d without", len(got), len(want))
+	}
+	for i := range got {
+		if got[i].due != want[i].due || *got[i].ev.Label.EventID != *want[i].ev.Label.EventID {
+			t.Fatalf("event %d differs", i)
+		}
+	}
+	if len(rows) != 2*3 || rows[0].Incarnation != rows[0].OccurredAt || rows[0].Action != "create" {
+		t.Fatalf("rows %+v", rows)
+	}
+}
+
+// changing is fake whose scenario events carry a change each: a create, then two updates of one lifetime.
+type changing struct{ fake }
+
+func (f changing) Scenarios() []core.Scenario {
+	sc := f.fake.Scenarios()
+	gen := sc[0].Gen
+	sc[0].Gen = func(c *core.Ctx, ts float64, inc string) []core.Ev {
+		evs := gen(c, ts, inc)
+		for i := range evs {
+			action := "update"
+			if i == 0 {
+				action = "create"
+			}
+			evs[i].Changes = []core.Change{{Subject: "thing-" + inc, Entity: "x:thing-" + inc, Action: action, Lifetime: "L1"}}
+		}
+		return evs
+	}
+	return sc
+}

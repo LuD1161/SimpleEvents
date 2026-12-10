@@ -53,6 +53,26 @@ var workspaceEventRows = []sdk.EventRow{
 		UI:         "Admin console → Directory → Groups → Create group (documented in the Admin SDK's group-settings activity list).",
 		Transitive: "The group is immediately usable for sharing and ACLs; group-based sharing events are not modelled.",
 	}},
+	{ID: "admin/CREATE_USER", Doc: sdk.EventDoc{
+		When:       "The change stories `change.recycled_email`, `change.recycled_unseen_offboarding` and `change.person_connected_later`: an admin creates a person's account (in the first two, a new hire under an earlier holder's address).",
+		UI:         "Admin console → Directory → Users → Add new user (documented in the Admin SDK's user-settings activity list).",
+		Transitive: "The address belongs to this account from now on. Workspace names the user only by email, so a recycled address looks like the same user; it is not.",
+	}},
+	{ID: "admin/SUSPEND_USER", Doc: sdk.EventDoc{
+		When:       "The change stories `change.recycled_email` (an admin suspends a leaver) and `change.recycled_unseen_offboarding` (a suspension that is later lifted).",
+		UI:         "Admin console → Directory → Users → user → Suspend user.",
+		Transitive: "The user cannot sign in; their data stays.",
+	}},
+	{ID: "admin/UNSUSPEND_USER", Doc: sdk.EventDoc{
+		When:       "The change story `change.recycled_unseen_offboarding`: an admin lifts a suspension.",
+		UI:         "Admin console → Directory → Users → suspended user → Reactivate.",
+		Transitive: "The same person can sign in again; nothing about the account's identity changes.",
+	}},
+	{ID: "admin/DELETE_USER", Doc: sdk.EventDoc{
+		When:       "The change story `change.recycled_email`: an admin deletes the suspended leaver, which frees the address.",
+		UI:         "Admin console → Directory → Users → user → Delete user.",
+		Transitive: "The account is gone; the address can be given to someone else.",
+	}},
 	{ID: "admin/RENAME_USER", Doc: sdk.EventDoc{
 		When:       "Baseline admin ops rename a user.",
 		UI:         "Admin console → Directory → Users → user → Rename user (documented in the Admin SDK's user-settings activity list).",

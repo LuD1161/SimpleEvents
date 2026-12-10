@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/LuD1161/SimpleEvents/sdk"
 	"github.com/LuD1161/SimpleEvents/sdk/cfg"
 	"github.com/LuD1161/SimpleEvents/sdk/sanity"
 )
@@ -24,7 +25,7 @@ const (
 var oktaDTHashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // oktaIDPrefix is the id prefix Okta uses per object type: users 00u, application instances 0oa.
-var oktaIDPrefix = map[string]string{"User": "00u", "AppInstance": "0oa", "PublicClientApp": "0oa"}
+var oktaIDPrefix = map[string]string{"User": "00u", "AppInstance": "0oa", "PublicClientApp": "0oa", "UserGroup": "00g"}
 
 var oktaIDRe = regexp.MustCompile(`^[0-9A-Za-z]{20}$`)
 
@@ -93,8 +94,8 @@ func OktaRules() []sanity.Rule {
 			Description: "securityContext agrees with the configured owner (network_owners) of the sign-in network the client address lies in (people, vpn, carrier, hotels, far_away, unfamiliar): asOrg and isp are the owner, asNumber is in its range, isProxy and domain match. An address in no sign-in network is a violation.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				sc := sanity.Obj(r.M, "securityContext")
-				if sc == nil {
-					return nil
+				if sc == nil || sanity.Get(r.M, "client.ipAddress") == nil {
+					return nil // no client: Okta itself acted (a group rule run), and securityContext is all nulls
 				}
 				ip, err := netip.ParseAddr(sanity.Str(r.M, "client.ipAddress"))
 				if err != nil {
@@ -166,7 +167,7 @@ func OktaRules() []sanity.Rule {
 		},
 		{
 			ID: "okta.actor_person", Source: Kind, Citation: citeOktaUsers,
-			Description: "A User actor or target is a configured person: alternateId is their e-mail and id is their Okta user id, the same person everywhere. The one exception is a target that is a test account of okta.lookalikes.test_account_cleanup, with its own stable id.",
+			Description: "A User actor or target is a configured person: alternateId is their e-mail and id is their Okta user id, the same person everywhere. Two exceptions: a target that is a test account of okta.lookalikes.test_account_cleanup, with its own stable id, and a target that is a new hire given an offboarded person's recycled address (change.recycled_email), with the new account's own stable id.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				var out []string
 				check := func(where string, o map[string]any) {
@@ -184,7 +185,7 @@ func OktaRules() []sanity.Rule {
 						out = append(out, fmt.Sprintf("%s alternateId %q is not a configured person", where, sanity.Str(o, "alternateId")))
 						return
 					}
-					if id := sanity.Str(o, "id"); id != p.OktaID() {
+					if id := sanity.Str(o, "id"); id != p.OktaID() && (where == "actor" || !p.Offboarded || !rehired(p, id)) {
 						out = append(out, fmt.Sprintf("%s %s has id %s, want %s", where, p.Email(), id, p.OktaID()))
 					}
 				}
@@ -221,4 +222,15 @@ func OktaRules() []sanity.Rule {
 			},
 		},
 	}
+}
+
+// rehired reports whether id is the account of one of the new hires given offboarded person p's address
+// (change.recycled_email): a new account, so a new id.
+func rehired(p sdk.Person, id string) bool {
+	for n := 0; n < maxRehires; n++ {
+		if id == p.RehireOktaID(n) {
+			return true
+		}
+	}
+	return false
 }

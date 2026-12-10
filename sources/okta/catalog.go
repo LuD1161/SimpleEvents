@@ -53,6 +53,26 @@ var oktaEventRows = []sdk.EventRow{
 		UI:         "Admin console → Directory → People → user → Deactivate.",
 		Transitive: "The user loses sign-in immediately; the app-membership removal follows (next event), and already-issued AWS credentials keep working until expiry, and that gap is the story.",
 	}},
+	{ID: "group.user_membership.add", Doc: sdk.EventDoc{
+		When:       "The change stories: `change.okta_group_rule` (a group rule run adds people to a group, one entry per person, actor Okta itself, debugData.triggeredByGroupRuleId naming the rule) and the joiners of `change.recycled_email` and `change.person_connected_later` (an admin adds the new account to a group).",
+		UI:         "Admin console → Directory → Groups → group → Assign people; or a group rule (Directory → Groups → Rules) when its condition matches.",
+		Transitive: "The person gets the group's app assignments. A rule run is many entries, one per person, that share the rule id; it is not one event with many targets (Okta Support, \"How to search System Log for actions created by group rules\").",
+	}},
+	{ID: "user.lifecycle.create", Doc: sdk.EventDoc{
+		When:       "The change stories `change.recycled_email` and `change.person_connected_later`: an admin creates a person's Okta account.",
+		UI:         "Admin console → Directory → People → Add person.",
+		Transitive: "The account exists but cannot sign in until it is activated (user.lifecycle.activate).",
+	}},
+	{ID: "user.lifecycle.activate", Doc: sdk.EventDoc{
+		When:       "Right after `user.lifecycle.create` in the change stories.",
+		UI:         "Admin console → Directory → People → person → Activate.",
+		Transitive: "The person can sign in and receives the apps of their groups.",
+	}},
+	{ID: "user.lifecycle.delete.initiated", Doc: sdk.EventDoc{
+		When:       "The change story `change.recycled_email`: after deactivating a leaver, an admin deletes the account, which frees the address for a new account.",
+		UI:         "Admin console → Directory → People → deactivated person → Delete.",
+		Transitive: "The account and its id are gone; a later account with the same login is a new user with a new id.",
+	}},
 	{ID: "application.user_membership.remove", Doc: sdk.EventDoc{
 		When:       "In `okta_user_deactivated` (and the offboarding story) it fires as a side-effect of `user.lifecycle.deactivate`, not as a separate admin action; as a direct action it is the removal of the app assignment.",
 		UI:         "Direct path: Admin console → Applications → AWS IAM Identity Center → Assignments → Remove. In the story: the deactivation itself, unassigning apps.",

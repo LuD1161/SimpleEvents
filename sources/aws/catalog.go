@@ -187,9 +187,19 @@ var awsEventRows = []sdk.EventRow{
 		Transitive: "Anyone can list the bucket; anonymous reads are data events, so the ACL write is the only management trace.",
 	}},
 	{ID: "AwsApiCall/PutBucketPolicy", Doc: sdk.EventDoc{
-		When:       "The `s3_bucket_made_public` scenario, with a statement that allows `s3:GetObject` to `\"Principal\": \"*\"`. Also in the baseline: Terraform in CI rewrites a managed bucket's policy with a role Allow and a TLS-only Deny to `\"*\"` (`aws.lookalikes.bucket_policy_update`).",
+		When:       "The change stories `change.s3_bucket_recreated` and `change.same_second_policy` write a policy that allows one role. The `s3_bucket_made_public` scenario, with a statement that allows `s3:GetObject` to `\"Principal\": \"*\"`. Also in the baseline: Terraform in CI rewrites a managed bucket's policy with a role Allow and a TLS-only Deny to `\"*\"` (`aws.lookalikes.bucket_policy_update`).",
 		UI:         "S3 console → Bucket → Permissions → Bucket policy.",
 		Transitive: "Anyone can read the bucket's objects; anonymous reads are data events, so the policy write is the only management trace.",
+	}},
+	{ID: "AwsApiCall/CreateBucket", Doc: sdk.EventDoc{
+		When:       "The change stories (`change.s3_bucket_recreated`, `change.same_second_policy`): a person creates a new bucket; in `change.s3_bucket_recreated` the same name is created a second time after a DeleteBucket.",
+		UI:         "S3 console → Create bucket.",
+		Transitive: "A new incarnation of the name begins: settings of an earlier bucket with the same name do not carry over.",
+	}},
+	{ID: "AwsApiCall/DeleteBucket", Doc: sdk.EventDoc{
+		When:       "The `change.s3_bucket_recreated` change story deletes the bucket it created, before creating the name again.",
+		UI:         "S3 console → Bucket → Delete.",
+		Transitive: "The incarnation ends; the name can be taken again, by this account or another.",
 	}},
 	{ID: "AwsApiCall/PutBucketPublicAccessBlock", Doc: sdk.EventDoc{
 		When:       "The `platform_remediation` scenario: the platform role closes a public bucket.",
@@ -207,12 +217,12 @@ var awsEventRows = []sdk.EventRow{
 		Transitive: "Later overwrites keep the old versions.",
 	}},
 	{ID: "AwsApiCall/PutBucketLifecycle", Doc: sdk.EventDoc{
-		When:       "Baseline Terraform manages expiry rules.",
+		When:       "Baseline Terraform manages expiry rules. In the `change.s3_bucket_recreated` change story a person adds a transition to an archive storage class (\"archiving\" the bucket is this API call; the object transitions themselves are not management events).",
 		UI:         "S3 console → Bucket → Management → Lifecycle rules.",
 		Transitive: "Objects expire per the rule; the deletions are data events, not management events.",
 	}},
 	{ID: "AwsApiCall/PutBucketTagging", Doc: sdk.EventDoc{
-		When:       "Baseline Terraform applies tags (planned-in-code signal).",
+		When:       "Baseline Terraform applies tags (planned-in-code signal). In the change stories `change.self_asserted_session` and `change.person_connected_later` a person tags a bucket by hand.",
 		UI:         "S3 console → Bucket → Properties → Tags.",
 		Transitive: "None.",
 	}},

@@ -32,6 +32,8 @@ type (
 	NoEvent     = core.NoEvent
 	Ctx         = core.Ctx
 	Where       = core.Where
+	Change      = core.Change
+	ChangePath  = core.ChangePath
 )
 
 // The world a source generates against.
@@ -72,6 +74,15 @@ const (
 	ClassAttributionCase  = core.ClassAttributionCase
 	ClassBenignControl    = core.ClassBenignControl
 )
+
+// Row flags a change story can assert (Change.Flags).
+const FlagRecycledIdentity = core.FlagRecycledIdentity
+
+// LifetimePreWindow is the Change.Lifetime of an entity that existed before the window.
+const LifetimePreWindow = core.LifetimePreWindow
+
+// PersonKey is the canonical timeline key (person:<uuid>) of the person identified by seed.
+func PersonKey(seed string) string { return core.PersonKey(seed) }
 
 // Register links a source into the generator. Call it from the source package's init.
 func Register(s Source) { core.Default.Register(s) }

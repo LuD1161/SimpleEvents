@@ -210,6 +210,7 @@ simple-events checks for a newer release when it runs and tells you if there is 
 |---|---|
 | [Scenarios](docs/scenarios.md) | Every planted incident, its class, and which event carries the detection label |
 | [Ground truth and scoring](docs/scoring.md) | The labels file, lookalikes, poison records, changes with no event, predictions and `score` |
+| [Timeline truth](docs/timeline-truth.md) | Ground truth for change-timeline tools: the opt-in change stories, `--timeline-truth` and `score-timeline` |
 | [Configuration](docs/configuration.md) | The fictional company's YAML file, and logging |
 | [Sending to a SIEM](docs/sending.md) | Splunk HEC, Elasticsearch bulk and raw HTTP output, rate limits, sourcetypes |
 | [How it works](docs/architecture.md) | How traffic, incidents and delivery are generated, and the code layout |

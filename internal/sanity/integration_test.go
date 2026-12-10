@@ -104,3 +104,56 @@ func TestDefaultWeekIsSane(t *testing.T) {
 		t.Errorf("records that do not decode: %v", d[0])
 	}
 }
+
+// changeWeek is a default-size week of all five sources with every opt-in change story planted three times, the
+// way `generate --scenarios change.*` runs them. It returns the events and the plan's timeline truth.
+func changeWeek(t *testing.T) ([]core.Ev, engine.Plan, []core.TimelineRow) {
+	t.Helper()
+	w := world.Default()
+	reg := core.Default.For(w)
+	var names []string
+	for _, sc := range reg.Scenarios() {
+		if sc.OptIn {
+			names = append(names, sc.Name)
+		}
+	}
+	if len(names) < 6 {
+		t.Fatalf("change stories %v", names)
+	}
+	var rows []core.TimelineRow
+	mix := []core.Weighted{{Name: "aws", Weight: 0.5}, {Name: "gcp", Weight: 0.25}, {Name: "okta", Weight: 0.25},
+		{Name: "github", Weight: 0.1}, {Name: "workspace", Weight: 0.1}}
+	plan := engine.Plan{Count: 30000, Start: runEnd - 7*runDay, End: runEnd, Mix: mix, Scenarios: names,
+		PerScenario: 3, DuplicateRate: w.Delivery.Duplicates, LateRate: w.Delivery.Late, Timeline: &rows}
+	it, err := engine.Generate(reg, core.NewCtxWorld(2, w), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []core.Ev
+	for _, e := range it {
+		out = append(out, *e)
+	}
+	return out, plan, rows
+}
+
+// The change stories break no sanity rule, cross-source rules included, and every one of their events carries
+// timeline truth.
+func TestChangeStoriesAreSane(t *testing.T) {
+	evs, plan, rows := changeWeek(t)
+	for _, v := range sanity.Check(evs, sanity.Options{Start: plan.Start, End: plan.End}) {
+		t.Errorf("%s", v)
+	}
+	planted := 0
+	for _, e := range evs {
+		if strings.HasPrefix(e.Label.Scenario, "change.") && !e.Label.Duplicate {
+			rec := e.Record.(map[string]any)
+			if len(e.Changes) == 0 && rec["eventName"] != "AssumeRole" && rec["errorCode"] == nil { // a role assumption or a failed call changes nothing
+				t.Errorf("%s event %v carries no timeline truth", e.Label.Scenario, *e.Label.EventID)
+			}
+			planted += len(e.Changes)
+		}
+	}
+	if planted == 0 || len(rows) != planted {
+		t.Fatalf("%d planted events, %d truth rows", planted, len(rows))
+	}
+}

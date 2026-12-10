@@ -135,6 +135,7 @@ func (v *validator) validate() {
 		v.addf("workspace.customer_id", "%q is not a customer id (C followed by letters and digits)", c.Workspace.CustomerID)
 	}
 	v.validateTraffic()
+	v.validateChangeStories()
 	if c.Okta != nil && !v.hasActive(func(p Person) bool { return !contains(c.Okta.AdminTeams, p.Team) }) {
 		v.addf("people", "the okta source needs at least one active person outside okta.admin_teams")
 	}

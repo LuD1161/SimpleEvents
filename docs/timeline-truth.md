@@ -1,0 +1,85 @@
+# Timeline truth
+
+Ground truth for change-timeline tools: tools that read audit logs and build, for every entity (a bucket, a repository, a person), a timeline of the changes made to it. `generate --timeline-truth` writes the rows a perfect tool would write for the planted change stories, and `score-timeline` turns "the timeline is right" into numbers. Back to the [README](../README.md).
+
+The design under test splits each timeline into rows keyed by `(source, source_event_id, entity)`, groups a reusable name into incarnations (create to delete), and links source identities (an ARN, an Okta user id, an email, a GitHub login) to one person through time-bounded aliases. Each change story below plants one known way to get that wrong.
+
+## Quick start
+
+```bash
+simple-events generate -n 20000 --seed 3 --end 2026-11-01T00:00:00Z \
+  --sources aws=0.5,gcp=0.2,okta=0.2,github=0.05,workspace=0.05 \
+  --scenarios change.okta_group_rule,change.s3_bucket_recreated,change.same_second_policy,change.failed_and_interleaved,change.self_asserted_session,change.recycled_email,change.recycled_unseen_offboarding,change.person_connected_later \
+  -o events.jsonl --labels labels.jsonl --timeline-truth truth.jsonl
+# run your timeline tool over events.jsonl, write its rows to pred.jsonl
+simple-events score-timeline --truth truth.jsonl --predictions pred.jsonl --fail-over wrong_merges=0
+```
+
+The truth file is itself a valid predictions file, and scores perfect against itself.
+
+## How the truth is made
+
+- **Stories declare, the engine resolves.** A change story attaches to each event it plants one `Change` per entity the event changes (`core.Ev.Changes`): the subject as the record names it, the entity's canonical key, the action, the changed paths and whether the record carries their new value, the actor as the record states it, the person the actor links to at high confidence (or none), a person the actor must never be linked to, and a lifetime token. After the engine has placed and retimed every incident, `internal/timeline` turns those into rows. Nothing else in the output changes: events and labels are byte-identical with and without `--timeline-truth`, and the same seed writes the same truth file.
+- **Opt-in.** The stories are scenarios named `change.*`. They are planted only when named in `--scenarios`; `--scenarios all` leaves them out. Their class is `attribution_case` and they expect no detection. Their timing is the `change_stories` section of the configuration ([config reference](config.md)).
+- **Only planted entities are in the truth.** Each story changes fresh resources (bucket names starting `example-change-`) or names the people it changes, so routine traffic never touches a truth entity's timeline. Rows a tool writes for events the truth does not cover are counted as `unscored`, not as errors.
+
+## Row format
+
+One JSON object per line, schema [docs/timeline.schema.json](timeline.schema.json) (generated from `core.TimelineRow`). The same shape is the predictions format.
+
+| Field | Meaning |
+|---|---|
+| `source`, `source_event_id`, `subject` | The row key. `source_event_id` is the `event_id` of the labels file. `subject` is the changed entity as the record names it: an ARN for AWS, the Okta user id, the Workspace email, the GitHub login. |
+| `entity_key` | The canonical entity: `person:<uuid>` for people, `aws:<arn>` for AWS resources. Predictions may use any key text; rows are compared by how they group. |
+| `occurred_at` | Event time at the source's precision: seconds for CloudTrail, milliseconds otherwise. |
+| `action`, `source_action` | The normalized verb (`create`, `update`, `delete`, `grant`, `revoke`, `add_member`, `remove_member`, `enable`, `disable`, `rename`) and the source's own name. |
+| `incarnation` | For reusable names: the `occurred_at` of the lifetime's create row, `pre-window` when the lifetime began before the oldest log, or `unknown-start:<time of its first row>` when its create is not in the stream. Absent for people. |
+| `changed[]` | `path` (the record's own field name, for example `bucketPolicy`, `LifecycleConfiguration`, `groups/<id>`, `status`), `op` (`set` replaces the value; `add` and `remove` change one member of a collection, as AttachRolePolicy adds one policy ARN; absent means `set`), `known` (the record carries the new value), `before_known` and `before_from` (below). |
+| `actor` | `raw_identity` as the record states it, `entity_key` of the person it links to at high confidence (absent when no automatic link is allowed), and in the truth `must_not_link`. |
+| `flags` | Facts the tool must state. `order_ambiguous`: rows of one entity and source share `occurred_at` but come from different actors, so the log cannot order them. `recycled_identity`: a create of a login or email an earlier, different person held, whose deletion is outside the source's retention; the create starts a new person. |
+| `scenario`, `incident` | Truth only: which story planted the row. |
+
+**Order.** Rows sort by `(occurred_at, source, source_event_id)`, so a tie has one fixed order. When the tied rows of one entity and source come from different actors, the truth flags them `order_ambiguous`: the scorer then accepts either order for `before_from`, and grades the flag.
+
+**Failed calls make no row.** A call with an `errorCode` changed nothing, so it is never a row and never the before value of the next change.
+
+**Before.** A path's before value is known (`before_known: true`, `before_from` naming the row it comes from) when an earlier row of the same entity, incarnation and source set that path with a known value, or that source created the entity. It is unknown on the first row of a `pre-window` lifetime and after a row whose value the log did not carry. Create rows carry no `before_known`. Paths are per source: a Workspace row never tells an Okta status.
+
+## The change stories
+
+| Scenario | Sources | The pitfall it plants |
+|---|---|---|
+| `change.okta_group_rule` | Okta | A group rule run adds up to `change_stories.group_rule.max_members` people (all active people when fewer; the default world has 16) to one group, as Okta logs it: one `group.user_membership.add` per person, actor Okta itself, all naming the rule in `debugContext.debugData.triggeredByGroupRuleId`. Every person needs a row; collapsing the run by rule or by time loses people. |
+| `change.s3_bucket_recreated` | AWS | Create, `PutBucketPolicy`, `PutBucketLifecycle` (an archive rule: "archiving" is this API call), `DeleteBucket`, `CreateBucket` of the same name, `PutBucketPolicy`. One entity, two incarnations; the second policy's before is the new bucket's empty policy, not the first lifetime's. |
+| `change.same_second_policy` | AWS | Two people write the policy of a new bucket in the same CloudTrail second. Both rows are flagged `order_ambiguous`; either order is right. |
+| `change.failed_and_interleaved` | AWS | Policy, ACL, a public policy denied with `AccessDenied`, policy again; then one managed policy attached to a role (`op: add`). The second policy's before is the first policy: the ACL is another path, and the failed call is no row. |
+| `change.self_asserted_session` | AWS | An owner-tagged IAM user key assumes the support role with `--role-session-name` set to another employee's email, then tags a bucket. The actor may not be linked to that employee (`must_not_link`), and no automatic link is expected at all. |
+| `change.recycled_email` | Okta + Workspace | A leaver is suspended and deleted in Workspace and deactivated and deleted in Okta; days later a new hire gets the same address (a new Okta id). Two people, two timelines, never merged. A second instance on the same address hands it on again: the previous hire leaves. |
+| `change.recycled_unseen_offboarding` | Workspace | A person is suspended and unsuspended (still one person); days later the same address is created again with no deletion in the log, as if it fell outside retention. The create closes the old alias and starts a new person, flagged `recycled_identity`. |
+| `change.person_connected_later` | Workspace + Okta + GitHub + AWS | One person is created in Workspace and Okta, added to an Okta group and a GitHub team; days later (`change_stories.connected_later.aws_after_days`) their first AWS row appears, made through an IAM Identity Center (`AWSReservedSSO_*`) session. One person across four sources, the AWS identity linked even though AWS history starts later. |
+
+## Scoring
+
+`simple-events score-timeline --truth truth.jsonl --predictions pred.jsonl [--json] [--fail-under M=V] [--fail-over M=V]`
+
+| Metric | Meaning |
+|---|---|
+| `row_precision`, `row_recall`, `row_f1` | Rows matched on the row key. Predicted rows on truth events with a subject the event does not change, and repeated rows for one key (a re-delivery written twice), count against precision. |
+| `action_accuracy`, `action_errors` | Matched rows with the right verb. |
+| `wrong_merges` | Per predicted entity, the truth entities it holds beyond the first (two people merged, two buckets merged). The report names them. |
+| `wrong_splits` | Per truth entity, the predicted entities it is spread over beyond the first (a person's AWS identity left as a person of its own). |
+| `incarnation_accuracy`, `incarnation_errors` | Matched rows whose truth has an incarnation; times compare as instants at millisecond precision. |
+| `before_accuracy`, `before_errors`, `before_from_errors` | `before_known` right per path; `before_from`, when given, naming the right row (any row of an `order_ambiguous` tie is accepted). |
+| `op_errors` | Matched paths whose `op` differs (absent counts as `set`). |
+| `flag_errors` | Per matched row, each flag (`order_ambiguous`, `recycled_identity`) one side states and the other does not. |
+| `actor_link_accuracy`, `actor_links_missing`, `actor_links_wrong`, `self_asserted_links` | The actor linked to the right person, not linked, linked to the wrong person or where no link is allowed, and linked to the person a self-asserted session name claims. A predicted person key stands for the truth person most of its subject rows belong to. |
+
+Ratios with nothing to count print `n/a` and are listed in `metrics_na`; a gate on one fails, and so does a gate on an unknown metric name. The end-to-end test (`internal/cli/timeline_test.go`) scores the truth against itself (all 1.0) and against a copy with one planted error per story, and checks each count exactly.
+
+## Not covered yet
+
+- **Coverage gaps** (a bucket recreated while a region's logs were missing): the row format and the `unknown-start:` incarnation are in place, but no story drops events for an interval and records it as a coverage hole yet. `before` is therefore never unknown because of a gap today.
+- **Recycled identity in other sources.** `change.recycled_unseen_offboarding` plants the unseen offboarding in Workspace only; Okta and GitHub logins are not planted yet.
+- **Resource renames** (a GitHub repository renamed or transferred, one entity under two names): no story yet.
+- **One event, many subjects.** Okta writes one event per person for a group rule run, so `change.okta_group_rule` plants many events. A record that really changes several entities at once (for example EC2 `CreateTags` on several resources) is not planted yet.
+- The recycled address and the late AWS history happen days apart, not months: incidents are squeezed to half the window. Widen the window (`--days`) for longer gaps.

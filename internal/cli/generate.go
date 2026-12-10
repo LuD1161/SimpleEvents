@@ -20,6 +20,7 @@ import (
 	"github.com/LuD1161/SimpleEvents/internal/progress"
 	"github.com/LuD1161/SimpleEvents/internal/sinks"
 	"github.com/LuD1161/SimpleEvents/internal/telemetry"
+	"github.com/LuD1161/SimpleEvents/internal/timeline"
 	"github.com/spf13/pflag"
 )
 
@@ -42,6 +43,7 @@ type genOpts struct {
 	httpMaxBytes             int
 	httpTimeout, httpFlush   time.Duration
 	labels                   string
+	timelineTruth            string
 	seed                     int64
 	telemetry, cpuprofile    string
 	config                   string
@@ -101,6 +103,7 @@ func newGenerate(env *Env) *Command {
 		{"http-header", "", "NAME=VALUE", "", "extra header on every POST, e.g. Authorization=Splunk <token> (repeatable; Content-Type comes from --http-format)"},
 		httpFormatSpec, httpRPSSpec, httpMaxBytesSpec, httpTimeoutSpec, httpFlushIntervalSpec,
 		{"labels", "", "PATH", "", "write ground-truth labels (JSONL) here, one per emitted event, same order"},
+		{"timeline-truth", "", "PATH", "", "write the change-timeline ground truth of the planted change stories (scenarios named change.*) here: one JSONL row per entity each of their events changes, for `simple-events score-timeline`. See docs/timeline-truth.md"},
 		{"seed", "", "N", "1", "same seed and same arguments give byte-identical output; pin --end (--start with --rate); both default to now"},
 		{"telemetry", "", "PATH", "", "write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit"},
 		{"cpuprofile", "", "PATH", "", "write a pprof CPU profile of the run"},
@@ -133,6 +136,7 @@ func newGenerate(env *Env) *Command {
 		fs.DurationVar(&o.httpTimeout, "http-timeout", sinks.DefaultRequestTimeout, "")
 		fs.DurationVar(&o.httpFlush, "http-flush-interval", time.Second, "")
 		fs.StringVar(&o.labels, "labels", "", "")
+		fs.StringVar(&o.timelineTruth, "timeline-truth", "", "")
 		fs.Int64Var(&o.seed, "seed", 1, "")
 		fs.StringVar(&o.telemetry, "telemetry", "", "")
 		fs.StringVar(&o.cpuprofile, "cpuprofile", "", "")
@@ -434,7 +438,7 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	if !isURL(o.out) && o.layout != "bucket" {
 		outs = append(outs, output{"out", o.out, true})
 	}
-	for _, f := range []output{{"labels", o.labels, true}, {"telemetry", o.telemetry, false}, {"cpuprofile", o.cpuprofile, false}} {
+	for _, f := range []output{{"labels", o.labels, true}, {"timeline-truth", o.timelineTruth, false}, {"telemetry", o.telemetry, false}, {"cpuprofile", o.cpuprofile, false}} {
 		if f.path != "" {
 			outs = append(outs, f)
 		}
@@ -632,6 +636,13 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 			"max_request_bytes", httpLim.MaxRequestBytes, "max_retries", httpLim.MaxRetries, "max_retry_wait", httpLim.MaxRetryWait,
 			"timeout", o.httpTimeout, "flush_interval", o.httpFlush)
 	}
+	var truthRows []core.TimelineRow
+	if o.timelineTruth != "" {
+		plan.Timeline = &truthRows
+		if !slices.ContainsFunc(plan.Scenarios, func(n string) bool { return strings.HasPrefix(n, "change.") }) {
+			lg.Warn("--timeline-truth: no change story (scenario named change.*) is planted, so the file will be empty; name them in --scenarios (see `simple-events scenarios`)")
+		}
+	}
 	wall0, cpu0 := time.Now(), cpuTime()
 	started = true
 	defer watchSecondSignal(env.Ctx)()
@@ -675,6 +686,11 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	}
 	if runErr == nil && o.labels != "" {
 		runErr = writeLabelManifest(o.labels, o.seed, args, plan.Start, plan.End) // what produced the labels file
+	}
+	if runErr == nil && o.timelineTruth != "" {
+		if runErr = timeline.WriteFile(o.timelineTruth, truthRows); runErr == nil {
+			lg.Info(timelineSummary(truthRows, o.timelineTruth))
+		}
 	}
 	if runErr != nil {
 		return fail("%v", runErr)

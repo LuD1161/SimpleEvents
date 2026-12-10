@@ -32,7 +32,7 @@ func TestSourceContract(t *testing.T) {
 		t.Fatal("identity wrong")
 	}
 	for _, sc := range s.Scenarios() {
-		if sc.Source != Kind || len(sc.Detections) == 0 {
+		if sc.Source != Kind || (len(sc.Detections) == 0 && !sc.OptIn) { // the opt-in change stories expect no detection
 			t.Fatalf("scenario %s: wrong source or no detections", sc.Name)
 		}
 	}

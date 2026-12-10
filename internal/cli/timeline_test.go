@@ -1,0 +1,230 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/LuD1161/SimpleEvents/internal/core"
+	"github.com/LuD1161/SimpleEvents/internal/timeline"
+)
+
+// changeStories names every opt-in change story.
+func changeStories() string {
+	var out []string
+	for _, sc := range core.Default.Scenarios() {
+		if sc.OptIn {
+			out = append(out, sc.Name)
+		}
+	}
+	return strings.Join(out, ",")
+}
+
+// genTimeline generates a run with every change story and returns the paths of its events and timeline truth.
+func genTimeline(t *testing.T, dir string, seed string) (events, truth string) {
+	t.Helper()
+	events, truth = filepath.Join(dir, "events.jsonl"), filepath.Join(dir, "truth.jsonl")
+	res := run(t, "generate", "-n", "8000", "--seed", seed, "--end", "2026-11-01T00:00:00Z", "--sources", "aws=0.5,gcp=0.2,okta=0.2,github=0.05,workspace=0.05",
+		"--scenarios", changeStories(), "--per-scenario", "2", "-o", events, "--timeline-truth", truth)
+	if res.code != 0 {
+		t.Fatalf("%+v", res)
+	}
+	if !strings.Contains(res.err, "timeline truth: ") {
+		t.Fatalf("no timeline summary line: %s", res.err)
+	}
+	return events, truth
+}
+
+func scoreJSON(t *testing.T, truth, preds string, gates ...string) (map[string]any, result) {
+	t.Helper()
+	res := run(t, append([]string{"score-timeline", "--truth", truth, "--predictions", preds, "--json"}, gates...)...)
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(res.out), &doc); err != nil {
+		t.Fatalf("%v: %+v", err, res)
+	}
+	return doc["report"].(map[string]any), res
+}
+
+// End to end: the truth file scores perfect against itself; a mutated copy, with one error of each kind, scores
+// exactly those errors; the same seed writes the same truth; every truth row names an event of the output.
+func TestTimelineTruthEndToEnd(t *testing.T) {
+	dir := t.TempDir()
+	events, truth := genTimeline(t, dir, "5")
+	_, again := genTimeline(t, t.TempDir(), "5")
+	a, _ := os.ReadFile(truth)
+	b, _ := os.ReadFile(again)
+	if len(a) == 0 || string(a) != string(b) {
+		t.Fatal("the same seed must write the same timeline truth")
+	}
+	rows, err := timeline.Read(truth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev, _ := os.ReadFile(events)
+	for _, r := range rows {
+		if !strings.Contains(string(ev), r.SourceEventID[strings.LastIndex(r.SourceEventID, "/")+1:]) {
+			t.Fatalf("truth row on event %s, not in the output", r.SourceEventID)
+		}
+	}
+	stories := map[string]bool{}
+	for _, r := range rows {
+		stories[r.Scenario] = true
+	}
+	if len(stories) != len(strings.Split(changeStories(), ",")) {
+		t.Fatalf("stories in the truth: %v", stories)
+	}
+
+	rep, res := scoreJSON(t, truth, truth, "--fail-under", "row_f1=1", "--fail-over", "wrong_merges=0")
+	if res.code != 0 {
+		t.Fatalf("%+v", res)
+	}
+	m := rep["metrics"].(map[string]any)
+	for _, k := range []string{"row_precision", "row_recall", "incarnation_accuracy", "before_accuracy", "actor_link_accuracy"} {
+		if m[k] != 1.0 {
+			t.Errorf("perfect: %s = %v", k, m[k])
+		}
+	}
+
+	// One error of each kind, on rows of the stories that plant that pitfall.
+	pick := func(scenario string, ok func(core.TimelineRow) bool) int {
+		i := slices.IndexFunc(rows, func(r core.TimelineRow) bool { return r.Scenario == scenario && ok(r) })
+		if i < 0 {
+			t.Fatalf("no row of %s fits", scenario)
+		}
+		return i
+	}
+	mut := slices.Clone(rows)
+	for i := range mut {
+		mut[i].Changed = slices.Clone(mut[i].Changed)
+	}
+	// a. lose one of the people a group rule run added
+	gone := pick("change.okta_group_rule", func(core.TimelineRow) bool { return true })
+	// b. put the recreated bucket's second policy write in the first incarnation
+	second := pick("change.s3_bucket_recreated", func(r core.TimelineRow) bool {
+		return r.Action == "update" && r.Incarnation != "" &&
+			slices.ContainsFunc(rows, func(o core.TimelineRow) bool {
+				return o.EntityKey == r.EntityKey && o.Action == "delete" && timeline.Less(&o, &r)
+			})
+	})
+	first := pick("change.s3_bucket_recreated", func(r core.TimelineRow) bool { return r.EntityKey == rows[second].EntityKey && r.Action == "create" })
+	mut[second].Incarnation = rows[first].Incarnation
+	// d. link the self-asserted session to the employee it names
+	self := pick("change.self_asserted_session", func(r core.TimelineRow) bool { return r.Actor.MustNotLink != "" })
+	mut[self].Actor.EntityKey = rows[self].Actor.MustNotLink
+	// e. merge the new hire into the leaver
+	hire := pick("change.recycled_email", func(r core.TimelineRow) bool { return r.Action == "create" })
+	leaver := pick("change.recycled_email", func(r core.TimelineRow) bool {
+		return r.Incident == rows[hire].Incident && r.Action == "delete"
+	})
+	for i := range mut {
+		if rows[i].EntityKey == rows[hire].EntityKey {
+			mut[i].EntityKey = rows[leaver].EntityKey
+		}
+	}
+	// f. decide the same-second tie the other way (accepted: the order is ambiguous), but drop its flag (an error)
+	tie := pick("change.same_second_policy", func(r core.TimelineRow) bool {
+		return len(r.Changed) > 0 && r.Changed[0].BeforeFrom != "" && slices.ContainsFunc(rows, func(o core.TimelineRow) bool {
+			return o.SourceEventID == r.Changed[0].BeforeFrom && o.Action == "update"
+		})
+	})
+	mut[tie].Changed[0].BeforeFrom = rows[pick("change.same_second_policy", func(r core.TimelineRow) bool {
+		return r.EntityKey == rows[tie].EntityKey && r.Action == "create"
+	})].SourceEventID
+	if !slices.Contains(rows[tie].Flags, core.FlagOrderAmbiguous) {
+		t.Fatalf("same-second rows of two people must be flagged: %+v", rows[tie])
+	}
+	mut[tie].Flags = nil
+	// i, ii. take the last policy's before from the ACL row instead of the first policy (the failed call has no row)
+	last := pick("change.failed_and_interleaved", func(r core.TimelineRow) bool {
+		return r.SourceAction == "PutBucketPolicy" && slices.ContainsFunc(rows, func(o core.TimelineRow) bool {
+			return o.SourceEventID == r.Changed[0].BeforeFrom && o.SourceAction == "PutBucketPolicy"
+		})
+	})
+	acl := pick("change.failed_and_interleaved", func(r core.TimelineRow) bool {
+		return r.EntityKey == rows[last].EntityKey && r.SourceAction == "PutBucketAcl"
+	})
+	mut[last].Changed[0].BeforeFrom = rows[acl].SourceEventID
+	// ii. write the role attachment as a set instead of an add
+	attach := pick("change.failed_and_interleaved", func(r core.TimelineRow) bool { return r.SourceAction == "AttachRolePolicy" })
+	if rows[attach].Changed[0].Op != "add" {
+		t.Fatalf("attachment op %q", rows[attach].Changed[0].Op)
+	}
+	mut[attach].Changed[0].Op = "set"
+	// iv. miss that a create under a held address starts a new person (merge it, and drop the flag)
+	unseen := pick("change.recycled_unseen_offboarding", func(r core.TimelineRow) bool { return r.Action == "create" })
+	if !slices.Contains(rows[unseen].Flags, core.FlagRecycledIdentity) {
+		t.Fatalf("unflagged recycled create %+v", rows[unseen])
+	}
+	held := pick("change.recycled_unseen_offboarding", func(r core.TimelineRow) bool {
+		return r.Incident == rows[unseen].Incident && r.Action == "enable"
+	})
+	mut[unseen].Flags, mut[unseen].EntityKey = nil, rows[held].EntityKey
+	// h. split the AWS half of the connected-later person off into a person of its own
+	aws := pick("change.person_connected_later", func(r core.TimelineRow) bool { return r.Source == "aws.cloudtrail" })
+	gh := pick("change.person_connected_later", func(r core.TimelineRow) bool {
+		return r.Source == "github.audit" && r.EntityKey == rows[aws].Actor.EntityKey
+	})
+	mut[gh].EntityKey = "person:split-off"
+	mut = slices.Delete(mut, gone, gone+1)
+	path := filepath.Join(dir, "mutated.jsonl")
+	if err := timeline.WriteFile(path, mut); err != nil {
+		t.Fatal(err)
+	}
+	rep, res = scoreJSON(t, truth, path, "--fail-over", "wrong_merges=0")
+	if res.code != 1 || !strings.Contains(res.err, "wrong_merges = 2 is over 0") {
+		t.Fatalf("the merge gate must fail: %+v", res)
+	}
+	m = rep["metrics"].(map[string]any)
+	want := map[string]float64{"missed": 1, "extra": 0, "incarnation_errors": 1, "self_asserted_links": 1, "wrong_merges": 2,
+		"wrong_splits": 1, "before_from_errors": 1, "op_errors": 1, "flag_errors": 2, "action_errors": 0}
+	for k, v := range want {
+		if m[k] != v {
+			t.Errorf("mutated: %s = %v, want %v", k, m[k], v)
+		}
+	}
+
+	// The text report and the refusals.
+	if res := run(t, "score-timeline", "--truth", truth, "--predictions", truth); res.code != 0 || !strings.Contains(res.out, "wrong merges 0  wrong splits 0") {
+		t.Fatalf("%+v", res)
+	}
+	empty := filepath.Join(dir, "empty.jsonl")
+	if err := os.WriteFile(empty, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir, "other.jsonl")
+	if err := os.WriteFile(other, []byte(`{"source":"aws.cloudtrail","source_event_id":"x","subject":"y","entity_key":"z","action":"update","actor":{"raw_identity":"a"}}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		args []string
+		code int
+		msg  string
+	}{
+		{[]string{"score-timeline", "--truth", truth}, 2, "required"},
+		{[]string{"score-timeline", "--truth", empty, "--predictions", truth}, 1, "has no rows"},
+		{[]string{"score-timeline", "--truth", truth, "--predictions", other}, 1, "different runs"},
+		{[]string{"score-timeline", "--truth", events, "--predictions", truth}, 1, "needs source"},
+		{[]string{"score-timeline", "--truth", truth, "--predictions", filepath.Join(dir, "missing")}, 1, "missing"},
+		{[]string{"score-timeline", "--truth", truth, "--predictions", truth, "--fail-under", "nope"}, 2, "METRIC=VALUE"},
+	} {
+		res := run(t, c.args...)
+		if res.code != c.code || !strings.Contains(res.err+res.out, c.msg) {
+			t.Errorf("%v: %+v", c.args, res)
+		}
+	}
+}
+
+// --timeline-truth without a change story writes an empty file and says so.
+func TestTimelineTruthWithoutStories(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "truth.jsonl")
+	res := run(t, "generate", "-n", "500", "--seed", "1", "--end", "2026-11-01T00:00:00Z", "--scenarios", "none", "-o", filepath.Join(t.TempDir(), "e.jsonl"), "--timeline-truth", path)
+	if res.code != 0 || !strings.Contains(res.err, "no change story") {
+		t.Fatalf("%+v", res)
+	}
+	if b, err := os.ReadFile(path); err != nil || len(b) != 0 {
+		t.Fatalf("%v %q", err, b)
+	}
+}

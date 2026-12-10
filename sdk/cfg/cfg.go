@@ -14,6 +14,7 @@ import "github.com/LuD1161/SimpleEvents/internal/config"
 // Configuration value types.
 type (
 	AWS                 = config.AWS
+	ChangeStories       = config.ChangeStories
 	AWSAccount          = config.AWSAccount
 	AWSAccountRes       = config.AWSAccountRes
 	AWSBaseline         = config.AWSBaseline

@@ -93,6 +93,10 @@ func walkStrings(v any, path string, f func(path, s string)) {
 // service accounts and service agents.
 var vendorMailDomains = []string{"gserviceaccount.com"}
 
+// vendorMailAddresses are real addresses the vendor fixes for its own principal: Okta's SystemPrincipal (the
+// actor of events Okta itself performs, such as a group rule run) has alternateId system@okta.com.
+var vendorMailAddresses = []string{"system@okta.com"}
+
 func tokens(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == ':' || r == '/' || r == ' ' || r == ',' || r == '"' || r == '=' })
 }
@@ -198,7 +202,7 @@ func CrossRules() []Rule {
 						}
 					}
 					for _, t := range tokens(s) {
-						if sanity.ValidEmail(t) != nil || sanity.SyntheticEmail(t) {
+						if sanity.ValidEmail(t) != nil || sanity.SyntheticEmail(t) || slices.Contains(vendorMailAddresses, t) {
 							continue
 						}
 						_, d, _ := strings.Cut(t, "@")

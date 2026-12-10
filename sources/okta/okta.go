@@ -148,6 +148,15 @@ func securityContext(w *sdk.World, sess *session) map[string]any {
 	return map[string]any{"asNumber": asn, "asOrg": o.Org, "isp": o.Org, "domain": o.Domain, "isProxy": o.Proxy}
 }
 
+// securityContextOf is securityContext for a session, and all nulls for an event no client made (Okta itself
+// acting, for example a group rule run): there is no address for IP intelligence to describe.
+func securityContextOf(w *sdk.World, sess *session) map[string]any {
+	if sess == nil {
+		return map[string]any{"asNumber": nil, "asOrg": nil, "isp": nil, "domain": nil, "isProxy": nil}
+	}
+	return securityContext(w, sess)
+}
+
 // away is a sign-in from far from home (at least okta.min_travel_km), on an unmanaged device, from a fresh address
 // in network (one of cfg.NetworkNames). Validation guarantees every active person has such a place.
 func away(c *sdk.Ctx, p sdk.Person, network string) session {
@@ -282,7 +291,7 @@ func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy st
 		"displayMessage": message, "eventType": eventType,
 		"outcome":         map[string]any{"result": resultOr(o.result), "reason": o.reason},
 		"published":       sdk.ISOMillis(ts),
-		"securityContext": securityContext(c.World, sess),
+		"securityContext": securityContextOf(c.World, sess),
 		"severity":        sevOr(o.severity),
 		"debugContext": map[string]any{"debugData": merge(map[string]any{"requestId": req, "requestUri": uri,
 			"threatSuspected": "false", "url": uri}, o.extraDebug)},
@@ -315,7 +324,7 @@ func (source) Retime(e *sdk.Ev, ts, _ float64) {
 }
 
 func (source) Scenarios() []sdk.Scenario {
-	return []sdk.Scenario{
+	return append([]sdk.Scenario{
 		{Name: "okta_user_deactivated", Source: Kind, Summary: "An admin deactivates an offboarded person and removes " +
 			"the AWS app assignment.", Detections: []string{"okta_user_deactivated"}, Gen: scDeactivated, Class: sdk.ClassNotableChange},
 		{Name: "okta_mfa_factor_reset", Source: Kind, Summary: "An admin resets all MFA factors; the user then enrolls " +
@@ -328,7 +337,7 @@ func (source) Scenarios() []sdk.Scenario {
 			"after a normal one (impossible travel).",
 			Detections: []string{"okta_impossible_travel", "okta_new_country_login"}, Attack: "T1078.004", Gen: scSuspicious, Class: sdk.ClassAttack,
 			Anchors: map[string][]string{"okta_impossible_travel": {"policy.evaluate_sign_on"}, "okta_new_country_login": {"policy.evaluate_sign_on"}}},
-	}
+	}, changeScenarios()...)
 }
 
 // ---- small helpers the record builder needs

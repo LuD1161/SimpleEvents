@@ -661,3 +661,18 @@ workspace:
       per_week: 3  # occurrences per week
       failures: {min: 1, max: 1}  # one failed attempt before the success
       gap_seconds: {min: 10, max: 90}  # between two attempts
+
+# The change stories: opt-in scenarios named change.* that plant ground truth for change-timeline tools
+# (docs/timeline-truth.md). Nothing here is used unless one of them is named in --scenarios. Left out, these
+# built-in values apply.
+change_stories:
+  step_seconds: {min: 30, max: 600}  # between two steps of one story (our choice)
+  group_rule:                      # change.okta_group_rule
+    max_members: 40                # people one Okta group rule run adds; all active people when there are fewer
+    spacing_ms: {min: 20, max: 400}  # between the per-person membership events of one rule run (our choice)
+  bucket_recreate:                 # change.s3_bucket_recreated
+    recreate_after_minutes: {min: 5, max: 120}  # from DeleteBucket to the second CreateBucket of the same name
+  recycled_email:                  # change.recycled_email
+    rehire_after_days: {min: 2, max: 4}  # from the first owner's deletion to the second owner's creation
+  connected_later:                 # change.person_connected_later
+    aws_after_days: {min: 1, max: 3}  # from the person's Workspace, Okta and GitHub rows to their first AWS row

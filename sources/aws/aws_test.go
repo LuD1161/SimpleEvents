@@ -19,7 +19,7 @@ const end = 1_793_491_200.0 // 2026-11-01T00:00:00Z
 func run(t testing.TB, n int, seed int64, per int) []sdk.Ev {
 	t.Helper()
 	plan := sdktest.Plan{Count: n, Start: end - 3*86400, End: end, Mix: []sdktest.Weighted{{Name: "aws", Weight: 1}},
-		Scenarios: sdktest.Selectable(map[string]bool{"aws": true}), PerScenario: per}
+		Scenarios: append(sdktest.Selectable(map[string]bool{"aws": true}), optIn()...), PerScenario: per}
 	it, err := sdktest.Generate(sdktest.Ctx(seed), plan)
 	if err != nil {
 		t.Fatal(err)
@@ -27,6 +27,18 @@ func run(t testing.TB, n int, seed int64, per int) []sdk.Ev {
 	var out []sdk.Ev
 	for _, e := range it {
 		out = append(out, *e)
+	}
+	return out
+}
+
+// optIn names the source's opt-in scenarios (the change stories), which --scenarios all leaves out, so every
+// test that checks generated records checks theirs too.
+func optIn() []string {
+	var out []string
+	for _, sc := range (source{}).Scenarios() {
+		if sc.OptIn {
+			out = append(out, sc.Name)
+		}
 	}
 	return out
 }
@@ -76,8 +88,8 @@ func TestSourceContract(t *testing.T) {
 	if _, ok := sdk.SourceByName("aws"); !ok {
 		t.Fatal("source must register itself")
 	}
-	if got := len(s.Scenarios()); got != 18 {
-		t.Fatalf("%d scenarios, want 18", got)
+	if got := len(s.Scenarios()); got != 22 {
+		t.Fatalf("%d scenarios, want 22 (18, and 4 opt-in change stories)", got)
 	}
 	c := sdktest.Ctx(1)
 	for _, sc := range s.Scenarios() {

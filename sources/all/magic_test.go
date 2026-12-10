@@ -37,6 +37,11 @@ var allowed = map[string]string{
 	"stories/stories.go:*":                   "planted attack scripts (cross-source stories)",
 	"gcp/gcp.go:scCIApply":                   "planted attack script",
 	"workspace/workspace.go:suspiciousLogin": "planted attack script",
+	// Change stories: the story's own shape is its definition (what pitfall it plants); its timing is in
+	// change_stories in the configuration.
+	"aws/change.go:scSameSecond":       "the two writes are placed in the two halves of one second: the tie is the story",
+	"aws/change.go:scBucketRecreated":  "lifecycle transition days inside one record (record content)",
+	"workspace/change.go:UserChange:0": "no busy horizon: a single event",
 	// The example source is a template for authors of new sources, not part of the generated company.
 	"example/example.go:*": "template source",
 	// Record content: identifiers, versions, sizes and policy documents inside one record. They make a record

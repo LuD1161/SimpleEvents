@@ -660,6 +660,27 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `workspace.lookalikes.mistyped_password.gap_seconds` | mapping | yes | none | Seconds between two attempts. |
 | `workspace.lookalikes.mistyped_password.gap_seconds.min` | number | yes | `10` | Least value, >= 0. |
 | `workspace.lookalikes.mistyped_password.gap_seconds.max` | number | yes | `90` | Greatest value, >= min. |
+| `change_stories` | mapping | no | none | The opt-in change stories (scenarios named change.*), which plant ground truth for change-timeline tools (docs/timeline-truth.md). Left out, the built-in values apply. |
+| `change_stories.step_seconds` | mapping | yes | none | Seconds between two steps of one story. |
+| `change_stories.step_seconds.min` | number | yes | `30` | Least value, >= 0. |
+| `change_stories.step_seconds.max` | number | yes | `600` | Greatest value, >= min. |
+| `change_stories.group_rule` | mapping | yes | none | change.okta_group_rule: one Okta group rule run adds many people to a group. |
+| `change_stories.group_rule.max_members` | integer | yes | `40` | People one rule run adds, at least 1. When fewer people are active, all of them. |
+| `change_stories.group_rule.spacing_ms` | mapping | yes | none | Milliseconds between the per-person membership events of one rule run. |
+| `change_stories.group_rule.spacing_ms.min` | number | yes | `20` | Least value, >= 0. |
+| `change_stories.group_rule.spacing_ms.max` | number | yes | `400` | Greatest value, >= min. |
+| `change_stories.bucket_recreate` | mapping | yes | none | change.s3_bucket_recreated: an S3 bucket is deleted and created again under the same name. |
+| `change_stories.bucket_recreate.recreate_after_minutes` | mapping | yes | none | Minutes from DeleteBucket to the second CreateBucket of the same name. |
+| `change_stories.bucket_recreate.recreate_after_minutes.min` | number | yes | `5` | Least value, >= 0. |
+| `change_stories.bucket_recreate.recreate_after_minutes.max` | number | yes | `120` | Greatest value, >= min. |
+| `change_stories.recycled_email` | mapping | yes | none | change.recycled_email: a leaver's address is given to a new hire. |
+| `change_stories.recycled_email.rehire_after_days` | mapping | yes | none | Days from the first owner's deletion to the second owner's creation. Incidents longer than half the window are squeezed to fit it. |
+| `change_stories.recycled_email.rehire_after_days.min` | number | yes | `2` | Least value, >= 0. |
+| `change_stories.recycled_email.rehire_after_days.max` | number | yes | `4` | Greatest value, >= min. |
+| `change_stories.connected_later` | mapping | yes | none | change.person_connected_later: one person across Workspace, Okta, GitHub and AWS, AWS history starting later. |
+| `change_stories.connected_later.aws_after_days` | mapping | yes | none | Days from the person's Workspace, Okta and GitHub rows to their first AWS row. Incidents longer than half the window are squeezed to fit it. |
+| `change_stories.connected_later.aws_after_days.min` | number | yes | `1` | Least value, >= 0. |
+| `change_stories.connected_later.aws_after_days.max` | number | yes | `3` | Greatest value, >= min. |
 | `update_check` | boolean | no | none | Whether release builds check for a newer simple-events on each run (one request that sends only the version and OS/arch; see Network use in docs/stability.md). Default true; false turns the check off for runs that use this file. SIMPLE_EVENTS_NO_UPDATE_CHECK=1 turns it off for every run. |
 
 ## The built-in default
@@ -1330,4 +1351,19 @@ workspace:
       per_week: 3  # occurrences per week
       failures: {min: 1, max: 1}  # one failed attempt before the success
       gap_seconds: {min: 10, max: 90}  # between two attempts
+
+# The change stories: opt-in scenarios named change.* that plant ground truth for change-timeline tools
+# (docs/timeline-truth.md). Nothing here is used unless one of them is named in --scenarios. Left out, these
+# built-in values apply.
+change_stories:
+  step_seconds: {min: 30, max: 600}  # between two steps of one story (our choice)
+  group_rule:                      # change.okta_group_rule
+    max_members: 40                # people one Okta group rule run adds; all active people when there are fewer
+    spacing_ms: {min: 20, max: 400}  # between the per-person membership events of one rule run (our choice)
+  bucket_recreate:                 # change.s3_bucket_recreated
+    recreate_after_minutes: {min: 5, max: 120}  # from DeleteBucket to the second CreateBucket of the same name
+  recycled_email:                  # change.recycled_email
+    rehire_after_days: {min: 2, max: 4}  # from the first owner's deletion to the second owner's creation
+  connected_later:                 # change.person_connected_later
+    aws_after_days: {min: 1, max: 3}  # from the person's Workspace, Okta and GitHub rows to their first AWS row
 ```

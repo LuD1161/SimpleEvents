@@ -15,6 +15,7 @@ simple-events --version
 | [`world`](#world) | write the fictional company every event is about (people, accounts, repositories) and its Terraform state, to inspect or to feed a scanner |
 | [`config`](#config) | print, show or check the configuration (the fictional company) |
 | [`score`](#score) | score predictions against a ground-truth labels file |
+| [`score-timeline`](#score-timeline) | score a change timeline against the timeline truth of the change stories |
 | [`completion`](#completion) | print a shell completion script for bash, zsh, fish or powershell |
 
 Long flags take two dashes (`--seed 1` or `--seed=1`) and one-letter aliases one (`-n 100`). Flags and positional arguments may be mixed. `simple-events <command> -h` prints one line per flag; `--help` prints the full descriptions below.
@@ -59,6 +60,7 @@ simple-events generate [flags]
 | `-o, --out PATH` | `-` | `-` stdout, file.jsonl or file.jsonl.gz, a directory with --layout bucket, or an http(s):// URL |
 | `--layout NAME` | `jsonl` | jsonl, or bucket for the CloudTrail S3 and GCP log-export folder layouts |
 | `--labels PATH` | none | write ground-truth labels (JSONL) here, one per emitted event, same order |
+| `--timeline-truth PATH` | none | write the change-timeline ground truth of the planted change stories (scenarios named change.*) here: one JSONL row per entity each of their events changes, for `simple-events score-timeline`. See docs/timeline-truth.md |
 | `--seed N` | `1` | same seed and same arguments give byte-identical output; pin --end (--start with --rate); both default to now |
 | `--telemetry PATH` | none | write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit |
 | `--cpuprofile PATH` | none | write a pprof CPU profile of the run |
@@ -160,6 +162,22 @@ simple-events score --truth FILE --predictions FILE [flags]
 | `--fail-under METRIC=VALUE` | none | exit 1 if METRIC is below VALUE, e.g. detection_f1=0.9 (repeatable). METRIC is one of: detection_f1, detection_precision, detection_recall, detection_f1.ID, detection_precision.ID, detection_recall.ID, incident_recall, attribution_accuracy, attribution_accuracy_high, attribution_accuracy_medium, attribution_accuracy_low, attribution_accuracy_none, unexplained_pct, clickops_precision, clickops_recall, platform_alerts, repeated_prediction_rows, unknown_predictions, missing_predictions, visibility_gap (ID is a detection id; incident_recall needs --match incident) |
 | `--fail-over METRIC=VALUE` | none | exit 1 if METRIC is above VALUE, e.g. platform_alerts=0 (repeatable); same metric names as --fail-under |
 | `--allow-empty-predictions` | none | do not fail when the predictions file has no rows (by default that is an error: the detector under test most likely produced nothing) |
+
+## score-timeline
+
+Score a change timeline against the timeline truth of the change stories.
+
+```
+simple-events score-timeline --truth FILE --predictions FILE [flags]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--truth PATH` | none | timeline truth JSONL from `generate --timeline-truth` (required) |
+| `--predictions PATH` | none | the change-timeline tool's rows, JSONL in the shape of docs/timeline.schema.json (required) |
+| `--json` | none | print machine-readable JSON instead of a table |
+| `--fail-under METRIC=VALUE` | none | exit 1 if METRIC is below VALUE, e.g. row_recall=1 (repeatable). METRIC is one of: row_precision, row_recall, row_f1, action_accuracy, incarnation_accuracy, before_accuracy, actor_link_accuracy, missed, extra, action_errors, wrong_merges, wrong_splits, incarnation_errors, before_errors, before_from_errors, op_errors, flag_errors, actor_links_missing, actor_links_wrong, self_asserted_links |
+| `--fail-over METRIC=VALUE` | none | exit 1 if METRIC is above VALUE, e.g. wrong_merges=0 (repeatable); same metric names as --fail-under |
 
 ## completion
 

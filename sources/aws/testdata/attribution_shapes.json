@@ -9,6 +9,19 @@
   "confidence:string,kind:string,value:string",
   "confidence:string,kind:string,value:string,via:array"
  ],
+ "change.failed_and_interleaved": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "change.s3_bucket_recreated": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "change.same_second_policy": [
+  "confidence:string,kind:string,value:string"
+ ],
+ "change.self_asserted_session": [
+  "confidence:string,kind:string,session_name:string,value:string,via:array",
+  "confidence:string,kind:string,value:string"
+ ],
  "change_burst": [
   "confidence:string,kind:string,value:string"
  ],

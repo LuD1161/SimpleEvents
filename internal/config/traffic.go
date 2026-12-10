@@ -1229,3 +1229,63 @@ func ChooseWeighted(u float64, weights ...float64) int {
 	}
 	return last
 }
+
+// ---------------------------------------------------------------- change stories
+
+// ChangeStories shapes the opt-in change stories (change.* scenarios). The values are timing choices, not
+// measurements: they only need to put each story's steps in a believable order inside the window.
+type ChangeStories struct {
+	StepSeconds    Range                `yaml:"step_seconds" req:"1" doc:"Seconds between two steps of one story."`
+	GroupRule      ChangeGroupRule      `yaml:"group_rule" req:"1" doc:"change.okta_group_rule: one Okta group rule run adds many people to a group."`
+	BucketRecreate ChangeBucketRecreate `yaml:"bucket_recreate" req:"1" doc:"change.s3_bucket_recreated: an S3 bucket is deleted and created again under the same name."`
+	RecycledEmail  ChangeRecycledEmail  `yaml:"recycled_email" req:"1" doc:"change.recycled_email: a leaver's address is given to a new hire."`
+	ConnectedLater ChangeConnectedLater `yaml:"connected_later" req:"1" doc:"change.person_connected_later: one person across Workspace, Okta, GitHub and AWS, AWS history starting later."`
+}
+
+// ChangeGroupRule shapes change.okta_group_rule.
+type ChangeGroupRule struct {
+	MaxMembers int   `yaml:"max_members" req:"1" doc:"People one rule run adds, at least 1. When fewer people are active, all of them."`
+	SpacingMs  Range `yaml:"spacing_ms" req:"1" doc:"Milliseconds between the per-person membership events of one rule run."`
+}
+
+// ChangeBucketRecreate shapes change.s3_bucket_recreated.
+type ChangeBucketRecreate struct {
+	RecreateAfterMinutes Range `yaml:"recreate_after_minutes" req:"1" doc:"Minutes from DeleteBucket to the second CreateBucket of the same name."`
+}
+
+// ChangeRecycledEmail shapes change.recycled_email.
+type ChangeRecycledEmail struct {
+	RehireAfterDays Range `yaml:"rehire_after_days" req:"1" doc:"Days from the first owner's deletion to the second owner's creation. Incidents longer than half the window are squeezed to fit it."`
+}
+
+// ChangeConnectedLater shapes change.person_connected_later.
+type ChangeConnectedLater struct {
+	AWSAfterDays Range `yaml:"aws_after_days" req:"1" doc:"Days from the person's Workspace, Okta and GitHub rows to their first AWS row. Incidents longer than half the window are squeezed to fit it."`
+}
+
+// Changes returns the change-story settings: the file's, or the built-in default's when the file leaves them out.
+func (c *Config) Changes() ChangeStories {
+	if c.ChangeStories != nil {
+		return *c.ChangeStories
+	}
+	if d := Default().ChangeStories; d != nil {
+		return *d
+	}
+	return ChangeStories{}
+}
+
+func (v *validator) validateChangeStories() {
+	s := v.c.ChangeStories
+	if s == nil {
+		return
+	}
+	p := "change_stories."
+	v.rng(p+"step_seconds", s.StepSeconds, 0)
+	if s.GroupRule.MaxMembers < 1 {
+		v.addf(p+"group_rule.max_members", "must be >= 1, got %d", s.GroupRule.MaxMembers)
+	}
+	v.rng(p+"group_rule.spacing_ms", s.GroupRule.SpacingMs, 0)
+	v.rng(p+"bucket_recreate.recreate_after_minutes", s.BucketRecreate.RecreateAfterMinutes, 0)
+	v.rng(p+"recycled_email.rehire_after_days", s.RecycledEmail.RehireAfterDays, 0)
+	v.rng(p+"connected_later.aws_after_days", s.ConnectedLater.AWSAfterDays, 0)
+}

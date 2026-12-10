@@ -95,6 +95,9 @@ func TestScenarios(t *testing.T) {
 	c := sdktest.Ctx(5)
 	for _, sc := range (source{}).Scenarios() {
 		evs := sc.Gen(c, t0, sc.Name+"-1")
+		if sc.OptIn { // the change stories: TestRecycledUnseen
+			continue
+		}
 		if sc.Attack != "T1078.004" || len(evs) == 0 {
 			t.Fatalf("%s: %+v", sc.Name, sc)
 		}
@@ -154,5 +157,42 @@ func TestSpecConformance(t *testing.T) {
 		if string(got) != string(want) {
 			t.Fatalf("round trip differs:\n%s\n%s", want, got)
 		}
+	}
+}
+
+// UserChange carries the timeline truth of the user it changes, and refuses an action it has no event for.
+func TestUserChange(t *testing.T) {
+	t.Parallel()
+	c := sdktest.Ctx(4)
+	p := c.World.ActivePeople[0]
+	e := UserChange(c, 1793491200, p.Email(), "person:x", "create", "change-1", "change.person_connected_later")
+	if len(e.Changes) != 1 || e.Changes[0].Subject != p.Email() || e.Changes[0].Action != "create" || e.Changes[0].SourceAction != "CREATE_USER" {
+		t.Fatalf("changes %+v", e.Changes)
+	}
+	if e.Label.Person != p.Email() || e.Label.Story == nil || *e.Label.Story != "change.person_connected_later" {
+		t.Fatalf("label %+v", e.Label)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("an unknown action must panic")
+		}
+	}()
+	UserChange(c, 1793491200, p.Email(), "person:x", "rename", "change-1", "s")
+}
+
+// The unseen offboarding: a suspension and its lifting stay one person; the later create of the same address is a
+// new person, flagged.
+func TestRecycledUnseen(t *testing.T) {
+	t.Parallel()
+	evs := recycledUnseen(sdktest.Ctx(6), t0, "change.recycled_unseen_offboarding-1")
+	var actions, keys []string
+	for _, e := range evs {
+		actions, keys = append(actions, e.Changes[0].Action), append(keys, e.Changes[0].Entity)
+	}
+	if strings.Join(actions, ",") != "disable,enable,create" || keys[0] != keys[1] || keys[1] == keys[2] {
+		t.Fatalf("%v %v", actions, keys)
+	}
+	if evs[0].Changes[0].Subject != evs[2].Changes[0].Subject || len(evs[2].Changes[0].Flags) != 1 || len(evs[1].Changes[0].Flags) != 0 {
+		t.Fatalf("%+v", evs[2].Changes)
 	}
 }

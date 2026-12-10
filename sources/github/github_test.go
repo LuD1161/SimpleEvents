@@ -220,3 +220,22 @@ func TestSpecConformance(t *testing.T) {
 		}
 	}
 }
+
+// TeamAddHalf adds the person's login to a team and carries the row a change timeline writes for it.
+func TestTeamAddHalf(t *testing.T) {
+	t.Parallel()
+	c := sdktest.Ctx(8)
+	p := c.World.ActivePeople[1]
+	e := TeamAddHalf(c, 1793491200, p, "change-1", "change.person_connected_later")
+	r := e.Record.(map[string]any)
+	if r["action"] != "team.add_member" || r["user"] != login(p) {
+		t.Fatalf("record %v", r)
+	}
+	ch := e.Changes
+	if len(ch) != 1 || ch[0].Subject != login(p) || ch[0].Entity != sdk.PersonKey(p.Email()) || ch[0].ActorRaw != r["actor"] {
+		t.Fatalf("changes %+v", ch)
+	}
+	if e.Label.Person != p.Email() || *e.Label.Story != "change.person_connected_later" {
+		t.Fatalf("label %+v", e.Label)
+	}
+}

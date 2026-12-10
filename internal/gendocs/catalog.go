@@ -82,6 +82,20 @@ func CatalogCoverage(reg *core.Registry) error {
 			}
 		}
 	}
+	// Cross-source stories emit through exported halves of the sources; some events (the change stories' user
+	// lifecycle) come only from them.
+	for _, sc := range reg.Scenarios() {
+		if !sc.Story() {
+			continue
+		}
+		for _, e := range sc.Gen(c, 1793491200, sc.Name+"-cov") {
+			if rec, ok := e.Record.(map[string]any); ok {
+				if id, ok := eventID(e.Source, rec); ok {
+					emitted[key(e.Source, id)] = true
+				}
+			}
+		}
+	}
 	var missing, stale []string
 	for k := range emitted {
 		if _, ok := catalog()[k]; !ok {
