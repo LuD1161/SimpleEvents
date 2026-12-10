@@ -69,6 +69,10 @@ func Width(w io.Writer) int {
 	return min(max(n, MinWidth), MaxWidth)
 }
 
+// Columns is the width of the terminal f is attached to, unclamped, or 0 when it is not a terminal or does not
+// report a size. A line redrawn in place must fit it exactly, so Width's bounds do not apply.
+func Columns(f *os.File) int { return terminalColumns(f) }
+
 // IsTerminal reports whether f is a terminal.
 func IsTerminal(f *os.File) bool { return isTerminal(f) }
 

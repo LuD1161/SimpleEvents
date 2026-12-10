@@ -62,6 +62,10 @@ func TestSummary(t *testing.T) {
 	if NewCounters(false).PlantedNote() != "" {
 		t.Fatal("an empty run has no note")
 	}
+	// The live counter the progress line reads agrees with the summary's count from the map.
+	if got, want := c.Planted.Load(), c.planted(); got != want || got != 2 {
+		t.Fatalf("Planted = %d, planted() = %d, want 2", got, want)
+	}
 }
 
 func TestBuildAndWrite(t *testing.T) {

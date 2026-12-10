@@ -17,11 +17,13 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/LuD1161/SimpleEvents/internal/config"
 	"github.com/LuD1161/SimpleEvents/internal/core"
+	"github.com/LuD1161/SimpleEvents/internal/progress"
 	"github.com/LuD1161/SimpleEvents/internal/score"
 	"github.com/LuD1161/SimpleEvents/internal/sinks"
 	"github.com/LuD1161/SimpleEvents/internal/telemetry"
@@ -517,6 +519,7 @@ func newReplay() *Command {
 	var httpTimeout, httpFlush time.Duration
 	var cfg string
 	var allowReal bool
+	var progressMode string
 	var given func(string) bool
 	specs := []Spec{
 		{"rate", "", "N", "", "lines per second, at least 0.001 (default: as fast as possible)"},
@@ -525,7 +528,7 @@ func newReplay() *Command {
 		{"http-header", "", "NAME=VALUE", "", "extra header on every POST, e.g. Authorization=ApiKey <key> (repeatable; Content-Type comes from --http-format)"},
 		httpFormatSpec, httpRPSSpec, httpMaxBytesSpec, httpTimeoutSpec, httpFlushIntervalSpec,
 		{"config", "", "FILE", "", "configuration file whose delivery.http limits apply when --out is an http(s):// URL; replay uses nothing else from it (default: the built-in configuration)"},
-		allowRealSpec,
+		allowRealSpec, progressSpec,
 	}
 	return &Command{Name: "replay", Summary: "re-emit a JSONL(.gz) file byte for byte (poison lines included)", Usage: "replay FILE [flags]",
 		Positional: []string{"FILE"}, Specs: specs,
@@ -541,6 +544,7 @@ func newReplay() *Command {
 			fs.DurationVar(&httpFlush, "http-flush-interval", time.Second, "")
 			fs.StringVar(&cfg, "config", "", "")
 			fs.BoolVar(&allowReal, "allow-real-values", false, "")
+			fs.StringVar(&progressMode, "progress", progress.ModeAuto, "")
 			given = fs.Changed
 		},
 		run: func(env *Env, pos []string) error {
@@ -548,6 +552,9 @@ func newReplay() *Command {
 				return &ExitError{Code: 2, Msg: "simple-events replay: exactly one FILE is required"}
 			}
 			if err := checkOut("replay", out); err != nil {
+				return err
+			}
+			if err := checkProgressMode("replay", progressMode); err != nil {
 				return err
 			}
 			format, elasticIndex, err := checkHTTPFlags("replay", httpFormat, batch, out)
@@ -573,6 +580,8 @@ func newReplay() *Command {
 					return &ExitError{Code: 2, Msg: fmt.Sprintf("simple-events: replay: --out %s is the input FILE: give another path", out)}
 				}
 			}
+			// Decided before the HTTP sink takes the logger: a live progress line needs the logger to write around it.
+			ps, _ := setupProgress(env, progressMode, out == "-")
 			var ho sinks.HTTPOptions
 			if isURL(out) || cfg != "" {
 				c, origin, err := config.Load(cfg, config.Options{AllowReal: allowReal})
@@ -599,7 +608,11 @@ func newReplay() *Command {
 			}
 			stop := watchSecondSignal(env.Ctx)
 			defer stop()
-			n, hs, err := replay(env, pos[0], out, rate, batch, headers.kv, httpFormat, elasticIndex, ho)
+			var lines atomic.Int64
+			// The total is unknown without reading the file twice: the line shows lines, lines/s and elapsed time.
+			rep := ps.start("lines", 0, false, func() (int64, int64) { return lines.Load(), 0 })
+			n, hs, err := replay(env, pos[0], out, rate, batch, headers.kv, httpFormat, elasticIndex, ho, &lines)
+			rep.Stop()
 			if err != nil {
 				return fail("replay: %v", err)
 			}
@@ -618,10 +631,11 @@ func newReplay() *Command {
 }
 
 // replay re-emits file line by line without parsing it, so invalid lines and a missing final newline survive.
+// lines follows n for the progress reporter.
 // The HTTP sink is returned for its stats when --out is a URL. A replay to HTTP uses jitter seed 0: replay has
 // no --seed, and the waits only need to be reproducible, not varied.
 func replay(env *Env, file, out string, rate float64, batch int, headers map[string]string, httpFormat, elasticIndex string,
-	ho sinks.HTTPOptions) (n int, hs *sinks.HTTP, err error) {
+	ho sinks.HTTPOptions, lines *atomic.Int64) (n int, hs *sinks.HTTP, err error) {
 	var sink sinks.Sink
 	if isURL(out) {
 		hs = sinks.NewHTTPOptions(out, batch, headers, httpFormat, elasticIndex, ho)
@@ -682,6 +696,7 @@ func replay(env *Env, file, out string, rate float64, batch int, headers map[str
 				return n, hs, werr
 			}
 			n++
+			lines.Store(int64(n)) // read by the progress reporter
 		}
 		if rerr == io.EOF {
 			return n, hs, nil

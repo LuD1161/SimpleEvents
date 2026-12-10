@@ -36,6 +36,7 @@ var shortHelp = map[string]string{
 	"config":                  "configuration file (the fictional company)",
 	"replay.config":           "configuration file for the delivery.http limits",
 	"allow-real-values":       "accept values that look real (default: dummy values only)",
+	"progress":                "progress on stderr: auto, always or never",
 	"log-level":               "stderr detail: error, warn, info or debug",
 	"quiet":                   "only warnings and errors on stderr",
 	"verbose":                 "add debug detail on stderr",

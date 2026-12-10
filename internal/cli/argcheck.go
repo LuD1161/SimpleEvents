@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/LuD1161/SimpleEvents/internal/engine"
+	"github.com/LuD1161/SimpleEvents/internal/progress"
 	"github.com/LuD1161/SimpleEvents/internal/score"
 	"github.com/LuD1161/SimpleEvents/internal/sinks"
 )
@@ -32,6 +33,7 @@ var flagValues = map[string][]string{
 	"layout":      {"jsonl", "bucket"},
 	"format":      {"raw", "eventbridge", "lookup"},
 	"profile":     engine.Profiles,
+	"progress":    progress.Modes,
 }
 
 // registerValueCompletions offers the fixed values of cmd's own (non-inherited) flags to shell completion.

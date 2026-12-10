@@ -64,6 +64,7 @@ simple-events generate [flags]
 | `--cpuprofile PATH` | none | write a pprof CPU profile of the run |
 | `--config FILE` | none | configuration file describing the fictional company; replaces the built-in default entirely (nothing is merged). Without it the built-in default is used: see `simple-events config default` and docs/config.md |
 | `--allow-real-values` | none | by default a configuration may hold only dummy values, so no real company, person or address can end up in the output: domains reserved for examples (example.com, .example, .test), IP addresses in the RFC 5737 documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), account ids of one repeated digit (111111111111). This flag accepts values that look real |
+| `--progress WHEN` | `auto` | progress on stderr while the run works: auto (a line redrawn in place every second on a terminal; a plain line every 10s when stderr is a file or pipe; off when events go to the same terminal), always (the redrawn line even when stderr is not a terminal), or never. -q and --log-level warn or error turn it off; with --log-format json it is an info record every 10s. stdout never carries it |
 
 Sending to a SIEM or collector over HTTP (only when --out is an http(s):// URL):
 
@@ -91,6 +92,7 @@ simple-events replay FILE [flags]
 | `-o, --out PATH` | `-` | `-` stdout, file.jsonl[.gz], or an http(s):// URL |
 | `--config FILE` | none | configuration file whose delivery.http limits apply when --out is an http(s):// URL; replay uses nothing else from it (default: the built-in configuration) |
 | `--allow-real-values` | none | by default a configuration may hold only dummy values, so no real company, person or address can end up in the output: domains reserved for examples (example.com, .example, .test), IP addresses in the RFC 5737 documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), account ids of one repeated digit (111111111111). This flag accepts values that look real |
+| `--progress WHEN` | `auto` | progress on stderr while the run works: auto (a line redrawn in place every second on a terminal; a plain line every 10s when stderr is a file or pipe; off when events go to the same terminal), always (the redrawn line even when stderr is not a terminal), or never. -q and --log-level warn or error turn it off; with --log-format json it is an info record every 10s. stdout never carries it |
 
 Sending to a SIEM or collector over HTTP (only when --out is an http(s):// URL):
 

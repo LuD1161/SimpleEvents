@@ -45,6 +45,9 @@ type Counters struct {
 	Late       atomic.Int64
 	Iterations atomic.Int64 // loop iterations = good events yielded by the engine
 	NoEvents   atomic.Int64 // label-only NoEvent changes: not in Events, nothing was written to the output
+	// Planted counts emitted scenario events (not baseline, not poison) as they are written, for the progress line.
+	// The summary and the document use ByScenario, read after the loop.
+	Planted atomic.Int64
 
 	ByScenario  map[string]int64
 	BySource    map[string]int64
@@ -69,6 +72,9 @@ func NewCounters(detailed bool) *Counters {
 func (c *Counters) Count(source string, l *core.Label) {
 	c.Events.Add(1)
 	c.ByScenario[l.Scenario]++
+	if l.Scenario != "baseline" && l.Scenario != "poison" {
+		c.Planted.Add(1)
+	}
 	if !c.Detailed {
 		return
 	}

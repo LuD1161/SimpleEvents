@@ -27,9 +27,23 @@ A file passed with `--config` replaces the default entirely: nothing is merged, 
 
 stdout carries only data (events, JSON, tables, the score report); everything else goes to stderr as log lines such as `simple-events: 20,016 events in 0.7s (29,463/s); 312 from 30 scenarios`. Every command takes `--log-level error|warn|info|debug` (default `info`), `-q`/`--quiet` (same as `warn`), `-v`/`--verbose` (same as `debug`) and `--log-format text|json`. Giving two of `-q`, `-v` and `--log-level` is a usage error. Errors always show. The text format prefixes warnings with `warning:` and debug lines with `debug:`; the JSON format writes one object per line with `time`, `level` and `msg`, plus any fields. Debug detail is logged once per run, never per event, so it does not slow the generator.
 
+While `generate` or `replay` runs, it reports progress on stderr: events (or lines) written so far, of how many when the total is known, the rate over the last 10 seconds, the time elapsed, an ETA when the total is known, and for `generate` the planted scenario events so far. `--progress auto` (the default) redraws one line in place every second when stderr is a terminal, and clears it before the run summary, so the summary prints exactly as before:
+
+```text
+[#########...........]  45% 455,226 of 1,000,000 events, 5,001/s, 1m31s elapsed, ETA 1m48s, 3 planted
+```
+
+When stderr is a file or a pipe it writes a plain line every 10 seconds instead, so a CI log stays readable (a ten-minute stream writes 60 lines):
+
+```text
+simple-events: progress: 455,226 of 1,000,000 events (45%), 5,001/s, 1m31s elapsed, ETA 1m48s, 3 planted
+```
+
+With `--log-format json` the same line is an info record every 10 seconds, `{"msg":"progress","events":...,"total":...,"per_second":...,"elapsed_seconds":...,"eta_seconds":...,"planted":...}`. `--progress always` draws the in-place line even when stderr is not a terminal, and `--progress never` turns progress off. `-q` and `--log-level warn` or `error` turn it off too, and in `auto` mode it stays off when events are written to the same terminal. Progress is never written to stdout. It reads the counters the run keeps anyway from a separate goroutine once per interval, so it does not slow the generator.
+
 | Level | What it shows |
 |---|---|
 | `error` | fatal errors and failed `score` gates (`FAIL: ...`) |
 | `warn` | a `-n` too small for every incident, a high share of planted events, unknown detection names in `score`, a telemetry file that could not be written, each HTTP retry and how long it waits |
-| `info` | the configuration in use, the `generate` summary, `replay`'s line count, what an HTTP output sent, the files `world` wrote |
+| `info` | the configuration in use, progress while `generate` or `replay` runs, the `generate` summary, `replay`'s line count, what an HTTP output sent, the files `world` wrote |
 | `debug` | the seed, time window, count, source mix, scenario plan and output paths of a `generate` run |

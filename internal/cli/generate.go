@@ -17,6 +17,7 @@ import (
 	"github.com/LuD1161/SimpleEvents/internal/config"
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/engine"
+	"github.com/LuD1161/SimpleEvents/internal/progress"
 	"github.com/LuD1161/SimpleEvents/internal/sinks"
 	"github.com/LuD1161/SimpleEvents/internal/telemetry"
 	"github.com/spf13/pflag"
@@ -45,6 +46,7 @@ type genOpts struct {
 	telemetry, cpuprofile    string
 	config                   string
 	allowReal                bool
+	progress                 string
 	// set reports whether a flag was given; --sources and the delivery flags default to the configuration in effect
 	set func(name string) bool
 }
@@ -102,7 +104,7 @@ func newGenerate(env *Env) *Command {
 		{"seed", "", "N", "1", "same seed and same arguments give byte-identical output; pin --end (--start with --rate); both default to now"},
 		{"telemetry", "", "PATH", "", "write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit"},
 		{"cpuprofile", "", "PATH", "", "write a pprof CPU profile of the run"},
-		configSpec, allowRealSpec,
+		configSpec, allowRealSpec, progressSpec,
 	}
 	c := &Command{Name: "generate", Summary: "generate events (backfill by default, live with --rate)", Usage: "generate [flags]", Specs: specs}
 	c.bind = func(fs *pflag.FlagSet) {
@@ -136,6 +138,7 @@ func newGenerate(env *Env) *Command {
 		fs.StringVar(&o.cpuprofile, "cpuprofile", "", "")
 		fs.StringVar(&o.config, "config", "", "")
 		fs.BoolVar(&o.allowReal, "allow-real-values", false, "")
+		fs.StringVar(&o.progress, "progress", progress.ModeAuto, "")
 		o.set = fs.Changed
 		// The telemetry records every flag, the shared logging flags included, by its long name with its typed value.
 		c.captureArgs = func() map[string]any {
@@ -411,6 +414,9 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	if err := checkOut("generate", o.out); err != nil {
 		return err
 	}
+	if err := checkProgressMode("generate", o.progress); err != nil {
+		return err
+	}
 	if o.httpFormat, o.elasticIndex, err = checkHTTPFlags("generate", o.httpFormat, o.batch, o.out); err != nil {
 		return err
 	}
@@ -567,6 +573,8 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		}
 		return sinks.NewJSONL(path, env.Stdout)
 	}
+	// Decided before the HTTP sink takes the logger: a live progress line needs the logger to write around it.
+	ps, lg := setupProgress(env, o.progress, !isURL(o.out) && o.layout != "bucket" && o.out == "-")
 	var sink sinks.Sink
 	switch {
 	case isURL(o.out):
@@ -627,8 +635,11 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	wall0, cpu0 := time.Now(), cpuTime()
 	started = true
 	defer watchSecondSignal(env.Ctx)()
+	// The progress reporter only loads the atomic counters the loop keeps anyway, on its own goroutine.
+	rep := ps.start("events", int64(plan.Count), nScen > 0, func() (int64, int64) { return cnt.Events.Load(), cnt.Planted.Load() })
 	status, runErr := engine.Run(env.Ctx, cenv.Registry, c, plan, engine.Options{
 		Sink: sink, Labels: labels, Format: format, Pace: o.rate > 0, Inject: inject, Counters: cnt})
+	rep.Stop() // clears the live line before anything else is logged
 	// Close even after a failure: a reader that went away makes the final flush fail the same way.
 	closeErr := sink.Close()
 	if labels != nil {

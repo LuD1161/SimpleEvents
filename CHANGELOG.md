@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Added
+
+- **Progress while `generate` and `replay` run.** stderr shows events (or lines) written so far, of how many, the rate, elapsed time, an ETA and the planted scenario events so far: one line redrawn in place every second on a terminal and cleared before the run summary (whose format is unchanged), a plain line every 10 seconds when stderr is a file or pipe, an info record with `--log-format json`. `--progress auto|always|never` (default `auto`) controls it; `-q` turns it off. A long `--rate` run no longer sits silent until the summary. Progress reads atomic counters from its own goroutine, so throughput is unchanged (see docs/configuration.md, "Logging").
+
 ## v0.1.0 - 2026-12-02
 
 ### TL;DR
