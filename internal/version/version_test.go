@@ -69,3 +69,14 @@ func TestNoBuildInfo(t *testing.T) {
 		t.Errorf("String() = %q, want the linked version even without build info", got)
 	}
 }
+
+func TestLinked(t *testing.T) {
+	old := Version
+	t.Cleanup(func() { Version = old })
+	for v, want := range map[string]bool{"dev": false, "": false, "0.2.0": true} {
+		Version = v
+		if Linked() != want {
+			t.Errorf("Linked() with Version %q = %v", v, !want)
+		}
+	}
+}

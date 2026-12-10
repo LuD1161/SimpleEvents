@@ -8,6 +8,7 @@ Everything is synthetic (example.com, RFC 5737 addresses, AWS accounts 111111111
 
 - `curl -fsSL https://raw.githubusercontent.com/LuD1161/SimpleEvents/main/install.sh | sh`
 - or `go install github.com/LuD1161/SimpleEvents/cmd/simple-events@latest` (Go 1.27+)
+- Upgrade a release binary: `simple-events update` (checksum-verified, replaces the binary in place); `simple-events update --check` exits 0 when up to date, 10 when a newer release exists.
 
 ## The loop
 
@@ -24,6 +25,7 @@ Everything is synthetic (example.com, RFC 5737 addresses, AWS accounts 111111111
 - `replay`: re-send a JSONL(.gz) file byte for byte.
 - `config default | show | check FILE`: print or validate the YAML that describes the fictional company and its traffic.
 - `world`: write the fictional company (people, accounts, repositories) and its Terraform state.
+- `update [--check]`: replace this release binary with the latest release (or, with `--check`, only report).
 
 Every command takes `-h` (one line per flag) and `--help` (full descriptions). Global flags: `-q`, `-v`, `--log-level`, `--log-format json`, `--color never`.
 
@@ -35,7 +37,7 @@ Every command takes `-h` (one line per flag) and `--help` (full descriptions). G
 
 ## Exit codes
 
-0 success; 1 a `--fail-under` or `--fail-over` gate failed, or a runtime error; 2 a usage error (unknown flag, bad value); 130 or 143 when interrupted.
+0 success; 1 a `--fail-under` or `--fail-over` gate failed, or a runtime error; 2 a usage error (unknown flag, bad value); 10 `update --check` found a newer release; 130 or 143 when interrupted.
 
 ## Docs
 

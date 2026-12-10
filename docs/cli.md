@@ -16,6 +16,7 @@ simple-events --version
 | [`config`](#config) | print, show or check the configuration (the fictional company) |
 | [`score`](#score) | score predictions against a ground-truth labels file |
 | [`score-timeline`](#score-timeline) | score a change timeline against the timeline truth of the change stories |
+| [`update`](#update) | update this binary to the latest release, verified against its checksums; --check only reports |
 | [`completion`](#completion) | print a shell completion script for bash, zsh, fish or powershell |
 
 Long flags take two dashes (`--seed 1` or `--seed=1`) and one-letter aliases one (`-n 100`). Flags and positional arguments may be mixed. `simple-events <command> -h` prints one line per flag; `--help` prints the full descriptions below.
@@ -178,6 +179,19 @@ simple-events score-timeline --truth FILE --predictions FILE [flags]
 | `--json` | none | print machine-readable JSON instead of a table |
 | `--fail-under METRIC=VALUE` | none | exit 1 if METRIC is below VALUE, e.g. row_recall=1 (repeatable). METRIC is one of: row_precision, row_recall, row_f1, action_accuracy, incarnation_accuracy, before_accuracy, actor_link_accuracy, missed, extra, action_errors, wrong_merges, wrong_splits, incarnation_errors, before_errors, before_from_errors, op_errors, flag_errors, actor_links_missing, actor_links_wrong, self_asserted_links |
 | `--fail-over METRIC=VALUE` | none | exit 1 if METRIC is above VALUE, e.g. wrong_merges=0 (repeatable); same metric names as --fail-under |
+
+## update
+
+Update this binary to the latest release, verified against its checksums; --check only reports.
+
+```
+simple-events update [--check] [flags]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--check` | none | only report whether a newer release exists; change nothing. Exit code 0 when up to date, 10 when a newer release exists, 1 when the check failed |
+| `--timeout DURATION` | `2m0s` | the longest the whole update may take, download included |
 
 ## completion
 

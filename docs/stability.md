@@ -13,7 +13,7 @@ Stable:
 - **The prediction row**: `event_id`, `attribution` (`kind`, `value`), `clickops`, `detections`, `actor_is_platform`.
 - **`score --json`** (`schema_version` 1) and the metric names `--fail-under` and `--fail-over` accept (listed in [docs/cli.md](cli.md)).
 - **Names**: detection ids, scenario names, scenario classes, source kind strings (`aws.cloudtrail`, `gcp.audit`, `okta.system_log`, `github.audit`, `google.workspace`), `--sources` names, and the incident id format `<scenario>-<n>` (unique within one run).
-- **The CLI**: commands, flags and their defaults, and exit codes (0 success, 1 a failed run or gate, 2 a usage error).
+- **The CLI**: commands, flags and their defaults, and exit codes (0 success, 1 a failed run or gate, 2 a usage error, 10 `update --check` found a newer release).
 
 Not stable yet:
 
@@ -47,3 +47,4 @@ simple-events makes only these outbound connections:
 
 - **`--out` is an `http://` or `https://` URL** (`generate`, `replay`): POST requests to that URL with the generated records and any `--http-header` you add, paced and retried as in [Rate limits](sending.md#rate-limits). Write to a file or stdout to avoid it.
 - **The update check.** simple-events checks for a newer release when it runs and prints a notice when one exists. Turn it off with `SIMPLE_EVENTS_NO_UPDATE_CHECK=1` (or `DO_NOT_TRACK=1`). Apart from that one request, it collects no telemetry.
+- **`simple-events update`**, only when you run it: `GET https://api.github.com/repos/LuD1161/SimpleEvents/releases/latest`, then (when a newer release exists, and not with `--check`) `checksums.txt` and the archive for your OS and CPU from `https://github.com/LuD1161/SimpleEvents/releases/download/v<version>/`, following GitHub's redirects to its download hosts (`*.githubusercontent.com`). It sends the same User-Agent as the update check and nothing else. Only HTTPS to those hosts is accepted; a redirect anywhere else is refused. Proxies come from `HTTPS_PROXY` and `NO_PROXY`. Because you asked for it, `SIMPLE_EVENTS_NO_UPDATE_CHECK`, `DO_NOT_TRACK`, `CI` and `update_check: false` do not stop it; they turn off only the background check.

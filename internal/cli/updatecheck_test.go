@@ -119,6 +119,7 @@ func TestWantUpdateCheck(t *testing.T) {
 		{[]string{"score"}, true},
 		{[]string{"replay", "x"}, true},
 		{[]string{"completion", "bash"}, false},
+		{[]string{"update", "--check"}, false},
 		{[]string{"version"}, false},
 		{[]string{"help"}, false},
 		{[]string{"--version"}, false},

@@ -33,14 +33,14 @@ func startUpdateCheck(env *Env, cmd *cobra.Command) *update.Pending {
 }
 
 // wantUpdateCheck reports whether cmd is a command the update check runs for: one of the working commands
-// (not the root, --version, version, help or completion), not a live stream (generate --rate), and not a run
+// (not the root, --version, version, help, completion, or update, which asks for itself), not a live stream (generate --rate), and not a run
 // whose --config file says update_check: false. The environment switches are checked by update.Run.
 func wantUpdateCheck(cmd *cobra.Command) bool {
 	if cmd == nil || !cmd.HasParent() || cmd.Parent().HasParent() {
 		return false
 	}
 	switch name := cmd.Name(); {
-	case name == "help", name == "version", name == "completion", strings.HasPrefix(name, "__"):
+	case name == "help", name == "version", name == "completion", name == "update", strings.HasPrefix(name, "__"):
 		return false
 	case name == "generate":
 		if rate, err := cmd.Flags().GetFloat64("rate"); err == nil && rate > 0 {

@@ -35,6 +35,11 @@ func resolve(linked, module string) string {
 	return "dev"
 }
 
+// Linked reports whether a release build linked a version in with -ldflags. `go install` and builds from a
+// checkout leave Version at "dev" (String may still find a module version), and are updated with `go install`,
+// not replaced by `simple-events update`.
+func Linked() bool { return Version != "" && Version != "dev" }
+
 // Commit returns the VCS revision the binary was built from, or "" when the build carries none
 // (for example under `go run` or `go test`).
 func Commit() string {

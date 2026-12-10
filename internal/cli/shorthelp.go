@@ -57,6 +57,8 @@ var shortHelp = map[string]string{
 	"timeline-truth":             "write the change stories' timeline truth (JSONL) here",
 	"score-timeline.truth":       "timeline truth from `generate --timeline-truth` (required)",
 	"score-timeline.predictions": "the change-timeline tool's rows (JSONL, required)",
+	"check":                      "only report; exit 10 when a newer release exists",
+	"timeout":                    "the longest the whole update may take",
 }
 
 // shortHelpFor is the one-line help of flag s on command cmd ("" for the global flags).

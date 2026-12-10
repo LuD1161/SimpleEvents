@@ -77,6 +77,8 @@ It grabs the right binary for your machine and checks it against the release che
 go install github.com/LuD1161/SimpleEvents/cmd/simple-events@latest
 ```
 
+To upgrade a release binary later, run `simple-events update`. It downloads the latest release for your machine, checks it against the release checksums and swaps it in place; `simple-events update --check` only tells you whether one is out (exit code 10 when it is). A binary from `go install` is upgraded with `go install` again, and `update` says so.
+
 ## Quick start
 
 Start with a normal week. No attacks, just a company going about its day:
