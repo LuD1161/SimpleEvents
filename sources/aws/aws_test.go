@@ -139,7 +139,7 @@ func TestRecordShape(t *testing.T) {
 				t.Fatalf("%v lacks %s", r["eventName"], k)
 			}
 		}
-		if r["eventVersion"] != "1.10" {
+		if r["eventVersion"] != "1.11" {
 			t.Fatalf("eventVersion %v", r["eventVersion"])
 		}
 		if a := r["recipientAccountId"]; a != "111111111111" && a != "222222222222" {

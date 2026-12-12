@@ -46,7 +46,7 @@ func requestID(c *sdk.Ctx, source string) string {
 	return c.UUID()
 }
 
-// record builds the CloudTrail record. eventVersion is 1.10, as in recent real records.
+// record builds the CloudTrail record. eventVersion is 1.11, the current version AWS documents (CloudTrail record contents).
 func record(c *sdk.Ctx, ts float64, a *Actor, k *Call) map[string]any {
 	eventType := k.EventType
 	if eventType == "" {
@@ -62,7 +62,7 @@ func record(c *sdk.Ctx, ts float64, a *Actor, k *Call) map[string]any {
 		at["creationDate"] = a.started
 	}
 	rec := map[string]any{
-		"eventVersion": "1.10", "userIdentity": ident, "eventTime": sdk.ISO(ts, false), "eventSource": k.Source,
+		"eventVersion": "1.11", "userIdentity": ident, "eventTime": sdk.ISO(ts, false), "eventSource": k.Source,
 		"eventName": k.Name, "awsRegion": k.Region, "sourceIPAddress": a.IP, "userAgent": userAgent(c, a, k.Source, k.Name),
 		"requestParameters": nilMap(k.Params), "responseElements": nilMap(k.Response),
 		"requestID": requestID(c, k.Source), "eventID": c.UUID(), "readOnly": k.ReadOnly,

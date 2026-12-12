@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Changed
+
+- AWS records carry eventVersion 1.11, the current version in AWS's CloudTrail record contents documentation (was 1.10).
+
 ## v0.2.0 - 2026-12-12
 
 ### TL;DR
