@@ -68,7 +68,7 @@ Everything is fake. The people, accounts and IPs are all made up, so you can sha
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/LuD1161/SimpleEvents/main/install.sh | sh
+curl -fsSL https://install.simplifiedsecurity.dev/simple-events.sh | sh
 ```
 
 It grabs the right binary for your machine and checks it against the release checksums. If you'd rather read [install.sh](install.sh) first, go for it. You can also grab an archive from the [releases page](https://github.com/LuD1161/SimpleEvents/releases), or use Go:

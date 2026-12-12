@@ -55,7 +55,7 @@ func newUpdate() *Command {
 				return goInstallInstead()
 			case errors.Is(err, update.ErrNotWritable):
 				return fail("update: cannot write to the folder of this executable (%v). Run `sudo simple-events update`, "+
-					"or reinstall into a folder you own: curl -fsSL https://raw.githubusercontent.com/LuD1161/SimpleEvents/main/install.sh | "+
+					"or reinstall into a folder you own: curl -fsSL https://install.simplifiedsecurity.dev/simple-events.sh | "+
 					"SIMPLE_EVENTS_INSTALL_DIR=\"$HOME/.local/bin\" sh", err)
 			case err != nil:
 				return fail("update: %v", err)

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install simple-events from a GitHub release.
 #
-#   curl -fsSL https://raw.githubusercontent.com/LuD1161/SimpleEvents/main/install.sh | sh
+#   curl -fsSL https://install.simplifiedsecurity.dev/simple-events.sh | sh
 #
 # Downloads the release archive for this OS and CPU, checks it against the release's checksums.txt, and puts
 # the simple-events binary in /usr/local/bin when that folder is writable, else in ~/.local/bin. Never runs sudo.

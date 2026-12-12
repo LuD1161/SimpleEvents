@@ -4,11 +4,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+## v0.2.0 - 2026-12-12
+
+### TL;DR
+
+- **Update in place:** `simple-events update` upgrades a release binary to the latest release, checksum-verified; `update --check` only reports.
+- **Change-timeline ground truth:** `generate --timeline-truth` plus `score-timeline` grade tools that rebuild who-changed-what timelines.
+- **Progress** on stderr while `generate` and `replay` run.
+
 ### Added
 
 - **Progress while `generate` and `replay` run.** stderr shows events (or lines) written so far, of how many, the rate, elapsed time, an ETA and the planted scenario events so far: one line redrawn in place every second on a terminal and cleared before the run summary (whose format is unchanged), a plain line every 10 seconds when stderr is a file or pipe, an info record with `--log-format json`. `--progress auto|always|never` (default `auto`) controls it; `-q` turns it off. A long `--rate` run no longer sits silent until the summary. Progress reads atomic counters from its own goroutine, so throughput is unchanged (see docs/configuration.md, "Logging").
 - **Change-timeline ground truth.** `generate --timeline-truth FILE` writes, for eight new opt-in change stories (`change.okta_group_rule`, `change.s3_bucket_recreated`, `change.same_second_policy`, `change.failed_and_interleaved`, `change.self_asserted_session`, `change.recycled_email`, `change.recycled_unseen_offboarding`, `change.person_connected_later`), the rows a perfect change-timeline tool would write: subject, entity, action, incarnation, per-path op (set, add, remove), whether each before value is known, the flags `order_ambiguous` and `recycled_identity`, and which person the actor links to. Failed calls make no row. `simple-events score-timeline` scores a tool's rows against it (row precision and recall, wrong merges, wrong splits, incarnation, before, op, flag and actor-link errors, with gates). The row schema is `docs/timeline.schema.json`; see docs/timeline-truth.md. `--scenarios all` does not plant the change stories, so existing runs are unchanged. New configuration section `change_stories` (optional; the built-in values apply when it is left out). New event types: CloudTrail `CreateBucket` and `DeleteBucket`; Okta `group.user_membership.add`, `user.lifecycle.create`, `user.lifecycle.activate` and `user.lifecycle.delete.initiated`; Workspace `CREATE_USER`, `SUSPEND_USER`, `UNSUSPEND_USER` and `DELETE_USER`.
 - **`simple-events update`.** Replaces a release binary with the latest GitHub release: downloads the archive for this OS and CPU, checks its SHA-256 against the release's `checksums.txt` (a missing entry or mismatch changes nothing) and swaps the executable in place with a rename. `update --check` only reports: exit code 0 when up to date, 10 when a newer release exists. A `go install` build is not replaced; `update` prints the `go install ...@latest` command instead. Only HTTPS to GitHub's release hosts; `SIMPLE_EVENTS_NO_UPDATE_CHECK` and `DO_NOT_TRACK` turn off the background check, not this command (see docs/stability.md, "Network use", and docs/decisions.md).
+
+### Changed
+
+- **Install URL.** The README, `llms.txt`, the `install.sh` header and the `update` error hint now give `curl -fsSL https://install.simplifiedsecurity.dev/simple-events.sh | sh`, which redirects to the same `install.sh` on GitHub.
 
 ## v0.1.0 - 2026-12-02
 
