@@ -160,7 +160,9 @@ func TestGenerateIncident(t *testing.T) {
 		t.Fatal("a refusing Plan still generated")
 	}
 	sc.Plan = nil
-	sc.Gen = func(c *core.Ctx, s core.Slot, _ core.Handles) []core.Ev { return []core.Ev{src.mk(c, s.At, "x", s.Incident)} }
+	sc.Gen = func(c *core.Ctx, s core.Slot, _ core.Handles) []core.Ev {
+		return []core.Ev{src.mk(c, s.At, "x", s.Incident)}
+	}
 	if evs := core.GenerateIncident(c, sc, end, "p_inc-3"); len(evs) != 1 {
 		t.Fatal("a scenario without Plan")
 	}
