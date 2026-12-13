@@ -94,6 +94,9 @@ func spikyStreamTimes(c *core.Ctx, n int, p Plan) iter.Seq[float64] {
 	}
 }
 
+// maxRedraws bounds how often one baseline slot is drawn again after a call that left no record.
+const maxRedraws = 16
+
 // minPeak is the peak activity below which backfill times are scaled to the window's peak (see baselineTimes).
 const minPeak = 0.05
 
@@ -341,15 +344,21 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 			}
 			e := srcs[k].Baseline(c, t)
 			// A call the source could not log (a dead credential) is a label only: it is delivered as it is, and
-			// the slot is drawn again so the event count stays exact.
-			for e.NoEvent {
+			// the slot is drawn again so the event count stays exact. A source whose every call at t is dead would
+			// redraw forever, so after maxRedraws the slot stays empty (one event fewer).
+			for i := 0; e.NoEvent; i++ {
 				ne := e
 				if !yield(t, &ne) {
 					return
 				}
+				if i == maxRedraws {
+					break
+				}
 				e = srcs[k].Baseline(c, t)
 			}
-			push(&e)
+			if !e.NoEvent {
+				push(&e)
+			}
 		}
 		for h.Len() > 0 {
 			it := pop()

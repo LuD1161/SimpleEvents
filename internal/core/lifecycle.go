@@ -34,8 +34,11 @@ func NewLifecycle(v *lifecycle.View) *Lifecycle {
 	return l
 }
 
-// Principal finds the plan id of the principal named name in scope.
+// Principal finds the plan id of the principal named name in scope. A nil plan finds none.
 func (l *Lifecycle) Principal(scope, name string) (lifecycle.PrincipalID, bool) {
+	if l == nil {
+		return 0, false
+	}
 	for _, p := range l.principals {
 		if p.name == name && p.scope == scope {
 			return p.id, true
