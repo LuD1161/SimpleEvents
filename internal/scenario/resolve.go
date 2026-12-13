@@ -150,6 +150,7 @@ type FragmentReader func(name string) (path string, src []byte, err error)
 
 // declare adds a name to a scope and to the file's one namespace.
 func (c *checker) declare(sc *scope, s *symbol) {
+	s.sc, s.file = sc, sc.file // set even when refused, so later phases can name its file
 	if s.name == "" {
 		return
 	}
@@ -173,6 +174,7 @@ func (c *checker) typeRoot(name string) bool {
 
 // declareEnt adds an entity name to its type's namespace. The same short name may exist under two types.
 func (c *checker) declareEnt(sc *scope, s *symbol, typ string) {
+	s.sc, s.file = sc, sc.file
 	if s.name == "" || typ == "" {
 		return
 	}

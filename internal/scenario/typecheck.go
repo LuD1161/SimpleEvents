@@ -221,8 +221,7 @@ func (c *checker) setSize(ref *entRef) (int, int) {
 		return c.repeatCount(ref.formed)
 	}
 	s := ref.sym
-	switch s.kind {
-	case symEntity:
+	if s.kind == symEntity {
 		if s.ent.Pick > 0 {
 			return s.ent.Pick, s.ent.Pick
 		}
@@ -348,11 +347,12 @@ func (c *checker) typecheckEntity(sc *scope, e *EntityDecl) {
 	}
 	created := !e.HasBind && !t.Declared
 	if e.NameT != "" {
-		if !t.Named {
+		switch {
+		case !t.Named:
 			c.errf(TypeUnknown, sc.file, e.NameTP, "entity %q: a %s takes no name; its id comes from the provider", e.Name, e.Type)
-		} else if !created {
+		case !created:
 			c.errf(TypeUnknown, sc.file, e.NameTP, "entity %q: a bound entity takes no name; bind it by name with bind: {name: ...}", e.Name)
-		} else {
+		default:
 			c.checkTemplate(sc, e.Name, e.NameT, e.NameTP)
 		}
 	} else if created && t.Named {
@@ -517,7 +517,7 @@ func (c *checker) typecheckRepeat(sc *scope, it *Item) {
 		c.errf(TypeMissing, file, it.pos, "repeat %q needs count or for_each", it.Name)
 		return
 	}
-	lo, hi := 1, 1
+	var lo, hi int
 	if it.Count != nil {
 		var sym *symbol
 		var ok bool
@@ -733,7 +733,8 @@ func (c *checker) typecheckEvent(sc *scope, it *Item) {
 		c.typecheckCond(sc, it.When, true)
 	}
 	// actor
-	if a.Fact {
+	switch {
+	case a.Fact:
 		if it.Actor != nil {
 			c.errf(TypeUnknown, file, it.keys["actor"], "event %s: %s is a fact, not an act; it takes no actor", it.ID, it.Do)
 		}
@@ -742,9 +743,9 @@ func (c *checker) typecheckEvent(sc *scope, it *Item) {
 				c.errf(TypeUnknown, file, it.keys[k], "event %s: %s is a fact; it takes no %s", it.ID, it.Do, k)
 			}
 		}
-	} else if it.Actor == nil {
+	case it.Actor == nil:
 		c.errf(TypeMissing, file, it.pos, "event %s: actor: missing; who makes this call?", it.ID)
-	} else {
+	default:
 		c.typecheckActor(ctx, a, it.Actor)
 	}
 	if n := it.Common["credential"]; n != nil {

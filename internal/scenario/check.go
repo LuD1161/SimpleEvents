@@ -247,11 +247,7 @@ func (c *checker) checkVersions(f *File) {
 		case s.Provider == "core":
 			c.errf(TypeUnknown, f.Path, s.pos, "core is built in; do not list it under schema")
 		case !c.reg.hasProvider(s.Provider):
-			var known []string
-			for _, p := range c.reg.Providers() {
-				known = append(known, p)
-			}
-			c.errf(TypeUnknown, f.Path, s.pos, "unknown provider %q; known: %v", s.Provider, known)
+			c.errf(TypeUnknown, f.Path, s.pos, "unknown provider %q; known: %v", s.Provider, c.reg.Providers())
 		case c.reg.Schema(s.Provider, s.Version) == nil:
 			c.errf(ParseLimit, f.Path, s.pos, "%s schema version %d does not exist", s.Provider, s.Version)
 		}
@@ -286,12 +282,12 @@ func (c *checker) summarize(progs []*program, res *Result) {
 func (c *checker) resolve(f *File) {
 	c.top = newScope(nil, f.Path)
 	c.declareBody(c.top, f.Vars, f.Entities, f.Times, f.Events)
-	c.resolveScope(c.top, f.Vars, f.Entities, f.Times, f.Events, f.Asserts)
+	c.resolveScope(c.top, f.Entities, f.Times, f.Events, f.Asserts)
 	for _, u := range c.uses {
 		if u.frag == nil {
 			continue
 		}
-		c.resolveScope(u.sc, u.frag.Vars, u.frag.Entities, u.frag.Times, u.frag.Events, u.frag.Asserts)
+		c.resolveScope(u.sc, u.frag.Entities, u.frag.Times, u.frag.Events, u.frag.Asserts)
 		for _, a := range u.args {
 			c.resolveArg(u, a)
 		}
@@ -306,17 +302,12 @@ func (c *checker) resolve(f *File) {
 	c.checkCycles()
 }
 
-func (c *checker) isPersonSym(s *symbol) bool {
-	return s.kind == symEntity && s.ent.Type == "person"
-}
-
 func (c *checker) resolveArg(u *useInst, a *useArg) {
 	in := c.inputOf(u, a.key)
 	if in == nil {
 		return
 	}
-	switch in.Type {
-	case "time":
+	if in.Type == "time" {
 		s, ok := scalar(a.node)
 		if !ok {
 			c.errf(TypeValue, a.sc.file, a.pos, "input %q is a time; give a time expression", a.key)
@@ -348,10 +339,7 @@ func scalar(n *yaml.Node) (string, bool) {
 	return n.Value, true
 }
 
-func (c *checker) resolveScope(sc *scope, vars []*VarDecl, ents []*EntityDecl, times []*TimeDecl, items []*Item, asserts []*Assert) {
-	for _, v := range vars {
-		c.resolveVar(sc, v)
-	}
+func (c *checker) resolveScope(sc *scope, ents []*EntityDecl, times []*TimeDecl, items []*Item, asserts []*Assert) {
 	for _, e := range ents {
 		c.resolveEntity(sc, e)
 	}
@@ -364,8 +352,6 @@ func (c *checker) resolveScope(sc *scope, vars []*VarDecl, ents []*EntityDecl, t
 	}
 	c.resolveItems(sc, items)
 }
-
-func (c *checker) resolveVar(sc *scope, v *VarDecl) {}
 
 func (c *checker) resolveEntity(sc *scope, e *EntityDecl) {
 	if e.From != "" {
@@ -422,17 +408,15 @@ func (c *checker) resolveTime(sc *scope, te *TimeExpr, each *scope, guards []str
 	c.trefs[te] = out
 }
 
-func (c *checker) resolveDurVar(sc *scope, name string, p pos) *symbol {
+func (c *checker) resolveDurVar(sc *scope, name string, p pos) {
 	s := c.resolveName(sc, name, p, "duration variable")
 	if s == nil {
-		return nil
+		return
 	}
 	ok := (s.kind == symVar && s.v.Type == "duration") || (s.kind == symInput && s.in.Type == "duration")
 	if !ok {
 		c.errf(TypeValue, sc.file, p, "%q is used as a duration but is a %s", name, describeSym(s))
-		return nil
 	}
-	return s
 }
 
 func describeSym(s *symbol) string {
@@ -483,9 +467,6 @@ func (c *checker) resolveItems(sc *scope, items []*Item) {
 				if ref := c.resolveEntityText(sc, it.ForEach.Value, at(it.ForEach)); ref != nil {
 					c.erefs[it.ForEach] = ref
 				}
-			}
-			for _, v := range it.Vars {
-				c.resolveVar(s.body, v)
 			}
 			for _, e := range it.Entities {
 				c.resolveEntity(s.body, e)

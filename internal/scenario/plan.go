@@ -74,7 +74,7 @@ func (r *Result) Plan(f Frozen, o PlanOptions) *PlanResult {
 	if !o.AllowUnverifiedOutcomes {
 		seen := map[string]bool{}
 		for _, u := range p.assumed {
-			k := fmt.Sprintf("%s:%d", u.ev.file, u.ev.it.pos.line)
+			k := fmt.Sprintf("%s:%d", u.ev.file, u.ev.it.line)
 			if seen[k] {
 				continue
 			}

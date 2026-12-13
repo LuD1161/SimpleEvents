@@ -122,6 +122,15 @@ func walkC(e *cexpr, f func(*cexpr)) {
 
 // ordered reports which of two events comes first for every draw: the later one is strictly after.
 func (p *program) ordered(a, b *xEvent) (int, int, bool) {
+	// The bounds relative to start settle most pairs without the exact difference.
+	alo, ahi := p.absBounds(a.at)
+	blo, bhi := p.absBounds(b.at)
+	if blo > ahi {
+		return a.id, b.id, true
+	}
+	if alo > bhi {
+		return b.id, a.id, true
+	}
 	if lo, _ := p.diff(b.at, a.at); lo > 0 {
 		return a.id, b.id, true
 	}

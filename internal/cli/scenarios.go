@@ -14,11 +14,10 @@ import (
 
 // scenarioOpts are the flags of `scenarios check`, `plan` and `schema`.
 type scenarioOpts struct {
-	list        bool
-	telemetry   string
-	unverified  bool
-	out         string
-	planWindowH float64
+	list       bool
+	telemetry  string
+	unverified bool
+	out        string
 }
 
 var scenarioSpecs = []Spec{

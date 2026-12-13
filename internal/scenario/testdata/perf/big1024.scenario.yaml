@@ -1,0 +1,45 @@
+# Speed gate (design 9 and 12): this file expands to 1,024 events, the limit. 255 iterations of four calls each,
+# then a disable and three rejected uses. Every call touches the key the disable changes, so the time phase orders
+# 1,023 pairs and the state phase walks every event in every variant.
+language: 1
+scenario: perf_1024_events
+summary: A service calls four APIs on every one of 255 cron runs with one key, then the key is disabled and three later calls are rejected.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1078.004}
+  detections: [noisy_key]
+  anchors: {noisy_key: [aws.iam.UpdateAccessKey]}
+vars:
+  pivot: {type: bool, chance: 0.5}
+entities:
+  person:
+    admin: {bind: {team: security, active: true}}
+  aws.iam.user:
+    svc: {bind: {account: prod}}
+  aws.iam.access_key:
+    key: {bind: {user: aws.iam.user.svc, state: active}}
+  caller:
+    host: {network: servers, kind: cron}
+times:
+  t0: start
+  revoke: runs.end + 5m..10m
+events:
+  - repeat: runs
+    count: 255
+    first: t0
+    gap: 1m..2m
+    events:
+      - {id: list, do: aws.s3.ListBuckets, at: each, actor: aws.iam.user.svc, credential: aws.iam.access_key.key, caller: caller.host}
+      - {id: whoami, do: aws.sts.GetCallerIdentity, at: each + 1s..5s, actor: aws.iam.user.svc, credential: aws.iam.access_key.key, caller: caller.host}
+      - {id: describe, do: aws.ec2.DescribeInstances, at: each + 6s..10s, actor: aws.iam.user.svc, credential: aws.iam.access_key.key, caller: caller.host}
+      - {id: roles, do: aws.iam.ListRoles, at: each + 11s..15s, actor: aws.iam.user.svc, credential: aws.iam.access_key.key, caller: caller.host}
+  - {id: disable, do: aws.iam.UpdateAccessKey, at: revoke, actor: person.admin, key: aws.iam.access_key.key, status: Inactive,
+     detections: [noisy_key]}
+  - repeat: dead
+    count: 3
+    first: revoke + 2m..5m
+    gap: 30s..2m
+    events:
+      - {id: rejected, when: pivot, do: aws.s3.ListBuckets, at: each, actor: aws.iam.user.svc, credential: aws.iam.access_key.key,
+         caller: caller.host, expect: {result: auth_rejected, logged: false}}

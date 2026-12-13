@@ -19,7 +19,7 @@ func expectation(t *testing.T, path string) (string, int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	id, line, n := "", 0, 0
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {

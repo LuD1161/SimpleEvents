@@ -19,33 +19,30 @@ func (r *Registry) WriteList(w io.Writer) {
 		schemas = append(schemas, r.Schema(name, v))
 	}
 	for _, s := range schemas {
-		fmt.Fprintf(w, "%s schema %d\n", s.Provider, s.Version)
+		_, _ = fmt.Fprintf(w, "%s schema %d\n", s.Provider, s.Version)
 		if len(s.EntityTypes) == 0 && len(s.Actions) == 0 {
-			fmt.Fprintf(w, "  (reserved: no entity types or actions yet)\n\n")
+			_, _ = fmt.Fprintf(w, "  (reserved: no entity types or actions yet)\n\n")
 			continue
 		}
-		fmt.Fprintf(w, "  entity types (declare under entities: <type>:, name as <type>.<name>):\n")
+		_, _ = fmt.Fprintf(w, "  entity types (declare under entities: <type>:, name as <type>.<name>):\n")
 		for _, n := range sortedKeys(s.EntityTypes) {
 			t := s.EntityTypes[n]
-			var keys []string
-			for _, k := range sortedKeys(t.BindKeys) {
-				keys = append(keys, k)
-			}
+			keys := sortedKeys(t.BindKeys)
 			extra := ""
 			if t.Named {
 				extra = ", named: a created one needs name with {hex:N}"
 			}
-			fmt.Fprintf(w, "    %-30s states %s; bind keys: %s%s\n", n, strings.Join(t.States, ", "), orNone(keys), extra)
+			_, _ = fmt.Fprintf(w, "    %-30s states %s; bind keys: %s%s\n", n, strings.Join(t.States, ", "), orNone(keys), extra)
 		}
-		fmt.Fprintf(w, "  named values:\n")
+		_, _ = fmt.Fprintf(w, "  named values:\n")
 		for _, n := range sortedKeys(s.Named) {
 			l := s.Named[n]
-			fmt.Fprintf(w, "    %-16s %s\n", n, strings.Join(l.Values, ", "))
+			_, _ = fmt.Fprintf(w, "    %-16s %s\n", n, strings.Join(l.Values, ", "))
 			if l.Source != "" {
-				fmt.Fprintf(w, "    %-16s (%s)\n", "", l.Source)
+				_, _ = fmt.Fprintf(w, "    %-16s (%s)\n", "", l.Source)
 			}
 		}
-		fmt.Fprintf(w, "  actions:\n")
+		_, _ = fmt.Fprintf(w, "  actions:\n")
 		for _, n := range sortedKeys(s.Actions) {
 			a := s.Actions[n]
 			var fields []string
@@ -55,9 +52,9 @@ func (r *Registry) WriteList(w io.Writer) {
 			for _, k := range sortedKeys(a.Creates) {
 				fields = append(fields, describeFieldShort(k, a.Creates[k], true))
 			}
-			fmt.Fprintf(w, "    %-48s %s\n", n, orNone(fields))
+			_, _ = fmt.Fprintf(w, "    %-48s %s\n", n, orNone(fields))
 		}
-		fmt.Fprintln(w)
+		_, _ = fmt.Fprintln(w)
 	}
 }
 

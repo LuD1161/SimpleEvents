@@ -9,10 +9,9 @@ import (
 
 // evFacts is what the state phase learned about one event over every variant and pass, for the metadata checks.
 type evFacts struct {
-	exists     bool
-	visible    bool
-	hiddenWhy  string
-	unloggedRe bool // every derived result it can end in is unlogged
+	exists    bool
+	visible   bool
+	hiddenWhy string
 }
 
 // variantFacts is what one variant (one assignment of decisions) shows.
@@ -366,7 +365,7 @@ func (ps *pass) step(ev *xEvent) {
 	}
 	if ok {
 		for _, s := range signers {
-			ps.propagation(ev, s, success)
+			ps.propagation(ev, s)
 		}
 	}
 	// visibility, before the event's own effects
@@ -448,14 +447,14 @@ func (ps *pass) deniedBy(ev *xEvent) string {
 				break
 			}
 			for attr, want := range conds {
-				got := ps.attrs[id][attr]
-				if got == "" {
+				switch got := ps.attrs[id][attr]; got {
+				case "":
 					p.preconds = append(p.preconds, fmt.Sprintf("%s has %s != %s at %s", p.ents[id].name, attr, want, ev.desc))
 					hit = false
-				} else if got != want {
-					hit = false
-				} else {
+				case want:
 					why = append(why, fmt.Sprintf("%s has %s = %s", p.ents[id].name, attr, got))
+				default:
+					hit = false
 				}
 			}
 		}
@@ -532,7 +531,7 @@ func (ps *pass) compare(ev *xEvent, declared, required, why string, row *Outcome
 			case dead.state == "orphaned":
 				what = "belongs to " + p.ents[x.parent].name + ", which is gone"
 			}
-			d := Diagnostic{ID: id, File: ev.file, Line: ev.it.pos.line, Col: ev.it.pos.col,
+			d := Diagnostic{ID: id, File: ev.file, Line: ev.it.line, Col: ev.it.col,
 				Msg: fmt.Sprintf("%s %s %s at this event", dead.role, x.name, what)}
 			d.Detail = append(d.Detail, fmt.Sprintf("%s signs with %s %s, state then: %s%s.", ev.desc, x.typ.name, x.name, dead.state, ps.lastChangeText(dead.id)))
 			if ps.desc != "" {
@@ -575,7 +574,7 @@ func (ps *pass) compare(ev *xEvent, declared, required, why string, row *Outcome
 	}
 	if resDef != nil && resDef.Dead {
 		who := "the signer"
-		if len(ev.fields) >= 0 && ev.cred >= 0 {
+		if ev.cred >= 0 {
 			who = p.ents[ev.cred].name
 		} else if ev.actor >= 0 {
 			who = p.ents[ev.actor].name
@@ -644,7 +643,7 @@ func (ps *pass) lastChangeText(id int) string {
 	}
 	ch := ps.changes[id][len(ps.changes[id])-1]
 	ev := ps.p.evs[ch.ev]
-	return fmt.Sprintf(", by %s (line %d)", ev.desc, ev.it.pos.line)
+	return fmt.Sprintf(", by %s (line %d)", ev.desc, ev.it.line)
 }
 
 // existence checks the entities a successful event names: created before use, not used after delete, and a
@@ -681,7 +680,7 @@ func (ps *pass) existence(ev *xEvent, signers []signer) {
 }
 
 // propagation checks the schema's propagation gaps: a use of a credential soon after it changed (S-STATE-010).
-func (ps *pass) propagation(ev *xEvent, s signer, success bool) {
+func (ps *pass) propagation(ev *xEvent, s signer) {
 	p := ps.p
 	x := p.ents[s.id]
 	sch := p.c.v.schemas[x.typ.provider]

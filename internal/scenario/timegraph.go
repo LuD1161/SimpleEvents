@@ -8,7 +8,7 @@ import (
 // buildTimes builds the simple temporal network of one expansion: a node per named time, event time, iteration
 // start, repeat end and session expiry. Every node is the latest of its anchors plus a range, so the bounds of
 // any difference follow from the definitions alone (design 5.1).
-func (p *program) buildTimes(f *File) {
+func (p *program) buildTimes() {
 	for _, r := range p.reps {
 		p.repStarts(r)
 	}

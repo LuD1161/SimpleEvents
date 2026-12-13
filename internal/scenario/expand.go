@@ -31,7 +31,6 @@ type program struct {
 	// filled by the time phase
 	order    []int
 	touchers [][]int // per entity: the events that touch it
-	failed   bool
 	atomOpts map[int][]int
 
 	pendingAsserts []pendingAssert
@@ -86,8 +85,6 @@ type xEnt struct {
 	state    string            // start state; "" when only a precondition fixes it
 	attrs    map[string]string // start values; "" is open
 	attrAtom map[string]int
-	initial  int // a counted limit's starting count of children
-	bindPar  *yaml.Node
 	frame    *frame
 	// a session: the event that mints it, its kind and parent, and its lifetime
 	mintEv  int
@@ -206,7 +203,7 @@ func (p *program) node(anchors []int32, lo, hi int64) int {
 // ---- size assignments ----
 
 // sizeVars lists the int variables that set a count or a set size; each expansion fixes them.
-func (c *checker) sizeVars(f *File) []*symbol {
+func (c *checker) sizeVars() []*symbol {
 	seen := map[*symbol]bool{}
 	var out []*symbol
 	add := func(sc *scope, n *yaml.Node) {
@@ -245,7 +242,7 @@ func (c *checker) sizeVars(f *File) []*symbol {
 // expandAll expands the file once per assignment of its size variables. Sizes are checked at their bounds (a
 // range is checked at its ends, design 3.5); a range of one value is one expansion.
 func (c *checker) expandAll(f *File) []*program {
-	vars := c.sizeVars(f)
+	vars := c.sizeVars()
 	assigns := []map[*symbol]int{{}}
 	for _, v := range vars {
 		lo, hi, _ := c.varIntRange(v)
@@ -314,7 +311,7 @@ func (c *checker) expand(f *File, sizes map[*symbol]int) *program {
 	if c.ds.errors() > 0 {
 		return nil
 	}
-	p.buildTimes(f)
+	p.buildTimes()
 	if c.ds.errors() > 0 {
 		return nil
 	}
@@ -716,9 +713,6 @@ func (p *program) resolveEntity(x *xEnt) {
 			p.preconds = append(p.preconds, fmt.Sprintf("%s is in state %s when the incident starts (its bind pins no state)", x.name, x.state))
 		}
 	}
-	if t.Limit != nil && t.Limit.InitialKey != "" && x.parent >= 0 {
-		// the starting count is read from the parent's bind
-	}
 	if x.parent >= 0 && x.parent < len(p.ents) {
 		if pe := p.ents[x.parent]; pe.account != "" && !hasKey(e.Bind, "account") {
 			x.account = pe.account
@@ -755,7 +749,7 @@ func (p *program) resolveEvent(ev *xEvent) {
 		}
 		if id == -1 && ref.sym.kind == symEntity && ref.sym.ent.Pick == 1 {
 			// an entity drawn from a set: a choice decided per variant
-			return p.choiceAtom(fr, ref.sym, n)
+			return p.choiceAtom(fr, ref.sym)
 		}
 		return id
 	}
@@ -808,7 +802,8 @@ func (p *program) resolveEvent(ev *xEvent) {
 						xf.vopts = append(xf.vopts, o.Value)
 					}
 				}
-				if p.fieldRead(ev.act, fv.Key, typed) {
+				switch {
+				case p.fieldRead(ev.act, fv.Key, typed):
 					dom := make([]string, max(len(xf.eopts), len(xf.vopts)))
 					for i := range dom {
 						if typed {
@@ -818,9 +813,9 @@ func (p *program) resolveEvent(ev *xEvent) {
 						}
 					}
 					xf.atom = p.newAtom(fmt.Sprintf("%s.%s of %s", it.ID, fv.Key, ev.desc), dom, p.localGroup(fr))
-				} else if typed {
+				case typed:
 					xf.ent = xf.eopts[0]
-				} else {
+				default:
 					xf.val = xf.vopts[0]
 				}
 			case "by_index":
@@ -1000,7 +995,7 @@ func (p *program) prevOf(ev *xEvent, n *yaml.Node) int {
 }
 
 // choiceAtom returns the field encoding (-10 - atom) of an entity drawn from a set by a pick variable.
-func (p *program) choiceAtom(fr *frame, s *symbol, n *yaml.Node) int {
+func (p *program) choiceAtom(fr *frame, s *symbol) int {
 	h := p.find(fr, s)
 	if h == nil {
 		return -1
@@ -1147,8 +1142,7 @@ func atomsOf(e *cexpr) []int {
 	var out []int
 	var walk func(*cexpr)
 	walk = func(e *cexpr) {
-		switch e.op {
-		case 'a':
+		if e.op == 'a' {
 			out = append(out, e.atom)
 		}
 		for _, s := range e.sub {
