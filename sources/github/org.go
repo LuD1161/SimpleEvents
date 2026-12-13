@@ -219,7 +219,7 @@ func branchProtection() cadence.Next {
 		cfg := c.World.GitHub.Events.BranchProtectionUpdate
 		if settings == nil {
 			repo = sdk.Pick(c, repos(c.World))
-			settings = drawSettings(c, cfg.Weights.List(), cfg.Settings.Min+c.Intn(cfg.Settings.Max-cfg.Settings.Min+1))
+			settings = drawSettings(c, cfg.Weights.List(), cadence.IntIn(c.RNG, cfg.Settings))
 		}
 		k := settings[0]
 		settings = settings[1:]
@@ -257,16 +257,23 @@ func branchSetting(c *sdk.Ctx, k int) (string, map[string]any) {
 	name := cfg.BranchSettingNames[k]
 	switch name {
 	case "dismiss_stale_reviews":
-		return "protected_branch.dismiss_stale_reviews", map[string]any{"dismiss_stale_reviews_on_push": c.Float() < 0.5}
+		return "protected_branch.dismiss_stale_reviews", map[string]any{"dismiss_stale_reviews_on_push": true}
 	case "required_status_check_create":
 		return "required_status_check.create", map[string]any{"context": sdk.Pick(c, workflows)}
 	case "required_approving_review_count":
-		return "protected_branch.update_" + name, map[string]any{name: c.Range(1, 2)}
+		return "protected_branch.update_" + name, map[string]any{name: requiredReviews}
 	case "admin_enforced", "require_code_owner_review", "strict_required_status_checks_policy":
 		return "protected_branch.update_" + name, map[string]any{name: true}
 	}
-	return "protected_branch.update_" + name, map[string]any{name: 2}
+	return "protected_branch.update_" + name, map[string]any{name: levelEveryone}
 }
+
+// The values the remediation tool re-applies: one required review, and enforcement for everyone (GitHub's levels
+// are 0 off, 1 non-admins, 2 everyone).
+const (
+	requiredReviews = 1
+	levelEveryone   = 2
+)
 
 // branchRule is the snapshot of a protection rule that protected_branch.destroy carries: the rule as it was
 // before deletion, with the field types GitHub logs.
@@ -298,7 +305,7 @@ func repoCreate() cadence.Next {
 		data := map[string]any{"visibility": "private"}
 		if left > 0 {
 			left--
-			gap := 0.0
+			var gap float64
 			if left == 0 {
 				gap = c.Uniform(f.GapSeconds.Min, f.GapSeconds.Max)
 			}

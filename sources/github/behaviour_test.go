@@ -33,6 +33,15 @@ func allEmitted(t *testing.T) []sdk.Ev {
 	for _, sc := range (source{}).Scenarios() {
 		evs = append(evs, sc.Gen(c, t0, sc.Name+"-1")...)
 	}
+	// Every branch protection setting once, so a rarely drawn one is still covered whatever the weights.
+	for k := range cfg.BranchSettingNames {
+		action, data := branchSetting(c, k)
+		data["name"] = "main"
+		if action == "required_status_check.create" {
+			delete(data, "name")
+		}
+		evs = append(evs, ev(c, t0, platformActor(repos(c.World)[0]), action, opts{data: data}))
+	}
 	return evs
 }
 
