@@ -12,7 +12,7 @@
   <a href="https://github.com/LuD1161/SimpleEvents/actions/workflows/ci.yml"><img src="https://github.com/LuD1161/SimpleEvents/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/go-1.27-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.27">
   <img src="https://img.shields.io/badge/log%20sources-5-2443FF" alt="5 log sources">
-  <a href="docs/scenarios.md#scenarios"><img src="https://img.shields.io/badge/scenarios-35-F5A300" alt="35 scenarios"></a>
+  <a href="docs/scenarios.md#scenarios"><img src="https://img.shields.io/badge/scenarios-36-F5A300" alt="36 scenarios"></a>
   <a href="eval/results/accuracy.md"><img src="https://img.shields.io/badge/schema%20violations-0-2ea44f" alt="0 vendor schema violations"></a>
   <img src="https://img.shields.io/badge/data-100%25%20synthetic-57606a" alt="100% synthetic data">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2443FF" alt="Apache-2.0"></a>
@@ -59,7 +59,7 @@ I wanted a way to throw a realistic night of logs at my rules and get a straight
 What you get:
 
 - Logs in each vendor's own format, checked against their published schemas in CI, so they go through your parsers as they are.
-- 35 attack and misconfiguration scenarios you can plant, from impossible travel in Okta to someone switching off CloudTrail.
+- 36 attack and misconfiguration scenarios you can plant, from impossible travel in Okta to someone switching off CloudTrail.
 - Harmless lookalikes around every attack, so a rule that only matches an event name gets caught out.
 - An answer key for every event, and a `score` command that grades your alerts against it.
 

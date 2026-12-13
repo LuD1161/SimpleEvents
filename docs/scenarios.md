@@ -4,7 +4,7 @@ The planted incidents: which ones exist, what each one does, and which event car
 
 ## Pick your incident
 
-35 scenarios across all five sources. A few favourites:
+36 scenarios across all five sources. A few favourites:
 
 | Scenario | Sources | What happens |
 |---|---|---|
