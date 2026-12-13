@@ -62,9 +62,12 @@ func CatalogCoverage(reg *core.Registry) error {
 	emitted := map[string]bool{}
 	c := core.NewCtx(17)
 	for _, src := range reg.Sources() {
-		// Eight weeks of slots: deploys, lookalikes and organization changes follow the clock, so the rare ones
-		// need weeks to appear.
-		for i := 0; i < 20000; i++ {
+		// Each source draws from its own fresh context, so a change to one source's scenarios does not move the
+		// draws that must reach another source's rarest baseline events.
+		c = core.NewCtx(17)
+		// Sixteen weeks of slots: deploys, lookalikes and organization changes follow the clock, so the rare ones
+		// (a branch protection setting the remediation tool changes) need weeks to appear.
+		for i := 0; i < 40000; i++ {
 			e := src.Baseline(c, 1793491200+float64(i)*240)
 			if rec, ok := e.Record.(map[string]any); ok {
 				if id, ok := eventID(e.Source, rec); ok {

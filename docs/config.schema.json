@@ -3212,6 +3212,10 @@
           "additionalProperties": false,
           "description": "Credential lifecycles planned from the seed: access-key rotation of long-lived IAM users. Left out, the built-in values apply.",
           "properties": {
+            "allow_unverified_outcomes": {
+              "description": "Use dead-credential outcomes that rest on no capture or documentation (evidence Assumed). Off: only Observed and Documented outcomes are used, and a call whose outcome is only assumed is labelled as rejected without an error code. Default false.",
+              "type": "boolean"
+            },
             "credentials": {
               "additionalProperties": false,
               "description": "Lifecycle of each kind of credential.",
@@ -3349,11 +3353,86 @@
             "lookback_days": {
               "description": "Days planned before the window start, > 0. Changes before the start set the starting state and emit no events.",
               "type": "number"
+            },
+            "offboarding": {
+              "additionalProperties": false,
+              "description": "What follows a person leaving: the IdP deactivation, then the cleanup of every principal the person owns.",
+              "properties": {
+                "cleanup_delay_hours": {
+                  "additionalProperties": false,
+                  "description": "Per provider: hours from the deactivation to the cleanup of each principal the person owns (for AWS: delete each access key, then the IAM user).",
+                  "properties": {
+                    "aws": {
+                      "additionalProperties": false,
+                      "description": "AWS IAM users.",
+                      "properties": {
+                        "max": {
+                          "description": "Greatest value, >= min.",
+                          "type": "number"
+                        },
+                        "min": {
+                          "description": "Least value, >= 0.",
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "min",
+                        "max"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "aws"
+                  ],
+                  "type": "object"
+                },
+                "deactivation_lag_hours": {
+                  "additionalProperties": false,
+                  "description": "Hours from a person's left_at to their IdP deactivation, unless people[].deactivated_at sets it.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "missed_share": {
+                  "additionalProperties": false,
+                  "description": "Per provider: share of cleanups that never happen, in [0, 1]. A missed cleanup is a planned fact, written to the timeline truth with its cause.",
+                  "properties": {
+                    "aws": {
+                      "description": "AWS IAM users, in [0, 1].",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "aws"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "deactivation_lag_hours",
+                "cleanup_delay_hours",
+                "missed_share"
+              ],
+              "type": "object"
             }
           },
           "required": [
             "lookback_days",
-            "credentials"
+            "credentials",
+            "offboarding"
           ],
           "type": "object"
         },

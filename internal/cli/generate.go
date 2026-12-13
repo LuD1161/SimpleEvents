@@ -657,16 +657,6 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	var truthRows []core.TimelineRow
 	if o.timelineTruth != "" {
 		plan.Timeline = &truthRows
-		// Credential lifecycles write rows for every source whose keys follow the plan (AWS), so only a run with
-		// neither such a source nor a change story writes an empty file.
-		planned := slices.ContainsFunc(plan.Mix, func(m core.Weighted) bool {
-			s, ok := cenv.Registry.ByName(m.Name)
-			_, ls := s.(core.LifecycleSource)
-			return ok && ls
-		})
-		if !slices.ContainsFunc(plan.Scenarios, func(n string) bool { return strings.HasPrefix(n, "change.") }) && !planned {
-			lg.Warn("--timeline-truth: no change story (scenario named change.*) is planted, so the file will be empty; name them in --scenarios (see `simple-events scenarios`)")
-		}
 	}
 	wall0, cpu0 := time.Now(), cpuTime()
 	started = true

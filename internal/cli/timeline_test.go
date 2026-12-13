@@ -232,24 +232,21 @@ func TestTimelineTruthEndToEnd(t *testing.T) {
 	}
 }
 
-// --timeline-truth without a change story and without a source whose keys follow the credential plan writes an
-// empty file and says so. With AWS in the mix, the plan's rows (at least the keys held before the window) are
-// written, and there is no warning.
+// --timeline-truth without a change story still writes the plan's rows: the people's offboarding facts in every
+// run, and with AWS in the mix the keys held before the window. There is no warning about an empty file.
 func TestTimelineTruthWithoutStories(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "truth.jsonl")
-	res := run(t, "generate", "-n", "500", "--seed", "1", "--end", "2026-11-01T00:00:00Z", "--scenarios", "none", "--sources", "gcp", "-o", filepath.Join(t.TempDir(), "e.jsonl"), "--timeline-truth", path)
-	if res.code != 0 || !strings.Contains(res.err, "no change story") {
-		t.Fatalf("%+v", res)
-	}
-	if b, err := os.ReadFile(path); err != nil || len(b) != 0 {
-		t.Fatalf("%v %q", err, b)
-	}
-	res = run(t, "generate", "-n", "500", "--seed", "1", "--end", "2026-11-01T00:00:00Z", "--scenarios", "none", "-o", filepath.Join(t.TempDir(), "e.jsonl"), "--timeline-truth", path)
-	if res.code != 0 || strings.Contains(res.err, "no change story") {
-		t.Fatalf("%+v", res)
-	}
-	if b, err := os.ReadFile(path); err != nil || !strings.Contains(string(b), `"pre_window":true`) {
-		t.Fatalf("%v %q", err, b)
+	for _, tc := range []struct {
+		sources, want string
+	}{{"gcp", `"fact":"left"`}, {"aws", `"pre_window":true`}} {
+		path := filepath.Join(t.TempDir(), "truth.jsonl")
+		res := run(t, "generate", "-n", "500", "--seed", "1", "--end", "2026-11-01T00:00:00Z", "--scenarios", "none", "--sources", tc.sources,
+			"-o", filepath.Join(t.TempDir(), "e.jsonl"), "--timeline-truth", path)
+		if res.code != 0 || strings.Contains(res.err, "no change story") {
+			t.Fatalf("%s: %+v", tc.sources, res)
+		}
+		if b, err := os.ReadFile(path); err != nil || !strings.Contains(string(b), tc.want) {
+			t.Fatalf("%s: %v %.300q", tc.sources, err, b)
+		}
 	}
 }
 

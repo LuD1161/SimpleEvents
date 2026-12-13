@@ -129,6 +129,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `identities.travel.max_speed_kmh` | number | yes | `800` | Travel speed in km/h, > 0 (an airliner cruises at about 800). A one-way trip takes min_gap_hours plus distance over this speed, during which the traveller makes no calls. |
 | `identities.travel.min_gap_hours` | number | yes | `2` | Hours a one-way trip takes besides the flight (door to door), >= 0. |
 | `identities.lifecycle` | mapping | no | none | Credential lifecycles planned from the seed: access-key rotation of long-lived IAM users. Left out, the built-in values apply. |
+| `identities.lifecycle.allow_unverified_outcomes` | boolean | no | `false` | Use dead-credential outcomes that rest on no capture or documentation (evidence Assumed). Off: only Observed and Documented outcomes are used, and a call whose outcome is only assumed is labelled as rejected without an error code. Default false. |
 | `identities.lifecycle.lookback_days` | number | yes | `400` | Days planned before the window start, > 0. Changes before the start set the starting state and emit no events. |
 | `identities.lifecycle.credentials` | mapping | yes | none | Lifecycle of each kind of credential. |
 | `identities.lifecycle.credentials.long_lived_key` | mapping | yes | none | Long-lived access keys of IAM users. |
@@ -151,6 +152,16 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `identities.lifecycle.credentials.long_lived_key.leftover_cleanup_days` | mapping | yes | none | When a rotation left its old key active, the next rotation first deletes that key: days from the rotation falling due to the deletion. The new key is created right after. |
 | `identities.lifecycle.credentials.long_lived_key.leftover_cleanup_days.min` | number | yes | `0` | Least value, >= 0. |
 | `identities.lifecycle.credentials.long_lived_key.leftover_cleanup_days.max` | number | yes | `7` | Greatest value, >= min. |
+| `identities.lifecycle.offboarding` | mapping | yes | none | What follows a person leaving: the IdP deactivation, then the cleanup of every principal the person owns. |
+| `identities.lifecycle.offboarding.deactivation_lag_hours` | mapping | yes | none | Hours from a person's left_at to their IdP deactivation, unless people[].deactivated_at sets it. |
+| `identities.lifecycle.offboarding.deactivation_lag_hours.min` | number | yes | `0` | Least value, >= 0. |
+| `identities.lifecycle.offboarding.deactivation_lag_hours.max` | number | yes | `72` | Greatest value, >= min. |
+| `identities.lifecycle.offboarding.cleanup_delay_hours` | mapping | yes | none | Per provider: hours from the deactivation to the cleanup of each principal the person owns (for AWS: delete each access key, then the IAM user). |
+| `identities.lifecycle.offboarding.cleanup_delay_hours.aws` | mapping | yes | none | AWS IAM users. |
+| `identities.lifecycle.offboarding.cleanup_delay_hours.aws.min` | number | yes | `1` | Least value, >= 0. |
+| `identities.lifecycle.offboarding.cleanup_delay_hours.aws.max` | number | yes | `96` | Greatest value, >= min. |
+| `identities.lifecycle.offboarding.missed_share` | mapping | yes | none | Per provider: share of cleanups that never happen, in [0, 1]. A missed cleanup is a planned fact, written to the timeline truth with its cause. |
+| `identities.lifecycle.offboarding.missed_share.aws` | number | yes | `0.2` | AWS IAM users, in [0, 1]. |
 | `mix` | mapping | yes | none | The default source mix, used when --sources is not given. Weights are relative. Sources whose section is left out are dropped. |
 | `mix.aws` | number | no | `0.5` | Weight of the aws source. Left out or 0, aws is opt-in (only with --sources). |
 | `mix.gcp` | number | no | `0.25` | Weight of the gcp source. Left out or 0, gcp is opt-in. |
@@ -830,15 +841,17 @@ people:
   - {handle: emily.carter, name: Emily Carter, team: frontend, home: New York}
   - {handle: noah.johnson, name: Noah Johnson, team: platform, home: San Francisco}
   # People who have left. Okta still lists them until an admin deactivates them; a default week plants six
-  # deactivations (okta_user_deactivated and story_offboarded_still_active, three each), and each one targets a
-  # different person, so the world needs six. Three still own an IAM user (iam_users below): the offboarding
-  # story uses them, the plain deactivation scenario the other three.
+  # deactivations (okta_user_deactivated and story_offboarded_still_active, three each), each incident owns its
+  # person's offboarding, and each one targets a different person, so the world needs six. Four still own an IAM
+  # user (iam_users below): the offboarding story uses three, the plain deactivation scenario the three without
+  # one, and offboarded_user_active takes over the fourth's offboarding when no offboarded owner's key is live.
   - {handle: mateo.rossi, name: Mateo Rossi, team: backend, home: Milan, offboarded: true}
   - {handle: ines.duarte, name: Inês Duarte, team: frontend, home: Madrid, offboarded: true}
   - {handle: tomasz.nowak, name: Tomasz Nowak, team: data, home: Berlin, offboarded: true}
   - {handle: grace.mwangi, name: Grace Mwangi, team: platform, home: London, offboarded: true}
   - {handle: ravi.iyer, name: Ravi Iyer, team: backend, home: Bengaluru, offboarded: true}
   - {handle: julia.santos, name: Júlia Santos, team: data, home: São Paulo, offboarded: true}
+  - {handle: liam.walsh, name: Liam Walsh, team: platform, home: Sydney, offboarded: true}
 
 # Address ranges events come from (IPv4 CIDR, /30 or larger). Defaults are RFC 5737 documentation ranges.
 # people, vpn, carrier and hotels must not overlap: each address has one owner (network_owners).
@@ -923,6 +936,7 @@ identities:
   # lifecycles"). Long-lived IAM user keys are rotated: the new key is created, callers move to it, the old key is
   # disabled, then deleted. Every record and every dead-key call follows this plan. Left out, these values apply.
   lifecycle:
+    allow_unverified_outcomes: false  # use dead-credential outcomes with no capture or documentation behind them (evidence Assumed)
     lookback_days: 400             # days planned before the window, so keys have a real age at its start
     credentials:                   # lifecycle of each kind of credential
       long_lived_key:              # access keys of long-lived IAM users
@@ -933,6 +947,10 @@ identities:
         stale_caller_share: 0.05   # callers that move late and present the disabled key (rejected, no record)
         stale_lag_hours: {min: 1, max: 48}        # how late a stale caller moves
         leftover_cleanup_days: {min: 0, max: 7}   # a due rotation to deleting the key an earlier one left active
+    offboarding:                   # a person leaves (left_at), the IdP deactivates them later, then their principals are cleaned up
+      deactivation_lag_hours: {min: 0, max: 72}     # left_at to the IdP deactivation
+      cleanup_delay_hours: {aws: {min: 1, max: 96}} # deactivation to deleting the keys and the IAM user
+      missed_share: {aws: 0.2}     # cleanups that never happen: the keys stay active
 
 # The default source mix: what `generate` uses when --sources is not given. Weights are relative, like
 # name=weight in --sources. A source left out (or 0) is opt-in: it runs only when --sources names it.
@@ -1010,6 +1028,7 @@ aws:
     - {name: cwei-admin, display_name: Chen Wei}
     - {name: grace-terraform, owner: grace.mwangi}  # more offboarded owners: the offboarding story varies its person
     - {name: ravi-cli, owner: ravi.iyer}
+    - {name: liam-deploy, owner: liam.walsh}
   # Resources per account. account: an env from accounts. Every resource has a name (the id for security
   # groups and instances), an optional region (default home_region) and terraform: its resource name in
   # Terraform state. A resource without terraform is not managed in Terraform (changes to it are ClickOps).
