@@ -86,7 +86,7 @@ func (source) Scenarios() []sdk.Scenario {
 	return []sdk.Scenario{
 		{Name: "acme_offboarded_api_key", Source: Kind,
 			Summary:    "An offboarded person's account signs in and creates an API key.",
-			Detections: []string{"offboarded_still_active"}, Attack: "T1078.004", Gen: offboardedAPIKey, Class: sdk.ClassAttack},
+			Detections: []string{"offboarded_still_active"}, Attack: "T1078.004", GenAt: offboardedAPIKey, Class: sdk.ClassAttack},
 	}
 }
 

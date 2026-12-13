@@ -117,7 +117,7 @@ func TestChangeStoriesConform(t *testing.T) {
 		if !sc.OptIn {
 			continue
 		}
-		for _, e := range sc.Gen(sdktest.Ctx(5), 1793491200, sc.Name+"-1") {
+		for _, e := range sdk.GenerateIncident(sdktest.Ctx(5), sc, 1793491200, sc.Name+"-1") {
 			check, ok := checks[e.Source]
 			if !ok {
 				continue

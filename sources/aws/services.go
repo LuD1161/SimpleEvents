@@ -107,8 +107,8 @@ func onBehalfDecrypt(c *sdk.Ctx, ts float64, account string) sdk.Ev {
 		caller = baselineSSO(c, ts, sdk.PersonAt(c, ts), account, set, false)
 	} else {
 		caller = baselineIAMUser(c, ts, w.OwnedIamUser(), account)
-		if caller.dead {
-			return deadUse(c, ts, caller, account, "kms:Decrypt")
+		if caller.dead != credValid {
+			return deadUse(c, ts, caller, account, "kms.amazonaws.com", "kms:Decrypt")
 		}
 	}
 	fn := lambdaFn(c, account)

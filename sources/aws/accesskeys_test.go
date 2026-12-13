@@ -17,7 +17,7 @@ func keyLifecycle(t *testing.T, seed int64) (ok, failed []sdk.Ev) {
 	t.Helper()
 	c := sdktest.Ctx(seed)
 	acct := prod(c)
-	actor := IAMUser(c, c.World.OwnedIamUser(), acct)
+	actor := iamUserActor(c.World.OwnedIamUser(), acct, key(c, false), c.IPIn(c.World.Net.Servers), userID(c, c.World.OwnedIamUser().Name))
 	user := "temp-" + c.Hex(6)
 	ts := end - 3600.0
 	keyID := key(c, false)

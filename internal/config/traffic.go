@@ -164,28 +164,34 @@ type Attackers struct {
 
 // ---------------------------------------------------------------- identities
 
-// Identities says how stable the identities of baseline traffic are. Scenario events always use their own fresh
-// addresses and keys, so detections of an unfamiliar address or key have something to find.
+// Identities says how stable the identities of baseline traffic are, and how their credentials live. Scenario
+// events use their own fresh addresses, so detections of an unfamiliar address have something to find; long-lived
+// keys come from the credential plan (lifecycle), for baseline and scenarios alike.
 type Identities struct {
 	PersonIPs  int `yaml:"ips_per_person" req:"1" doc:"Addresses in networks.people each person uses (home, office, phone), 1 to 16. A person uses one of them per UTC day, the same one in every source."`
 	IAMUserIPs int `yaml:"ips_per_iam_user" req:"1" doc:"Addresses in networks.servers each long-lived IAM user calls from, 1 to 16."`
 	// The keys below add benign traffic that looks like an attack at first sight, so a detection's precision can be
 	// measured at all. None of it is labelled (detections stay empty); docs/scoring.md "Lookalikes" names the field that
 	// tells each one apart from the planted attack.
-	VPNDays      float64 `yaml:"vpn_days" req:"1" doc:"Share of person-days spent on the corporate VPN, in [0, 1]. That day the person's address is one of vpn_egress_ips addresses in networks.vpn, in every source, and Okta reports network_owners.vpn."`
-	VPNEgressIPs int     `yaml:"vpn_egress_ips" req:"1" doc:"Egress addresses the corporate VPN has in networks.vpn, 1 to 16. Everyone on the VPN shares them."`
-	ProxyISPDays float64 `yaml:"proxy_isp_days" req:"1" doc:"Share of person-days on the mobile carrier (networks.carrier, network_owners.carrier), from the person's home city, in [0, 1]."`
-	Travel       Travel  `yaml:"travel" req:"1" doc:"Business trips: a traveller works from another configured location for a few days."`
-	// Lifecycle is experimental and hidden: it is left out of the generated reference and schema until the public
-	// switch ships. Absent means off.
-	Lifecycle *Lifecycle `yaml:"lifecycle,omitempty" hidden:"1" doc:"Credential lifecycles planned from the seed: access-key rotation of long-lived IAM users. Experimental."`
+	VPNDays      float64    `yaml:"vpn_days" req:"1" doc:"Share of person-days spent on the corporate VPN, in [0, 1]. That day the person's address is one of vpn_egress_ips addresses in networks.vpn, in every source, and Okta reports network_owners.vpn."`
+	VPNEgressIPs int        `yaml:"vpn_egress_ips" req:"1" doc:"Egress addresses the corporate VPN has in networks.vpn, 1 to 16. Everyone on the VPN shares them."`
+	ProxyISPDays float64    `yaml:"proxy_isp_days" req:"1" doc:"Share of person-days on the mobile carrier (networks.carrier, network_owners.carrier), from the person's home city, in [0, 1]."`
+	Travel       Travel     `yaml:"travel" req:"1" doc:"Business trips: a traveller works from another configured location for a few days."`
+	Lifecycle    *Lifecycle `yaml:"lifecycle,omitempty" doc:"Credential lifecycles planned from the seed: access-key rotation of long-lived IAM users. Left out, the built-in values apply."`
 }
 
-// Lifecycle plans credential lifecycles from the seed alone, before any event exists. Experimental and hidden.
+// Lifecycle plans credential lifecycles from the seed alone, before any event exists. Lifecycles are always on.
 type Lifecycle struct {
-	Enabled      bool                 `yaml:"enabled" req:"1" doc:"Plan credential lifecycles. Off: every long-lived key is the same for the whole run."`
 	LookbackDays float64              `yaml:"lookback_days" req:"1" doc:"Days planned before the window start, > 0. Changes before the start set the starting state and emit no events."`
 	Credentials  LifecycleCredentials `yaml:"credentials" req:"1" doc:"Lifecycle of each kind of credential."`
+}
+
+// LifecycleSettings returns identities.lifecycle, or the built-in values when the configuration leaves it out.
+func (id Identities) LifecycleSettings() *Lifecycle {
+	if id.Lifecycle != nil {
+		return id.Lifecycle
+	}
+	return DefaultLifecycle()
 }
 
 // LifecycleCredentials holds the lifecycle of each credential kind.
@@ -389,6 +395,39 @@ type EC2Writes struct {
 	Tags         float64 `yaml:"tags" req:"1" doc:"CreateTags with the deploy's commit."`
 	InstanceType float64 `yaml:"instance_type" req:"1" doc:"ModifyInstanceAttribute to another instance type."`
 }
+
+// AWSScenarios holds the timing of planted AWS scenarios that comes from configuration.
+type AWSScenarios struct {
+	RevokedKeyUsed RevokedKeyUsed `yaml:"revoked_key_used" req:"1" doc:"revoked_key_used: a stolen key mints a backup key, is disabled, is tried again and fails, and the backup key takes over."`
+}
+
+// RevokedKeyUsed is the timing of the revoked_key_used scenario. The scenario is never squeezed (its minimum scale
+// is 1), so a window shorter than twice the sum of the maxima leaves it out.
+type RevokedKeyUsed struct {
+	BackupAfterSeconds  Range    `yaml:"backup_after_seconds" req:"1" doc:"Seconds from the stolen key's first call to the CreateAccessKey that mints the backup key."`
+	DisableAfterSeconds Range    `yaml:"disable_after_seconds" req:"1" doc:"Seconds from the backup key to the UpdateAccessKey that disables the stolen key."`
+	DeadAfterSeconds    Range    `yaml:"dead_after_seconds" req:"1" doc:"Seconds from the disable to the first rejected try, >= 60: outside the about 9 s a disable took to reach IAM in the capture, so every try is really rejected."`
+	Attempts            IntRange `yaml:"attempts" req:"1" doc:"Rejected tries with the disabled key, 1 to 20. Each leaves no record, only a NoEvent label (auth_rejected)."`
+	RetrySeconds        Range    `yaml:"retry_seconds" req:"1" doc:"Seconds between two rejected tries."`
+	PivotAfterSeconds   Range    `yaml:"pivot_after_seconds" req:"1" doc:"Seconds from the last rejected try to the first call with the backup key."`
+	PivotGapSeconds     Range    `yaml:"pivot_gap_seconds" req:"1" doc:"Seconds between the backup key's two calls."`
+}
+
+// MaxSpan is the longest revoked_key_used incident these settings allow, in seconds.
+func (r RevokedKeyUsed) MaxSpan() float64 {
+	return r.BackupAfterSeconds.Max + r.DisableAfterSeconds.Max + r.DeadAfterSeconds.Max +
+		float64(max(r.Attempts.Max-1, 0))*r.RetrySeconds.Max + r.PivotAfterSeconds.Max + r.PivotGapSeconds.Max
+}
+
+// ScenarioSettings returns aws.scenarios, or the built-in values when the configuration leaves it out.
+func (a AWS) ScenarioSettings() AWSScenarios {
+	if a.Scenarios != nil {
+		return *a.Scenarios
+	}
+	return *defaultAWSScenarios()
+}
+
+var defaultAWSScenarios = sync.OnceValue(func() *AWSScenarios { return Default().AWS.Scenarios })
 
 // AWSLookalikes are benign CloudTrail sequences that resemble a planted attack.
 type AWSLookalikes struct {
@@ -1204,6 +1243,16 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 		v.rng("aws.lookalikes."+x.key+".gap_seconds", x.s.GapSeconds, 0)
 	}
 	v.rate("aws.lookalikes.log_delivery_acl", a.Lookalikes.LogDeliveryACL.Rate)
+	if sc := a.Scenarios; sc != nil {
+		r, rp := sc.RevokedKeyUsed, "aws.scenarios.revoked_key_used"
+		v.rng(rp+".backup_after_seconds", r.BackupAfterSeconds, 0)
+		v.rng(rp+".disable_after_seconds", r.DisableAfterSeconds, 0)
+		v.rng(rp+".dead_after_seconds", r.DeadAfterSeconds, 60)
+		v.irng(rp+".attempts", r.Attempts, 1, 20)
+		v.rng(rp+".retry_seconds", r.RetrySeconds, 0)
+		v.rng(rp+".pivot_after_seconds", r.PivotAfterSeconds, 0)
+		v.rng(rp+".pivot_gap_seconds", r.PivotGapSeconds, 0)
+	}
 	l := a.Lookalikes.ServiceIAMUser
 	lp := "aws.lookalikes.service_iam_user"
 	v.rate(lp, l.Rate)

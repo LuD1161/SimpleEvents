@@ -93,7 +93,7 @@ func TestSourceContract(t *testing.T) {
 	}
 	c := sdktest.Ctx(1)
 	for _, sc := range s.Scenarios() {
-		evs := sc.Gen(c, end, sc.Name+"-1")
+		evs := sdk.GenerateIncident(c, sc, end, sc.Name+"-1")
 		for i, e := range evs {
 			if i > 0 && e.TS < evs[0].TS {
 				t.Fatalf("%s: first event must be the earliest", sc.Name)
@@ -488,7 +488,7 @@ func TestTechniques(t *testing.T) {
 func TestRetimeKeepsSessionTimesConsistent(t *testing.T) {
 	c := sdktest.Ctx(3)
 	for _, sc := range (source{}).Scenarios() {
-		for _, e := range sc.Gen(c, end-86400, sc.Name+"-1") {
+		for _, e := range sdk.GenerateIncident(c, sc, end-86400, sc.Name+"-1") {
 			old := e.TS
 			(source{}).Retime(&e, old+1000, 1000)
 			r := rec(e)
@@ -506,7 +506,7 @@ func TestRetimeKeepsSessionTimesConsistent(t *testing.T) {
 		}
 	}
 	// Incident events of one session do not share identity maps: retiming one must not move another.
-	evs := scCIApply(c, end, "x-1")
+	evs := scCIApply(c, sdk.Slot{At: end, Until: end + 60, Scale: 1, Incident: "x-1"}, nil)
 	a, b := ident(evs[1]), ident(evs[2])
 	(source{}).Retime(&evs[1], evs[1].TS+500, 500)
 	if str0(sub(sub(a, "sessionContext"), "attributes"), "creationDate") == str0(sub(sub(b, "sessionContext"), "attributes"), "creationDate") {

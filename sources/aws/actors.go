@@ -29,8 +29,8 @@ type Actor struct {
 	Attribution sdk.Attribution
 	Console     bool // a console session: API calls get sessionCredentialFromConsole and no tlsDetails; sign-in records get tlsDetails (see record)
 	AccessKey   string
-	started     string // when the session began; stamped on first use when the identity has no creationDate yet
-	dead        bool   // the key is no longer active (credential plan): the call is rejected and leaves no record
+	started     string    // when the session began; stamped on first use when the identity has no creationDate yet
+	dead        deadState // why the key is not active (credential plan), credValid when it is: a dead call leaves no record
 }
 
 // key returns a visibly fake access key id. AWS's documented example keys use the same EXAMPLE marker.
@@ -130,14 +130,6 @@ func ciSession(c *sdk.Ctx, ts float64, account string, repo sdk.CIRepo, seconds 
 			"attributes":          attrs(sdk.ISO(ts, false), "false"),
 		}}}
 	return rec, actor
-}
-
-// IAMUser is a long-lived IAM user calling with a fresh access key from a fresh address: what scenarios use
-// (a key nobody has seen). An owner tag gives low-confidence attribution to a person. Baseline traffic uses
-// baselineIAMUser.
-func IAMUser(c *sdk.Ctx, user sdk.IamUser, account string) *Actor {
-	k := key(c, false)
-	return iamUserActor(user, account, k, c.IPIn(c.World.Net.Servers), "AIDA"+"EXAMPLE"+c.B32(10))
 }
 
 // baselineIAMUser is the everyday caller behind a long-lived IAM user: one access key and one user id for the

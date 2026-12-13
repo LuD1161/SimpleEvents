@@ -93,7 +93,7 @@ func ptr(s *string) string {
 }
 
 // AssertSourcePlain generates baseline events and several incidents of every scenario of src and applies
-// AssertPlainJSON to each, also after Retime.
+// AssertPlainJSON to each, also after Retime for baseline events and incidents still on GenAt.
 func AssertSourcePlain(t testing.TB, src core.Source) {
 	t.Helper()
 	c := core.NewCtx(1)
@@ -106,8 +106,11 @@ func AssertSourcePlain(t testing.TB, src core.Source) {
 	}
 	for _, sc := range src.Scenarios() {
 		for i := 0; i < 5; i++ {
-			for _, e := range sc.Gen(c, ts, fmt.Sprintf("%s-%d", sc.Name, i)) {
+			for _, e := range core.GenerateIncident(c, sc, ts, fmt.Sprintf("%s-%d", sc.Name, i)) {
 				AssertPlainJSON(t, e)
+				if sc.GenAt == nil || e.NoEvent { // incidents on Gen are never moved; a label-only event has no record
+					continue
+				}
 				src.Retime(&e, e.TS+60, 60)
 				AssertPlainJSON(t, e)
 			}

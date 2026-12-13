@@ -16,7 +16,7 @@ func genChange(t *testing.T, name string) []sdk.Ev {
 			if !sc.OptIn || len(sc.Detections) != 0 {
 				t.Fatalf("%s must be opt-in and expect no detection", name)
 			}
-			return sc.Gen(sdktest.Ctx(6), 1793491200.25, name+"-1")
+			return sdk.GenerateIncident(sdktest.Ctx(6), sc, 1793491200.25, name+"-1")
 		}
 	}
 	t.Fatalf("no scenario %s", name)

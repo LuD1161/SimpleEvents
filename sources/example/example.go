@@ -46,15 +46,15 @@ func (source) Retime(e *sdk.Ev, ts, _ float64) {
 func (source) Scenarios() []sdk.Scenario {
 	return []sdk.Scenario{
 		{Name: "example_ci_change", Source: Kind, Summary: "CI applies a change to a managed resource (planned in code, attribution high).",
-			Gen: ciChange, Class: sdk.ClassAttributionCase},
+			GenAt: ciChange, Class: sdk.ClassAttributionCase},
 		{Name: "example_clickops_change", Source: Kind, Summary: "A person edits a managed resource by hand.",
-			Detections: []string{"unplanned_change_managed_resource"}, Attack: "T1078", Gen: clickops, Class: sdk.ClassMisconfiguration},
+			Detections: []string{"unplanned_change_managed_resource"}, Attack: "T1078", GenAt: clickops, Class: sdk.ClassMisconfiguration},
 		{Name: "example_offboarded_active", Source: Kind, Summary: "An offboarded person changes a resource.",
-			Detections: []string{"offboarded_still_active"}, Gen: offboarded, Class: sdk.ClassAttack},
+			Detections: []string{"offboarded_still_active"}, GenAt: offboarded, Class: sdk.ClassAttack},
 		{Name: "example_platform_remediation", Source: Kind, Summary: "The remediation tool's own role changes a resource (never alert).",
-			Gen: remediation, Class: sdk.ClassBenignControl},
+			GenAt: remediation, Class: sdk.ClassBenignControl},
 		{Name: "example_unattributed_change", Source: Kind, Summary: "A change nobody can be blamed for (attribution none: show it, don't hide it).",
-			Gen: unattributed, Class: sdk.ClassAttributionCase},
+			GenAt: unattributed, Class: sdk.ClassAttributionCase},
 	}
 }
 

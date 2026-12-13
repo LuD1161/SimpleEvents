@@ -22,9 +22,9 @@ const (
 
 func changeStories() []sdk.Scenario {
 	return []sdk.Scenario{
-		{Name: recycledEmailName, Source: "okta.system_log+google.workspace", Class: sdk.ClassAttributionCase, OptIn: true, Gen: recycledEmail,
+		{Name: recycledEmailName, Source: "okta.system_log+google.workspace", Class: sdk.ClassAttributionCase, OptIn: true, GenAt: recycledEmail,
 			Summary: "Change timeline: a leaver is suspended and deleted in Workspace and deactivated and deleted in Okta; days later a new hire gets the same address (a new Okta id). Two people, never merged."},
-		{Name: connectedLaterName, Source: "google.workspace+okta.system_log+github.audit+aws.cloudtrail", Class: sdk.ClassAttributionCase, OptIn: true, Gen: connectedLater,
+		{Name: connectedLaterName, Source: "google.workspace+okta.system_log+github.audit+aws.cloudtrail", Class: sdk.ClassAttributionCase, OptIn: true, GenAt: connectedLater,
 			Summary: "Change timeline: one person is created in Workspace and Okta, added to an Okta group and a GitHub team; days later their first AWS row appears, through an IAM Identity Center session. One person across four sources."},
 	}
 }

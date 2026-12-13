@@ -536,9 +536,26 @@ func storyHalves(t *testing.T, seed int64) (offboarded, escalation []sdk.Ev) {
 		t.Fatal("the default world has no offboarded person with an IAM user")
 	}
 	active := w.OwnedIamUser()
-	offboarded = OffboardedKeyStoryHalf(c, end-3600, gone, "st-1", "st", goneEmail, []string{"det_a"})
-	escalation = AdminEscalationStoryHalf(c, end-1800, active, "st2-1", "st2", active.Owner, []string{"det_b"})
+	offboarded = viaPlan(c, gone, end-3600, OffboardedKeySpan, "st-1", func(c *sdk.Ctx, sl sdk.Slot, k BoundKey) []sdk.Ev {
+		return OffboardedKeyStoryHalf(c, sl, k, "st", goneEmail, []string{"det_a"})
+	})
+	escalation = viaPlan(c, active, end-1800, AdminEscalationSpan, "st2-1", func(c *sdk.Ctx, sl sdk.Slot, k BoundKey) []sdk.Ev {
+		return AdminEscalationStoryHalf(c, sl, k, "st2", active.Owner, []string{"det_b"})
+	})
 	return offboarded, escalation
+}
+
+// viaPlan plants gen as a one-off incident at ts: its Plan binds user's key with BindUser, as a story's does.
+func viaPlan(c *sdk.Ctx, user sdk.IamUser, ts, span float64, inc string, gen func(*sdk.Ctx, sdk.Slot, BoundKey) []sdk.Ev) []sdk.Ev {
+	sc := sdk.Scenario{Name: "via_plan", Source: Kind, MaxSpan: sdk.Span(span),
+		Plan: func(p *sdk.Planner, sl sdk.Slot) (sdk.Handles, error) {
+			if k, ok := BindUser(p, user, sl.At, sl.Until); ok {
+				return k, nil
+			}
+			return nil, sdk.ErrNoSubject
+		},
+		Gen: func(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev { return gen(c, sl, h.(BoundKey)) }}
+	return sdk.GenerateIncident(c, sc, ts, inc)
 }
 
 // The story halves: record shapes of their scenarios, story labels on every event, the detection on the write

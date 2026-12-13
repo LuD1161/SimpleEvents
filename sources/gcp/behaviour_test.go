@@ -63,7 +63,7 @@ func allEmitted(t *testing.T) []sdk.Ev {
 	c := sdk.NewCtx(21, w)
 	evs := weeks(c, 20000, 240)
 	for _, sc := range (source{}).Scenarios() {
-		evs = append(evs, sc.Gen(c, ts0, sc.Name+"-1")...)
+		evs = append(evs, sdk.GenerateIncident(c, sc, ts0, sc.Name+"-1")...)
 	}
 	return evs
 }
@@ -96,7 +96,7 @@ func TestDeterministicBytes(t *testing.T) {
 			recs = append(recs, e.Record)
 		}
 		for _, sc := range (source{}).Scenarios() {
-			for _, e := range sc.Gen(c, ts0, sc.Name+"-1") {
+			for _, e := range sdk.GenerateIncident(c, sc, ts0, sc.Name+"-1") {
 				recs = append(recs, e.Record)
 			}
 		}
@@ -228,7 +228,7 @@ func TestSanityRulesRejectBad(t *testing.T) {
 	x := sanity.NewEnv(nil, ts0-3600, ts0+86400, false)
 	c := sdktest.Ctx(1)
 	fw, _ := sdk.ScenarioByName("gcp_firewall_open_to_world")
-	base := fw.Gen(c, ts0+0.5, "x-1")[0]
+	base := fw.GenAt(c, ts0+0.5, "x-1")[0]
 	project := base.Account
 	set := func(m map[string]any, path string, v any) {
 		keys := strings.Split(path, ".")
@@ -329,33 +329,33 @@ func TestSanityRulesRejectBadKeyAndIDs(t *testing.T) {
 		mutate     func(m map[string]any)
 		want       string
 	}{
-		{"gcp.sa_key_create", "generated", key.Gen(c, ts0, "k-1")[0], func(map[string]any) {}, ""},
-		{"gcp.sa_key_create", "resourceName by email", key.Gen(c, ts0, "k-1")[0], func(m map[string]any) {
+		{"gcp.sa_key_create", "generated", key.GenAt(c, ts0, "k-1")[0], func(map[string]any) {}, ""},
+		{"gcp.sa_key_create", "resourceName by email", key.GenAt(c, ts0, "k-1")[0], func(m map[string]any) {
 			m["protoPayload"].(map[string]any)["resourceName"] = "projects/x/serviceAccounts/etl@x.iam.gserviceaccount.com"
 		}, "is not projects/-/serviceAccounts/"},
-		{"gcp.sa_key_create", "untyped request", key.Gen(c, ts0, "k-1")[0], func(m map[string]any) {
+		{"gcp.sa_key_create", "untyped request", key.GenAt(c, ts0, "k-1")[0], func(m map[string]any) {
 			delete(m["protoPayload"].(map[string]any)["request"].(map[string]any), "@type")
 		}, "request @type"},
-		{"gcp.sa_key_create", "request names the project", key.Gen(c, ts0, "k-1")[0], func(m map[string]any) {
+		{"gcp.sa_key_create", "request names the project", key.GenAt(c, ts0, "k-1")[0], func(m map[string]any) {
 			m["protoPayload"].(map[string]any)["request"].(map[string]any)["name"] = "projects/x/serviceAccounts/etl"
 		}, "request name"},
-		{"gcp.sa_key_create", "untyped response", key.Gen(c, ts0, "k-1")[0], func(m map[string]any) {
+		{"gcp.sa_key_create", "untyped response", key.GenAt(c, ts0, "k-1")[0], func(m map[string]any) {
 			delete(m["protoPayload"].(map[string]any)["response"].(map[string]any), "@type")
 		}, "response @type"},
-		{"gcp.resource_ids", "hex unique_id", key.Gen(c, ts0, "k-1")[0], func(m map[string]any) {
+		{"gcp.resource_ids", "hex unique_id", key.GenAt(c, ts0, "k-1")[0], func(m map[string]any) {
 			m["resource"].(map[string]any)["labels"].(map[string]any)["unique_id"] = "abcdef0123456789abcde"
 		}, "is not 21 digits"},
-		{"gcp.resource_ids", "hex firewall id", fw.Gen(c, ts0, "f-1")[0], func(m map[string]any) {
+		{"gcp.resource_ids", "hex firewall id", fw.GenAt(c, ts0, "f-1")[0], func(m map[string]any) {
 			m["resource"].(map[string]any)["labels"].(map[string]any)["firewall_rule_id"] = "a1b2c3d4e5f60718"
 		}, "not a decimal uint64"},
-		{"gcp.resource_ids", "generated firewall", fw.Gen(c, ts0, "f-1")[0], func(map[string]any) {}, ""},
-		{"gcp.gcloud_command", "fixed command", key.Gen(c, ts0, "k-1")[0], func(m map[string]any) {
+		{"gcp.resource_ids", "generated firewall", fw.GenAt(c, ts0, "f-1")[0], func(map[string]any) {}, ""},
+		{"gcp.gcloud_command", "fixed command", key.GenAt(c, ts0, "k-1")[0], func(m map[string]any) {
 			m["protoPayload"].(map[string]any)["requestMetadata"].(map[string]any)["callerSuppliedUserAgent"] = GCloudUA("gcloud.compute.instances.list")
 		}, "want gcloud.iam.service-accounts.keys.create"},
-		{"gcp.gcloud_command", "method without a command", key.Gen(c, ts0, "k-1")[0], func(m map[string]any) {
+		{"gcp.gcloud_command", "method without a command", key.GenAt(c, ts0, "k-1")[0], func(m map[string]any) {
 			m["protoPayload"].(map[string]any)["methodName"] = "google.iam.admin.v1.DisableServiceAccount"
 		}, "names no command"},
-		{"gcp.gcloud_command", "generated", key.Gen(c, ts0, "k-1")[0], func(map[string]any) {}, ""},
+		{"gcp.gcloud_command", "generated", key.GenAt(c, ts0, "k-1")[0], func(map[string]any) {}, ""},
 	} {
 		e := tc.base
 		r, err := sanity.Decode(&e)
@@ -398,7 +398,7 @@ func TestRetimeMovesEveryTimestamp(t *testing.T) {
 	t.Parallel()
 	c := sdktest.Ctx(6)
 	sc, _ := sdk.ScenarioByName("gcp_service_account_key_created")
-	for _, e := range append(weeks(c, 20, 1), sc.Gen(c, ts0, "k-1")...) {
+	for _, e := range append(weeks(c, 20, 1), sdk.GenerateIncident(c, sc, ts0, "k-1")...) {
 		before := e.Record.(map[string]any)
 		t0, _ := sdk.ParseISO(before["timestamp"].(string))
 		r0, _ := sdk.ParseISO(before["receiveTimestamp"].(string))
@@ -716,7 +716,7 @@ func TestScenarioRecords(t *testing.T) {
 			t.Errorf("%s: summary or source missing", sc.Name)
 		}
 		for range 6 {
-			evs := sc.Gen(c, ts0, sc.Name+"-1")
+			evs := sdk.GenerateIncident(c, sc, ts0, sc.Name+"-1")
 			p := payload(t, evs[0])
 			l := evs[0].Label
 			ua := get(p, "requestMetadata.callerSuppliedUserAgent")

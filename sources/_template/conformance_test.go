@@ -73,7 +73,7 @@ func emitted(t *testing.T) []sdk.Ev {
 		out = append(out, s.Baseline(c, testStart+float64(i)*60))
 	}
 	for _, sc := range s.Scenarios() {
-		out = append(out, sc.Gen(c, testStart, sc.Name+"-1")...)
+		out = append(out, sdk.GenerateIncident(c, sc, testStart, sc.Name+"-1")...)
 	}
 	return out
 }

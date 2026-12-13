@@ -25,7 +25,7 @@ func TestProtoJSONRoundTrip(t *testing.T) {
 	var s sdk.Source = source{}
 	evs := []sdk.Ev{s.Baseline(c, ts0)}
 	for _, sc := range s.Scenarios() {
-		evs = append(evs, sc.Gen(c, ts0, sc.Name+"-1")...)
+		evs = append(evs, sdk.GenerateIncident(c, sc, ts0, sc.Name+"-1")...)
 	}
 	for i := range evs {
 		source{}.Retime(&evs[i], ts0+123.456, 123.456)
@@ -76,7 +76,7 @@ func TestProtoJSONFieldNames(t *testing.T) {
 	c := sdktest.Ctx(3)
 	var s sdk.Source = source{}
 	sc, _ := sdk.ScenarioByName("gcs_bucket_made_public")
-	evs := sc.Gen(c, ts0, "gcs_bucket_made_public-1")
+	evs := sdk.GenerateIncident(c, sc, ts0, "gcs_bucket_made_public-1")
 	if len(evs) != 1 {
 		t.Fatal("bucket public must be one event")
 	}
@@ -187,7 +187,7 @@ func TestScenarios(t *testing.T) {
 			t.Fatalf("%s missing", tc.name)
 		}
 		for i := 1; i <= 4; i++ {
-			evs := sc.Gen(c, ts0, sc.Name+"-"+string(rune('0'+i)))
+			evs := sdk.GenerateIncident(c, sc, ts0, sc.Name+"-"+string(rune('0'+i)))
 			if len(evs) == 0 {
 				t.Fatalf("%s produced nothing", sc.Name)
 			}
@@ -222,7 +222,7 @@ func TestBucketPublicAddsUnplannedWhenManaged(t *testing.T) {
 	sc, _ := sdk.ScenarioByName("gcs_bucket_made_public")
 	sawUnmanaged, sawManaged := false, false
 	for i := 0; i < 20 && (!sawUnmanaged || !sawManaged); i++ {
-		for _, e := range sc.Gen(c, ts0, "gcs_bucket_made_public-x") {
+		for _, e := range sdk.GenerateIncident(c, sc, ts0, "gcs_bucket_made_public-x") {
 			if len(e.Label.Detections) == 2 {
 				sawManaged = true
 			} else {
@@ -272,7 +272,7 @@ func TestPayloadCompact(t *testing.T) {
 		check(s.Baseline(c, ts0+float64(i)))
 	}
 	for _, sc := range s.Scenarios() {
-		for _, e := range sc.Gen(c, ts0, sc.Name+"-1") {
+		for _, e := range sdk.GenerateIncident(c, sc, ts0, sc.Name+"-1") {
 			check(e)
 		}
 	}
@@ -288,7 +288,7 @@ func TestSpecConformance(t *testing.T) {
 		evs = append(evs, source{}.Baseline(c, ts0+float64(i)))
 	}
 	for _, sc := range (source{}).Scenarios() {
-		evs = append(evs, sc.Gen(c, ts0, sc.Name+"-1")...)
+		evs = append(evs, sdk.GenerateIncident(c, sc, ts0, sc.Name+"-1")...)
 	}
 	for i := range evs {
 		source{}.Retime(&evs[i], ts0+1000+float64(i), 1000)

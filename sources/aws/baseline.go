@@ -367,8 +367,8 @@ func baselineRead(c *sdk.Ctx, ts float64, account string) sdk.Ev {
 		}
 	default:
 		actor = baselineIAMUser(c, ts, w.OwnedIamUser(), account)
-		if actor.dead {
-			return deadUse(c, ts, actor, account, readName(r))
+		if actor.dead != credValid {
+			return deadUse(c, ts, actor, account, r.source, readName(r))
 		}
 	}
 	region := "us-east-1"

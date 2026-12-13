@@ -445,12 +445,12 @@ func iamAuditData(action iampb.BindingDelta_Action, role, member string) proto.M
 
 func (source) Scenarios() []sdk.Scenario {
 	return []sdk.Scenario{
-		{Name: "gcp_ci_terraform_apply", Source: Kind, Summary: "Terraform in GitHub Actions changes managed resources through Workload Identity Federation (planned in code, attribution high).", Gen: scCIApply, Class: sdk.ClassAttributionCase},
-		{Name: "gcs_bucket_made_public", Source: Kind, Summary: "A bucket is granted to allUsers from the console. When the bucket is Terraform-managed, the change is also unplanned.", Detections: []string{"gcs_bucket_public"}, Attack: "T1530", Gen: scBucketPublic, Class: sdk.ClassAttack},
-		{Name: "gcp_service_account_key_created", Source: Kind, Summary: "A user mints a long-lived service account key.", Detections: []string{"gcp_sa_key_created"}, Stratus: "gcp.persistence.create-service-account-key", Attack: "T1098", Gen: scSAKey, Class: sdk.ClassAttack},
-		{Name: "gcp_firewall_open_to_world", Source: Kind, Summary: "A console-created firewall rule opens SSH/RDP to 0.0.0.0/0.", Detections: []string{"gcp_firewall_open_world"}, Attack: "T1578", Gen: scFirewallOpen, Class: sdk.ClassMisconfiguration},
-		{Name: "gcp_logging_sink_deleted", Source: Kind, Summary: "The SIEM export sink is deleted.", Detections: []string{"gcp_logging_sink_deleted"}, Stratus: "gcp.defense-evasion.delete-logging-sink", Attack: "T1562.001", Gen: scSinkDeleted, Class: sdk.ClassAttack},
-		{Name: "gcp_platform_remediation", Source: Kind, Summary: "The remediation tool's own service account removes a public binding; must be tagged actor_is_platform.", Gen: scPlatform, Class: sdk.ClassBenignControl},
+		{Name: "gcp_ci_terraform_apply", Source: Kind, Summary: "Terraform in GitHub Actions changes managed resources through Workload Identity Federation (planned in code, attribution high).", GenAt: scCIApply, Class: sdk.ClassAttributionCase},
+		{Name: "gcs_bucket_made_public", Source: Kind, Summary: "A bucket is granted to allUsers from the console. When the bucket is Terraform-managed, the change is also unplanned.", Detections: []string{"gcs_bucket_public"}, Attack: "T1530", GenAt: scBucketPublic, Class: sdk.ClassAttack},
+		{Name: "gcp_service_account_key_created", Source: Kind, Summary: "A user mints a long-lived service account key.", Detections: []string{"gcp_sa_key_created"}, Stratus: "gcp.persistence.create-service-account-key", Attack: "T1098", GenAt: scSAKey, Class: sdk.ClassAttack},
+		{Name: "gcp_firewall_open_to_world", Source: Kind, Summary: "A console-created firewall rule opens SSH/RDP to 0.0.0.0/0.", Detections: []string{"gcp_firewall_open_world"}, Attack: "T1578", GenAt: scFirewallOpen, Class: sdk.ClassMisconfiguration},
+		{Name: "gcp_logging_sink_deleted", Source: Kind, Summary: "The SIEM export sink is deleted.", Detections: []string{"gcp_logging_sink_deleted"}, Stratus: "gcp.defense-evasion.delete-logging-sink", Attack: "T1562.001", GenAt: scSinkDeleted, Class: sdk.ClassAttack},
+		{Name: "gcp_platform_remediation", Source: Kind, Summary: "The remediation tool's own service account removes a public binding; must be tagged actor_is_platform.", GenAt: scPlatform, Class: sdk.ClassBenignControl},
 	}
 }
 

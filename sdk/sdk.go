@@ -35,7 +35,22 @@ type (
 	Where       = core.Where
 	Change      = core.Change
 	ChangePath  = core.ChangePath
+	Slot        = core.Slot
+	Handles     = core.Handles
+	Planner     = core.Planner
 )
+
+// ErrNoSubject is what a scenario's Plan returns when no subject is free: the engine leaves the incident out.
+var ErrNoSubject = core.ErrNoSubject
+
+// Span returns a Scenario.MaxSpan of a fixed number of seconds.
+func Span(seconds float64) func(*World) float64 { return core.Span(seconds) }
+
+// GenerateIncident builds one incident of sc at ts outside a run (documentation and tests): planned on a plan of
+// its own when the scenario has a Plan, at full scale.
+func GenerateIncident(c *Ctx, sc Scenario, ts float64, incident string) []Ev {
+	return core.GenerateIncident(c, sc, ts, incident)
+}
 
 // Credential lifecycles (experimental): the run's frozen plan and what a source reads from it.
 type (

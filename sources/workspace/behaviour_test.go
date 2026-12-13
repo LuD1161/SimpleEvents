@@ -72,7 +72,7 @@ func emitted() []sdk.Ev {
 	}
 	evs = append(evs, drive(c, mistypedPassword(2), t0+5000)...)
 	for i, sc := range (source{}).Scenarios() {
-		evs = append(evs, sc.Gen(c, t0+float64(i)*7200, sc.Name+"-1")...)
+		evs = append(evs, sdk.GenerateIncident(c, sc, t0+float64(i)*7200, sc.Name+"-1")...)
 	}
 	// The change stories' user changes.
 	p := c.World.Offboarded[0]
@@ -103,7 +103,7 @@ func TestDeterministic(t *testing.T) {
 			all = append(all, e.Record, e.Label)
 		}
 		for _, sc := range (source{}).Scenarios() {
-			for _, e := range sc.Gen(c, t0, sc.Name+"-1") {
+			for _, e := range sdk.GenerateIncident(c, sc, t0, sc.Name+"-1") {
 				all = append(all, e.Record, e.Label)
 			}
 		}
@@ -520,7 +520,7 @@ func TestScenarioDetail(t *testing.T) {
 		}
 	}
 	for i := 0; i < 5; i++ {
-		off := by["workspace_offboarded_login"].Gen(c, t0, "o-1")
+		off := sdk.GenerateIncident(c, by["workspace_offboarded_login"], t0, "o-1")
 		if len(off) != 1 {
 			t.Fatalf("offboarded login: %d events", len(off))
 		}
@@ -533,7 +533,7 @@ func TestScenarioDetail(t *testing.T) {
 			t.Fatalf("offboarded label %+v", e.Label)
 		}
 
-		sus := by["workspace_suspicious_login"].Gen(c, t0, "s-1")
+		sus := sdk.GenerateIncident(c, by["workspace_suspicious_login"], t0, "s-1")
 		if gap := sus[1].TS - sus[0].TS; gap < 20 || gap > 90 {
 			t.Fatalf("success %v s after the failure", gap)
 		}
@@ -556,7 +556,7 @@ func TestScenarioDetail(t *testing.T) {
 func TestRetimeOnlyMovesTime(t *testing.T) {
 	t.Parallel()
 	c := sdktest.Ctx(49)
-	evs := append(run(c, 50, 3600), (source{}).Scenarios()[1].Gen(c, t0, "r-1")...)
+	evs := append(run(c, 50, 3600), sdk.GenerateIncident(c, (source{}).Scenarios()[1], t0, "r-1")...)
 	for _, e := range evs {
 		before, _ := json.Marshal(e.Record)
 		source{}.Retime(&e, t0+0.25, 0)

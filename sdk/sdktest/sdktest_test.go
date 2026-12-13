@@ -34,7 +34,7 @@ func (toy) Retime(e *sdk.Ev, ts, _ float64) {
 }
 func (toy) Scenarios() []sdk.Scenario {
 	return []sdk.Scenario{{Name: "toy_incident", Source: toyKind, Summary: "one toy event",
-		Gen: func(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
+		GenAt: func(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 			return []sdk.Ev{toyEv(c, ts, sdk.LabelOpts{Scenario: "toy_incident", Incident: inc, Write: true})}
 		}}}
 }

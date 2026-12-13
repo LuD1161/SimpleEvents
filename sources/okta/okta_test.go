@@ -46,7 +46,7 @@ func TestSpecConformance(t *testing.T) {
 	c := sdktest.Ctx(11)
 	evs := gen(c, 300)
 	for _, sc := range (source{}).Scenarios() {
-		evs = append(evs, sc.Gen(c, t0, "x-1")...)
+		evs = append(evs, sdk.GenerateIncident(c, sc, t0, "x-1")...)
 	}
 	evs = append(evs, ev(c, t0, nil, "system.test", "A system action", "system.test", nil, opts{})) // the system-actor path
 	sawSystem := false
@@ -118,7 +118,7 @@ func TestScenarios(t *testing.T) {
 	c := sdktest.Ctx(9)
 	for _, sc := range (source{}).Scenarios() {
 		for i := 0; i < 6; i++ {
-			evs := sc.Gen(c, t0, sc.Name+"-"+itoa(i))
+			evs := sdk.GenerateIncident(c, sc, t0, sc.Name+"-"+itoa(i))
 			if len(evs) == 0 {
 				t.Fatalf("%s: no events", sc.Name)
 			}

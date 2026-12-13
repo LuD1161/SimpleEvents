@@ -38,7 +38,7 @@ func UserChange(c *sdk.Ctx, ts float64, email, key, action, incident, story stri
 // changeScenarios are the Workspace-only change stories.
 func changeScenarios() []sdk.Scenario {
 	return []sdk.Scenario{{Name: "change.recycled_unseen_offboarding", Source: Kind, Class: sdk.ClassAttributionCase, OptIn: true,
-		Gen:     recycledUnseen,
+		GenAt:   recycledUnseen,
 		Summary: "Change timeline: a person is suspended and unsuspended (still one person); later the same address is created again with no deletion in the log (it fell outside retention). The create starts a new person, flagged recycled_identity."}}
 }
 

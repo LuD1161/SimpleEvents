@@ -144,6 +144,20 @@ identities:
     stay_days: {min: 2, max: 5}    # days at the destination
     max_speed_kmh: 800             # an airliner's cruise; a one-way trip takes min_gap_hours + km / max_speed_kmh
     min_gap_hours: 2               # door-to-door overhead of a one-way trip
+  # Credential lifecycles, planned from the seed before any event exists (docs/timeline-truth.md, "Credential
+  # lifecycles"). Long-lived IAM user keys are rotated: the new key is created, callers move to it, the old key is
+  # disabled, then deleted. Every record and every dead-key call follows this plan. Left out, these values apply.
+  lifecycle:
+    lookback_days: 400             # days planned before the window, so keys have a real age at its start
+    credentials:                   # lifecycle of each kind of credential
+      long_lived_key:              # access keys of long-lived IAM users
+        rotate: {per_month: 0.33}  # rotations per user per month (about every quarter; our choice)
+        overlap_hours: {min: 1, max: 72}          # new key created to callers moved to it
+        disable_to_delete_days: {min: 1, max: 14} # old key disabled to deleted
+        left_active_share: 0.10    # rotations that leave the old key active
+        stale_caller_share: 0.05   # callers that move late and present the disabled key (rejected, no record)
+        stale_lag_hours: {min: 1, max: 48}        # how late a stale caller moves
+        leftover_cleanup_days: {min: 0, max: 7}   # a due rotation to deleting the key an earlier one left active
 
 # The default source mix: what `generate` uses when --sources is not given. Weights are relative, like
 # name=weight in --sources. A source left out (or 0) is opt-in: it runs only when --sources names it.
@@ -478,6 +492,16 @@ aws:
     root_account_check:            # break-glass check: root signs in with MFA from the VPN egress and reads the trail status
       per_week: 1.5  # occurrences per week (our choice: root is rare, but a quiet week still shows one or two)
       gap_seconds: {min: 20, max: 180}  # between two steps
+  # Timing of planted scenarios (our choices). Left out, these values apply.
+  scenarios:
+    revoked_key_used:              # a stolen key mints a backup key, is disabled, fails, and the backup key takes over
+      backup_after_seconds: {min: 30, max: 300}    # stolen key's first call to minting the backup key
+      disable_after_seconds: {min: 120, max: 1800} # backup key to the stolen key's disable
+      dead_after_seconds: {min: 60, max: 300}      # disable to the first rejected try (>= 60: the capture saw IAM accept a key 9 s after its disable)
+      attempts: {min: 2, max: 6}   # rejected tries with the disabled key (no record, NoEvent auth_rejected)
+      retry_seconds: {min: 5, max: 60}             # between two rejected tries
+      pivot_after_seconds: {min: 30, max: 600}     # last rejected try to the backup key's first call
+      pivot_gap_seconds: {min: 5, max: 60}         # between the backup key's two calls
 
 # GCP Cloud Audit Logs. Leave the section out to make the gcp source unavailable.
 gcp:

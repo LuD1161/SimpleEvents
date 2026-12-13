@@ -30,7 +30,7 @@ func allEmitted(t *testing.T) []sdk.Ev {
 	c := sdktest.Ctx(21)
 	evs := spread(c, 20000, 240)
 	for _, sc := range (source{}).Scenarios() {
-		evs = append(evs, sc.Gen(c, t0, sc.Name+"-1")...)
+		evs = append(evs, sdk.GenerateIncident(c, sc, t0, sc.Name+"-1")...)
 	}
 	return evs
 }
@@ -56,7 +56,7 @@ func TestDeterministicBytes(t *testing.T) {
 			recs = append(recs, e.Record)
 		}
 		for _, sc := range (source{}).Scenarios() {
-			for _, e := range sc.Gen(c, t0, sc.Name+"-1") {
+			for _, e := range sdk.GenerateIncident(c, sc, t0, sc.Name+"-1") {
 				recs = append(recs, e.Record)
 			}
 		}
@@ -175,7 +175,7 @@ func TestSanityRulesRejectBad(t *testing.T) {
 	x := sanity.NewEnv(sdktest.Ctx(1).World, t0-3600, t0+86400, false)
 	c := sdktest.Ctx(1)
 	sc, _ := sdk.ScenarioByName("github_protected_branch_destroyed")
-	base := sc.Gen(c, t0+0.5, "x-1")[0]
+	base := sdk.GenerateIncident(c, sc, t0+0.5, "x-1")[0]
 	rec := func(mutate func(m map[string]any)) *sanity.Rec {
 		e := base
 		r, err := sanity.Decode(&e)
@@ -476,7 +476,7 @@ func TestScenarioRecords(t *testing.T) {
 		active[login(p)] = true
 	}
 	for _, sc := range (source{}).Scenarios() {
-		e := sc.Gen(c, t0, sc.Name+"-7")[0]
+		e := sdk.GenerateIncident(c, sc, t0, sc.Name+"-7")[0]
 		r := e.Record.(map[string]any)
 		l := e.Label
 		if l.Incident == nil || *l.Incident != sc.Name+"-7" || !*l.Write || l.ActorIsPlatform || e.TS != t0 || e.Source != Kind {

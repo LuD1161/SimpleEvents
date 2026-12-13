@@ -136,7 +136,7 @@ func (unknownSource) Baseline(_ *core.Ctx, ts float64) core.Ev {
 	return core.Ev{TS: ts, Source: "unknown.test", Record: map[string]any{"eventName": "Nope"}}
 }
 func (unknownSource) Scenarios() []core.Scenario {
-	return []core.Scenario{{Name: "unknown_scn", Source: "unknown.test", Gen: func(_ *core.Ctx, ts float64, _ string) []core.Ev {
+	return []core.Scenario{{Name: "unknown_scn", Source: "unknown.test", GenAt: func(_ *core.Ctx, ts float64, _ string) []core.Ev {
 		return []core.Ev{{TS: ts, Source: "unknown.test", Record: "not a map"}}
 	}}}
 }

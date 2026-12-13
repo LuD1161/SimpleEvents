@@ -195,13 +195,13 @@ func (source) Scenarios() []sdk.Scenario {
 	return []sdk.Scenario{
 		{Name: "github_protected_branch_destroyed", Source: Kind,
 			Summary:    "Branch protection on `main` of a core repo is removed by an engineer.",
-			Detections: []string{"github_protected_branch_destroyed"}, Attack: "T1562.001", Gen: protectedBranchDestroyed, Class: sdk.ClassAttack},
+			Detections: []string{"github_protected_branch_destroyed"}, Attack: "T1562.001", GenAt: protectedBranchDestroyed, Class: sdk.ClassAttack},
 		{Name: "github_oauth_app_created", Source: Kind,
 			Summary:    "A member outside the owner teams registers an OAuth application in the organization, the setup step of consent phishing. The record names the app only: scopes are asked for later, when a user authorizes it.",
-			Detections: []string{"github_oauth_app_created"}, Attack: "T1098", Gen: oauthAppCreated, Class: sdk.ClassAttack},
+			Detections: []string{"github_oauth_app_created"}, Attack: "T1098", GenAt: oauthAppCreated, Class: sdk.ClassAttack},
 		{Name: "github_offboarded_repo_destroyed", Source: Kind,
 			Summary:    "An offboarded person's account deletes a repository.",
-			Detections: []string{"offboarded_still_active"}, Attack: "T1078.004", Gen: offboardedDestroy, Class: sdk.ClassAttack},
+			Detections: []string{"offboarded_still_active"}, Attack: "T1078.004", GenAt: offboardedDestroy, Class: sdk.ClassAttack},
 	}
 }
 

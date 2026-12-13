@@ -137,6 +137,6 @@ func scGroupRule(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 }
 
 func changeScenarios() []sdk.Scenario {
-	return []sdk.Scenario{{Name: "change.okta_group_rule", Source: Kind, Class: sdk.ClassAttributionCase, OptIn: true, Gen: scGroupRule,
+	return []sdk.Scenario{{Name: "change.okta_group_rule", Source: Kind, Class: sdk.ClassAttributionCase, OptIn: true, GenAt: scGroupRule,
 		Summary: "Change timeline: one Okta group rule run adds many people to a group, one group.user_membership.add per person naming the rule. Every person gets their own row; none may be lost to deduplication by rule or transaction."}}
 }

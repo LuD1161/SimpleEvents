@@ -22,7 +22,7 @@ func TestSourceContract(t *testing.T) {
 	names := map[string]bool{}
 	for _, sc := range s.Scenarios() {
 		names[sc.Name] = true
-		evs := sc.Gen(c, 1793491200, sc.Name+"-1")
+		evs := sdk.GenerateIncident(c, sc, 1793491200, sc.Name+"-1")
 		if len(evs) == 0 {
 			t.Fatalf("%s produced nothing", sc.Name)
 		}

@@ -120,7 +120,7 @@ var Specs = []Spec{
 		Why: "GitHub Actions assumes the CI role over OIDC; the subject names the repo and ref"},
 	{Name: "gha_oidc_followup_put_role_policy", Scenario: "ci_terraform_apply", Incident: "ci_terraform_apply-1", Event: "PutRolePolicy",
 		Why: "Follow-up write made with the OIDC-assumed CI role, on a Terraform-managed role"},
-	{Name: "gha_oidc_followup_update_function_configuration", Scenario: "ci_terraform_apply", Incident: "ci_terraform_apply-1", Event: "UpdateFunctionConfiguration20150331v2",
+	{Name: "gha_oidc_followup_update_function_code", Scenario: "ci_terraform_apply", Incident: "ci_terraform_apply-1", Event: "UpdateFunctionCode20150331v2",
 		Why: "Second follow-up write from the same CI session, on a Terraform-managed function"},
 	{Name: "iam_user_key_create_access_key", Scenario: "iam_privilege_escalation", Incident: "iam_privilege_escalation-1", Event: "CreateAccessKey",
 		Why: "A long-lived IAM user key mints another key"},

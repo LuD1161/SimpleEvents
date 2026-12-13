@@ -46,12 +46,52 @@ type Scenario struct {
 	// the last step a sequence rule fires on. The labelled step is always an anchor; nil adds none. The engine
 	// copies matches into Label.AnchorFor.
 	Anchors map[string][]string
-	// Gen builds the events of one incident starting near ts. incident is "<name>-<n>".
-	// The first event must be the earliest; the engine squeezes and retimes incidents through Source.Retime.
-	Gen func(c *Ctx, ts float64, incident string) []Ev
+	// MaxSpan bounds the incident's length in seconds, from the first event to the last, at full scale. The engine
+	// places the incident so [At, At+MaxSpan*Scale] lies inside the window before anything is generated. nil is
+	// a span of 0 (one event, or every event at one time).
+	MaxSpan func(w *world.World) float64
+	// MinScale is the lowest scale the incident accepts. A window too short for it leaves the incident out with a
+	// warning, and fails the run only when the scenario was named. 0 (the default) shrinks as far as needed.
+	MinScale float64
+	// Plan, optional, runs once the incident is placed and before any event exists: it binds the keys the incident
+	// signs with and schedules the lifecycle changes the incident owns, on the run's credential plan. What it
+	// returns is passed to Gen. An error (ErrNoSubject) leaves the incident out, as an unmet MinScale does.
+	Plan func(p *Planner, s Slot) (Handles, error)
+	// Gen builds the events of one incident at their final times: the first at s.At, none after s.Until, every
+	// gap drawn at full length and multiplied by s.Scale. The engine never moves them.
+	Gen func(c *Ctx, s Slot, h Handles) []Ev
+	// GenAt is the older contract, for sources not moved to Gen yet: it builds the events of one incident starting
+	// near ts (incident is "<name>-<n>"), the first event the earliest, and the engine squeezes and retimes them
+	// through Source.Retime. A scenario sets Gen or GenAt, not both.
+	GenAt func(c *Ctx, ts float64, incident string) []Ev
 	// OptIn scenarios are planted only when named: --scenarios all leaves them out (the change stories, which
 	// test change-timeline tools rather than detections).
 	OptIn bool
+}
+
+// Slot is where the engine placed one incident: its first event is at At, its last at or before Until, and its
+// gaps are drawn at full length and multiplied by Scale (1 unless the window is short). Incident is
+// "<name>-<n>".
+type Slot struct {
+	At, Until, Scale float64
+	Incident         string
+}
+
+// Handles is what a scenario's Plan secured for its Gen: each scenario defines its own (for example the key it
+// signs with, or a revoked key and the key it pivots to).
+type Handles any
+
+// Span returns a MaxSpan of a fixed number of seconds.
+func Span(seconds float64) func(*world.World) float64 {
+	return func(*world.World) float64 { return seconds }
+}
+
+// SpanOf returns the scenario's MaxSpan in w, 0 when it declares none.
+func (s Scenario) SpanOf(w *world.World) float64 {
+	if s.MaxSpan == nil {
+		return 0
+	}
+	return s.MaxSpan(w)
 }
 
 // Story reports whether the scenario spans several sources.

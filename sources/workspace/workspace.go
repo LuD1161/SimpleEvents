@@ -279,10 +279,10 @@ func (source) Scenarios() []sdk.Scenario {
 		{Name: "workspace_offboarded_login", Source: Kind,
 			Summary: "An offboarded person signs in to Workspace; same detection name as the AWS offboarded scenario, " +
 				"so cross-source joins are testable.",
-			Detections: []string{"offboarded_still_active"}, Attack: "T1078.004", Gen: offboardedLogin, Class: sdk.ClassAttack},
+			Detections: []string{"offboarded_still_active"}, Attack: "T1078.004", GenAt: offboardedLogin, Class: sdk.ClassAttack},
 		{Name: "workspace_suspicious_login", Source: Kind,
 			Summary:    "A failed sign-in followed by a success from a new IP.",
-			Detections: []string{"workspace_suspicious_login"}, Attack: "T1078.004", Gen: suspiciousLogin, Class: sdk.ClassAttack},
+			Detections: []string{"workspace_suspicious_login"}, Attack: "T1078.004", GenAt: suspiciousLogin, Class: sdk.ClassAttack},
 	}, changeScenarios()...)
 }
 

@@ -25,13 +25,29 @@ func offboardedSubjects(w *sdk.World) []sdk.Person {
 	return out
 }
 
-// offboardedSubject is the subject of one offboarding story instance: one of offboardedSubjects not deactivated
-// yet in this run while any is left (okta.NextDeactivated), and the IAM user that person owns. Both halves use it,
-// so the deactivated person and the key that stays active are one person's.
-func offboardedSubject(c *sdk.Ctx) (sdk.Person, sdk.IamUser) {
-	p := okta.NextDeactivated(c, offboardedSubjects(c.World))
-	u, _ := c.World.IamUserOwnedBy(p.Email())
-	return p, u
+// storyPlan is what a story's Plan secured: its person and the key the person's IAM user signs with.
+type storyPlan struct {
+	person sdk.Person
+	key    aws.BoundKey
+}
+
+// offboardedPlan picks the subject of one offboarding story instance: one of offboardedSubjects not deactivated
+// yet in this run while any is left (okta.NextDeactivated), and binds the key of the IAM user that person owns
+// for the whole story. When another incident holds that key, the other subjects are tried in order. Both halves
+// use the pick, so the deactivated person and the key that stays active are one person's.
+func offboardedPlan(p *sdk.Planner, sl sdk.Slot) (sdk.Handles, error) {
+	pool := offboardedSubjects(p.C.World)
+	first := okta.NextDeactivated(p.C, pool)
+	for _, person := range append([]sdk.Person{first}, pool...) {
+		u, ok := p.C.World.IamUserOwnedBy(person.Email())
+		if !ok {
+			continue
+		}
+		if k, ok := aws.BindUser(p, u, sl.At, sl.Until); ok {
+			return storyPlan{person: person, key: k}, nil
+		}
+	}
+	return nil, sdk.ErrNoSubject
 }
 
 // adminSubject is the subject of the Okta-admin escalation story: an active person who owns an IAM user, so the
@@ -46,6 +62,18 @@ func adminSubject(w *sdk.World) (sdk.Person, sdk.IamUser) {
 	return sdk.Person{}, sdk.IamUser{}
 }
 
+// adminPlan binds the admin subject's IAM user key for the whole story.
+func adminPlan(p *sdk.Planner, sl sdk.Slot) (sdk.Handles, error) {
+	person, u := adminSubject(p.C.World)
+	if k, ok := aws.BindUser(p, u, sl.At, sl.Until); ok {
+		return storyPlan{person: person, key: k}, nil
+	}
+	return nil, sdk.ErrNoSubject
+}
+
+// The AWS half of each story starts 60 to 900 seconds after its Okta half (our choice).
+const storyLagMax = 900
+
 // offboardedStory: Okta deactivates an offboarded person and strips the AWS app assignment, but the person's
 // long-lived IAM user key keeps working and then makes a bucket public. The Okta half says who lost access; the
 // AWS half is the damage. Only their correlation (one person, minutes apart) tells the whole story.
@@ -59,11 +87,14 @@ func offboardedStory() sdk.Scenario {
 		Attack:     "T1078.004",
 		Class:      sdk.ClassAttack,
 		Anchors:    map[string][]string{"offboarded_still_active": {"AwsApiCall/ListBuckets"}},
-		Gen: func(c *sdk.Ctx, ts float64, incident string) []sdk.Ev {
-			person, user := offboardedSubject(c)
-			out := okta.OffboardedStoryHalf(c, ts, person, incident, name, []string{"okta_user_deactivated"})
-			return append(out, aws.OffboardedKeyStoryHalf(c, out[len(out)-1].TS+c.Uniform(60, 900),
-				user, incident, name, person.Email(), []string{"offboarded_still_active"})...)
+		MaxSpan:    sdk.Span(okta.OffboardedStorySpan + storyLagMax + aws.OffboardedKeySpan),
+		Plan:       offboardedPlan,
+		Gen: func(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
+			sp := h.(storyPlan)
+			out := okta.OffboardedStoryHalf(c, sl.At, sl.Scale, sp.person, sl.Incident, name, []string{"okta_user_deactivated"})
+			half := sl
+			half.At = out[len(out)-1].TS + c.Uniform(60, storyLagMax)*sl.Scale
+			return append(out, aws.OffboardedKeyStoryHalf(c, half, sp.key, name, sp.person.Email(), []string{"offboarded_still_active"})...)
 		},
 	}
 }
@@ -81,11 +112,14 @@ func adminEscalationStory() sdk.Scenario {
 		Attack:     "T1136.003",
 		Class:      sdk.ClassAttack,
 		Anchors:    map[string][]string{"iam_privilege_escalation": {"AwsApiCall/CreateAccessKey"}},
-		Gen: func(c *sdk.Ctx, ts float64, incident string) []sdk.Ev {
-			person, user := adminSubject(c.World)
-			out := okta.AdminGrantStoryHalf(c, ts, person, incident, name, []string{"okta_admin_role_granted"})
-			return append(out, aws.AdminEscalationStoryHalf(c, out[0].TS+c.Uniform(60, 900),
-				user, incident, name, person.Email(), []string{"iam_privilege_escalation"})...)
+		MaxSpan:    sdk.Span(storyLagMax + aws.AdminEscalationSpan),
+		Plan:       adminPlan,
+		Gen: func(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
+			sp := h.(storyPlan)
+			out := okta.AdminGrantStoryHalf(c, sl.At, sp.person, sl.Incident, name, []string{"okta_admin_role_granted"})
+			half := sl
+			half.At = out[0].TS + c.Uniform(60, storyLagMax)*sl.Scale
+			return append(out, aws.AdminEscalationStoryHalf(c, half, sp.key, name, sp.person.Email(), []string{"iam_privilege_escalation"})...)
 		},
 	}
 }

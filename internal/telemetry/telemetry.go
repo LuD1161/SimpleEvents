@@ -222,8 +222,24 @@ type Document struct {
 	// Planned is, per source, what the clock-driven planner planned inside the window, started, finished and
 	// dropped, per planned object (cadence.Stats). Counted once per sequence step, read once at the end.
 	Planned []cadence.Stats `json:"planned"`
-	// Lifecycle describes the run's credential plan; absent when identities.lifecycle is off. Read once at the end.
+	// Lifecycle describes the run's credential plan. Read once at the end.
 	Lifecycle *LifecycleDoc `json:"lifecycle,omitempty"`
+	// Placement says how many incidents were planted and which were left out (a window too short for a scenario's
+	// minimum scale, or no free subject). Read once, before the run starts.
+	Placement *PlacementDoc `json:"placement,omitempty"`
+}
+
+// PlacementDoc counts the incidents placed and left out.
+type PlacementDoc struct {
+	Placed           int          `json:"placed"`                       // incidents planted
+	LeftOut          int          `json:"left_out"`                     // incidents left out
+	LeftOutIncidents []LeftOutDoc `json:"left_out_incidents,omitempty"` // which, and why
+}
+
+// LeftOutDoc is one incident left out: its id and why (min_scale or no_subject).
+type LeftOutDoc struct {
+	Incident string `json:"incident"`
+	Reason   string `json:"reason"`
 }
 
 // LifecycleDoc is what the run's credential plan held and what it caused. The plan's sizes and build time are
@@ -237,6 +253,11 @@ type LifecycleDoc struct {
 	BuildSeconds  float64 `json:"build_seconds"`  // time to build and freeze the plan
 	PinnedRecords int64   `json:"pinned_records"` // lifecycle records placed inside the window (they count toward -n)
 	DeadUses      int64   `json:"dead_uses"`      // calls signed with a key no longer active: NoEvent auth_rejected, no record
+	Binds         int     `json:"binds"`          // keys incidents bound to sign with
+	Holds         int     `json:"holds"`          // binds that postponed a planned disable to the incident's last use
+	Claims        int     `json:"claims"`         // principals incidents claimed
+	Revokes       int     `json:"revokes"`        // keys incidents disabled
+	Refusals      int     `json:"refusals"`       // binds, claims and revokes refused (the incident tried another subject or was left out)
 }
 
 // HTTPDoc is what the HTTP output sent and how it was limited. The counters are kept per request by the sink,

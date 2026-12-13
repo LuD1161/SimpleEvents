@@ -64,6 +64,8 @@ func TestTimelineTruthEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev, _ := os.ReadFile(events)
+	// Credential lifecycle rows (a cause, or state from before the window) are not change-story rows.
+	rows = slices.DeleteFunc(rows, func(r core.TimelineRow) bool { return r.PreWindow || r.Cause != "" })
 	for _, r := range rows {
 		if !strings.Contains(string(ev), r.SourceEventID[strings.LastIndex(r.SourceEventID, "/")+1:]) {
 			t.Fatalf("truth row on event %s, not in the output", r.SourceEventID)
@@ -230,14 +232,23 @@ func TestTimelineTruthEndToEnd(t *testing.T) {
 	}
 }
 
-// --timeline-truth without a change story writes an empty file and says so.
+// --timeline-truth without a change story and without a source whose keys follow the credential plan writes an
+// empty file and says so. With AWS in the mix, the plan's rows (at least the keys held before the window) are
+// written, and there is no warning.
 func TestTimelineTruthWithoutStories(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "truth.jsonl")
-	res := run(t, "generate", "-n", "500", "--seed", "1", "--end", "2026-11-01T00:00:00Z", "--scenarios", "none", "-o", filepath.Join(t.TempDir(), "e.jsonl"), "--timeline-truth", path)
+	res := run(t, "generate", "-n", "500", "--seed", "1", "--end", "2026-11-01T00:00:00Z", "--scenarios", "none", "--sources", "gcp", "-o", filepath.Join(t.TempDir(), "e.jsonl"), "--timeline-truth", path)
 	if res.code != 0 || !strings.Contains(res.err, "no change story") {
 		t.Fatalf("%+v", res)
 	}
 	if b, err := os.ReadFile(path); err != nil || len(b) != 0 {
+		t.Fatalf("%v %q", err, b)
+	}
+	res = run(t, "generate", "-n", "500", "--seed", "1", "--end", "2026-11-01T00:00:00Z", "--scenarios", "none", "-o", filepath.Join(t.TempDir(), "e.jsonl"), "--timeline-truth", path)
+	if res.code != 0 || strings.Contains(res.err, "no change story") {
+		t.Fatalf("%+v", res)
+	}
+	if b, err := os.ReadFile(path); err != nil || !strings.Contains(string(b), `"pre_window":true`) {
 		t.Fatalf("%v %q", err, b)
 	}
 }

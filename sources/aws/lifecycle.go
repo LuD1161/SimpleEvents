@@ -53,7 +53,7 @@ func planUser(c *sdk.Ctx, user sdk.IamUser, account, key string, caller int) *Ac
 }
 
 // signedUser is the baseline caller of user when the run has a credential plan: the key comes from the plan, and
-// dead reports that the key is no longer active (or not yet issued), so the call is rejected unlogged.
+// dead says why the key is not active (not issued yet, disabled or deleted), so the call is rejected unlogged.
 func signedUser(c *sdk.Ctx, l *sdk.LifecyclePlan, user sdk.IamUser, account string, caller int, ts float64) (*Actor, bool) {
 	p, ok := l.Principal(account, user.Name)
 	if !ok {
@@ -65,24 +65,40 @@ func signedUser(c *sdk.Ctx, l *sdk.LifecyclePlan, user sdk.IamUser, account stri
 		key = l.View.Ext(cred)
 	}
 	a := planUser(c, user, account, key, caller)
-	a.dead = st != sdk.CredActive
+	a.dead = deadOf(st)
 	return a, true
 }
 
-// deadUse is a call by a signed with a key that is no longer active: no record, a NoEvent label (auth_rejected)
-// marked as stale-caller noise.
-func deadUse(c *sdk.Ctx, ts float64, a *Actor, account, call string) sdk.Ev {
-	if l := c.Lifecycle; l != nil {
-		l.DeadUses++
+// deadOf maps a planned key state to the Outcome table's state (credValid for an active key).
+func deadOf(st sdk.CredState) deadState {
+	switch st {
+	case sdk.CredActive:
+		return credValid
+	case sdk.CredDisabled:
+		return keyDisabled
+	case sdk.CredDeleted:
+		return keyDeleted
 	}
-	user, _ := a.Identity["userName"].(string)
-	l := sdk.NewNoEventLabel(Kind, ts, sdk.NoEvent{Reason: sdk.ReasonAuthRejected,
-		Change:            call + " signed with access key " + a.AccessKey + ", which is no longer active: rejected at authentication",
-		Resource:          userARN(account, user),
-		Actor:             a.Attribution.Value,
-		WouldBeVisibleVia: "nothing in CloudTrail: only the caller sees the error, so client-side logs of the script that used the key"},
-		sdk.LabelOpts{Attribution: a.Attribution, Noise: staleCallerNoise})
-	return sdk.Ev{TS: ts, Source: Kind, Label: l, NoEvent: true, Account: account, Region: "us-east-1"}
+	return keyUnknown
+}
+
+// deadWhy says, for a NoEvent label, why a key is dead.
+func deadWhy(d deadState) string {
+	switch d {
+	case keyDisabled:
+		return "is disabled"
+	case keyDeleted:
+		return "was deleted"
+	case keyUserDeleted:
+		return "belongs to a deleted user"
+	}
+	return "was never issued"
+}
+
+// deadUse is a baseline call by a signed with a key that is no longer active: no record, a NoEvent label
+// (auth_rejected) marked as stale-caller noise.
+func deadUse(c *sdk.Ctx, ts float64, a *Actor, account, eventSource, call string) sdk.Ev {
+	return rejected(c, ts, a, account, eventSource, call, a.dead, deadWhy(a.dead), "", staleCallerNoise)
 }
 
 // rotationSigner is who makes a planned change to principal p's keys at: the user itself, as a rotation script,

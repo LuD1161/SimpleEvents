@@ -2,6 +2,7 @@ package sanity_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -153,6 +154,8 @@ func TestChangeStoriesAreSane(t *testing.T) {
 			planted += len(e.Changes)
 		}
 	}
+	// Credential lifecycle rows (a cause, or state from before the window) are not change-story rows.
+	rows = slices.DeleteFunc(rows, func(r core.TimelineRow) bool { return r.PreWindow || r.Cause != "" })
 	if planted == 0 || len(rows) != planted {
 		t.Fatalf("%d planted events, %d truth rows", planted, len(rows))
 	}

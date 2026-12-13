@@ -335,7 +335,7 @@ func buildPlan(env *Env, o *genOpts, now time.Time) (engine.Plan, []core.Weighte
 	if o.poison > 0 && (o.layout == "bucket" || o.format != "raw") {
 		return zero, nil, 0, fmt.Errorf("--poison needs --format raw and the jsonl layout: bucket files and envelopes can't carry invalid lines")
 	}
-	return engine.Plan{Count: o.count, Start: start, End: end, Mix: mix, Scenarios: names, PerScenario: o.perScenario,
+	return engine.Plan{Count: o.count, Start: start, End: end, Mix: mix, Scenarios: names, PerScenario: o.perScenario, Named: o.scenarios != "all",
 		DuplicateRate: o.duplicates, LateRate: o.late, Rate: o.rate, Profile: o.profile, OutageMinutes: o.outageMinutes, NoEventRate: o.noEvents}, mix, len(names), nil
 }
 
@@ -497,7 +497,10 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		return err
 	}
 	var small *engine.CountTooSmallError
-	if err := fits(); errors.As(err, &small) {
+	var leftOut *engine.LeftOutError
+	if err := fits(); errors.As(err, &leftOut) {
+		return usageErr("%v", err)
+	} else if errors.As(err, &small) {
 		// Only --scenarios all is shrunk to fit; named scenarios or an explicit --per-scenario keep the error: the
 		// caller asked for exactly that.
 		if o.scenarios != "all" || given("per-scenario") {
@@ -557,6 +560,17 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 			plan.Scenarios = nil
 			args["scenarios"] = "none"
 		}
+	}
+	// Incidents a short window or a busy subject cannot hold are left out of --scenarios all with one warning
+	// (named scenarios failed above). Placement is read once, from a fit of the final plan.
+	var placement engine.Placement
+	plan.Report = &placement
+	if err := fits(); err == nil && len(placement.LeftOut) > 0 {
+		var parts []string
+		for _, l := range placement.LeftOut {
+			parts = append(parts, l.Text())
+		}
+		lg.Warn(fmt.Sprintf("left out %d of %d incidents: %s", len(placement.LeftOut), len(placement.LeftOut)+placement.Placed, strings.Join(parts, "; ")))
 	}
 	c, inject, err := newCtx()
 	if err != nil {
@@ -643,8 +657,14 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	var truthRows []core.TimelineRow
 	if o.timelineTruth != "" {
 		plan.Timeline = &truthRows
-		lc := c.World.Identities.Lifecycle
-		if !slices.ContainsFunc(plan.Scenarios, func(n string) bool { return strings.HasPrefix(n, "change.") }) && (lc == nil || !lc.Enabled) {
+		// Credential lifecycles write rows for every source whose keys follow the plan (AWS), so only a run with
+		// neither such a source nor a change story writes an empty file.
+		planned := slices.ContainsFunc(plan.Mix, func(m core.Weighted) bool {
+			s, ok := cenv.Registry.ByName(m.Name)
+			_, ls := s.(core.LifecycleSource)
+			return ok && ls
+		})
+		if !slices.ContainsFunc(plan.Scenarios, func(n string) bool { return strings.HasPrefix(n, "change.") }) && !planned {
 			lg.Warn("--timeline-truth: no change story (scenario named change.*) is planted, so the file will be empty; name them in --scenarios (see `simple-events scenarios`)")
 		}
 	}
@@ -680,7 +700,12 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		doc.Planned = planned
 		if ls, ok := engine.StatsOf(c); ok {
 			doc.Lifecycle = &telemetry.LifecycleDoc{Principals: ls.Principals, Segments: ls.Segments, Transitions: ls.Transitions,
-				TableBytes: ls.TableBytes, BuildSeconds: ls.BuildTime.Seconds(), PinnedRecords: ls.Pinned, DeadUses: ls.DeadUses}
+				TableBytes: ls.TableBytes, BuildSeconds: ls.BuildTime.Seconds(), PinnedRecords: ls.Pinned, DeadUses: ls.DeadUses,
+				Binds: ls.Scenario.Binds, Holds: ls.Scenario.Holds, Claims: ls.Scenario.Claims, Revokes: ls.Scenario.Revokes, Refusals: ls.Scenario.Refusals}
+		}
+		doc.Placement = &telemetry.PlacementDoc{Placed: placement.Placed, LeftOut: len(placement.LeftOut)}
+		for _, l := range placement.LeftOut {
+			doc.Placement.LeftOutIncidents = append(doc.Placement.LeftOutIncidents, telemetry.LeftOutDoc{Incident: l.Incident, Reason: l.Reason})
 		}
 		if hs, ok := sink.(*sinks.HTTP); ok {
 			doc.HTTP = httpTelemetry(hs, o.httpFormat)

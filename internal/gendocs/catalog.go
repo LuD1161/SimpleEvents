@@ -74,7 +74,7 @@ func CatalogCoverage(reg *core.Registry) error {
 		}
 		for _, sc := range src.Scenarios() {
 			for run := 0; run < 8; run++ { // scenario variants (for example StopLogging vs DeleteTrail) are picked
-				for _, e := range sc.Gen(c, 1793491200, sc.Name+"-cov") {
+				for _, e := range core.GenerateIncident(c, sc, 1793491200, sc.Name+"-cov") {
 					if rec, ok := e.Record.(map[string]any); ok {
 						if id, ok := eventID(e.Source, rec); ok {
 							emitted[key(e.Source, id)] = true
@@ -90,7 +90,7 @@ func CatalogCoverage(reg *core.Registry) error {
 		if !sc.Story() {
 			continue
 		}
-		for _, e := range sc.Gen(c, 1793491200, sc.Name+"-cov") {
+		for _, e := range core.GenerateIncident(c, sc, 1793491200, sc.Name+"-cov") {
 			if rec, ok := e.Record.(map[string]any); ok {
 				if id, ok := eventID(e.Source, rec); ok {
 					emitted[key(e.Source, id)] = true
@@ -98,12 +98,12 @@ func CatalogCoverage(reg *core.Registry) error {
 			}
 		}
 	}
-	// Planned credential changes (identities.lifecycle, off by default) are pinned records, not baseline slots:
-	// plan eight weeks with the defaults switched on and a rotation every few days, and render them.
-	lc := config.DefaultLifecycle(true)
+	// Planned credential changes (identities.lifecycle) are pinned records, not baseline slots: plan eight weeks
+	// with a rotation every few days, and render them.
+	lc := *config.DefaultLifecycle()
 	perDay := 0.3
 	lc.Credentials.LongLivedKey.Rotate = config.Rate{PerDay: &perDay}
-	pinned, _ := engine.PlanLifecycle(c, reg.Sources(), 1793491200, 1793491200+20000*240, lc)
+	pinned, _ := engine.PlanLifecycle(c, reg.Sources(), 1793491200, 1793491200+20000*240, &lc)
 	c.Lifecycle = nil
 	for _, e := range pinned {
 		if rec, ok := e.Record.(map[string]any); ok {

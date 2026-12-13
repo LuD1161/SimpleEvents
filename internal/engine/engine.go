@@ -35,6 +35,11 @@ type Plan struct {
 	// Timeline, when set, receives the timeline truth of the planted change stories (docs/timeline-truth.md) once
 	// the incidents are placed. It reads the placed events only, so the output is the same with or without it.
 	Timeline *[]core.TimelineRow
+	// Named says the scenarios were named on the command line: an incident that cannot be planted (a window too
+	// short for its MinScale, or no free subject) then fails the run instead of being left out with a warning.
+	Named bool
+	// Report, when set, receives what placement did: incidents planted and left out.
+	Report *Placement
 }
 
 // Profiles lists the valid Plan.Profile values.
@@ -258,65 +263,65 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 		}
 	}
 
-	// Incidents are placed first so the baseline fills the rest of the count exactly.
-	margin := math.Min(3600, span/10)
-	var injected []*core.Ev
-	for _, name := range p.Scenarios {
-		sc, ok := reg.Scenario(name)
-		if !ok {
-			return nil, fmt.Errorf("unknown scenario %q", name)
+	// Incidents are placed first so the baseline fills the rest of the count exactly: every incident gets its slot,
+	// then every Plan runs on the credential plan, the plan is frozen, and only then is any incident generated.
+	lb, users := newLifecyclePlan(c, srcs, p.Start, p.End, c.World.Identities.LifecycleSettings())
+	incs, err := place(reg, c, p, span)
+	if err != nil {
+		return nil, err
+	}
+	for i := range incs {
+		in := &incs[i]
+		if in.left != "" || in.sc.Plan == nil {
+			continue
 		}
-		for i := 0; i < p.PerScenario; i++ {
-			t := p.Start + c.Float()*math.Max(1, span-margin)
-			evs := sc.Gen(c, t, fmt.Sprintf("%s-%d", name, i+1))
-			if len(evs) == 0 {
-				continue
-			}
-			var tech *core.Technique
-			if sc.Stratus != "" || sc.Attack != "" {
-				tech = &core.Technique{Stratus: sc.Stratus, Attack: sc.Attack}
-			}
-			// Incidents span seconds to minutes. Squeeze any that are long relative to the window, then pull
-			// each one back so it ends inside the window (short live streams end on time).
-			base, length := evs[0].TS, 0.0
-			offsets := make([]float64, len(evs))
-			for j := range evs {
-				offsets[j] = evs[j].TS - base
-				length = math.Max(length, offsets[j])
-			}
-			squeeze := 1.0
-			if length > 0 {
-				squeeze = math.Min(1, span*0.5/length)
-			}
-			begin := math.Min(base, p.End-length*squeeze)
-			for j := range evs {
-				e := &evs[j]
-				if tech != nil && e.Label.Technique == nil {
-					t := *tech
-					e.Label.Technique = &t
-				}
-				core.StampScenario(e, sc) // class and anchor_for, from the scenario's declaration
-				retime(reg, e, begin+offsets[j]*squeeze)
+		h, err := in.sc.Plan(core.NewPlanner(c, lb, i+1, in.slot.Incident), in.slot)
+		if err != nil {
+			in.left = leftNoSubject
+			continue
+		}
+		in.h = h
+	}
+	l := core.NewLifecycle(lb.Freeze())
+	c.Lifecycle = l
+	if err := leaveOut(p, incs); err != nil {
+		return nil, err
+	}
+	var injected, quiet []*core.Ev
+	for i := range incs {
+		in := &incs[i]
+		if in.left != "" {
+			continue
+		}
+		evs, err := generate(reg, c, p, span, in)
+		if err != nil {
+			return nil, err
+		}
+		for j := range evs {
+			e := &evs[j]
+			if e.NoEvent { // a label only (a rejected call): never late, duplicated or counted toward -n
+				quiet = append(quiet, e)
+			} else {
 				injected = append(injected, e)
 			}
 		}
 	}
 	// Lifecycle records are pinned at their planned times, never moved, and count toward -n like incidents.
-	pinned, preWindow := planLifecycle(c, srcs, p)
+	pinned, preWindow := renderLifecycle(c, users, l, p.Start, p.End)
 	if len(injected)+len(pinned) > p.Count {
 		return nil, &CountTooSmallError{Count: p.Count, ScenarioEvents: len(injected) + len(pinned), PerScenario: p.PerScenario, Scenarios: len(p.Scenarios)}
 	}
 	if p.Timeline != nil {
-		if pinned == nil {
-			*p.Timeline = timeline.Rows(injected)
-		} else {
-			rows := timeline.Rows(append(append([]*core.Ev(nil), injected...), pinned...))
-			*p.Timeline = append(append(make([]core.TimelineRow, 0, len(preWindow)+len(rows)), preWindow...), rows...)
-		}
+		rows := timeline.Rows(append(append([]*core.Ev(nil), injected...), pinned...))
+		*p.Timeline = append(append(make([]core.TimelineRow, 0, len(preWindow)+len(rows)), preWindow...), rows...)
 	}
 	injected = append(injected, pinned...)
 	for _, e := range injected {
 		push(e)
+	}
+	for _, e := range quiet {
+		heap.Push(h, item{e.TS, seq, e})
+		seq++
 	}
 	// NoEvent changes skip push: they are never late, duplicated or held back by an outage, because nothing is
 	// delivered. That is also what keeps a delivery_gap from double counting with late or duplicate delivery.

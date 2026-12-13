@@ -24,8 +24,9 @@ type View struct {
 	credPrin   []PrincipalID
 	ext        string // extLen bytes per credential
 
-	trans []Transition
-	stats Stats
+	trans    []Transition
+	stats    Stats
+	scenario ScenarioStats
 }
 
 // Window returns the run window [start, end] the plan was built for.
@@ -111,6 +112,9 @@ func (v *View) Signing(p PrincipalID, caller uint8, at int64) (CredID, State) {
 // Transitions returns every planned transition inside the window, sorted by time, then principal, then step,
 // then credential. The slice is shared: callers must not modify it.
 func (v *View) Transitions() []Transition { return v.trans }
+
+// ScenarioStats returns what incidents did to the plan before it was frozen.
+func (v *View) ScenarioStats() ScenarioStats { return v.scenario }
 
 // Stats returns the plan's size and build time.
 func (v *View) Stats() Stats { return v.stats }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -73,6 +74,8 @@ func TestPersonAddressesAreStableAcrossSources(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	evs, labs := readLabels(t, out), readLabels(t, labels)
+	// Calls rejected for a dead key leave a NoEvent label and no record.
+	labs = slices.DeleteFunc(labs, func(l map[string]any) bool { return l["no_event"] != nil })
 	if len(evs) != len(labs) {
 		t.Fatalf("%d events, %d labels", len(evs), len(labs))
 	}

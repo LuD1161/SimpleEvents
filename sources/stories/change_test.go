@@ -101,7 +101,7 @@ func TestRecycledEmailIsTwoPeople(t *testing.T) {
 	}
 	var rounds [][]sdk.Ev
 	for i := 0; i <= len(c.World.Offboarded); i++ {
-		rounds = append(rounds, sc.Gen(c, 1793491200+float64(i)*864000, "inc"))
+		rounds = append(rounds, sdk.GenerateIncident(c, sc, 1793491200+float64(i)*864000, "inc"))
 	}
 	for _, evs := range rounds[:1] {
 		lk, lo, le, lt := persons(evs, "leave")
@@ -169,11 +169,11 @@ func TestConnectedLaterIsOnePerson(t *testing.T) {
 	// A second instance takes another person while one is left.
 	sc, _ := sdk.ScenarioByName(connectedLaterName)
 	c := sdktest.Ctx(4)
-	a, b := sc.Gen(c, 1793491200, "i-1"), sc.Gen(c, 1793491200, "i-2")
+	a, b := sdk.GenerateIncident(c, sc, 1793491200, "i-1"), sdk.GenerateIncident(c, sc, 1793491200, "i-2")
 	if a[0].Label.Person == b[0].Label.Person {
 		t.Fatal("two instances took the same person")
 	}
 	for range c.World.ActivePeople {
-		sc.Gen(c, 1793491200, "i-n") // runs out of fresh people and starts over without failing
+		sdk.GenerateIncident(c, sc, 1793491200, "i-n") // runs out of fresh people and starts over without failing
 	}
 }

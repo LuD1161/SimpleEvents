@@ -74,7 +74,7 @@ func gen(t *testing.T, name string) []sdk.Ev {
 	if !ok {
 		t.Fatalf("%s is not registered", name)
 	}
-	return sc.Gen(sdktest.Ctx(11), 1793491200, name+"-1")
+	return sdk.GenerateIncident(sdktest.Ctx(11), sc, 1793491200, name+"-1")
 }
 
 // The offboarding story: two Okta events then two AWS events, all labelled with the story and the same person,
@@ -133,14 +133,15 @@ func TestOffboardedStoryShape(t *testing.T) {
 	}
 }
 
-// The escalation story: one Okta grant then the three AWS IAM calls, all story-labelled with the same person.
+// The escalation story: one Okta grant, the three AWS IAM calls, then the minted key's first use, all
+// story-labelled with the same person.
 // (The scenario's declared technique is stamped by the engine's incident placement; see the engine test.)
 func TestEscalationStoryShape(t *testing.T) {
 	evs := gen(t, escalationStoryName)
-	if len(evs) != 4 {
-		t.Fatalf("%d events, want 4", len(evs))
+	if len(evs) != 5 {
+		t.Fatalf("%d events, want 5", len(evs))
 	}
-	wantName := []string{"user.account.privilege.grant", "CreateUser", "AttachUserPolicy", "CreateAccessKey"}
+	wantName := []string{"user.account.privilege.grant", "CreateUser", "AttachUserPolicy", "CreateAccessKey", "ListRoles"}
 	person := evs[0].Label.Person
 	for i, e := range evs {
 		rec := e.Record.(map[string]any)
@@ -161,7 +162,7 @@ func TestEscalationStoryShape(t *testing.T) {
 	if d := evs[2].Label.Detections; len(d) != 1 || d[0] != "iam_privilege_escalation" {
 		t.Fatalf("AttachUserPolicy detections %v", d)
 	}
-	for _, i := range []int{1, 3} {
+	for _, i := range []int{1, 3, 4} {
 		if len(evs[i].Label.Detections) != 0 {
 			t.Fatalf("event %d detections %v", i, evs[i].Label.Detections)
 		}
@@ -197,9 +198,9 @@ func TestStoriesThroughEngine(t *testing.T) {
 		}
 	}
 	// The engine stamps the declared technique on every event of a story that declares one: T1078.004 on the
-	// offboarding story's four events, T1136.003 on the escalation story's four.
-	if tech != 8 {
-		t.Fatalf("%d events carry a technique, want 8", tech)
+	// offboarding story's four events, T1136.003 on the escalation story's five.
+	if tech != 9 {
+		t.Fatalf("%d events carry a technique, want 9", tech)
 	}
 	if len(story[offboardedStoryName]) != 1 || len(story[escalationStoryName]) != 1 {
 		t.Fatalf("story people: %v", story)

@@ -94,7 +94,7 @@ func TestRetime(t *testing.T) {
 func TestScenarios(t *testing.T) {
 	c := sdktest.Ctx(5)
 	for _, sc := range (source{}).Scenarios() {
-		evs := sc.Gen(c, t0, sc.Name+"-1")
+		evs := sdk.GenerateIncident(c, sc, t0, sc.Name+"-1")
 		if sc.OptIn { // the change stories: TestRecycledUnseen
 			continue
 		}
@@ -134,7 +134,7 @@ func TestSpecConformance(t *testing.T) {
 	c := sdktest.Ctx(11)
 	evs := baselines(11, 300)
 	for _, sc := range (source{}).Scenarios() {
-		evs = append(evs, sc.Gen(c, t0, "x-1")...)
+		evs = append(evs, sdk.GenerateIncident(c, sc, t0, "x-1")...)
 	}
 	for _, e := range evs {
 		want, _ := json.Marshal(e.Record)

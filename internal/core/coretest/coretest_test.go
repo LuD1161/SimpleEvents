@@ -100,7 +100,7 @@ func (s *fakeSource) Baseline(c *core.Ctx, ts float64) core.Ev {
 	return core.Ev{TS: ts, Source: s.Kind(), Record: s.record()}
 }
 func (s *fakeSource) Scenarios() []core.Scenario {
-	return []core.Scenario{{Name: "fake_scn", Source: s.Kind(), Gen: func(c *core.Ctx, ts float64, inc string) []core.Ev {
+	return []core.Scenario{{Name: "fake_scn", Source: s.Kind(), GenAt: func(c *core.Ctx, ts float64, inc string) []core.Ev {
 		s.incidents = append(s.incidents, inc)
 		return []core.Ev{{TS: ts, Source: s.Kind(), Record: s.record()}}
 	}}}

@@ -30,8 +30,8 @@ func TestSubjectsWithoutOwnedIAMUsers(t *testing.T) {
 	w.IamUsers = nil
 	c := sdktest.Ctx(1)
 	c.World = w
-	if p, u := offboardedSubject(c); p.Handle != "" || u != (sdk.IamUser{}) {
-		t.Fatalf("offboarded subject %+v %+v", p, u)
+	if evs := sdk.GenerateIncident(c, offboardedStory(), 1793491200, "s-1"); evs != nil {
+		t.Fatalf("offboarding story planted without a subject: %d events", len(evs))
 	}
 	if p, u := adminSubject(w); p.Handle != "" || u != (sdk.IamUser{}) {
 		t.Fatalf("admin subject %+v %+v", p, u)
@@ -51,8 +51,10 @@ func TestSubjectsSkipPeopleWithoutIAMUser(t *testing.T) {
 	w.IamUsers = []sdk.IamUser{{Name: "svc-gone", Owner: gone.Email()}, {Name: "svc-active", Owner: active.Email()}}
 	c := sdktest.Ctx(1)
 	c.World = w
-	if p, u := offboardedSubject(c); p.Email() != gone.Email() || u.Name != "svc-gone" {
-		t.Fatalf("offboarded subject %s %s", p.Email(), u.Name)
+	evs := sdk.GenerateIncident(c, offboardedStory(), 1793491200, "s-1")
+	last := evs[len(evs)-1].Record.(map[string]any)["userIdentity"].(map[string]any)
+	if evs[0].Label.Person != gone.Email() || last["userName"] != "svc-gone" {
+		t.Fatalf("offboarded subject %s %v", evs[0].Label.Person, last["userName"])
 	}
 	if p, u := adminSubject(w); p.Email() != active.Email() || u.Name != "svc-active" || p.Offboarded {
 		t.Fatalf("admin subject %s %s", p.Email(), u.Name)
@@ -66,7 +68,7 @@ func genSeed(t *testing.T, name string, seed int64) []sdk.Ev {
 	if !ok {
 		t.Fatalf("%s is not registered", name)
 	}
-	return sc.Gen(sdktest.Ctx(seed), 1793491200, name+"-1")
+	return sdk.GenerateIncident(sdktest.Ctx(seed), sc, 1793491200, name+"-1")
 }
 
 // Same seed, same bytes; another seed, other event ids.
@@ -105,20 +107,28 @@ func TestStoryHalvesGap(t *testing.T) {
 // in the other, and the label's person is that user's owner.
 func TestStoryActorsAreTheSubjectsKeys(t *testing.T) {
 	t.Parallel()
-	for name, pick := range map[string]func(*sdk.Ctx) (sdk.Person, sdk.IamUser){
-		offboardedStoryName: offboardedSubject,
-		escalationStoryName: func(c *sdk.Ctx) (sdk.Person, sdk.IamUser) { return adminSubject(c.World) },
-	} {
-		p, u := pick(sdktest.Ctx(8)) // the same seed and draws as the story's own first pick
-		for _, e := range genSeed(t, name, 8) {
-			if e.Label.Person != p.Email() {
-				t.Fatalf("%s: person %q, want %q", name, e.Label.Person, p.Email())
+	w := sdktest.Ctx(8).World
+	for _, name := range []string{offboardedStoryName, escalationStoryName} {
+		evs := genSeed(t, name, 8)
+		person := evs[0].Label.Person
+		u, ok := w.IamUserOwnedBy(person)
+		if !ok {
+			t.Fatalf("%s: subject %q owns no IAM user", name, person)
+		}
+		if name == escalationStoryName {
+			if p, au := adminSubject(w); p.Email() != person || au.Name != u.Name {
+				t.Fatalf("%s: subject %s, want %s", name, person, p.Email())
+			}
+		}
+		for _, e := range evs {
+			if e.Label.Person != person {
+				t.Fatalf("%s: person %q, want %q", name, e.Label.Person, person)
 			}
 			if e.Source != "aws.cloudtrail" {
 				continue
 			}
 			id := e.Record.(map[string]any)["userIdentity"].(map[string]any)
-			if id["type"] != "IAMUser" || id["userName"] != u.Name {
+			if id["type"] != "IAMUser" || (id["userName"] != u.Name && !strings.HasPrefix(id["userName"].(string), "temp-")) {
 				t.Fatalf("%s: AWS actor %v, want IAM user %s", name, id, u.Name)
 			}
 		}
@@ -196,7 +206,7 @@ func TestOffboardedStoryInstancesTakeDistinctPeople(t *testing.T) {
 	c := sdktest.Ctx(5)
 	seen := map[string]bool{}
 	for i := 0; i < 3; i++ {
-		evs := sc.Gen(c, 1793491200+float64(i)*7200, "inc")
+		evs := sdk.GenerateIncident(c, sc, 1793491200+float64(i)*7200, "inc")
 		person := evs[0].Label.Person
 		if seen[person] {
 			t.Fatalf("instance %d deactivates %s again", i, person)

@@ -28,7 +28,7 @@ func (f fake) Retime(e *core.Ev, ts, _ float64) {
 	e.Record.(map[string]any)["time"] = core.ISO(ts, true)
 }
 func (f fake) Scenarios() []core.Scenario {
-	return []core.Scenario{{Name: f.name + "_inc", Source: f.kind, Stratus: "x.y", Attack: "T1", Gen: func(c *core.Ctx, ts float64, inc string) []core.Ev {
+	return []core.Scenario{{Name: f.name + "_inc", Source: f.kind, Stratus: "x.y", Attack: "T1", GenAt: func(c *core.Ctx, ts float64, inc string) []core.Ev {
 		return []core.Ev{f.mk(c, ts, f.name+"_inc", inc), f.mk(c, ts+10, f.name+"_inc", inc), f.mk(c, ts+500, f.name+"_inc", inc)}
 	}}}
 }
@@ -446,8 +446,8 @@ type changing struct{ fake }
 
 func (f changing) Scenarios() []core.Scenario {
 	sc := f.fake.Scenarios()
-	gen := sc[0].Gen
-	sc[0].Gen = func(c *core.Ctx, ts float64, inc string) []core.Ev {
+	gen := sc[0].GenAt
+	sc[0].GenAt = func(c *core.Ctx, ts float64, inc string) []core.Ev {
 		evs := gen(c, ts, inc)
 		for i := range evs {
 			action := "update"

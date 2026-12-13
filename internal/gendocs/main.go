@@ -132,7 +132,7 @@ func labelledOn(s core.Scenario) (on map[string]string, always map[string]bool) 
 	c := core.NewCtx(17)
 	for run := 0; run < runs; run++ {
 		this := map[string]map[string]bool{}
-		for _, e := range s.Gen(c, 1793491200, s.Name+"-doc") {
+		for _, e := range core.GenerateIncident(c, s, 1793491200, s.Name+"-doc") {
 			rec, ok := e.Record.(map[string]any)
 			if !ok {
 				continue

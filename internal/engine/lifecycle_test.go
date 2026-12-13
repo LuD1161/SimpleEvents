@@ -39,9 +39,10 @@ func (f lcFake) Baseline(c *core.Ctx, ts float64) core.Ev {
 	return f.mk(c, ts, "", "")
 }
 
-func lcWorld(enabled bool, stale float64) *world.World {
+func lcWorld(stale float64) *world.World {
 	w := *world.Default()
-	lc := config.DefaultLifecycle(enabled)
+	cp := *config.DefaultLifecycle()
+	lc := &cp
 	perDay := 6.0
 	k := &lc.Credentials.LongLivedKey
 	k.Rotate = config.Rate{PerDay: &perDay}
@@ -57,7 +58,7 @@ func TestLifecyclePinsRecordsAndKeepsTheCount(t *testing.T) {
 	p := Plan{Count: 5000, Start: end - 3*86400, End: end, Mix: []core.Weighted{mix("a", 1)}}
 	var truth []core.TimelineRow
 	p.Timeline = &truth
-	c := core.NewCtxWorld(5, lcWorld(true, 0.2))
+	c := core.NewCtxWorld(5, lcWorld(0.2))
 	seq, err := Generate(r, c, p)
 	if err != nil {
 		t.Fatal(err)
@@ -91,22 +92,26 @@ func TestLifecyclePinsRecordsAndKeepsTheCount(t *testing.T) {
 	}
 	// The count check includes pinned records.
 	p.Count, p.Timeline = pinned-1, nil
-	if _, err := Generate(r, core.NewCtxWorld(5, lcWorld(true, 0.2)), p); err == nil {
+	if _, err := Generate(r, core.NewCtxWorld(5, lcWorld(0.2)), p); err == nil {
 		t.Fatal("a count below the pinned records was accepted")
 	}
 }
 
-func TestLifecycleOffPlansNothing(t *testing.T) {
+// Lifecycles are always on: a world whose configuration leaves the block out plans with the built-in values.
+func TestLifecycleAlwaysOn(t *testing.T) {
 	r := &core.Registry{}
 	r.Register(lcFake{fake{"a", "a.log"}})
-	c := core.NewCtxWorld(5, lcWorld(false, 0.5))
+	w := *world.Default()
+	w.Identities.Lifecycle = nil
+	c := core.NewCtxWorld(5, &w)
 	if _, err := Generate(r, c, Plan{Count: 100, Start: end - 86400, End: end, Mix: []core.Weighted{mix("a", 1)}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := StatsOf(c); ok || c.Lifecycle != nil {
-		t.Fatal("a plan was built with lifecycles off")
+	if st, ok := StatsOf(c); !ok || st.Principals != 1 {
+		t.Fatalf("no plan with the block left out: %+v %v", st, ok)
 	}
-	if l, ok := c.Lifecycle.Principal("acct", "bot"); ok || l != 0 {
+	var none *core.Lifecycle
+	if l, ok := none.Principal("acct", "bot"); ok || l != 0 {
 		t.Fatal("nil plan found a principal")
 	}
 }
@@ -116,7 +121,7 @@ func TestLifecycleOffPlansNothing(t *testing.T) {
 func TestLifecycleRedrawIsBounded(t *testing.T) {
 	r := &core.Registry{}
 	r.Register(lcFake{fake{"a", "a.log"}})
-	c := core.NewCtxWorld(5, lcWorld(true, 1))
+	c := core.NewCtxWorld(5, lcWorld(1))
 	seq, err := Generate(r, c, Plan{Count: 5000, Start: end - 3*86400, End: end, Mix: []core.Weighted{mix("a", 1)}})
 	if err != nil {
 		t.Fatal(err)

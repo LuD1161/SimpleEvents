@@ -43,6 +43,12 @@ type Builder struct {
 	sRows []keyRow
 	sExt  []uint64
 	sMap  []CredID
+
+	// Scenario-owned changes (scenario.go): binds, claims and what they did.
+	holds  []hold
+	claimP []PrincipalID
+	claimV []claim
+	sstats ScenarioStats
 }
 
 // NewBuilder returns a builder for a run seeded with seed whose window is [start, end] (epoch microseconds). The
@@ -305,7 +311,7 @@ func (b *Builder) Freeze() *View {
 	v := &View{
 		start: b.start, end: b.end, staleThresh: thresh,
 		principals: b.principals, born: b.born, credOff: b.credOff, rows: b.rows, credPrin: b.credPrin,
-		ext: unsafe.String(unsafe.SliceData(ext), len(ext)), trans: b.trans,
+		ext: unsafe.String(unsafe.SliceData(ext), len(ext)), trans: b.trans, scenario: b.sstats,
 	}
 	v.stats = Stats{
 		Principals:  len(b.principals),

@@ -7,41 +7,47 @@ import (
 )
 
 func TestLifecycleBlock(t *testing.T) {
-	for _, on := range []bool{false, true} {
-		b, err := WithLifecycle(DefaultYAML(), on)
-		if err != nil {
-			t.Fatal(err)
-		}
-		c, err := Parse("lifecycle", b, Options{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		lc := c.Identities.Lifecycle
-		if lc == nil || lc.Enabled != on || lc.LookbackDays != 400 {
-			t.Fatalf("enabled %v: got %+v", on, lc)
-		}
-		if got := lc.Credentials.LongLivedKey.RotationsPerMonth(); got != 0.33 {
-			t.Errorf("rotations per month %v", got)
-		}
+	lc := Default().Identities.Lifecycle
+	if lc == nil || lc.LookbackDays != 400 {
+		t.Fatalf("default.yaml lifecycle block: %+v", lc)
 	}
-	if Default().Identities.Lifecycle != nil {
-		t.Error("the built-in default must leave lifecycle out (off)")
+	if got := lc.Credentials.LongLivedKey.RotationsPerMonth(); got != 0.33 {
+		t.Errorf("rotations per month %v", got)
 	}
-	if _, err := WithLifecycle([]byte("version: 1\n"), true); err == nil {
-		t.Error("no identities section accepted")
+	if DefaultLifecycle() != DefaultLifecycle() || DefaultLifecycle().LookbackDays != lc.LookbackDays {
+		t.Error("DefaultLifecycle is not the parsed default block")
+	}
+	// Left out of a file, the built-in values apply.
+	b := DefaultYAML()
+	i := bytes.Index(b, []byte("  # Credential lifecycles"))
+	j := bytes.Index(b, []byte("\nmix:"))
+	c, err := Parse("no lifecycle", append(append([]byte(nil), b[:i]...), b[j+1:]...), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Identities.Lifecycle != nil || c.Identities.LifecycleSettings() != DefaultLifecycle() {
+		t.Error("a file without the block does not get the built-in values")
+	}
+	if Default().Identities.LifecycleSettings().LookbackDays != 400 {
+		t.Error("LifecycleSettings of a file with the block")
 	}
 }
 
-func TestLifecycleHiddenFromDocs(t *testing.T) {
+func TestLifecycleInDocs(t *testing.T) {
 	s, err := Schema()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Contains(s, []byte("lookback_days")) {
-		t.Error("the schema names the hidden lifecycle block")
+	if !bytes.Contains(s, []byte("lookback_days")) {
+		t.Error("the schema leaves out the lifecycle block")
 	}
-	if strings.Contains(Reference(), "identities.lifecycle") {
-		t.Error("the reference names the hidden lifecycle block")
+	if !strings.Contains(Reference(), "identities.lifecycle") {
+		t.Error("the reference leaves out the lifecycle block")
+	}
+	// The switch is gone: a file that still sets it is refused rather than silently ignored.
+	b := bytes.Replace(DefaultYAML(), []byte("    lookback_days: 400"), []byte("    enabled: true\n    lookback_days: 400"), 1)
+	if _, err := Parse("old switch", b, Options{}); err == nil || !strings.Contains(err.Error(), "enabled") {
+		t.Errorf("identities.lifecycle.enabled accepted: %v", err)
 	}
 }
 
@@ -53,7 +59,7 @@ func TestLifecycleValidation(t *testing.T) {
 		"workday":  {"rotate: {per_month: 0.33}", "rotate: {per_workday: 1}", "per_workday is not supported"},
 	}
 	for name, tc := range cases {
-		b, _ := WithLifecycle(DefaultYAML(), true)
+		b := DefaultYAML()
 		b = bytes.Replace(b, []byte(tc.from), []byte(tc.to), 1)
 		_, err := Parse(name, b, Options{})
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -61,7 +67,7 @@ func TestLifecycleValidation(t *testing.T) {
 		}
 	}
 	for unit, want := range map[string]float64{"rotate: {per_day: 1}": 30, "rotate: {per_week: 7}": 30} {
-		b, _ := WithLifecycle(DefaultYAML(), true)
+		b := DefaultYAML()
 		c, err := Parse(unit, bytes.Replace(b, []byte("rotate: {per_month: 0.33}"), []byte(unit), 1), Options{})
 		if err != nil {
 			t.Fatal(err)

@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
 
 	yaml "go.yaml.in/yaml/v3"
 )
@@ -144,6 +145,7 @@ type AWS struct {
 	Writes            AWSWrites        `yaml:"writes" req:"1" doc:"What a write does to a resource."`
 	UserAgents        AWSUserAgents    `yaml:"user_agents" req:"1" doc:"The callers' user agents. The service part of an SDK or CLI user agent is added per call."`
 	Lookalikes        AWSLookalikes    `yaml:"lookalikes" req:"1" doc:"Benign, unlabelled sequences that resemble planted attacks; they follow the clock."`
+	Scenarios         *AWSScenarios    `yaml:"scenarios,omitempty" doc:"Timing of the planted AWS scenarios that take it from configuration. Left out, the built-in values apply."`
 }
 
 // AWSUserAgents are the user agents of the clients that call AWS. SDK and CLI user agents name the service of each
@@ -403,46 +405,6 @@ func Marshal(c *Config) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-//go:embed lifecycle.yaml
-var lifecycleYAML []byte
-
-// LifecycleYAML returns the default identities.lifecycle block (experimental, hidden), indented to sit under
-// identities: in a configuration file.
-func LifecycleYAML() []byte {
-	var out []byte
-	for _, line := range bytes.SplitAfter(lifecycleYAML, []byte("\n")) {
-		if len(line) == 0 || line[0] == '#' {
-			continue
-		}
-		out = append(append(out, "  "...), line...)
-	}
-	return out
-}
-
-// WithLifecycle returns the configuration file base with the default identities.lifecycle block added and
-// enabled set as given. base must hold a top-level identities: line, as default.yaml does.
-func WithLifecycle(base []byte, enabled bool) ([]byte, error) {
-	block := LifecycleYAML()
-	if enabled {
-		block = bytes.Replace(block, []byte("enabled: false"), []byte("enabled: true"), 1)
-	}
-	i := bytes.Index(base, []byte("\nidentities:\n"))
-	if i < 0 {
-		return nil, fmt.Errorf("config: no top-level identities: section to add the lifecycle block to")
-	}
-	i += len("\nidentities:\n")
-	return append(append(append([]byte(nil), base[:i]...), block...), base[i:]...), nil
-}
-
-// DefaultLifecycle returns the default identities.lifecycle block (lifecycle.yaml) with enabled set as given.
-func DefaultLifecycle(enabled bool) *Lifecycle {
-	b, err := WithLifecycle(defaultYAML, enabled)
-	if err != nil {
-		panic(err) // the embedded files are tested; failing here is a build defect
-	}
-	c, err := Parse("lifecycle.yaml (built-in)", b, Options{})
-	if err != nil {
-		panic(err)
-	}
-	return c.Identities.Lifecycle
-}
+// DefaultLifecycle returns the built-in identities.lifecycle block of default.yaml, parsed once. Callers must not
+// modify it.
+var DefaultLifecycle = sync.OnceValue(func() *Lifecycle { return Default().Identities.Lifecycle })

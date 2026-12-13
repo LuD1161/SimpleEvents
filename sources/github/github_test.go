@@ -142,7 +142,7 @@ func TestOffboardedScenario(t *testing.T) {
 	c := sdktest.Ctx(5)
 	found := false
 	for _, sc := range (source{}).Scenarios() {
-		for _, e := range sc.Gen(c, t0, sc.Name+"-1") {
+		for _, e := range sdk.GenerateIncident(c, sc, t0, sc.Name+"-1") {
 			if sc.Name != "github_offboarded_repo_destroyed" {
 				continue
 			}
@@ -163,7 +163,7 @@ func TestOffboardedScenario(t *testing.T) {
 func TestScenarioLabels(t *testing.T) {
 	c := sdktest.Ctx(3)
 	for _, sc := range (source{}).Scenarios() {
-		evs := sc.Gen(c, t0, sc.Name+"-1")
+		evs := sdk.GenerateIncident(c, sc, t0, sc.Name+"-1")
 		if len(evs) != 1 || evs[0].Label.Scenario != sc.Name || !reflect.DeepEqual(evs[0].Label.Detections, sc.Detections) {
 			t.Fatalf("%s: %+v", sc.Name, evs)
 		}
@@ -193,7 +193,7 @@ func TestSpecConformance(t *testing.T) {
 	c := sdktest.Ctx(11)
 	evs := gen(c, 300)
 	for _, sc := range (source{}).Scenarios() {
-		evs = append(evs, sc.Gen(c, t0, "x-1")...)
+		evs = append(evs, sdk.GenerateIncident(c, sc, t0, "x-1")...)
 	}
 	for _, e := range evs {
 		r := e.Record.(map[string]any)

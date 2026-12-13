@@ -34,7 +34,7 @@ func TestDeterministic(t *testing.T) {
 			recs = append(recs, s.Baseline(c, testStart+float64(i)*60).Record)
 		}
 		for _, sc := range s.Scenarios() {
-			for _, e := range sc.Gen(c, testStart, sc.Name+"-1") {
+			for _, e := range sdk.GenerateIncident(c, sc, testStart, sc.Name+"-1") {
 				recs = append(recs, e.Record)
 			}
 		}
@@ -87,7 +87,7 @@ func TestScenarioLabels(t *testing.T) {
 			t.Errorf("%s: needs a summary and Source %s", sc.Name, Kind)
 		}
 		inc := sc.Name + "-1"
-		evs := sc.Gen(c, testStart, inc)
+		evs := sdk.GenerateIncident(c, sc, testStart, inc)
 		if len(evs) == 0 {
 			t.Fatalf("%s produced nothing", sc.Name)
 		}

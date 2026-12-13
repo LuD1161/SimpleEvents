@@ -56,9 +56,9 @@ func emitted(t *testing.T) []sdk.Ev {
 	c := sdktest.Ctx(21)
 	evs := runBaseline(c, 2016, 600)
 	for i, sc := range (source{}).Scenarios() {
-		evs = append(evs, sc.Gen(c, t0+float64(i)*3600, sc.Name+"-1")...)
+		evs = append(evs, sdk.GenerateIncident(c, sc, t0+float64(i)*3600, sc.Name+"-1")...)
 	}
-	evs = append(evs, OffboardedStoryHalf(c, t0+20000, c.World.Offboarded[0], "story-1", "story_offboarded", []string{"d1"})...)
+	evs = append(evs, OffboardedStoryHalf(c, t0+20000, 1, c.World.Offboarded[0], "story-1", "story_offboarded", []string{"d1"})...)
 	evs = append(evs, AdminGrantStoryHalf(c, t0+30000, pickNonAdmin(c), "story-2", "story_admin", []string{"d2"})...)
 	evs = append(evs, drive(c, helpdeskReset(), t0+40000)...)
 	evs = append(evs, drive(c, mistypedPassword(2), t0+50000)...)
@@ -105,7 +105,7 @@ func TestDeterministic(t *testing.T) {
 			recs = append(recs, e.Record, e.Label)
 		}
 		for _, sc := range (source{}).Scenarios() {
-			for _, e := range sc.Gen(c, t0, sc.Name+"-1") {
+			for _, e := range sdk.GenerateIncident(c, sc, t0, sc.Name+"-1") {
 				recs = append(recs, e.Record, e.Label)
 			}
 		}
@@ -529,7 +529,7 @@ func TestScenarioLabelDetail(t *testing.T) {
 	}
 	for name, w := range wants {
 		sc := byName[name]
-		evs := sc.Gen(c, t0, name+"-7")
+		evs := sdk.GenerateIncident(c, sc, t0, name+"-7")
 		if len(evs) != len(w.types) {
 			t.Fatalf("%s: %d events", name, len(evs))
 		}
@@ -548,12 +548,12 @@ func TestScenarioLabelDetail(t *testing.T) {
 		}
 	}
 	// The MFA reset's re-enrolment comes from an unfamiliar network on an unmanaged device, unlike the lookalike.
-	evs := byName["okta_mfa_factor_reset"].Gen(c, t0, "m-1")
+	evs := byName["okta_mfa_factor_reset"].GenAt(c, t0, "m-1")
 	if at(rec(evs[1]), "device.managed") != false || at(rec(evs[2]), "client.ipAddress") != at(rec(evs[1]), "client.ipAddress") {
 		t.Fatal("the attacker's enrolment and sign-in share one unmanaged far session")
 	}
 	// Deactivation targets an offboarded person and is done by an admin.
-	evs = byName["okta_user_deactivated"].Gen(c, t0, "d-1")
+	evs = byName["okta_user_deactivated"].GenAt(c, t0, "d-1")
 	gone := rec(evs[0])["target"].([]any)[0].(map[string]any)["alternateId"]
 	if !slices.ContainsFunc(c.World.Offboarded, func(p sdk.Person) bool { return p.Email() == gone }) {
 		t.Fatalf("the deactivated user %v must be an offboarded person", gone)
@@ -568,7 +568,7 @@ func TestStoryHalves(t *testing.T) {
 	t.Parallel()
 	c := sdktest.Ctx(19)
 	m := c.World.Offboarded[0]
-	off := OffboardedStoryHalf(c, t0, m, "inc-1", "story_x", []string{"det_a", "det_b"})
+	off := OffboardedStoryHalf(c, t0, 1, m, "inc-1", "story_x", []string{"det_a", "det_b"})
 	if len(off) != 2 || rec(off[0])["eventType"] != "user.lifecycle.deactivate" ||
 		rec(off[1])["eventType"] != "application.user_membership.remove" {
 		t.Fatalf("offboarded half: %d events", len(off))
@@ -611,7 +611,7 @@ func TestRetimeScenario(t *testing.T) {
 	t.Parallel()
 	c := sdktest.Ctx(23)
 	for _, sc := range (source{}).Scenarios() {
-		for _, e := range sc.Gen(c, t0, sc.Name+"-1") {
+		for _, e := range sdk.GenerateIncident(c, sc, t0, sc.Name+"-1") {
 			before, _ := json.Marshal(e.Record)
 			source{}.Retime(&e, t0+7200.5, 7200)
 			r := rec(e)
@@ -692,20 +692,20 @@ func TestPlantedDeactivationsTargetDistinctPeople(t *testing.T) {
 		return target
 	}
 	for i := 0; i < 3; i++ {
-		target := note(sc["okta_user_deactivated"].Gen(c, t0+float64(i)*3600, "d")[0])
+		target := note(sc["okta_user_deactivated"].GenAt(c, t0+float64(i)*3600, "d")[0])
 		if _, ok := w.IamUserOwnedBy(target); ok {
 			t.Fatalf("okta_user_deactivated took %s, who owns an IAM user the story needs", target)
 		}
 		m := NextDeactivated(c, keyed)
-		if note(OffboardedStoryHalf(c, t0+float64(i)*3600+600, m, "s", "story", nil)[0]) != m.Email() {
+		if note(OffboardedStoryHalf(c, t0+float64(i)*3600+600, 1, m, "s", "story", nil)[0]) != m.Email() {
 			t.Fatal("the story half deactivates someone other than its subject")
 		}
 	}
 	if len(actors) != len(admins(w)) {
 		t.Fatalf("six deactivations by %v, want every one of %d admins", actors, len(admins(w)))
 	}
-	first := sc["okta_user_deactivated"].Gen(sdktest.Ctx(4), t0, "d")[0]
-	again := sc["okta_user_deactivated"].Gen(c, t0, "d")[0]
+	first := sc["okta_user_deactivated"].GenAt(sdktest.Ctx(4), t0, "d")[0]
+	again := sc["okta_user_deactivated"].GenAt(c, t0, "d")[0]
 	if at(rec(again)["target"].([]any)[0].(map[string]any), "alternateId") != at(rec(first)["target"].([]any)[0].(map[string]any), "alternateId") {
 		t.Fatal("with every plain leaver deactivated, the next deactivation is the one deactivated longest ago")
 	}

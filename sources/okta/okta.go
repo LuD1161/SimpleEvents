@@ -326,16 +326,16 @@ func (source) Retime(e *sdk.Ev, ts, _ float64) {
 func (source) Scenarios() []sdk.Scenario {
 	return append([]sdk.Scenario{
 		{Name: "okta_user_deactivated", Source: Kind, Summary: "An admin deactivates an offboarded person and removes " +
-			"the AWS app assignment.", Detections: []string{"okta_user_deactivated"}, Gen: scDeactivated, Class: sdk.ClassNotableChange},
+			"the AWS app assignment.", Detections: []string{"okta_user_deactivated"}, GenAt: scDeactivated, Class: sdk.ClassNotableChange},
 		{Name: "okta_mfa_factor_reset", Source: Kind, Summary: "An admin resets all MFA factors; the user then enrolls " +
 			"a new one from an unfamiliar network on an unmanaged device. The reset carries the detection; the enrolment and sign-in that follow, where that evidence is, are anchors (anchor_for).", Detections: []string{"okta_mfa_factor_reset"},
-			Attack: "T1556.006", Gen: scMFAReset, Class: sdk.ClassAttack,
+			Attack: "T1556.006", GenAt: scMFAReset, Class: sdk.ClassAttack,
 			Anchors: map[string][]string{"okta_mfa_factor_reset": {"user.mfa.factor.activate", "user.session.start"}}},
 		{Name: "okta_admin_role_granted", Source: Kind, Summary: "An admin grants Super Administrator to a non-admin.",
-			Detections: []string{"okta_admin_role_granted"}, Attack: "T1098.003", Gen: scAdminGranted, Class: sdk.ClassAttack},
+			Detections: []string{"okta_admin_role_granted"}, Attack: "T1098.003", GenAt: scAdminGranted, Class: sdk.ClassAttack},
 		{Name: "okta_suspicious_session", Source: Kind, Summary: "A sign-in from a new country through a proxy minutes " +
 			"after a normal one (impossible travel).",
-			Detections: []string{"okta_impossible_travel", "okta_new_country_login"}, Attack: "T1078.004", Gen: scSuspicious, Class: sdk.ClassAttack,
+			Detections: []string{"okta_impossible_travel", "okta_new_country_login"}, Attack: "T1078.004", GenAt: scSuspicious, Class: sdk.ClassAttack,
 			Anchors: map[string][]string{"okta_impossible_travel": {"policy.evaluate_sign_on"}, "okta_new_country_login": {"policy.evaluate_sign_on"}}},
 	}, changeScenarios()...)
 }
