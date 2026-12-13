@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -55,54 +56,28 @@ type knownDrift struct {
 	reason         string
 }
 
-var githubDrift = map[string]knownDrift{
-	"oauth_application.create": {class: "web_ui", missing: [][]string{requestFields},
-		reason: "request metadata not modelled"},
-	"org.invite_member": {class: "web_ui", missing: [][]string{requestFields, {"invitation_id"}},
-		reason: "request metadata and the invitation's numeric id not modelled"},
-	"personal_access_token.access_granted": {class: "web_ui", missing: [][]string{requestFields,
-		{"permissions", "repository_selection", "token_id", "user_programmatic_access_id", "user_programmatic_access_name"}},
-		reason: "request metadata, and the granted token's id, name, permission object and repository selection not modelled"},
-	"personal_access_token.request_created": {class: "web_ui", missing: [][]string{requestFields,
-		{"permissions_added", "permissions_unchanged", "permissions_upgraded", "repository_selection", "token_id", "user", "user_id",
-			"user_programmatic_access_id", "user_programmatic_access_name", "user_programmatic_access_request_id"}},
-		reason: "request metadata, the requesting user, and the token's id, name, request id, permission objects and repository selection not modelled"},
-	"protected_branch.destroy": {class: "web_ui", missing: [][]string{requestFields, repoFields, branchRuleFields},
-		reason: "request metadata, public_repo, and the snapshot of the deleted protection rule not modelled"},
-	"pull_request.close": {class: "classic_pat", missing: [][]string{requestFields, repoFields, classicTokenFields, {"user", "user_id"}},
-		reason: "captured only from a classic token (the generator models a browser); request metadata, public_repo and user/user_id not modelled"},
-	"pull_request.create": {class: "classic_pat", missing: [][]string{requestFields, repoFields, classicTokenFields, {"user", "user_id"}},
-		reason: "captured only from a classic token (the generator models a browser); request metadata, public_repo and user/user_id not modelled"},
-	"pull_request.merge": {class: "classic_pat", missing: [][]string{requestFields, repoFields, classicTokenFields, {"user", "user_id"}},
-		reason: "captured only from a classic token (the generator models a browser); request metadata, public_repo and user/user_id not modelled"},
-	"pull_request_review.submit": {class: "fine_grained_pat", missing: [][]string{requestFields, repoFields, fineGrainedTokenFields, {"review_id"}},
-		reason: "captured only from a fine-grained token (the generator models a browser); request metadata, public_repo and review_id not modelled"},
-	"repo.add_member": {class: "classic_pat", missing: [][]string{requestFields, repoFields, classicTokenFields, {"visibility"}},
-		reason: "captured only from a classic token (the generator models a browser); request metadata, public_repo and the repository's visibility not modelled"},
-	"repo.add_topic": {class: "classic_pat", missing: [][]string{requestFields, repoFields, classicTokenFields, {"user", "user_id"}},
-		reason: "no web-UI capture, closest is a classic token (the generator models a browser); request metadata, public_repo and user/user_id not modelled"},
-	"repo.remove_topic": {class: "classic_pat", missing: [][]string{requestFields, repoFields, classicTokenFields, {"user", "user_id"}},
-		reason: "no web-UI capture, closest is a classic token (the generator models a browser); request metadata, public_repo and user/user_id not modelled"},
-	"repo.create": {class: "web_ui", missing: [][]string{requestFields, repoFields, {"request_category"}},
-		reason: "request metadata (including request_category), and public_repo not modelled"},
-	"repo.destroy": {class: "web_ui", missing: [][]string{requestFields, repoFields, {"request_category"}},
-		reason: "request metadata (including request_category), and public_repo not modelled"},
-	"team.add_member": {class: "classic_pat", missing: [][]string{requestFields, classicTokenFields, {"team_type"}},
-		reason: "captured only from tokens (the generator models a browser); request metadata and team_type not modelled"},
-	"team.remove_member": {class: "classic_pat", missing: [][]string{requestFields, classicTokenFields, {"team_type"}},
-		reason: "captured only from tokens (the generator models a browser); request metadata and team_type not modelled"},
-	"workflows.completed_workflow_run": {class: "system", missing: [][]string{{"operation_type", "topic", "trigger_id"}, repoFields},
-		extra:  [][]string{{"user_agent"}},
-		reason: "the real entry has no user_agent (nor actor_ip or token fields) but carries operation_type, topic (GitHub's internal event topic), trigger_id and public_repo"},
+var githubDrift = appBranchDrift()
+
+// appBranchDrift: the branch protection entries are the remediation tool under test acting as a GitHub App
+// (labelled actor_is_platform). The capture has them only from a person's classic token, so they compare with that
+// shape with the caller keys swapped for an app token's. The one difference left is the address: the generator
+// gives bot and app actors no actor_ip (GitHub's "Displaying IP addresses in the audit log" omits them), while the
+// captured person's token call has one. Kept until an app-made branch protection entry is captured.
+func appBranchDrift() map[string]knownDrift {
+	out := map[string]knownDrift{}
+	for _, r := range githubEventRows {
+		if strings.HasPrefix(r.ID, "protected_branch.update_") || r.ID == "protected_branch.dismiss_stale_reviews" ||
+			r.ID == "required_status_check.create" {
+			out[r.ID] = knownDrift{class: "app(from classic_pat)", missing: [][]string{{"actor_ip", "actor_location"}},
+				reason: "a GitHub App actor carries no address; captured only from a person's classic token"}
+		}
+	}
+	return out
 }
 
-// noCorpusEntry are catalog actions the capture has no entry for, with the reason.
-var noCorpusEntry = map[string]string{
-	// GitHub logs no protected_branch.update at all: it logs one protected_branch.update_<setting> action per
-	// changed setting (update_required_approving_review_count, update_admin_enforced, ...), so one API call that
-	// changes six settings logs six entries.
-	"protected_branch.update": "no such action in GitHub's audit log; GitHub logs one protected_branch.update_<setting> per changed setting",
-}
+// noCorpusEntry are catalog actions the capture has no entry for, with the reason. Empty: every action the
+// generator emits has a captured entry.
+var noCorpusEntry = map[string]string{}
 
 // lines is the difference lines of d, in the form shapeDiff writes them, prefixed by the class.
 func (d knownDrift) lines() map[string]bool {
@@ -259,24 +234,78 @@ func shapeDiff(keys []string, types map[string]string, objects map[string][]stri
 	return out
 }
 
-// authClass picks the captured auth class a record is compared with. People in the generator act from a browser
-// (no token fields), so their entries compare with web_ui when the capture has it; GitHub Actions entries
-// compare with system. Otherwise the class with the fewest differences wins, ties by class name.
-func authClass(rec map[string]any, keys []string, types map[string]string, objects map[string][]string, classes map[string]ghShape) string {
-	ua, _ := rec["user_agent"].(string)
-	if _, ok := classes["web_ui"]; ok && ua == browserUA {
+// credKeys are the keys each kind of caller adds to an entry, as captured: request metadata for anyone who makes
+// a request, the token fields for each token kind. The app kind (a GitHub App installation token) is captured on
+// workflows.created_workflow_run: the classic token's fields without token_scopes.
+var credKeys = map[string][]string{
+	"web_ui":           {"request_access_security_header", "request_id"},
+	"classic_pat":      {"request_access_security_header", "request_id", "hashed_token", "programmatic_access_type", "token_id", "token_scopes", "request_method"},
+	"fine_grained_pat": {"request_access_security_header", "request_id", "hashed_token", "programmatic_access_type", "token_id", "user_programmatic_access_name", "request_method"},
+	"app":              {"request_access_security_header", "request_id", "hashed_token", "programmatic_access_type", "token_id", "request_method"},
+	"system":           {},
+}
+
+// recordClass is the kind of caller a generated record says it came from.
+func recordClass(rec map[string]any) string {
+	switch rec["programmatic_access_type"] {
+	case "Personal access token (classic)":
+		return "classic_pat"
+	case "Fine-grained personal access token":
+		return "fine_grained_pat"
+	case "GitHub App server-to-server token":
+		return "app"
+	}
+	if _, ok := rec["request_id"]; ok {
 		return "web_ui"
 	}
-	if _, ok := classes["system"]; ok && rec["actor"] == "github-actions[bot]" {
-		return "system"
+	return "system"
+}
+
+// authClass picks the captured shape a record is compared with: the capture of the record's own kind of caller
+// when there is one. Otherwise the closest captured class (fewest differences, ties by name) with its caller keys
+// swapped for the record's: the capture shows the caller keys are the same on every action, so the swap is the
+// shape GitHub logs for that action from that caller. The returned name says which capture was swapped.
+func authClass(rec map[string]any, keys []string, types map[string]string, objects map[string][]string, classes map[string]ghShape) (string, ghShape) {
+	want := recordClass(rec)
+	if s, ok := classes[want]; ok {
+		return want, s
 	}
 	best, bestN := "", -1
 	for _, c := range sortedKeys(classes) {
-		if n := len(shapeDiff(keys, types, objects, classes[c])); bestN < 0 || n < bestN {
+		if _, known := credKeys[c]; !known {
+			continue
+		}
+		if n := len(shapeDiff(keys, types, objects, swapCred(classes[c], c, want))); bestN < 0 || n < bestN {
 			best, bestN = c, n
 		}
 	}
-	return best
+	return want + "(from " + best + ")", swapCred(classes[best], best, want)
+}
+
+// swapCred is shape s captured from caller kind from, with its caller keys replaced by those of kind to.
+func swapCred(s ghShape, from, to string) ghShape {
+	drop := map[string]bool{}
+	for _, k := range credKeys[from] {
+		drop[k] = true
+	}
+	out := ghShape{Types: map[string][]string{}, Objects: s.Objects}
+	for _, k := range s.Keys {
+		if !drop[k] {
+			out.Keys = append(out.Keys, k)
+			out.Types[k] = s.Types[k]
+		}
+	}
+	for _, k := range credKeys[to] {
+		if k == "request_method" && !slices.Contains(s.Keys, "request_method") {
+			continue // only some actions log the method (repo.create, repo.destroy)
+		}
+		if !slices.Contains(out.Keys, k) {
+			out.Keys = append(out.Keys, k)
+		}
+		out.Types[k] = []string{"string", "int", "null"}
+	}
+	sort.Strings(out.Keys)
+	return out
 }
 
 func TestAgainstRealGitHubShapes(t *testing.T) {
@@ -313,8 +342,8 @@ func TestAgainstRealGitHubShapes(t *testing.T) {
 			continue
 		}
 		keys, types, objects := wireKeys(t, b)
-		class := authClass(rec, keys, types, objects, classes)
-		for _, d := range shapeDiff(keys, types, objects, classes[class]) {
+		class, shape := authClass(rec, keys, types, objects, classes)
+		for _, d := range shapeDiff(keys, types, objects, shape) {
 			got[action][class+": "+d] = true
 		}
 	}

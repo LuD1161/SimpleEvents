@@ -84,7 +84,11 @@ func TestBaselineActions(t *testing.T) {
 		action := r["action"].(string)
 		seen[action]++
 		_, hasUser := r["user"]
-		wantUser := strings.Contains(action, "member") || action == "personal_access_token.access_granted"
+		// The capture: member and token actions name the user, and so do pull requests (the author), topic changes
+		// (the actor) and GitHub's follow-up to a deleted repository (whoever deleted it).
+		wantUser := strings.Contains(action, "member") || strings.HasPrefix(action, "personal_access_token.") ||
+			strings.HasPrefix(action, "pull_request.") || strings.HasSuffix(action, "_topic") ||
+			action == "repository_vulnerability_alerts.disable"
 		if hasUser != wantUser {
 			t.Fatalf("user field must accompany member and token-grant actions only: %v", r)
 		}
@@ -96,7 +100,7 @@ func TestBaselineActions(t *testing.T) {
 		}
 	}
 	for _, a := range []string{"pull_request.create", "pull_request.merge", "pull_request.close", "pull_request_review.submit",
-		"workflows.completed_workflow_run", "repo.add_topic", "protected_branch.update", "org.invite_member", "team.add_member",
+		"workflows.completed_workflow_run", "repo.add_topic", "repo.change_merge_setting", "org.invite_member", "team.add_member",
 		"repo.create", "personal_access_token.request_created", "personal_access_token.access_granted"} {
 		if seen[a] == 0 {
 			t.Errorf("baseline never produced %s: %v", a, seen)

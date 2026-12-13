@@ -27,7 +27,7 @@ func githubEventID(rec map[string]any) (string, bool) {
 // githubEventRows documents every github.audit event. The id is action.
 var githubEventRows = []sdk.EventRow{
 	{ID: "repo.create", Doc: sdk.EventDoc{
-		When:       "Someone creates a private repository (baseline, a couple of times a month).",
+		When:       "Someone creates a private repository (baseline, a couple of times a month), in the browser or through the API (`github.baseline.credentials`). GitHub logs the new repository's `repo.change_merge_setting` entries just before it.",
 		UI:         "GitHub org page → New repository.",
 		Transitive: "The repo starts receiving the member and permission events that follow.",
 	}},
@@ -66,10 +66,70 @@ var githubEventRows = []sdk.EventRow{
 		UI:         "Repository → About (gear) → Topics.",
 		Transitive: "None.",
 	}},
-	{ID: "protected_branch.update", Doc: sdk.EventDoc{
-		When:       "The remediation tool under test, as a GitHub app, re-applies the required branch protection settings on `main` (baseline, rare; actor_is_platform).",
+	{ID: "protected_branch.update_required_approving_review_count", Doc: sdk.EventDoc{
+		When:       "The remediation tool under test, as a GitHub app, re-applies branch protection on `main` and this call changes `required_approving_review_count` (baseline, rare; actor_is_platform). GitHub logs one entry per changed setting, all at the same moment, and no `protected_branch.update`.",
 		UI:         "Repository → Settings → Branches → protection rule → Edit, or the REST API as an app.",
 		Transitive: "None; contrast `protected_branch.destroy` in `github_protected_branch_destroyed`.",
+	}},
+	{ID: "protected_branch.update_admin_enforced", Doc: sdk.EventDoc{
+		When:       "The remediation tool under test, as a GitHub app, re-applies branch protection on `main` and this call changes `admin_enforced` (baseline, rare; actor_is_platform). GitHub logs one entry per changed setting, all at the same moment, and no `protected_branch.update`.",
+		UI:         "Repository → Settings → Branches → protection rule → Edit, or the REST API as an app.",
+		Transitive: "None; contrast `protected_branch.destroy` in `github_protected_branch_destroyed`.",
+	}},
+	{ID: "protected_branch.update_pull_request_reviews_enforcement_level", Doc: sdk.EventDoc{
+		When:       "The remediation tool under test, as a GitHub app, re-applies branch protection on `main` and this call changes `pull_request_reviews_enforcement_level` (baseline, rare; actor_is_platform). GitHub logs one entry per changed setting, all at the same moment, and no `protected_branch.update`.",
+		UI:         "Repository → Settings → Branches → protection rule → Edit, or the REST API as an app.",
+		Transitive: "None; contrast `protected_branch.destroy` in `github_protected_branch_destroyed`.",
+	}},
+	{ID: "protected_branch.update_require_code_owner_review", Doc: sdk.EventDoc{
+		When:       "The remediation tool under test, as a GitHub app, re-applies branch protection on `main` and this call changes `require_code_owner_review` (baseline, rare; actor_is_platform). GitHub logs one entry per changed setting, all at the same moment, and no `protected_branch.update`.",
+		UI:         "Repository → Settings → Branches → protection rule → Edit, or the REST API as an app.",
+		Transitive: "None; contrast `protected_branch.destroy` in `github_protected_branch_destroyed`.",
+	}},
+	{ID: "protected_branch.update_allow_force_pushes_enforcement_level", Doc: sdk.EventDoc{
+		When:       "The remediation tool under test, as a GitHub app, re-applies branch protection on `main` and this call changes `allow_force_pushes_enforcement_level` (baseline, rare; actor_is_platform). GitHub logs one entry per changed setting, all at the same moment, and no `protected_branch.update`.",
+		UI:         "Repository → Settings → Branches → protection rule → Edit, or the REST API as an app.",
+		Transitive: "None; contrast `protected_branch.destroy` in `github_protected_branch_destroyed`.",
+	}},
+	{ID: "protected_branch.update_signature_requirement_enforcement_level", Doc: sdk.EventDoc{
+		When:       "The remediation tool under test, as a GitHub app, re-applies branch protection on `main` and this call changes `signature_requirement_enforcement_level` (baseline, rare; actor_is_platform). GitHub logs one entry per changed setting, all at the same moment, and no `protected_branch.update`.",
+		UI:         "Repository → Settings → Branches → protection rule → Edit, or the REST API as an app.",
+		Transitive: "None; contrast `protected_branch.destroy` in `github_protected_branch_destroyed`.",
+	}},
+	{ID: "protected_branch.update_strict_required_status_checks_policy", Doc: sdk.EventDoc{
+		When:       "The remediation tool under test, as a GitHub app, re-applies branch protection on `main` and this call changes `strict_required_status_checks_policy` (baseline, rare; actor_is_platform). GitHub logs one entry per changed setting, all at the same moment, and no `protected_branch.update`.",
+		UI:         "Repository → Settings → Branches → protection rule → Edit, or the REST API as an app.",
+		Transitive: "None; contrast `protected_branch.destroy` in `github_protected_branch_destroyed`.",
+	}},
+	{ID: "protected_branch.update_required_status_checks_enforcement_level", Doc: sdk.EventDoc{
+		When:       "The remediation tool under test, as a GitHub app, re-applies branch protection on `main` and this call changes `required_status_checks_enforcement_level` (baseline, rare; actor_is_platform). GitHub logs one entry per changed setting, all at the same moment, and no `protected_branch.update`.",
+		UI:         "Repository → Settings → Branches → protection rule → Edit, or the REST API as an app.",
+		Transitive: "None; contrast `protected_branch.destroy` in `github_protected_branch_destroyed`.",
+	}},
+	{ID: "protected_branch.update_linear_history_requirement_enforcement_level", Doc: sdk.EventDoc{
+		When:       "The remediation tool under test, as a GitHub app, re-applies branch protection on `main` and this call changes `linear_history_requirement_enforcement_level` (baseline, rare; actor_is_platform). GitHub logs one entry per changed setting, all at the same moment, and no `protected_branch.update`.",
+		UI:         "Repository → Settings → Branches → protection rule → Edit, or the REST API as an app.",
+		Transitive: "None; contrast `protected_branch.destroy` in `github_protected_branch_destroyed`.",
+	}},
+	{ID: "protected_branch.dismiss_stale_reviews", Doc: sdk.EventDoc{
+		When:       "The remediation tool's branch protection call changes whether new pushes dismiss approving reviews (`dismiss_stale_reviews_on_push`; baseline, rare; actor_is_platform).",
+		UI:         "Repository → Settings → Branches → protection rule → Dismiss stale pull request approvals.",
+		Transitive: "None.",
+	}},
+	{ID: "required_status_check.create", Doc: sdk.EventDoc{
+		When:       "The remediation tool's branch protection call adds a required status check (`context` is the check's name; baseline, rare; actor_is_platform).",
+		UI:         "Repository → Settings → Branches → protection rule → Require status checks to pass.",
+		Transitive: "Merges into the branch wait for that check.",
+	}},
+	{ID: "repo.change_merge_setting", Doc: sdk.EventDoc{
+		When:       "Logged by GitHub just before each `repo.create`, for the new repository's merge settings (`github.fan_out.repo_create_merge_settings` entries, same actor and credential).",
+		UI:         "Repository → Settings → General → Pull Requests, or implied by creating a repository.",
+		Transitive: "None.",
+	}},
+	{ID: "repository_vulnerability_alerts.disable", Doc: sdk.EventDoc{
+		When:       "Logged by GitHub itself just after each `repo.destroy` (`github.fan_out.repo_destroy_vulnerability_alerts`): no actor fields, `reason` `repo_deleted`, `user` is whoever deleted the repository.",
+		UI:         "None: a consequence of deleting the repository.",
+		Transitive: "None.",
 	}},
 	{ID: "team.remove_member", Doc: sdk.EventDoc{
 		When:       "An owner removes a member from a team (baseline, a few times a month).",
