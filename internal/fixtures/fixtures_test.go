@@ -41,7 +41,7 @@ func TestSetIsValidAndComplete(t *testing.T) {
 		have[f.Name] = true
 	}
 	for _, n := range []string{"sso_console_login", "sso_cli_write_not_managed", "gha_oidc_assume_role", "gha_oidc_followup_put_role_policy",
-		"iam_user_key_describe", "terraform_ci_role_write", "root_console_login", "sso_stop_logging", "s3_put_bucket_policy_public",
+		"iam_user_key_describe", "terraform_ci_role_write", "root_console_login", "sso_delete_trail", "s3_put_bucket_policy_public",
 		"aws_service_assume_role", "aws_account_cross_account_assume", "asg_run_instances", "clickops_console_write"} {
 		if !have[n] {
 			t.Errorf("missing fixture %s", n)

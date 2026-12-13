@@ -1064,6 +1064,165 @@
           },
           "type": "array"
         },
+        "scenarios": {
+          "additionalProperties": false,
+          "description": "Timing of the planted AWS scenarios that take it from configuration. Left out, the built-in values apply.",
+          "properties": {
+            "revoked_key_used": {
+              "additionalProperties": false,
+              "description": "revoked_key_used: a stolen key mints a backup key, is disabled, is tried again and fails, and the backup key takes over.",
+              "properties": {
+                "attempts": {
+                  "additionalProperties": false,
+                  "description": "Rejected tries with the disabled key, 1 to 20. Each leaves no record, only a NoEvent label (auth_rejected).",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "integer"
+                    },
+                    "min": {
+                      "description": "Least value, >= 1.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "backup_after_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from the stolen key's first call to the CreateAccessKey that mints the backup key.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "dead_after_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from the disable to the first rejected try, >= 60: outside the about 9 s a disable took to reach IAM in the capture, so every try is really rejected.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "disable_after_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from the backup key to the UpdateAccessKey that disables the stolen key.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "pivot_after_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from the last rejected try to the first call with the backup key.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "pivot_gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between the backup key's two calls.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "retry_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two rejected tries.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "backup_after_seconds",
+                "disable_after_seconds",
+                "dead_after_seconds",
+                "attempts",
+                "retry_seconds",
+                "pivot_after_seconds",
+                "pivot_gap_seconds"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "revoked_key_used"
+          ],
+          "type": "object"
+        },
         "schedule": {
           "additionalProperties": false,
           "description": "How planned AWS objects fit into the event count.",
@@ -2897,6 +3056,155 @@
         "ips_per_person": {
           "description": "Addresses in networks.people each person uses (home, office, phone), 1 to 16. A person uses one of them per UTC day, the same one in every source.",
           "type": "integer"
+        },
+        "lifecycle": {
+          "additionalProperties": false,
+          "description": "Credential lifecycles planned from the seed: access-key rotation of long-lived IAM users. Left out, the built-in values apply.",
+          "properties": {
+            "credentials": {
+              "additionalProperties": false,
+              "description": "Lifecycle of each kind of credential.",
+              "properties": {
+                "long_lived_key": {
+                  "additionalProperties": false,
+                  "description": "Long-lived access keys of IAM users.",
+                  "properties": {
+                    "disable_to_delete_days": {
+                      "additionalProperties": false,
+                      "description": "Days from disabling the old key to deleting it.",
+                      "properties": {
+                        "max": {
+                          "description": "Greatest value, >= min.",
+                          "type": "number"
+                        },
+                        "min": {
+                          "description": "Least value, >= 0.",
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "min",
+                        "max"
+                      ],
+                      "type": "object"
+                    },
+                    "left_active_share": {
+                      "description": "Share of rotations that leave the old key active (never disabled or deleted), in [0, 1].",
+                      "type": "number"
+                    },
+                    "leftover_cleanup_days": {
+                      "additionalProperties": false,
+                      "description": "When a rotation left its old key active, the next rotation first deletes that key: days from the rotation falling due to the deletion. The new key is created right after.",
+                      "properties": {
+                        "max": {
+                          "description": "Greatest value, >= min.",
+                          "type": "number"
+                        },
+                        "min": {
+                          "description": "Least value, >= 0.",
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "min",
+                        "max"
+                      ],
+                      "type": "object"
+                    },
+                    "overlap_hours": {
+                      "additionalProperties": false,
+                      "description": "Hours from creating the new key to moving the callers to it.",
+                      "properties": {
+                        "max": {
+                          "description": "Greatest value, >= min.",
+                          "type": "number"
+                        },
+                        "min": {
+                          "description": "Least value, >= 0.",
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "min",
+                        "max"
+                      ],
+                      "type": "object"
+                    },
+                    "rotate": {
+                      "additionalProperties": false,
+                      "description": "How often each user's key is rotated: per_day, per_week or per_month.",
+                      "properties": {
+                        "per_day": {
+                          "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                          "type": "number"
+                        },
+                        "per_month": {
+                          "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                          "type": "number"
+                        },
+                        "per_week": {
+                          "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                          "type": "number"
+                        },
+                        "per_workday": {
+                          "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                          "type": "number"
+                        }
+                      },
+                      "required": [],
+                      "type": "object"
+                    },
+                    "stale_caller_share": {
+                      "description": "Share of callers that move to the new key late and present the old key after it is disabled, in [0, 1].",
+                      "type": "number"
+                    },
+                    "stale_lag_hours": {
+                      "additionalProperties": false,
+                      "description": "Hours a stale caller keeps using the old key after the others moved.",
+                      "properties": {
+                        "max": {
+                          "description": "Greatest value, >= min.",
+                          "type": "number"
+                        },
+                        "min": {
+                          "description": "Least value, >= 0.",
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "min",
+                        "max"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "rotate",
+                    "overlap_hours",
+                    "disable_to_delete_days",
+                    "left_active_share",
+                    "stale_caller_share",
+                    "stale_lag_hours",
+                    "leftover_cleanup_days"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "long_lived_key"
+              ],
+              "type": "object"
+            },
+            "lookback_days": {
+              "description": "Days planned before the window start, > 0. Changes before the start set the starting state and emit no events.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "lookback_days",
+            "credentials"
+          ],
+          "type": "object"
         },
         "proxy_isp_days": {
           "description": "Share of person-days on the mobile carrier (networks.carrier, network_owners.carrier), from the person's home city, in [0, 1].",

@@ -19,9 +19,18 @@ The truth file is itself a valid predictions file, and scores perfect against it
 
 ## How the truth is made
 
-- **Stories declare, the engine resolves.** A change story attaches to each event it plants one `Change` per entity the event changes (`core.Ev.Changes`): the subject as the record names it, the entity's canonical key, the action, the changed paths and whether the record carries their new value, the actor as the record states it, the person the actor links to at high confidence (or none), a person the actor must never be linked to, and a lifetime token. After the engine has placed and retimed every incident, `internal/timeline` turns those into rows. Nothing else in the output changes: events and labels are byte-identical with and without `--timeline-truth`, and the same seed writes the same truth file.
+- **Stories declare, the engine resolves.** A change story attaches to each event it plants one `Change` per entity the event changes (`core.Ev.Changes`): the subject as the record names it, the entity's canonical key, the action, the changed paths and whether the record carries their new value, the actor as the record states it, the person the actor links to at high confidence (or none), a person the actor must never be linked to, and a lifetime token. After the engine has generated every incident (placed first and never moved, except incidents of scenarios still on the older `GenAt` contract, which are retimed), `internal/timeline` turns those into rows. Nothing else in the output changes: events and labels are byte-identical with and without `--timeline-truth`, and the same seed writes the same truth file.
 - **Opt-in.** The stories are scenarios named `change.*`. They are planted only when named in `--scenarios`; `--scenarios all` leaves them out. Their class is `attribution_case` and they expect no detection. Their timing is the `change_stories` section of the configuration ([config reference](config.md)).
-- **Only planted entities are in the truth.** Each story changes fresh resources (bucket names starting `example-change-`) or names the people it changes, so routine traffic never touches a truth entity's timeline. Rows a tool writes for events the truth does not cover are counted as `unscored`, not as errors.
+- **Planted entities, and long-lived credentials.** Each story changes fresh resources (bucket names starting `example-change-`) or names the people it changes, so routine traffic never touches a story entity's timeline. Rows a tool writes for events the truth does not cover are counted as `unscored`, not as errors. The one routine traffic that does write truth is the credential plan (below).
+
+## Credential lifecycles
+
+Long-lived IAM user keys follow a plan drawn from the seed before any event exists (`identities.lifecycle` in the [configuration](config.md); the design is [ADR-0002](adr/0002-credential-lifecycles-design.md)). Every AWS run writes its rows, with or without change stories:
+
+- **Rotations and cleanups.** Each planned change inside the window is a pinned record (CreateAccessKey, UpdateAccessKey with status Inactive, DeleteAccessKey) at its exact time, and a row on the IAM user (entity `aws:<user ARN>`; the key is a member, path `accessKeys/<key id>`, as AttachRolePolicy adds a policy). `cause` says why: `rotation`, or `cleanup` for a key an earlier rotation left active.
+- **State before the window.** Keys that already existed at the window start get rows with `pre_window: true` and a fixed `source_event_id` (`pre-window:<key id>:<action>`): the key's creation, and its disable if it was disabled before the window. No record carries them; they are the starting state a replay of the log builds on, and tools are not expected to output them.
+- **Changes an incident owns.** `revoked_key_used` mints a backup key and has the stolen key disabled; those rows carry the incident id as `cause`.
+- **No record, no row.** A call signed with a dead key changes nothing and CloudTrail records nothing, so it has no row: it is a NoEvent label (`auth_rejected`, [scoring](scoring.md#changes-with-no-event)).
 
 ## Row format
 

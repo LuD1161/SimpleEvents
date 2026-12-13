@@ -128,6 +128,29 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `identities.travel.stay_days.max` | number | yes | `5` | Greatest value, >= min. |
 | `identities.travel.max_speed_kmh` | number | yes | `800` | Travel speed in km/h, > 0 (an airliner cruises at about 800). A one-way trip takes min_gap_hours plus distance over this speed, during which the traveller makes no calls. |
 | `identities.travel.min_gap_hours` | number | yes | `2` | Hours a one-way trip takes besides the flight (door to door), >= 0. |
+| `identities.lifecycle` | mapping | no | none | Credential lifecycles planned from the seed: access-key rotation of long-lived IAM users. Left out, the built-in values apply. |
+| `identities.lifecycle.lookback_days` | number | yes | `400` | Days planned before the window start, > 0. Changes before the start set the starting state and emit no events. |
+| `identities.lifecycle.credentials` | mapping | yes | none | Lifecycle of each kind of credential. |
+| `identities.lifecycle.credentials.long_lived_key` | mapping | yes | none | Long-lived access keys of IAM users. |
+| `identities.lifecycle.credentials.long_lived_key.rotate` | mapping | yes | none | How often each user's key is rotated: per_day, per_week or per_month. |
+| `identities.lifecycle.credentials.long_lived_key.rotate.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `identities.lifecycle.credentials.long_lived_key.rotate.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `identities.lifecycle.credentials.long_lived_key.rotate.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `identities.lifecycle.credentials.long_lived_key.rotate.per_month` | number | no | `0.33` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `identities.lifecycle.credentials.long_lived_key.overlap_hours` | mapping | yes | none | Hours from creating the new key to moving the callers to it. |
+| `identities.lifecycle.credentials.long_lived_key.overlap_hours.min` | number | yes | `1` | Least value, >= 0. |
+| `identities.lifecycle.credentials.long_lived_key.overlap_hours.max` | number | yes | `72` | Greatest value, >= min. |
+| `identities.lifecycle.credentials.long_lived_key.disable_to_delete_days` | mapping | yes | none | Days from disabling the old key to deleting it. |
+| `identities.lifecycle.credentials.long_lived_key.disable_to_delete_days.min` | number | yes | `1` | Least value, >= 0. |
+| `identities.lifecycle.credentials.long_lived_key.disable_to_delete_days.max` | number | yes | `14` | Greatest value, >= min. |
+| `identities.lifecycle.credentials.long_lived_key.left_active_share` | number | yes | `0.10` | Share of rotations that leave the old key active (never disabled or deleted), in [0, 1]. |
+| `identities.lifecycle.credentials.long_lived_key.stale_caller_share` | number | yes | `0.05` | Share of callers that move to the new key late and present the old key after it is disabled, in [0, 1]. |
+| `identities.lifecycle.credentials.long_lived_key.stale_lag_hours` | mapping | yes | none | Hours a stale caller keeps using the old key after the others moved. |
+| `identities.lifecycle.credentials.long_lived_key.stale_lag_hours.min` | number | yes | `1` | Least value, >= 0. |
+| `identities.lifecycle.credentials.long_lived_key.stale_lag_hours.max` | number | yes | `48` | Greatest value, >= min. |
+| `identities.lifecycle.credentials.long_lived_key.leftover_cleanup_days` | mapping | yes | none | When a rotation left its old key active, the next rotation first deletes that key: days from the rotation falling due to the deletion. The new key is created right after. |
+| `identities.lifecycle.credentials.long_lived_key.leftover_cleanup_days.min` | number | yes | `0` | Least value, >= 0. |
+| `identities.lifecycle.credentials.long_lived_key.leftover_cleanup_days.max` | number | yes | `7` | Greatest value, >= min. |
 | `mix` | mapping | yes | none | The default source mix, used when --sources is not given. Weights are relative. Sources whose section is left out are dropped. |
 | `mix.aws` | number | no | `0.5` | Weight of the aws source. Left out or 0, aws is opt-in (only with --sources). |
 | `mix.gcp` | number | no | `0.25` | Weight of the gcp source. Left out or 0, gcp is opt-in. |
@@ -366,6 +389,29 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.lookalikes.log_delivery_acl.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.lookalikes.log_delivery_acl.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.lookalikes.log_delivery_acl.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.scenarios` | mapping | no | none | Timing of the planted AWS scenarios that take it from configuration. Left out, the built-in values apply. |
+| `aws.scenarios.revoked_key_used` | mapping | yes | none | revoked_key_used: a stolen key mints a backup key, is disabled, is tried again and fails, and the backup key takes over. |
+| `aws.scenarios.revoked_key_used.backup_after_seconds` | mapping | yes | none | Seconds from the stolen key's first call to the CreateAccessKey that mints the backup key. |
+| `aws.scenarios.revoked_key_used.backup_after_seconds.min` | number | yes | `30` | Least value, >= 0. |
+| `aws.scenarios.revoked_key_used.backup_after_seconds.max` | number | yes | `300` | Greatest value, >= min. |
+| `aws.scenarios.revoked_key_used.disable_after_seconds` | mapping | yes | none | Seconds from the backup key to the UpdateAccessKey that disables the stolen key. |
+| `aws.scenarios.revoked_key_used.disable_after_seconds.min` | number | yes | `120` | Least value, >= 0. |
+| `aws.scenarios.revoked_key_used.disable_after_seconds.max` | number | yes | `1800` | Greatest value, >= min. |
+| `aws.scenarios.revoked_key_used.dead_after_seconds` | mapping | yes | none | Seconds from the disable to the first rejected try, >= 60: outside the about 9 s a disable took to reach IAM in the capture, so every try is really rejected. |
+| `aws.scenarios.revoked_key_used.dead_after_seconds.min` | number | yes | `60` | Least value, >= 0. |
+| `aws.scenarios.revoked_key_used.dead_after_seconds.max` | number | yes | `300` | Greatest value, >= min. |
+| `aws.scenarios.revoked_key_used.attempts` | mapping | yes | none | Rejected tries with the disabled key, 1 to 20. Each leaves no record, only a NoEvent label (auth_rejected). |
+| `aws.scenarios.revoked_key_used.attempts.min` | integer | yes | `2` | Least value, >= 1. |
+| `aws.scenarios.revoked_key_used.attempts.max` | integer | yes | `6` | Greatest value, >= min. |
+| `aws.scenarios.revoked_key_used.retry_seconds` | mapping | yes | none | Seconds between two rejected tries. |
+| `aws.scenarios.revoked_key_used.retry_seconds.min` | number | yes | `5` | Least value, >= 0. |
+| `aws.scenarios.revoked_key_used.retry_seconds.max` | number | yes | `60` | Greatest value, >= min. |
+| `aws.scenarios.revoked_key_used.pivot_after_seconds` | mapping | yes | none | Seconds from the last rejected try to the first call with the backup key. |
+| `aws.scenarios.revoked_key_used.pivot_after_seconds.min` | number | yes | `30` | Least value, >= 0. |
+| `aws.scenarios.revoked_key_used.pivot_after_seconds.max` | number | yes | `600` | Greatest value, >= min. |
+| `aws.scenarios.revoked_key_used.pivot_gap_seconds` | mapping | yes | none | Seconds between the backup key's two calls. |
+| `aws.scenarios.revoked_key_used.pivot_gap_seconds.min` | number | yes | `5` | Least value, >= 0. |
+| `aws.scenarios.revoked_key_used.pivot_gap_seconds.max` | number | yes | `60` | Greatest value, >= min. |
 | `gcp` | mapping | no | none | GCP Cloud Audit Logs. Left out, the gcp source is unavailable. |
 | `gcp.projects` | list of mappings | yes | none | Projects. Envs prod and staging are both required. |
 | `gcp.projects[].id` | string | yes | none | Project id. |
@@ -848,6 +894,20 @@ identities:
     stay_days: {min: 2, max: 5}    # days at the destination
     max_speed_kmh: 800             # an airliner's cruise; a one-way trip takes min_gap_hours + km / max_speed_kmh
     min_gap_hours: 2               # door-to-door overhead of a one-way trip
+  # Credential lifecycles, planned from the seed before any event exists (docs/timeline-truth.md, "Credential
+  # lifecycles"). Long-lived IAM user keys are rotated: the new key is created, callers move to it, the old key is
+  # disabled, then deleted. Every record and every dead-key call follows this plan. Left out, these values apply.
+  lifecycle:
+    lookback_days: 400             # days planned before the window, so keys have a real age at its start
+    credentials:                   # lifecycle of each kind of credential
+      long_lived_key:              # access keys of long-lived IAM users
+        rotate: {per_month: 0.33}  # rotations per user per month (about every quarter; our choice)
+        overlap_hours: {min: 1, max: 72}          # new key created to callers moved to it
+        disable_to_delete_days: {min: 1, max: 14} # old key disabled to deleted
+        left_active_share: 0.10    # rotations that leave the old key active
+        stale_caller_share: 0.05   # callers that move late and present the disabled key (rejected, no record)
+        stale_lag_hours: {min: 1, max: 48}        # how late a stale caller moves
+        leftover_cleanup_days: {min: 0, max: 7}   # a due rotation to deleting the key an earlier one left active
 
 # The default source mix: what `generate` uses when --sources is not given. Weights are relative, like
 # name=weight in --sources. A source left out (or 0) is opt-in: it runs only when --sources names it.
@@ -1182,6 +1242,16 @@ aws:
     root_account_check:            # break-glass check: root signs in with MFA from the VPN egress and reads the trail status
       per_week: 1.5  # occurrences per week (our choice: root is rare, but a quiet week still shows one or two)
       gap_seconds: {min: 20, max: 180}  # between two steps
+  # Timing of planted scenarios (our choices). Left out, these values apply.
+  scenarios:
+    revoked_key_used:              # a stolen key mints a backup key, is disabled, fails, and the backup key takes over
+      backup_after_seconds: {min: 30, max: 300}    # stolen key's first call to minting the backup key
+      disable_after_seconds: {min: 120, max: 1800} # backup key to the stolen key's disable
+      dead_after_seconds: {min: 60, max: 300}      # disable to the first rejected try (>= 60: the capture saw IAM accept a key 9 s after its disable)
+      attempts: {min: 2, max: 6}   # rejected tries with the disabled key (no record, NoEvent auth_rejected)
+      retry_seconds: {min: 5, max: 60}             # between two rejected tries
+      pivot_after_seconds: {min: 30, max: 600}     # last rejected try to the backup key's first call
+      pivot_gap_seconds: {min: 5, max: 60}         # between the backup key's two calls
 
 # GCP Cloud Audit Logs. Leave the section out to make the gcp source unavailable.
 gcp:

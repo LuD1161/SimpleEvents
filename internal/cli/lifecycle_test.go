@@ -258,3 +258,36 @@ func TestLifecycleMutationOnGeneratedRun(t *testing.T) {
 		t.Fatal("no lifecycle record to corrupt")
 	}
 }
+
+// Short windows keep working: with every scenario planted, windows of 1 s, 10 s, 10 min, 1 h, 1 d and 7 d all exit
+// 0. A scenario whose minimum scale the window cannot hold (revoked_key_used) is left out with a warning; the
+// others shrink. Naming such a scenario in a window too short for it fails instead.
+func TestShortWindowsWithAllScenarios(t *testing.T) {
+	const endAt = "2026-11-01T00:00:00Z"
+	for _, w := range []struct {
+		name  string
+		start string
+	}{
+		{"1s", "2026-10-31T23:59:59Z"}, {"10s", "2026-10-31T23:59:50Z"}, {"10m", "2026-10-31T23:50:00Z"},
+		{"1h", "2026-10-31T23:00:00Z"}, {"1d", "2026-10-31T00:00:00Z"}, {"7d", "2026-10-25T00:00:00Z"},
+	} {
+		t.Run(w.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			r := runDefault(t, t.Context(), nil, "generate", "-n", "20000", "--seed", "3", "--start", w.start, "--end", endAt,
+				"--scenarios", "all", "-o", filepath.Join(dir, "e.jsonl"), "--labels", filepath.Join(dir, "l.jsonl"))
+			if r.code != 0 {
+				t.Fatalf("exit %d: %s", r.code, r.err)
+			}
+			if w.name == "10m" && !strings.Contains(r.err, "revoked_key_used-1: the window allows scale") {
+				t.Errorf("no left-out warning for revoked_key_used in a 10 min window: %s", r.err)
+			}
+		})
+	}
+	dir := t.TempDir()
+	r := runDefault(t, t.Context(), nil, "generate", "-n", "2000", "--seed", "3", "--start", "2026-10-31T23:50:00Z", "--end", endAt,
+		"--scenarios", "revoked_key_used", "-o", filepath.Join(dir, "e.jsonl"))
+	if r.code != 2 || !strings.Contains(r.err, "cannot plant revoked_key_used-1") {
+		t.Fatalf("named scenario in a short window: exit %d: %s", r.code, r.err)
+	}
+}

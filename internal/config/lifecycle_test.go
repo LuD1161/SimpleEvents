@@ -14,7 +14,7 @@ func TestLifecycleBlock(t *testing.T) {
 	if got := lc.Credentials.LongLivedKey.RotationsPerMonth(); got != 0.33 {
 		t.Errorf("rotations per month %v", got)
 	}
-	if DefaultLifecycle() != DefaultLifecycle() || DefaultLifecycle().LookbackDays != lc.LookbackDays {
+	if first, again := DefaultLifecycle(), DefaultLifecycle(); first != again || first.LookbackDays != lc.LookbackDays {
 		t.Error("DefaultLifecycle is not the parsed default block")
 	}
 	// Left out of a file, the built-in values apply.

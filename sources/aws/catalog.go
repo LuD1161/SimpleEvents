@@ -68,7 +68,7 @@ var awsEventRows = []sdk.EventRow{
 		Transitive: "The federated credentials are used by later calls.",
 	}},
 	{ID: "AwsApiCall/GetCallerIdentity", Doc: sdk.EventDoc{
-		When:       "A principal checks who it is (`aws sts get-caller-identity`), common right after assuming a role.",
+		When:       "A principal checks who it is (`aws sts get-caller-identity`), common right after assuming a role. In `revoked_key_used` the stolen key's first call, and the backup key's first call after the pivot.",
 		UI:         "None: CLI.",
 		Transitive: "None.",
 	}},
@@ -167,7 +167,7 @@ var awsEventRows = []sdk.EventRow{
 		Transitive: "The user exists but can do nothing until `CreateAccessKey`.",
 	}},
 	{ID: "AwsApiCall/CreateAccessKey", Doc: sdk.EventDoc{
-		When:       "Credentials are minted for a user, in the `iam_privilege_escalation` and `root_account_used` scenarios, and in `story_okta_admin_then_aws_admin` (the escalation's new key); in the baseline, for a newly created service user.",
+		When:       "Credentials are minted for a user, in the `iam_privilege_escalation` and `root_account_used` scenarios, and in `story_okta_admin_then_aws_admin` (the escalation's new key, which then lists roles); in `revoked_key_used`, the stolen key mints a backup key for its own user; in the baseline, for a newly created service user, and when a planned rotation creates a user's new key (cause `rotation` in the timeline truth).",
 		UI:         "IAM console → Users → Security credentials → Create access key.",
 		Transitive: "The key works immediately and is what the later S3 calls authenticate with; key inventory is the detection, not another event.",
 	}},
@@ -192,7 +192,7 @@ var awsEventRows = []sdk.EventRow{
 		Transitive: "Permissions change immediately.",
 	}},
 	{ID: "AwsApiCall/PutBucketAcl", Doc: sdk.EventDoc{
-		When:       "The `offboarded_user_active` scenario and the AWS half of `story_offboarded_still_active`: the request grants READ to the AllUsers group. Also in the baseline: Terraform in CI grants the LogDelivery group write access for server access logs (`aws.lookalikes.log_delivery_acl`).",
+		When:       "The `offboarded_user_active` scenario, the AWS half of `story_offboarded_still_active` and the backup key in `revoked_key_used`: the request grants READ to the AllUsers group. Also in the baseline: Terraform in CI grants the LogDelivery group write access for server access logs (`aws.lookalikes.log_delivery_acl`).",
 		UI:         "S3 console → Bucket → Permissions → Access control list.",
 		Transitive: "Anyone can list the bucket; anonymous reads are data events, so the ACL write is the only management trace.",
 	}},
@@ -264,7 +264,7 @@ var awsEventRows = []sdk.EventRow{
 		Transitive: "Same as StopLogging, permanent until a new trail is created.",
 	}},
 	{ID: "AwsApiCall/UpdateAccessKey", Doc: sdk.EventDoc{
-		When:       "A key is deactivated (status Inactive), for example during rotation or when its owner leaves, or reactivated (status Active).",
+		When:       "A key is deactivated (status Inactive), for example during a planned rotation (cause `rotation` in the timeline truth) or in `revoked_key_used`, where the security team disables a stolen key from the console; or reactivated (status Active).",
 		UI:         "IAM console → Users → Security credentials → Access keys → Actions → Deactivate (or Activate).",
 		Transitive: "An inactive key can no longer sign requests; calls made with it are rejected at authentication and leave no CloudTrail record (NoEvent reason `auth_rejected`). A session token it minted earlier keeps working for STS, S3 and EC2 calls.",
 	}},
