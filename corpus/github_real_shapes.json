@@ -1,0 +1,7529 @@
+{
+ "about": "Shapes of real GitHub Enterprise Cloud organization audit-log entries (REST API, include=all). Key order, JSON types, nested key sets, and values of low-cardinality fields only. No names, ids, IPs, tokens, hashes, titles or timestamps are stored.",
+ "captured": "2026-12-13",
+ "method": "Throwaway organization inside an Enterprise Cloud trial, source-IP disclosure on. Actions driven over REST (python urllib), gh CLI, curl, Octokit, PyGithub, go-github, the Terraform GitHub provider, GraphQL, and the web UI, with classic and fine-grained personal access tokens. Pulled with GET /orgs/{org}/audit-log?include=all. The enterprise audit log returned byte-identical entries for the same events.",
+ "entries": 228,
+ "user_agent_classes": {
+  "browser": 42,
+  "curl": 9,
+  "custom": 98,
+  "gh-cli": 9,
+  "go-github": 38,
+  "octokit": 9,
+  "pygithub": 9
+ },
+ "events": {
+  "deploy_key_policy.disabled": {
+   "web_ui": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "created_at",
+     "operation_type",
+     "org",
+     "org_id",
+     "request_access_security_header",
+     "request_id",
+     "user",
+     "user_agent",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ]
+    },
+    "objects": {},
+    "values": {
+     "operation_type": [
+      "modify"
+     ]
+    }
+   }
+  },
+  "oauth_application.create": {
+   "web_ui": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "oauth_application",
+     "oauth_application_id",
+     "operation_type",
+     "org",
+     "org_id",
+     "request_access_security_header",
+     "request_id",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "oauth_application": [
+      "string"
+     ],
+     "oauth_application_id": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ]
+    }
+   }
+  },
+  "org.add_member": {
+   "web_ui": {
+    "count": 5,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "operation_type",
+     "org",
+     "org_id",
+     "permission",
+     "request_access_security_header",
+     "request_id",
+     "user",
+     "user_agent",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string",
+      "null"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "permission": [
+      "string"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ],
+     "invitation_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "permission": [
+      "admin",
+      "read"
+     ]
+    },
+    "other_key_orders": [
+     [
+      "@timestamp",
+      "_document_id",
+      "action",
+      "actor",
+      "actor_id",
+      "actor_ip",
+      "actor_is_bot",
+      "business",
+      "business_id",
+      "created_at",
+      "invitation_id",
+      "operation_type",
+      "org",
+      "org_id",
+      "permission",
+      "request_access_security_header",
+      "request_id",
+      "user",
+      "user_agent",
+      "user_id"
+     ]
+    ]
+   }
+  },
+  "org.cancel_invitation": {
+   "classic_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "email",
+     "hashed_token",
+     "invitation_id",
+     "invitee_email",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "email": [
+      "string"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "invitation_id": [
+      "int"
+     ],
+     "invitee_email": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ]
+    }
+   }
+  },
+  "org.codespaces_ownership_updated": {
+   "web_ui": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_is_bot",
+     "business",
+     "business_id",
+     "created_at",
+     "operation_type",
+     "org",
+     "org_id",
+     "owner_type",
+     "request_access_security_header",
+     "request_id",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "owner_type": [
+      "string"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {},
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ]
+    }
+   }
+  },
+  "org.create": {
+   "web_ui": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "operation_type",
+     "org",
+     "org_id",
+     "request_access_security_header",
+     "request_id",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ]
+    }
+   }
+  },
+  "org.invite_member": {
+   "classic_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "email",
+     "hashed_token",
+     "invitation_id",
+     "invitee_email",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "email": [
+      "string"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "invitation_id": [
+      "int"
+     ],
+     "invitee_email": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ]
+    }
+   },
+   "web_ui": {
+    "count": 4,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "invitation_id",
+     "operation_type",
+     "org",
+     "org_id",
+     "request_access_security_header",
+     "request_id",
+     "user",
+     "user_agent",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "invitation_id": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ]
+    }
+   }
+  },
+  "org.remove_member": {
+   "classic_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user",
+     "user_agent",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "remove"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ]
+    }
+   }
+  },
+  "org.set_workflow_permission_can_approve_pr": {
+   "web_ui": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "created_at",
+     "operation_type",
+     "org",
+     "org_id",
+     "request_access_security_header",
+     "request_id",
+     "user_agent",
+     "workflow_permission_can_approve_pr_value"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "workflow_permission_can_approve_pr_value": [
+      "bool"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ]
+    }
+   }
+  },
+  "organization_default_label.create": {
+   "web_ui": {
+    "count": 10,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "created_at",
+     "operation_type",
+     "org",
+     "org_id",
+     "request_access_security_header",
+     "request_id",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ]
+    }
+   }
+  },
+  "personal_access_token.access_granted": {
+   "web_ui": {
+    "count": 6,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "operation_type",
+     "org",
+     "org_id",
+     "permissions",
+     "repository_selection",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "user",
+     "user_agent",
+     "user_id",
+     "user_programmatic_access_id",
+     "user_programmatic_access_name"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "permissions": [
+      "object"
+     ],
+     "repository_selection": [
+      "string"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ],
+     "user_programmatic_access_id": [
+      "int"
+     ],
+     "user_programmatic_access_name": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ],
+     "permissions": [
+      "actions",
+      "administration",
+      "contents",
+      "members",
+      "metadata",
+      "organization_administration",
+      "pull_requests",
+      "repository_creation"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "repository_selection": [
+      "all"
+     ]
+    }
+   }
+  },
+  "personal_access_token.access_revoked": {
+   "classic_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_is_bot",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "permissions",
+     "programmatic_access_type",
+     "repository_selection",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user",
+     "user_agent",
+     "user_id",
+     "user_programmatic_access_id",
+     "user_programmatic_access_name"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "permissions": [
+      "object"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "repository_selection": [
+      "string"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ],
+     "user_programmatic_access_id": [
+      "int"
+     ],
+     "user_programmatic_access_name": [
+      "string"
+     ]
+    },
+    "objects": {
+     "permissions": [
+      "administration",
+      "contents",
+      "metadata"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "remove"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "repository_selection": [
+      "all"
+     ]
+    }
+   },
+   "web_ui": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_is_bot",
+     "business",
+     "business_id",
+     "created_at",
+     "operation_type",
+     "org",
+     "org_id",
+     "permissions",
+     "repository_selection",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "user",
+     "user_agent",
+     "user_id",
+     "user_programmatic_access_id",
+     "user_programmatic_access_name"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "permissions": [
+      "object"
+     ],
+     "repository_selection": [
+      "string"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ],
+     "user_programmatic_access_id": [
+      "int"
+     ],
+     "user_programmatic_access_name": [
+      "string"
+     ]
+    },
+    "objects": {
+     "permissions": [
+      "contents",
+      "metadata"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "remove"
+     ],
+     "repository_selection": [
+      "all"
+     ]
+    }
+   }
+  },
+  "personal_access_token.request_created": {
+   "web_ui": {
+    "count": 6,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "operation_type",
+     "org",
+     "org_id",
+     "permissions_added",
+     "permissions_unchanged",
+     "permissions_upgraded",
+     "repository_selection",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "user",
+     "user_agent",
+     "user_id",
+     "user_programmatic_access_id",
+     "user_programmatic_access_name",
+     "user_programmatic_access_request_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "permissions_added": [
+      "object"
+     ],
+     "permissions_unchanged": [
+      "object"
+     ],
+     "permissions_upgraded": [
+      "object"
+     ],
+     "repository_selection": [
+      "string"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ],
+     "user_programmatic_access_id": [
+      "int"
+     ],
+     "user_programmatic_access_name": [
+      "string"
+     ],
+     "user_programmatic_access_request_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ],
+     "permissions_added": [
+      "administration",
+      "contents",
+      "metadata",
+      "pull_requests"
+     ],
+     "permissions_unchanged": [],
+     "permissions_upgraded": []
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "repository_selection": [
+      "none",
+      "all"
+     ]
+    }
+   }
+  },
+  "protected_branch.create": {
+   "classic_pat": {
+    "count": 3,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "admin_enforced",
+     "allow_deletions_enforcement_level",
+     "allow_force_pushes_enforcement_level",
+     "authorized_actor_names",
+     "business",
+     "business_id",
+     "create_protected",
+     "created_at",
+     "dismiss_stale_reviews_on_push",
+     "enforcement_level",
+     "hashed_token",
+     "ignore_approvals_from_contributors",
+     "linear_history_requirement_enforcement_level",
+     "lock_allows_fetch_and_merge",
+     "lock_branch_enforcement_level",
+     "merge_queue_enforcement_level",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "pull_request_reviews_enforcement_level",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "require_code_owner_review",
+     "require_last_push_approval",
+     "required_approving_review_count",
+     "required_deployments_enforcement_level",
+     "required_review_thread_resolution_enforcement_level",
+     "required_status_checks_enforcement_level",
+     "signature_requirement_enforcement_level",
+     "strict_required_status_checks_policy",
+     "token_id",
+     "token_scopes",
+     "user",
+     "user_agent",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "admin_enforced": [
+      "bool"
+     ],
+     "allow_deletions_enforcement_level": [
+      "int"
+     ],
+     "allow_force_pushes_enforcement_level": [
+      "int"
+     ],
+     "authorized_actor_names": [
+      "array"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "create_protected": [
+      "bool"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "dismiss_stale_reviews_on_push": [
+      "bool"
+     ],
+     "enforcement_level": [
+      "string"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "ignore_approvals_from_contributors": [
+      "bool"
+     ],
+     "linear_history_requirement_enforcement_level": [
+      "int"
+     ],
+     "lock_allows_fetch_and_merge": [
+      "bool"
+     ],
+     "lock_branch_enforcement_level": [
+      "int"
+     ],
+     "merge_queue_enforcement_level": [
+      "int"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "pull_request_reviews_enforcement_level": [
+      "int"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "require_code_owner_review": [
+      "bool"
+     ],
+     "require_last_push_approval": [
+      "bool"
+     ],
+     "required_approving_review_count": [
+      "int"
+     ],
+     "required_deployments_enforcement_level": [
+      "int"
+     ],
+     "required_review_thread_resolution_enforcement_level": [
+      "int"
+     ],
+     "required_status_checks_enforcement_level": [
+      "int"
+     ],
+     "signature_requirement_enforcement_level": [
+      "int"
+     ],
+     "strict_required_status_checks_policy": [
+      "bool"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "protected_branch.destroy": {
+   "classic_pat": {
+    "count": 2,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "admin_enforced",
+     "allow_deletions_enforcement_level",
+     "allow_force_pushes_enforcement_level",
+     "authorized_actor_names",
+     "business",
+     "business_id",
+     "create_protected",
+     "created_at",
+     "dismiss_stale_reviews_on_push",
+     "enforcement_level",
+     "hashed_token",
+     "ignore_approvals_from_contributors",
+     "linear_history_requirement_enforcement_level",
+     "lock_allows_fetch_and_merge",
+     "lock_branch_enforcement_level",
+     "merge_queue_enforcement_level",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "pull_request_reviews_enforcement_level",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "require_code_owner_review",
+     "require_last_push_approval",
+     "required_approving_review_count",
+     "required_deployments_enforcement_level",
+     "required_review_thread_resolution_enforcement_level",
+     "required_status_checks_enforcement_level",
+     "signature_requirement_enforcement_level",
+     "strict_required_status_checks_policy",
+     "token_id",
+     "token_scopes",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "admin_enforced": [
+      "bool"
+     ],
+     "allow_deletions_enforcement_level": [
+      "int"
+     ],
+     "allow_force_pushes_enforcement_level": [
+      "int"
+     ],
+     "authorized_actor_names": [
+      "array"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "create_protected": [
+      "bool"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "dismiss_stale_reviews_on_push": [
+      "bool"
+     ],
+     "enforcement_level": [
+      "string"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "ignore_approvals_from_contributors": [
+      "bool"
+     ],
+     "linear_history_requirement_enforcement_level": [
+      "int"
+     ],
+     "lock_allows_fetch_and_merge": [
+      "bool"
+     ],
+     "lock_branch_enforcement_level": [
+      "int"
+     ],
+     "merge_queue_enforcement_level": [
+      "int"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "pull_request_reviews_enforcement_level": [
+      "int"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "require_code_owner_review": [
+      "bool"
+     ],
+     "require_last_push_approval": [
+      "bool"
+     ],
+     "required_approving_review_count": [
+      "int"
+     ],
+     "required_deployments_enforcement_level": [
+      "int"
+     ],
+     "required_review_thread_resolution_enforcement_level": [
+      "int"
+     ],
+     "required_status_checks_enforcement_level": [
+      "int"
+     ],
+     "signature_requirement_enforcement_level": [
+      "int"
+     ],
+     "strict_required_status_checks_policy": [
+      "bool"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "remove"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   },
+   "web_ui": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "admin_enforced",
+     "allow_deletions_enforcement_level",
+     "allow_force_pushes_enforcement_level",
+     "authorized_actor_names",
+     "business",
+     "business_id",
+     "create_protected",
+     "created_at",
+     "dismiss_stale_reviews_on_push",
+     "enforcement_level",
+     "ignore_approvals_from_contributors",
+     "linear_history_requirement_enforcement_level",
+     "lock_allows_fetch_and_merge",
+     "lock_branch_enforcement_level",
+     "merge_queue_enforcement_level",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "public_repo",
+     "pull_request_reviews_enforcement_level",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "require_code_owner_review",
+     "require_last_push_approval",
+     "required_approving_review_count",
+     "required_deployments_enforcement_level",
+     "required_review_thread_resolution_enforcement_level",
+     "required_status_checks_enforcement_level",
+     "signature_requirement_enforcement_level",
+     "strict_required_status_checks_policy",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "admin_enforced": [
+      "bool"
+     ],
+     "allow_deletions_enforcement_level": [
+      "int"
+     ],
+     "allow_force_pushes_enforcement_level": [
+      "int"
+     ],
+     "authorized_actor_names": [
+      "array"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "create_protected": [
+      "bool"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "dismiss_stale_reviews_on_push": [
+      "bool"
+     ],
+     "enforcement_level": [
+      "string"
+     ],
+     "ignore_approvals_from_contributors": [
+      "bool"
+     ],
+     "linear_history_requirement_enforcement_level": [
+      "int"
+     ],
+     "lock_allows_fetch_and_merge": [
+      "bool"
+     ],
+     "lock_branch_enforcement_level": [
+      "int"
+     ],
+     "merge_queue_enforcement_level": [
+      "int"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "pull_request_reviews_enforcement_level": [
+      "int"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "require_code_owner_review": [
+      "bool"
+     ],
+     "require_last_push_approval": [
+      "bool"
+     ],
+     "required_approving_review_count": [
+      "int"
+     ],
+     "required_deployments_enforcement_level": [
+      "int"
+     ],
+     "required_review_thread_resolution_enforcement_level": [
+      "int"
+     ],
+     "required_status_checks_enforcement_level": [
+      "int"
+     ],
+     "signature_requirement_enforcement_level": [
+      "int"
+     ],
+     "strict_required_status_checks_policy": [
+      "bool"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "remove"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "protected_branch.dismiss_stale_reviews": {
+   "classic_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "dismiss_stale_reviews_on_push",
+     "hashed_token",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "dismiss_stale_reviews_on_push": [
+      "bool"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "remove"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "protected_branch.update_admin_enforced": {
+   "classic_pat": {
+    "count": 3,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "admin_enforced",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "admin_enforced": [
+      "bool"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "protected_branch.update_allow_force_pushes_enforcement_level": {
+   "classic_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "allow_force_pushes_enforcement_level",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "allow_force_pushes_enforcement_level": [
+      "int"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "protected_branch.update_linear_history_requirement_enforcement_level": {
+   "classic_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "linear_history_requirement_enforcement_level",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "linear_history_requirement_enforcement_level": [
+      "int"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "protected_branch.update_pull_request_reviews_enforcement_level": {
+   "classic_pat": {
+    "count": 3,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "pull_request_reviews_enforcement_level",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "pull_request_reviews_enforcement_level": [
+      "int"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "protected_branch.update_require_code_owner_review": {
+   "classic_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "require_code_owner_review",
+     "token_id",
+     "token_scopes",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "require_code_owner_review": [
+      "bool"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "protected_branch.update_required_approving_review_count": {
+   "classic_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "required_approving_review_count",
+     "token_id",
+     "token_scopes",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "required_approving_review_count": [
+      "int"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "protected_branch.update_required_status_checks_enforcement_level": {
+   "classic_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "required_status_checks_enforcement_level",
+     "token_id",
+     "token_scopes",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "required_status_checks_enforcement_level": [
+      "int"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "protected_branch.update_signature_requirement_enforcement_level": {
+   "classic_pat": {
+    "count": 2,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "signature_requirement_enforcement_level",
+     "token_id",
+     "token_scopes",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "signature_requirement_enforcement_level": [
+      "int"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "protected_branch.update_strict_required_status_checks_policy": {
+   "classic_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "strict_required_status_checks_policy",
+     "token_id",
+     "token_scopes",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "strict_required_status_checks_policy": [
+      "bool"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "pull_request.close": {
+   "classic_pat": {
+    "count": 2,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "pull_request_id",
+     "pull_request_title",
+     "pull_request_url",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user",
+     "user_agent",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "pull_request_id": [
+      "int"
+     ],
+     "pull_request_title": [
+      "string"
+     ],
+     "pull_request_url": [
+      "string"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "pull_request.create": {
+   "classic_pat": {
+    "count": 3,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "pull_request_id",
+     "pull_request_title",
+     "pull_request_url",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user",
+     "user_agent",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "pull_request_id": [
+      "int"
+     ],
+     "pull_request_title": [
+      "string"
+     ],
+     "pull_request_url": [
+      "string"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "pull_request.merge": {
+   "classic_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "pull_request_id",
+     "pull_request_title",
+     "pull_request_url",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user",
+     "user_agent",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "pull_request_id": [
+      "int"
+     ],
+     "pull_request_title": [
+      "string"
+     ],
+     "pull_request_url": [
+      "string"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "pull_request_review.submit": {
+   "fine_grained_pat": {
+    "count": 2,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "pull_request_id",
+     "pull_request_title",
+     "pull_request_url",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "review_id",
+     "token_id",
+     "user_agent",
+     "user_programmatic_access_name"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "pull_request_id": [
+      "int"
+     ],
+     "pull_request_title": [
+      "string"
+     ],
+     "pull_request_url": [
+      "string"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "review_id": [
+      "int"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_programmatic_access_name": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Fine-grained personal access token"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "repo.add_member": {
+   "classic_pat": {
+    "count": 4,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "permission",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user",
+     "user_agent",
+     "user_id",
+     "visibility"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "permission": [
+      "string"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ],
+     "visibility": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "permission": [
+      "write",
+      "admin"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ],
+     "visibility": [
+      "private"
+     ]
+    }
+   }
+  },
+  "repo.add_topic": {
+   "classic_pat": {
+    "count": 18,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "topic",
+     "user",
+     "user_agent",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "topic": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   },
+   "fine_grained_pat": {
+    "count": 2,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "topic",
+     "user",
+     "user_agent",
+     "user_id",
+     "user_programmatic_access_name"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "topic": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ],
+     "user_programmatic_access_name": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "programmatic_access_type": [
+      "Fine-grained personal access token"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "repo.change_merge_setting": {
+   "classic_pat": {
+    "count": 44,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user_agent",
+     "visibility"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "visibility": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ],
+     "visibility": [
+      "private"
+     ]
+    }
+   },
+   "fine_grained_pat": {
+    "count": 2,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "user_agent",
+     "user_programmatic_access_name",
+     "visibility"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_programmatic_access_name": [
+      "string"
+     ],
+     "visibility": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Fine-grained personal access token"
+     ],
+     "public_repo": [
+      false
+     ],
+     "visibility": [
+      "private"
+     ]
+    }
+   },
+   "web_ui": {
+    "count": 2,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "operation_type",
+     "org",
+     "org_id",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "user_agent",
+     "visibility"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "visibility": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "public_repo": [
+      false
+     ],
+     "visibility": [
+      "internal"
+     ]
+    }
+   }
+  },
+  "repo.create": {
+   "classic_pat": {
+    "count": 17,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_category",
+     "request_id",
+     "request_method",
+     "token_id",
+     "token_scopes",
+     "user_agent",
+     "visibility"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_category": [
+      "string"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "request_method": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "visibility": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ],
+     "request_category": [
+      "api"
+     ],
+     "request_method": [
+      "post"
+     ],
+     "visibility": [
+      "private"
+     ]
+    }
+   },
+   "fine_grained_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_category",
+     "request_id",
+     "request_method",
+     "token_id",
+     "user_agent",
+     "user_programmatic_access_name",
+     "visibility"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_category": [
+      "string"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "request_method": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_programmatic_access_name": [
+      "string"
+     ],
+     "visibility": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "programmatic_access_type": [
+      "Fine-grained personal access token"
+     ],
+     "public_repo": [
+      false
+     ],
+     "request_category": [
+      "api"
+     ],
+     "request_method": [
+      "post"
+     ],
+     "visibility": [
+      "private"
+     ]
+    }
+   },
+   "web_ui": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "operation_type",
+     "org",
+     "org_id",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_category",
+     "request_id",
+     "user_agent",
+     "visibility"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_category": [
+      "string"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "visibility": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "public_repo": [
+      false
+     ],
+     "request_category": [
+      "other"
+     ],
+     "visibility": [
+      "internal"
+     ]
+    }
+   }
+  },
+  "repo.destroy": {
+   "classic_pat": {
+    "count": 9,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_category",
+     "request_id",
+     "request_method",
+     "token_id",
+     "token_scopes",
+     "user_agent",
+     "visibility"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_category": [
+      "string"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "request_method": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "visibility": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "remove"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ],
+     "request_category": [
+      "api"
+     ],
+     "request_method": [
+      "delete"
+     ],
+     "visibility": [
+      "private"
+     ]
+    }
+   },
+   "fine_grained_pat": {
+    "count": 2,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_category",
+     "request_id",
+     "request_method",
+     "token_id",
+     "user_agent",
+     "user_programmatic_access_name",
+     "visibility"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_category": [
+      "string"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "request_method": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_programmatic_access_name": [
+      "string"
+     ],
+     "visibility": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "remove"
+     ],
+     "programmatic_access_type": [
+      "Fine-grained personal access token"
+     ],
+     "public_repo": [
+      false
+     ],
+     "request_category": [
+      "api"
+     ],
+     "request_method": [
+      "delete"
+     ],
+     "visibility": [
+      "private"
+     ]
+    }
+   },
+   "web_ui": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "operation_type",
+     "org",
+     "org_id",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_category",
+     "request_id",
+     "user_agent",
+     "visibility"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_category": [
+      "string"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "visibility": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "remove"
+     ],
+     "public_repo": [
+      false
+     ],
+     "request_category": [
+      "other"
+     ],
+     "visibility": [
+      "internal"
+     ]
+    }
+   }
+  },
+  "repo.remove_member": {
+   "classic_pat": {
+    "count": 2,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user",
+     "user_agent",
+     "user_id",
+     "visibility"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ],
+     "visibility": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "remove"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ],
+     "visibility": [
+      "private"
+     ]
+    }
+   }
+  },
+  "repo.remove_topic": {
+   "classic_pat": {
+    "count": 8,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "topic",
+     "user",
+     "user_agent",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "topic": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "remove"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   },
+   "fine_grained_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "topic",
+     "user",
+     "user_agent",
+     "user_id",
+     "user_programmatic_access_name"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "topic": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ],
+     "user_programmatic_access_name": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "remove"
+     ],
+     "programmatic_access_type": [
+      "Fine-grained personal access token"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "repository_projects_change.disable": {
+   "classic_pat": {
+    "count": 2,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user",
+     "user_agent",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "repository_vulnerability_alerts.disable": {
+   "system": {
+    "count": 12,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "business",
+     "business_id",
+     "created_at",
+     "operation_type",
+     "org",
+     "org_id",
+     "public_repo",
+     "reason",
+     "repo",
+     "repo_id",
+     "topic",
+     "user",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "reason": [
+      "string"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "topic": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ]
+    },
+    "objects": {},
+    "values": {
+     "operation_type": [
+      "modify"
+     ],
+     "public_repo": [
+      false
+     ],
+     "topic": [
+      "github.repositories.v1.Deleted"
+     ]
+    }
+   }
+  },
+  "required_status_check.create": {
+   "classic_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "context",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "token_id",
+     "token_scopes",
+     "user_agent"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "context": [
+      "string"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "team.add_member": {
+   "classic_pat": {
+    "count": 13,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "request_access_security_header",
+     "request_id",
+     "team",
+     "team_type",
+     "token_id",
+     "token_scopes",
+     "user",
+     "user_agent",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "team": [
+      "string"
+     ],
+     "team_type": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ]
+    }
+   },
+   "fine_grained_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "request_access_security_header",
+     "request_id",
+     "team",
+     "team_type",
+     "token_id",
+     "user",
+     "user_agent",
+     "user_id",
+     "user_programmatic_access_name"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "team": [
+      "string"
+     ],
+     "team_type": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ],
+     "user_programmatic_access_name": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "programmatic_access_type": [
+      "Fine-grained personal access token"
+     ]
+    }
+   }
+  },
+  "team.create": {
+   "classic_pat": {
+    "count": 3,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "request_access_security_header",
+     "request_id",
+     "team",
+     "team_type",
+     "token_id",
+     "token_scopes",
+     "user",
+     "user_agent",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "team": [
+      "string"
+     ],
+     "team_type": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ]
+    }
+   }
+  },
+  "team.remove_member": {
+   "classic_pat": {
+    "count": 8,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "request_access_security_header",
+     "request_id",
+     "team",
+     "team_type",
+     "token_id",
+     "token_scopes",
+     "user",
+     "user_agent",
+     "user_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "team": [
+      "string"
+     ],
+     "team_type": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "token_scopes": [
+      "string"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "remove"
+     ],
+     "programmatic_access_type": [
+      "Personal access token (classic)"
+     ]
+    }
+   },
+   "fine_grained_pat": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "hashed_token",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "request_access_security_header",
+     "request_id",
+     "team",
+     "team_type",
+     "token_id",
+     "user",
+     "user_agent",
+     "user_id",
+     "user_programmatic_access_name"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "team": [
+      "string"
+     ],
+     "team_type": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "user": [
+      "string"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "user_id": [
+      "int"
+     ],
+     "user_programmatic_access_name": [
+      "string"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "operation_type": [
+      "remove"
+     ],
+     "programmatic_access_type": [
+      "Fine-grained personal access token"
+     ]
+    }
+   }
+  },
+  "workflows.completed_workflow_run": {
+   "system": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_is_bot",
+     "business",
+     "business_id",
+     "completed_at",
+     "conclusion",
+     "created_at",
+     "event",
+     "head_branch",
+     "head_sha",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "run_attempt",
+     "run_number",
+     "started_at",
+     "topic",
+     "trigger_id",
+     "workflow_id",
+     "workflow_run_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "completed_at": [
+      "string"
+     ],
+     "conclusion": [
+      "string"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "event": [
+      "string"
+     ],
+     "head_branch": [
+      "string"
+     ],
+     "head_sha": [
+      "string"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "run_attempt": [
+      "int"
+     ],
+     "run_number": [
+      "int"
+     ],
+     "started_at": [
+      "string"
+     ],
+     "topic": [
+      "string"
+     ],
+     "trigger_id": [
+      "int"
+     ],
+     "workflow_id": [
+      "int"
+     ],
+     "workflow_run_id": [
+      "int"
+     ]
+    },
+    "objects": {},
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "conclusion": [
+      "success"
+     ],
+     "event": [
+      "push"
+     ],
+     "operation_type": [
+      "modify"
+     ],
+     "public_repo": [
+      false
+     ],
+     "topic": [
+      "cp1-iad.ingest.github.actions.v0.WorkflowUpdate"
+     ]
+    }
+   }
+  },
+  "workflows.created_workflow_run": {
+   "other:GitHub App server-to-server token": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "actor",
+     "actor_id",
+     "actor_ip",
+     "actor_is_bot",
+     "actor_location",
+     "business",
+     "business_id",
+     "created_at",
+     "event",
+     "hashed_token",
+     "head_branch",
+     "head_sha",
+     "name",
+     "operation_type",
+     "org",
+     "org_id",
+     "programmatic_access_type",
+     "public_repo",
+     "repo",
+     "repo_id",
+     "request_access_security_header",
+     "request_id",
+     "run_number",
+     "started_at",
+     "token_id",
+     "trigger_id",
+     "user_agent",
+     "workflow_id",
+     "workflow_run_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "actor": [
+      "string"
+     ],
+     "actor_id": [
+      "int"
+     ],
+     "actor_ip": [
+      "string"
+     ],
+     "actor_is_bot": [
+      "bool"
+     ],
+     "actor_location": [
+      "object"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "event": [
+      "string"
+     ],
+     "hashed_token": [
+      "string"
+     ],
+     "head_branch": [
+      "string"
+     ],
+     "head_sha": [
+      "string"
+     ],
+     "name": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "programmatic_access_type": [
+      "string"
+     ],
+     "public_repo": [
+      "bool"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "request_access_security_header": [
+      "null"
+     ],
+     "request_id": [
+      "string"
+     ],
+     "run_number": [
+      "int"
+     ],
+     "started_at": [
+      "string"
+     ],
+     "token_id": [
+      "int"
+     ],
+     "trigger_id": [
+      "int"
+     ],
+     "user_agent": [
+      "string"
+     ],
+     "workflow_id": [
+      "int"
+     ],
+     "workflow_run_id": [
+      "int"
+     ]
+    },
+    "objects": {
+     "actor_location": [
+      "country_code"
+     ]
+    },
+    "values": {
+     "actor_is_bot": [
+      false
+     ],
+     "event": [
+      "push"
+     ],
+     "operation_type": [
+      "create"
+     ],
+     "programmatic_access_type": [
+      "GitHub App server-to-server token"
+     ],
+     "public_repo": [
+      false
+     ]
+    }
+   }
+  },
+  "workflows.prepared_workflow_job": {
+   "system": {
+    "count": 1,
+    "keys": [
+     "@timestamp",
+     "_document_id",
+     "action",
+     "business",
+     "business_id",
+     "created_at",
+     "environment_name",
+     "is_hosted_runner",
+     "job_name",
+     "job_workflow_ref",
+     "operation_type",
+     "org",
+     "org_id",
+     "repo",
+     "repo_id",
+     "runner_group_id",
+     "runner_group_name",
+     "runner_id",
+     "runner_labels",
+     "runner_name",
+     "runner_owner_type",
+     "secrets_passed",
+     "workflow_run_id"
+    ],
+    "types": {
+     "@timestamp": [
+      "int"
+     ],
+     "_document_id": [
+      "string"
+     ],
+     "action": [
+      "string"
+     ],
+     "business": [
+      "string"
+     ],
+     "business_id": [
+      "int"
+     ],
+     "created_at": [
+      "int"
+     ],
+     "environment_name": [
+      "string"
+     ],
+     "is_hosted_runner": [
+      "bool"
+     ],
+     "job_name": [
+      "string"
+     ],
+     "job_workflow_ref": [
+      "string"
+     ],
+     "operation_type": [
+      "string"
+     ],
+     "org": [
+      "string"
+     ],
+     "org_id": [
+      "int"
+     ],
+     "repo": [
+      "string"
+     ],
+     "repo_id": [
+      "int"
+     ],
+     "runner_group_id": [
+      "int"
+     ],
+     "runner_group_name": [
+      "string"
+     ],
+     "runner_id": [
+      "int"
+     ],
+     "runner_labels": [
+      "array"
+     ],
+     "runner_name": [
+      "string"
+     ],
+     "runner_owner_type": [
+      "string"
+     ],
+     "secrets_passed": [
+      "null"
+     ],
+     "workflow_run_id": [
+      "int"
+     ]
+    },
+    "objects": {},
+    "values": {
+     "operation_type": [
+      "modify"
+     ]
+    }
+   }
+  }
+ }
+}
