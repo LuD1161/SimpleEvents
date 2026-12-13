@@ -433,3 +433,16 @@ func WithLifecycle(base []byte, enabled bool) ([]byte, error) {
 	i += len("\nidentities:\n")
 	return append(append(append([]byte(nil), base[:i]...), block...), base[i:]...), nil
 }
+
+// DefaultLifecycle returns the default identities.lifecycle block (lifecycle.yaml) with enabled set as given.
+func DefaultLifecycle(enabled bool) *Lifecycle {
+	b, err := WithLifecycle(defaultYAML, enabled)
+	if err != nil {
+		panic(err) // the embedded files are tested; failing here is a build defect
+	}
+	c, err := Parse("lifecycle.yaml (built-in)", b, Options{})
+	if err != nil {
+		panic(err)
+	}
+	return c.Identities.Lifecycle
+}

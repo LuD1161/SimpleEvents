@@ -105,7 +105,7 @@ func Rows(evs []*core.Ev) []core.TimelineRow {
 		r := core.TimelineRow{Source: s.e.Source, SourceEventID: *s.e.Label.EventID, Subject: s.ch.Subject, EntityKey: s.ch.Entity,
 			OccurredAt: OccurredAt(s.e), Action: s.ch.Action, SourceAction: s.ch.SourceAction,
 			Actor:    core.TimelineActor{RawIdentity: s.ch.ActorRaw, EntityKey: link, MustNotLink: s.ch.ActorNot},
-			Scenario: s.e.Label.Scenario, Incident: inc, TruthFormat: core.TruthFormat}
+			Scenario: s.e.Label.Scenario, Incident: inc, Cause: s.ch.Cause, TruthFormat: core.TruthFormat}
 		switch s.ch.Lifetime {
 		case "":
 		case core.LifetimePreWindow:

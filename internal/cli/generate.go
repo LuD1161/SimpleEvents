@@ -643,7 +643,8 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	var truthRows []core.TimelineRow
 	if o.timelineTruth != "" {
 		plan.Timeline = &truthRows
-		if !slices.ContainsFunc(plan.Scenarios, func(n string) bool { return strings.HasPrefix(n, "change.") }) {
+		lc := c.World.Identities.Lifecycle
+		if !slices.ContainsFunc(plan.Scenarios, func(n string) bool { return strings.HasPrefix(n, "change.") }) && (lc == nil || !lc.Enabled) {
 			lg.Warn("--timeline-truth: no change story (scenario named change.*) is planted, so the file will be empty; name them in --scenarios (see `simple-events scenarios`)")
 		}
 	}
@@ -677,6 +678,10 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	if o.telemetry != "" {
 		doc := cnt.Build(telemetry.NewInputs(o.seed, args), status, wall, cpu, sink.Bytes(), labelBytes(labels))
 		doc.Planned = planned
+		if ls, ok := engine.StatsOf(c); ok {
+			doc.Lifecycle = &telemetry.LifecycleDoc{Principals: ls.Principals, Segments: ls.Segments, Transitions: ls.Transitions,
+				TableBytes: ls.TableBytes, BuildSeconds: ls.BuildTime.Seconds(), PinnedRecords: ls.Pinned, DeadUses: ls.DeadUses}
+		}
 		if hs, ok := sink.(*sinks.HTTP); ok {
 			doc.HTTP = httpTelemetry(hs, o.httpFormat)
 		}

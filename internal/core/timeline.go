@@ -65,6 +65,9 @@ type Change struct {
 	Lifetime string
 	// Flags are row flags the story asserts (FlagRecycledIdentity). FlagOrderAmbiguous is derived, never set here.
 	Flags []string
+	// Cause says why a planned credential change happened (rotation; later offboarding, cleanup or an incident
+	// id). "" on every change story row.
+	Cause string
 }
 
 // PersonKey is the canonical key of a person in timeline truth: person:<uuid>, the uuid derived from seed so the
@@ -110,6 +113,8 @@ type TimelineRow struct {
 	Flags         []string          `json:"flags,omitempty" desc:"Facts the tool must state about the row. order_ambiguous: rows of one entity and source share occurred_at (whoever made them), so their order is unknown. recycled_identity: a create of a subject (login or email) that an earlier, different person held, with the earlier holder's deletion outside the source's retention; the create starts a new person."`
 	Scenario      string            `json:"scenario,omitempty" desc:"Truth only: the change story that planted the row."`
 	Incident      string            `json:"incident,omitempty" desc:"Truth only: the incident of the story."`
+	Cause         string            `json:"cause,omitempty" desc:"Truth only: why a planned credential change happened, for example rotation. Absent on change story rows."`
+	PreWindow     bool              `json:"pre_window,omitempty" desc:"Truth only: the row states a fact that held before the window (a key created before it). No event in the output carries it: source_event_id is fixed (pre-window:<key>:<action>), and tools are not expected to write such rows."`
 	TruthFormat   string            `json:"truth_format,omitempty" desc:"Truth only: the truth rules the row follows. timeline-truth/2 on every row SimpleEvents writes now; absent means format 1 (v0.2.0 and before: pre-window incarnations, links from role and session names, a known before on same-second ties)."`
 }
 

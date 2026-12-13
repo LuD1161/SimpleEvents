@@ -16,6 +16,7 @@ import (
 
 	"github.com/LuD1161/SimpleEvents/internal/config"
 	"github.com/LuD1161/SimpleEvents/internal/core"
+	"github.com/LuD1161/SimpleEvents/internal/lifecycle"
 	"github.com/LuD1161/SimpleEvents/internal/world"
 )
 
@@ -35,6 +36,35 @@ type (
 	Change      = core.Change
 	ChangePath  = core.ChangePath
 )
+
+// Credential lifecycles (experimental): the run's frozen plan and what a source reads from it.
+type (
+	LifecyclePlan       = core.Lifecycle
+	LifecycleSource     = core.LifecycleSource
+	PrincipalSpec       = core.PrincipalSpec
+	TimelineRow         = core.TimelineRow
+	TimelineChanged     = core.TimelineChanged
+	TimelineActor       = core.TimelineActor
+	LifecycleTransition = lifecycle.Transition
+	CredID              = lifecycle.CredID
+	PrincipalID         = lifecycle.PrincipalID
+	CredState           = lifecycle.State
+)
+
+// Credential states and transition steps of the lifecycle plan.
+const (
+	CredAbsent   = lifecycle.Absent
+	CredActive   = lifecycle.Active
+	CredDisabled = lifecycle.Disabled
+	CredDeleted  = lifecycle.Deleted
+	NoCred       = lifecycle.NoCred
+	OpCreate     = lifecycle.OpCreate
+	OpDisable    = lifecycle.OpDisable
+	OpDelete     = lifecycle.OpDelete
+)
+
+// TruthFormat is the truth_format of every timeline truth row SimpleEvents writes.
+const TruthFormat = core.TruthFormat
 
 // The world a source generates against.
 type (

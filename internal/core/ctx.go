@@ -27,6 +27,8 @@ type Ctx struct {
 	// Start and End are the run's window in epoch seconds, set by the engine before generating (both 0 when
 	// unknown). Clock-driven planners use them to count what was planned inside the window.
 	Start, End float64
+	// Lifecycle is the run's frozen credential plan, nil when identities.lifecycle is off (see Lifecycle).
+	Lifecycle *Lifecycle
 
 	trips map[int64][]trip // business trips per week, planned from the seed alone (see where.go)
 }

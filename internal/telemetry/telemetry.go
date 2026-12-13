@@ -222,6 +222,21 @@ type Document struct {
 	// Planned is, per source, what the clock-driven planner planned inside the window, started, finished and
 	// dropped, per planned object (cadence.Stats). Counted once per sequence step, read once at the end.
 	Planned []cadence.Stats `json:"planned"`
+	// Lifecycle describes the run's credential plan; absent when identities.lifecycle is off. Read once at the end.
+	Lifecycle *LifecycleDoc `json:"lifecycle,omitempty"`
+}
+
+// LifecycleDoc is what the run's credential plan held and what it caused. The plan's sizes and build time are
+// measured once when it is frozen; the two counts are plain integers the run increments off the per-event path
+// (once per pinned record placed, once per dead-key call) and copies here at the end.
+type LifecycleDoc struct {
+	Principals    int     `json:"principals"`     // principals planned
+	Segments      int     `json:"segments"`       // key rows in the plan's tables
+	Transitions   int     `json:"transitions"`    // planned changes inside the window
+	TableBytes    int     `json:"table_bytes"`    // bytes of the hot-path tables and interned ids
+	BuildSeconds  float64 `json:"build_seconds"`  // time to build and freeze the plan
+	PinnedRecords int64   `json:"pinned_records"` // lifecycle records placed inside the window (they count toward -n)
+	DeadUses      int64   `json:"dead_uses"`      // calls signed with a key no longer active: NoEvent auth_rejected, no record
 }
 
 // HTTPDoc is what the HTTP output sent and how it was limited. The counters are kept per request by the sink,

@@ -298,12 +298,20 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 			}
 		}
 	}
-	if len(injected) > p.Count {
-		return nil, &CountTooSmallError{Count: p.Count, ScenarioEvents: len(injected), PerScenario: p.PerScenario, Scenarios: len(p.Scenarios)}
+	// Lifecycle records are pinned at their planned times, never moved, and count toward -n like incidents.
+	pinned, preWindow := planLifecycle(c, srcs, p)
+	if len(injected)+len(pinned) > p.Count {
+		return nil, &CountTooSmallError{Count: p.Count, ScenarioEvents: len(injected) + len(pinned), PerScenario: p.PerScenario, Scenarios: len(p.Scenarios)}
 	}
 	if p.Timeline != nil {
-		*p.Timeline = timeline.Rows(injected)
+		if pinned == nil {
+			*p.Timeline = timeline.Rows(injected)
+		} else {
+			rows := timeline.Rows(append(append([]*core.Ev(nil), injected...), pinned...))
+			*p.Timeline = append(append(make([]core.TimelineRow, 0, len(preWindow)+len(rows)), preWindow...), rows...)
+		}
 	}
+	injected = append(injected, pinned...)
 	for _, e := range injected {
 		push(e)
 	}
@@ -332,6 +340,15 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 				k = len(srcs) - 1
 			}
 			e := srcs[k].Baseline(c, t)
+			// A call the source could not log (a dead credential) is a label only: it is delivered as it is, and
+			// the slot is drawn again so the event count stays exact.
+			for e.NoEvent {
+				ne := e
+				if !yield(t, &ne) {
+					return
+				}
+				e = srcs[k].Baseline(c, t)
+			}
 			push(&e)
 		}
 		for h.Len() > 0 {
