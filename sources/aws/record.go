@@ -94,6 +94,7 @@ func record(c *sdk.Ctx, ts float64, a *Actor, k *Call) map[string]any {
 		rec["tlsDetails"] = map[string]any{"tlsVersion": "TLSv1.3", "cipherSuite": "TLS_AES_128_GCM_SHA256",
 			"clientProvidedHostHeader": apiHost(k.Source, k.Region)}
 	}
+	addShape(c, ts, a, k, rec)
 	return rec
 }
 
