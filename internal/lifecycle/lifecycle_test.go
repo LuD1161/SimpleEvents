@@ -173,7 +173,7 @@ func checkPlan(t *testing.T, v *lifecycle.View, pol lifecycle.Policy) {
 		var times []int64
 		for c := first; c < first+lifecycle.CredID(n); c++ {
 			cr, di, de := v.Times(c)
-			if !(cr <= di && di <= de) {
+			if cr > di || di > de {
 				t.Fatalf("principal %d key %d: created %d disabled %d deleted %d", p, c, cr, di, de)
 			}
 			if di == math.MaxInt64 && de != math.MaxInt64 {
