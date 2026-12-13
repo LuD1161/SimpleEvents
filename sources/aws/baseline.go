@@ -342,7 +342,15 @@ func baselineRead(c *sdk.Ctx, ts float64, account string) sdk.Ev {
 	var actor *Actor
 	notGranted := false
 	rd := b.Readers
-	switch sdk.Choose(c, rd.Services, rd.People, rd.CI, rd.IAMUsers) {
+	switch sdk.Choose(c, rd.Services, rd.People, rd.CI, rd.IAMUsers, rd.ServiceCalls, rd.OnBehalf, rd.CrossAccount, rd.ServiceEvents) {
+	case 4:
+		return serviceCall(c, ts, account)
+	case 5:
+		return onBehalfDecrypt(c, ts, account)
+	case 6:
+		return crossAccountAssume(c, ts)
+	case 7:
+		return ec2ServiceEvent(c, ts, account)
 	case 0:
 		actor = serviceActor(c, ts, account)
 	case 1:

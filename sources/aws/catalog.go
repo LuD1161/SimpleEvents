@@ -42,6 +42,16 @@ var awsEventRows = []sdk.EventRow{
 		UI:         "The IdP's AWS app tile (SAML 2.0 federation against an IAM identity provider).",
 		Transitive: "In a real console flow the IdP redirect lands on a `ConsoleLogin` for the federated identity. Our generator emits the prod change instead, so no `ConsoleLogin` follows this event in our stream.",
 	}},
+	{ID: "AwsServiceEvent/AutomatedDefaultVpcCreation", Doc: sdk.EventDoc{
+		When:       "EC2 creates the default VPC of a Region the account just enabled (baseline). userIdentity has accountId and invokedBy and no type.",
+		UI:         "None: AWS does it.",
+		Transitive: "None.",
+	}},
+	{ID: "AwsServiceEvent/SharedSnapshotVolumeCreated", Doc: sdk.EventDoc{
+		When:       "EC2 records that a volume was created from a snapshot this account shared (baseline). No requestID; userIdentity has no type.",
+		UI:         "None: AWS records it.",
+		Transitive: "None.",
+	}},
 	{ID: "AwsApiCall/AssumeRole", Doc: sdk.EventDoc{
 		When:       "A principal takes a role via CLI/SDK (`aws sts assume-role`): CI runners, automation, admins; in `break_glass_used`, a person taking the break-glass role.",
 		UI:         "None: API/CLI.",

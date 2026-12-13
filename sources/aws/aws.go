@@ -96,6 +96,9 @@ func lookupItem(r map[string]any) map[string]any {
 	if user == "" {
 		user = str(ident, "invokedBy")
 	}
+	if user == "" { // another account (type AWSAccount): its principal id is all the record names
+		user = str(ident, "principalId")
+	}
 	res := []any{}
 	rs, _ := r["resources"].([]any)
 	for _, x := range rs {

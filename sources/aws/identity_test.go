@@ -27,7 +27,8 @@ func TestBaselineIdentitiesAreStable(t *testing.T) {
 				scenKeys[str0(id, "accessKeyId")] = true
 			}
 		}
-		if base && e.Label.Attribution.Kind == "person" && e.Label.Attribution.Confidence == "high" {
+		if base && e.Label.Attribution.Kind == "person" && e.Label.Attribution.Confidence == "high" && str0(id, "invokedBy") == "" {
+			// a call a service made for the person (invokedBy) comes from the service, not one of the person's addresses
 			p := e.Label.Attribution.Value
 			if ipsByPerson[p] == nil {
 				ipsByPerson[p] = map[string]bool{}

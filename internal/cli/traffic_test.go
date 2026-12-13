@@ -128,6 +128,9 @@ func addressOf(source string, r map[string]any) string {
 	var v any
 	switch source {
 	case "aws.cloudtrail":
+		if get(r["userIdentity"], "invokedBy") != nil { // a service called for the person: its address is the service's
+			return ""
+		}
 		v = r["sourceIPAddress"]
 	case "okta.system_log":
 		v = get(r["client"], "ipAddress")

@@ -113,7 +113,9 @@ func TestNoIdenticalWriteRepeats(t *testing.T) {
 		case "gcp.audit":
 			p := gcpPayload(t, r)
 			// The response counts: a create that returns a new key (CreateServiceAccountKey) is a new state.
-			target, fp = p["resourceName"].(string), fmt.Sprint(p["methodName"], canon(p["request"]), canon(p["response"]))
+			// serviceData carries the change of a storage.setIamPermissions (its policy delta), whose request and
+			// response are empty, so it is part of the state.
+			target, fp = p["resourceName"].(string), fmt.Sprint(p["methodName"], canon(p["request"]), canon(p["response"]), canon(p["serviceData"]))
 		default:
 			continue
 		}

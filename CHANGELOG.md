@@ -7,6 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 ### Changed
 
 - AWS records carry eventVersion 1.11, the current version in AWS's CloudTrail record contents documentation (was 1.10).
+- AWS services appear where real trails show them: `AWSService` only on its own calls (AssumeRole of a workload role, CloudTrail's GetBucketAcl, Lambda's GenerateDataKey), customer identities with `invokedBy` (Lambda decrypting for a reader), `AWSAccount` cross-account AssumeRole and typeless EC2 service events, all weighted by new `aws.baseline.readers` and `aws.baseline.service_calls` keys; CloudFormation and Config no longer make customer reads. Adds a NoSuchEntity error for `iam:GetRole`. Fixture `aws_service_describe_noise` is replaced by `aws_service_assume_role` and `aws_account_cross_account_assume`.
 
 ## v0.2.0 - 2026-12-12
 

@@ -214,21 +214,31 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.baseline.events.reads` | number | yes | `0.98` | Read-only API calls (real CloudTrail is read-heavy). |
 | `aws.baseline.events.console_logins` | number | yes | `0.02` | Console sign-ins through IAM Identity Center. |
 | `aws.baseline.readers` | mapping | yes | none | Who makes a read. Shares that must sum to 1. |
-| `aws.baseline.readers.services` | number | yes | `0.40` | AWS services and workloads acting for the account (see services). |
+| `aws.baseline.readers.services` | number | yes | `0.328` | AWS services and workloads acting for the account (see services). |
 | `aws.baseline.readers.people` | number | yes | `0.35` | People through IAM Identity Center. |
 | `aws.baseline.readers.ci` | number | yes | `0.17` | CI sessions (Terraform refreshing state); see ci_reads_only_in_deploys. |
 | `aws.baseline.readers.iam_users` | number | yes | `0.08` | The long-lived IAM user owned by an active person (a script with an access key). |
+| `aws.baseline.readers.service_calls` | number | yes | `0.04` | An AWS service principal calling in its own name (userIdentity type AWSService); which call is service_calls. |
+| `aws.baseline.readers.on_behalf` | number | yes | `0.02` | Lambda calling kms:Decrypt for a person or script reading a function: the caller's identity plus invokedBy, the service as address and user agent, no tlsDetails. |
+| `aws.baseline.readers.cross_account` | number | yes | `0.01` | The staging account assuming cross_account_role in prod: userIdentity type AWSAccount. |
+| `aws.baseline.readers.service_events` | number | yes | `0.002` | EC2 service events (eventType AwsServiceEvent) whose userIdentity has accountId and invokedBy and no type. |
 | `aws.baseline.services` | mapping | yes | none | Which AWS service or workload makes a services read, relative weights. |
 | `aws.baseline.services.lambda` | number | yes | `1` | A Lambda function's code, with its execution role (AssumedRole, session named after the function). |
 | `aws.baseline.services.ecs_task` | number | yes | `1` | An ECS task's code, with its task role (AssumedRole, session named by the task). |
 | `aws.baseline.services.autoscaling` | number | yes | `1` | Amazon EC2 Auto Scaling through its service-linked role. |
-| `aws.baseline.services.cloudformation` | number | yes | `1` | AWS CloudFormation (AWSService, invokedBy). |
-| `aws.baseline.services.config` | number | yes | `1` | AWS Config (AWSService, invokedBy). |
+| `aws.baseline.services.cloudformation` | number | yes | `0` | AWS CloudFormation (AWSService, invokedBy). |
+| `aws.baseline.services.config` | number | yes | `0` | AWS Config (AWSService, invokedBy). |
 | `aws.baseline.workloads` | mapping | yes | none | The IAM roles workloads call with. |
 | `aws.baseline.workloads.lambda_role` | string | yes | `app-api-role` | Execution role of the account's Lambda functions. |
 | `aws.baseline.workloads.ecs_task_role` | string | yes | `data-pipeline-role` | Task role of the account's ECS tasks. |
 | `aws.baseline.workloads.ecs_tasks` | integer | yes | `2` | Running ECS tasks per account, 1 to 64; each is its own role session (named by its task id). |
 | `aws.baseline.workloads.credential_hours` | number | yes | `6` | Hours a workload's role credentials last before they rotate (a new access key), 1 to 12. |
+| `aws.baseline.service_calls` | mapping | yes | none | Which call an AWS service principal makes in its own name (readers.service_calls), relative weights. |
+| `aws.baseline.service_calls.assume_role` | number | yes | `0.60` | lambda.amazonaws.com or ecs-tasks.amazonaws.com assuming the workload role (aws.baseline.workloads) whose credentials the function or task then uses. |
+| `aws.baseline.service_calls.get_bucket_acl` | number | yes | `0.25` | cloudtrail.amazonaws.com checking the ACL of the bucket it delivers logs to (trail_bucket). |
+| `aws.baseline.service_calls.generate_data_key` | number | yes | `0.15` | lambda.amazonaws.com encrypting a function's environment with the AWS managed key aws/lambda. |
+| `aws.baseline.cross_account_role` | string | yes | `data-pipeline-role` | The prod role the staging account assumes (readers.cross_account). Must be an iam_roles entry of the prod account. |
+| `aws.baseline.trail_bucket` | string | yes | `logs` | Terraform name of the s3_buckets entry, in each account, that CloudTrail delivers logs to (service_calls.get_bucket_acl). |
 | `aws.baseline.permission_sets` | mapping | yes | none | Which IAM Identity Center permission sets people use for what. |
 | `aws.baseline.permission_sets.reads` | list of string | yes | `[ReadOnlyAccess, PowerUserAccess]` | Permission sets of people's reads, one picked at random per read. |
 | `aws.baseline.permission_sets.console` | string | yes | `AdministratorAccess` | Permission set of console sign-ins. |
@@ -291,9 +301,9 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.writes.security_group.authorize` | number | yes | `0.6` | AuthorizeSecurityGroupIngress of a closed rule. |
 | `aws.writes.security_group.revoke` | number | yes | `0.4` | RevokeSecurityGroupIngress of an open rule. |
 | `aws.writes.iam_role` | mapping | yes | none | Writes to a role, relative weights. |
-| `aws.writes.iam_role.attach_policy` | number | yes | `0.25` | AttachRolePolicy of a detached managed policy. |
-| `aws.writes.iam_role.detach_policy` | number | yes | `0.25` | DetachRolePolicy, keeping at least one attached. |
-| `aws.writes.iam_role.inline_policy` | number | yes | `0.5` | PutRolePolicy with a new document. |
+| `aws.writes.iam_role.attach_policy` | number | yes | `0.3` | AttachRolePolicy of a detached managed policy. |
+| `aws.writes.iam_role.detach_policy` | number | yes | `0.3` | DetachRolePolicy, keeping at least one attached. |
+| `aws.writes.iam_role.inline_policy` | number | yes | `0.4` | PutRolePolicy with a new document. |
 | `aws.writes.lambda_function` | mapping | yes | none | Writes to a Lambda function, relative weights. |
 | `aws.writes.lambda_function.code` | number | yes | `0.75` | UpdateFunctionCode with a new package and version. |
 | `aws.writes.lambda_function.memory` | number | yes | `0.125` | UpdateFunctionConfiguration of the memory size. |
@@ -970,16 +980,28 @@ aws:
       reads: 0.98                  # read-only calls; real CloudTrail is read-heavy
       console_logins: 0.02         # console sign-in through IAM Identity Center
     readers:                       # who makes a read (sum to 1)
-      services: 0.40               # AWS services and workloads acting for the account (services below)
+      services: 0.328              # workloads and Auto Scaling acting for the account (services below)
       people: 0.35                 # people through IAM Identity Center
       ci: 0.17                     # CI sessions (see ci_reads_only_in_deploys)
       iam_users: 0.08              # the IAM user owned by an active person (a script with an access key)
+      # Not reads: where AWS services and other accounts show up in a customer's trail. In real trails AWSService is
+      # a few percent, almost all AssumeRole by Lambda (corpus/flaws_stats.json; docs/decisions.md).
+      service_calls: 0.04          # an AWS service principal in its own name (service_calls below)
+      on_behalf: 0.02              # Lambda decrypting a function's environment for its reader (invokedBy)
+      cross_account: 0.01          # staging assuming cross_account_role in prod (type AWSAccount)
+      service_events: 0.002        # EC2 service events with no userIdentity type
     services:                      # which service or workload makes a services read (weights)
       lambda: 1                    # Lambda function code, as its execution role (AssumedRole)
       ecs_task: 1                  # ECS task code, as its task role (AssumedRole)
       autoscaling: 1               # Auto Scaling through its service-linked role
-      cloudformation: 1            # CloudFormation (AWSService)
-      config: 1                    # AWS Config (AWSService)
+      cloudformation: 0            # CloudFormation (AWSService); 0: no public record shows it making customer reads
+      config: 0                    # AWS Config (AWSService); 0: as for cloudformation
+    service_calls:                 # which call an AWS service principal makes in its own name (weights)
+      assume_role: 0.60            # Lambda or ECS assuming the workload role
+      get_bucket_acl: 0.25         # CloudTrail checking its log bucket's ACL
+      generate_data_key: 0.15      # Lambda encrypting a function's environment (aws/lambda)
+    cross_account_role: data-pipeline-role  # prod role the staging account assumes
+    trail_bucket: logs             # Terraform name of the bucket CloudTrail delivers to, per account
     workloads:                     # roles workloads call with (iam_roles of every account)
       lambda_role: app-api-role  # execution role of Lambda functions
       ecs_task_role: data-pipeline-role  # task role of ECS tasks
@@ -1004,6 +1026,7 @@ aws:
         - {call: s3, code: AccessDenied, denied: true, weight: 2, message: "Access Denied"}
         - {call: s3:GetBucketPolicy, code: NoSuchBucketPolicy, weight: 4, message: "The bucket policy does not exist"}
         - {call: iam, code: AccessDenied, denied: true, weight: 3, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: iam:GetRole, code: NoSuchEntity, weight: 2, message: "The role with name {p.roleName} cannot be found."}
         - {call: iam:GetRolePolicy, code: NoSuchEntity, weight: 3, message: "The role policy with name {p.policyName} cannot be found."}
         - {call: iam, code: Throttling, weight: 1, message: "Rate exceeded"}
         - {call: kms, code: AccessDenied, denied: true, weight: 3, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
@@ -1097,7 +1120,7 @@ aws:
     repeat_identical: false        # false: every write is a real change, so an identical write never follows itself
     s3_bucket: {versioning: 0.3, lifecycle: 0.2, tagging: 0.5}  # PutBucketVersioning, PutBucketLifecycle, PutBucketTagging
     security_group: {authorize: 0.6, revoke: 0.4}  # Authorize/RevokeSecurityGroupIngress
-    iam_role: {attach_policy: 0.25, detach_policy: 0.25, inline_policy: 0.5}  # Attach/DetachRolePolicy, PutRolePolicy
+    iam_role: {attach_policy: 0.3, detach_policy: 0.3, inline_policy: 0.4}  # Attach/DetachRolePolicy, PutRolePolicy
     lambda_function: {code: 0.75, memory: 0.125, timeout: 0.125}  # UpdateFunctionCode, UpdateFunctionConfiguration
     instance: {tags: 0.85, instance_type: 0.15}  # CreateTags, ModifyInstanceAttribute
   # Callers' user agents. The service part is added per call: api/<id>#<version> for the SDKs (the Go module
