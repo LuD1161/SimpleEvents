@@ -6,6 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ### Added
 
+- **GitHub records checked against a real capture:** `corpus/github_real_shapes.json` holds the shapes of 228 real GitHub Enterprise Cloud audit-log entries (keys, key order, types, nested keys; no identifying values), and a conformance test compares every generated GitHub action with them. Today's differences (request metadata and token fields not modelled, no real `protected_branch.update` action, `user_agent` on finished workflow runs) are listed with their reasons in the test; findings are in corpus/SOURCES.md.
 - **NoEvent reason `auth_rejected`:** a call signed with a deactivated, deleted or never-issued AWS access key is rejected at authentication and leaves no CloudTrail record, so it is labelled as a visibility gap (evidence in docs/decisions.md). `--no-events` does not draw it, so its output is unchanged. AWS record builders for `UpdateAccessKey`, `DeleteAccessKey` and `DeleteUser`, shaped from real records, are ready for scenarios to use.
 
 ## v0.3.1 - 2026-12-12
