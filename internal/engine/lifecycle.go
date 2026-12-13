@@ -23,7 +23,8 @@ func Policy(lc *config.Lifecycle) lifecycle.Policy {
 	return lifecycle.Policy{
 		RotatePerMonth: k.RotationsPerMonth(), OverlapHours: r(k.OverlapHours), DisableToDeleteDays: r(k.DisableToDeleteDays),
 		LeftActiveShare: k.LeftActiveShare, StaleCallerShare: k.StaleCallerShare, StaleLagHours: r(k.StaleLagHours),
-		LookbackDays: lc.LookbackDays,
+		LeftoverCleanupDays: r(k.LeftoverCleanupDays),
+		LookbackDays:        lc.LookbackDays,
 	}
 }
 
@@ -45,8 +46,8 @@ func PlanLifecycle(c *core.Ctx, srcs []core.Source, start, end float64, lc *conf
 		return nil, nil
 	}
 	p := Plan{Start: start, End: end}
-	b := lifecycle.NewBuilder(uint64(c.Seed), micros(p.Start), micros(p.End), Policy(lc))
 	var users []core.LifecycleSource
+	var specs []core.PrincipalSpec
 	seen := map[core.LifecycleSource]bool{}
 	for _, s := range srcs {
 		ls, ok := s.(core.LifecycleSource)
@@ -55,9 +56,12 @@ func PlanLifecycle(c *core.Ctx, srcs []core.Source, start, end float64, lc *conf
 		}
 		seen[ls] = true
 		users = append(users, ls)
-		for _, ps := range ls.LifecyclePrincipals(c.World) {
-			b.AddPrincipal(ps.Key, ps.Scope, ps.Name)
-		}
+		specs = append(specs, ls.LifecyclePrincipals(c.World)...)
+	}
+	b := lifecycle.NewBuilder(uint64(c.Seed), micros(p.Start), micros(p.End), Policy(lc))
+	b.Grow(len(specs)) // the principal count is known: size the tables once
+	for _, ps := range specs {
+		b.AddPrincipal(ps.Key, ps.Scope, ps.Name)
 	}
 	l := core.NewLifecycle(b.Freeze())
 	c.Lifecycle = l

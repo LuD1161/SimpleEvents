@@ -152,7 +152,24 @@ func (b *Builder) plan(id PrincipalID, ps uint64) {
 		lag := int64(in(r, p.StaleLagHours) * float64(usPerHour))
 		leftActive := r.Float64() < p.LeftActiveShare
 		ext := r.Uint64()
-		if next > b.end || b.live(next) >= 2 {
+		cleanup := int64(in(r, p.LeftoverCleanupDays) * float64(usPerDay))
+		if next > b.end {
+			break
+		}
+		// An earlier rotation left its old key active, so the user already holds two keys and AWS refuses a
+		// third. The leftover is deleted (without a disable, as a cleanup) cleanup after the rotation falls
+		// due, and the new key is created one second later.
+		if b.live(next) >= 2 {
+			left := b.leftover(next)
+			at := next + cleanup
+			b.sRows[left].disabled, b.sRows[left].deleted = at, at
+			b.emit(Transition{At: at, Principal: id, Cred: CredID(left), Op: OpDelete, To: Deleted, Logged: true, Cause: CauseCleanup})
+			next = at + usPerSecond
+			if next > b.end {
+				break
+			}
+		}
+		if b.live(next) >= 2 {
 			break // at most two keys per user, as AWS enforces
 		}
 		old, nw := len(b.sRows)-1, CredID(len(b.sRows))
@@ -198,6 +215,16 @@ func (b *Builder) plan(id PrincipalID, ps uint64) {
 	}
 }
 
+// leftover is the oldest planned key still live at time at: the key a left-active rotation kept.
+func (b *Builder) leftover(at int64) int {
+	for k := range b.sRows {
+		if b.sRows[k].created <= at && at < b.sRows[k].deleted {
+			return k
+		}
+	}
+	return len(b.sRows) - 1
+}
+
 // live counts the planned keys that exist and are not deleted at time at.
 func (b *Builder) live(at int64) int {
 	n := 0
@@ -214,7 +241,10 @@ func (b *Builder) emit(t Transition) {
 	if t.At < b.start || t.At > b.end {
 		return
 	}
-	t.Person, t.Cause, t.Actor = NoPerson, CauseRotation, t.Principal
+	if t.Cause == 0 {
+		t.Cause = CauseRotation
+	}
+	t.Person, t.Actor = NoPerson, t.Principal
 	if len(b.trans) == cap(b.trans) {
 		b.trans = slices.Grow(b.trans, cap(b.trans)+1024)
 	}

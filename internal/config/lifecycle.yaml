@@ -12,3 +12,4 @@ lifecycle:
       left_active_share: 0.10      # rotations that leave the old key active
       stale_caller_share: 0.05     # callers that move late and present the disabled key
       stale_lag_hours: {min: 1, max: 48}        # how late a stale caller moves
+      leftover_cleanup_days: {min: 0, max: 7}   # a due rotation to deleting the key an earlier one left active

@@ -202,6 +202,7 @@ type LongLivedKey struct {
 	LeftActiveShare     float64 `yaml:"left_active_share" req:"1" doc:"Share of rotations that leave the old key active (never disabled or deleted), in [0, 1]."`
 	StaleCallerShare    float64 `yaml:"stale_caller_share" req:"1" doc:"Share of callers that move to the new key late and present the old key after it is disabled, in [0, 1]."`
 	StaleLagHours       Range   `yaml:"stale_lag_hours" req:"1" doc:"Hours a stale caller keeps using the old key after the others moved."`
+	LeftoverCleanupDays Range   `yaml:"leftover_cleanup_days" req:"1" doc:"When a rotation left its old key active, the next rotation first deletes that key: days from the rotation falling due to the deletion. The new key is created right after."`
 }
 
 // RotationsPerMonth is the rotate rate in rotations per 30-day month (per_workday is rejected by validation).
@@ -1403,5 +1404,6 @@ func (v *validator) lifecycle(lc *Lifecycle) {
 	v.rng(kp+".overlap_hours", k.OverlapHours, 0)
 	v.rng(kp+".disable_to_delete_days", k.DisableToDeleteDays, 0)
 	v.rng(kp+".stale_lag_hours", k.StaleLagHours, 0)
+	v.rng(kp+".leftover_cleanup_days", k.LeftoverCleanupDays, 0)
 	v.shares(kp, false, share{"left_active_share", k.LeftActiveShare}, share{"stale_caller_share", k.StaleCallerShare})
 }

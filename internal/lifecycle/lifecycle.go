@@ -55,7 +55,8 @@ const (
 // Cause says why a transition happened.
 type Cause uint8
 
-// Transition causes. M1 plans rotations only; the others are reserved for offboarding and scenarios.
+// Transition causes. M1 plans rotations and the cleanup of keys a rotation left active; the others are reserved
+// for offboarding and scenarios.
 const (
 	CauseRotation Cause = iota + 1
 	CauseOffboarding
@@ -143,6 +144,7 @@ type Policy struct {
 	LeftActiveShare     float64 // left_active_share: rotations that never disable the old key
 	StaleCallerShare    float64 // stale_caller_share: callers that switch late, per rotation
 	StaleLagHours       Range   // stale_lag_hours: how late a stale caller switches
+	LeftoverCleanupDays Range   // leftover_cleanup_days: a due rotation to the deletion of a key left active earlier
 	LookbackDays        float64 // lookback_days: the plan starts this long before the window
 }
 
@@ -156,13 +158,14 @@ type Stats struct {
 }
 
 const (
-	usPerHour  = int64(3600) * 1e6
-	usPerDay   = 24 * usPerHour
-	usPerMonth = 30 * usPerDay
-	never      = math.MaxInt64
-	extLen     = 20 // AKIA + EXAMPLE + 9 base32 characters
-	extPrefix  = "AKIA" + "EXAMPLE"
-	b32        = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+	usPerSecond = int64(1e6)
+	usPerHour   = 3600 * usPerSecond
+	usPerDay    = 24 * usPerHour
+	usPerMonth  = 30 * usPerDay
+	never       = math.MaxInt64
+	extLen      = 20 // AKIA + EXAMPLE + 9 base32 characters
+	extPrefix   = "AKIA" + "EXAMPLE"
+	b32         = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 	// streamTag separates lifecycle draws from other users of the same stable seed ("lifecycl" in ASCII).
 	streamTag = 0x6c6966656379636c
 )

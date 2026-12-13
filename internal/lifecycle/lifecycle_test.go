@@ -160,7 +160,8 @@ func checkPlan(t *testing.T, v *lifecycle.View, pol lifecycle.Policy) {
 		if i > 0 && tr[i-1].At > x.At {
 			t.Fatalf("transitions out of order at %d", i)
 		}
-		if x.Logged != (x.Op != lifecycle.OpSwitch) || x.Cause != lifecycle.CauseRotation {
+		cleanup := x.Cause == lifecycle.CauseCleanup && x.Op == lifecycle.OpDelete
+		if x.Logged != (x.Op != lifecycle.OpSwitch) || (x.Cause != lifecycle.CauseRotation && !cleanup) {
 			t.Fatalf("bad flags: %+v", x)
 		}
 	}
@@ -181,9 +182,14 @@ func checkPlan(t *testing.T, v *lifecycle.View, pol lifecycle.Policy) {
 			}
 			times = append(times, cr)
 			if c+1 < first+lifecycle.CredID(n) {
-				// The old key is disabled exactly when callers switch, or never (left active).
+				// The old key is disabled exactly when callers switch, or never (left active), or, when a rotation
+				// left it active, deleted outright by the cleanup before the next rotation (disabled == deleted).
 				next, _, _ := v.Times(c + 1)
-				if di != math.MaxInt64 {
+				if di != math.MaxInt64 && di == de {
+					if di >= ws && di <= we && !hasCleanup(v, c, di) {
+						t.Fatalf("principal %d key %d: deleted at %d with no cleanup transition", p, c, di)
+					}
+				} else if di != math.MaxInt64 {
 					sw := switchOf(v, c+1)
 					if di != sw {
 						t.Fatalf("old key disabled at %d, switch at %d", di, sw)
@@ -210,6 +216,16 @@ func checkPlan(t *testing.T, v *lifecycle.View, pol lifecycle.Policy) {
 			}
 		}
 	}
+}
+
+// hasCleanup reports whether the plan holds the cleanup delete of key c at at.
+func hasCleanup(v *lifecycle.View, c lifecycle.CredID, at int64) bool {
+	for _, x := range v.Transitions() {
+		if x.Cred == c && x.At == at && x.Op == lifecycle.OpDelete && x.Cause == lifecycle.CauseCleanup {
+			return true
+		}
+	}
+	return false
 }
 
 // switchOf finds the planned switch time of key c from the transitions, or from Signing when the switch was
@@ -316,22 +332,43 @@ func TestLeftActiveShare(t *testing.T) {
 	for _, share := range []float64{0, 0.5, 1} {
 		pol := busyPolicy()
 		pol.LeftActiveShare = share
+		pol.LeftoverCleanupDays = lifecycle.Range{Min: 0.5, Max: 2}
 		v := build(9, 2000, 90, pol)
-		rot, left := 0, 0
+		checkPlan(t, v, pol)
+		rot, left, cleaned := 0, 0, 0
 		for _, r := range rotations(v) {
 			rot++
-			if _, di, _ := v.Times(lifecycle.CredID(r[0])); di == math.MaxInt64 {
-				left++
-				// The old key stays active and no later rotation can add a third key.
-				p := v.Credential(lifecycle.CredID(r[1])).Principal
-				if f, n := v.Creds(p); int64(f)+int64(n)-1 != r[1] {
-					t.Fatal("a rotation followed a left-active key")
+			if _, di, _ := v.Times(lifecycle.CredID(r[0])); di != r[3] {
+				left++ // the old key was not disabled at the switch: left active
+			}
+		}
+		// Rotations go on after a left-active one: the next rotation deletes the leftover first, as a cleanup,
+		// and creates its key one second later, so a user never holds three keys.
+		for _, x := range v.Transitions() {
+			if x.Cause != lifecycle.CauseCleanup {
+				continue
+			}
+			cleaned++
+			p := v.Credential(x.Cred).Principal
+			first, n := v.Creds(p)
+			for c := x.Cred + 1; c < first+lifecycle.CredID(n); c++ {
+				if cr, _, _ := v.Times(c); cr > x.At {
+					if cr != x.At+1e6 {
+						t.Fatalf("key created %d µs after the cleanup, want one second", cr-x.At)
+					}
+					break
 				}
 			}
 		}
 		got := float64(left) / float64(rot)
 		if math.Abs(got-share) > 0.05 {
 			t.Fatalf("left-active share %.3f, want %.2f (%d rotations)", got, share, rot)
+		}
+		if (share > 0) != (cleaned > 0) {
+			t.Fatalf("share %.1f: %d cleanups", share, cleaned)
+		}
+		if share == 1 && cleaned < rot/2 {
+			t.Fatalf("share 1: only %d cleanups for %d rotations: rotations stalled", cleaned, rot)
 		}
 	}
 }
@@ -485,5 +522,23 @@ func BenchmarkBuild(b *testing.B) {
 			b.ReportMetric(float64(s.Transitions), "transitions")
 			b.ReportMetric(float64(s.TableBytes), "table-bytes")
 		})
+	}
+}
+
+// The cleanup delay is drawn on every rotation, used or not: with no left-active rotation, changing it changes
+// nothing, so one setting never shifts the draws behind another.
+func TestCleanupDrawKeepsStreamsAligned(t *testing.T) {
+	a, b := busyPolicy(), busyPolicy()
+	a.LeftActiveShare, b.LeftActiveShare = 0, 0
+	a.LeftoverCleanupDays, b.LeftoverCleanupDays = lifecycle.Range{Min: 0, Max: 1}, lifecycle.Range{Min: 5, Max: 9}
+	va, vb := build(21, 200, 90, a), build(21, 200, 90, b)
+	ta, tb := va.Transitions(), vb.Transitions()
+	if len(ta) == 0 || len(ta) != len(tb) {
+		t.Fatalf("%d vs %d transitions", len(ta), len(tb))
+	}
+	for i := range ta {
+		if ta[i] != tb[i] {
+			t.Fatalf("transition %d differs: %+v vs %+v", i, ta[i], tb[i])
+		}
 	}
 }
