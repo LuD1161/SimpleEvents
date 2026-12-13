@@ -7,6 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 ### Added
 
 - **NoEvent reason `auth_rejected`:** a call signed with a deactivated, deleted or never-issued AWS access key is rejected at authentication and leaves no CloudTrail record, so it is labelled as a visibility gap (evidence in docs/decisions.md). `--no-events` does not draw it, so its output is unchanged. AWS record builders for `UpdateAccessKey`, `DeleteAccessKey` and `DeleteUser`, shaped from real records, are ready for scenarios to use.
+- **Scenario files, static checker (experimental):** `simple-events scenarios check FILE` proves a YAML scenario file valid for every seed, variable value and branch (time order, live credentials, state machines), with 34 stable check ids and file:line on every error; `scenarios check --list` prints what a file may name, and `scenarios schema` writes a JSON Schema for editor hints (docs/scenario-files.md). Provider schemas are data: AWS in full, Okta, GCP and Workspace, and a reserved GitHub slot. Nothing renders scenario files yet.
 
 ## v0.3.1 - 2026-12-12
 
