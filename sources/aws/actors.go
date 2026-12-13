@@ -30,6 +30,7 @@ type Actor struct {
 	Console     bool // a console session: API calls get sessionCredentialFromConsole and no tlsDetails; sign-in records get tlsDetails (see record)
 	AccessKey   string
 	started     string // when the session began; stamped on first use when the identity has no creationDate yet
+	dead        bool   // the key is no longer active (credential plan): the call is rejected and leaves no record
 }
 
 // key returns a visibly fake access key id. AWS's documented example keys use the same EXAMPLE marker.
@@ -141,10 +142,19 @@ func IAMUser(c *sdk.Ctx, user sdk.IamUser, account string) *Actor {
 
 // baselineIAMUser is the everyday caller behind a long-lived IAM user: one access key and one user id for the
 // whole run, from one of identities.ips_per_iam_user addresses in networks.servers.
-func baselineIAMUser(c *sdk.Ctx, user sdk.IamUser, account string) *Actor {
-	k := "AKIA" + "EXAMPLE" + c.StableB32(9, "iam-key", user.Name)
+//
+// With a credential plan (identities.lifecycle) the key is the one the plan says the caller (one address) holds at
+// ts, and the actor may be dead: see signedUser.
+func baselineIAMUser(c *sdk.Ctx, ts float64, user sdk.IamUser, account string) *Actor {
 	n := uint64(max(1, c.World.Identities.IAMUserIPs))
-	i := strconv.FormatUint(uint64(c.Intn(int(n))), 10)
+	caller := c.Intn(int(n))
+	if l := c.Lifecycle; l != nil {
+		if a, ok := signedUser(c, l, user, account, caller, ts); ok {
+			return a
+		}
+	}
+	k := "AKIA" + "EXAMPLE" + c.StableB32(9, "iam-key", user.Name)
+	i := strconv.FormatUint(uint64(caller), 10)
 	return iamUserActor(user, account, k, c.StableIPIn(c.World.Net.Servers, "iam-ip", user.Name, i),
 		"AIDA"+"EXAMPLE"+c.StableB32(10, "iam-user-id", user.Name))
 }

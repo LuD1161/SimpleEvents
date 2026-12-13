@@ -157,8 +157,9 @@ func TestKeyLifecycleConformance(t *testing.T) {
 	}
 }
 
-// Every built record has its catalog row ready, and the rows are not yet in awsEventRows: the documentation
-// generator only accepts a row once an event emits it.
+// Every built record has its catalog row, in awsEventRows once a flow emits it (UpdateAccessKey and DeleteAccessKey,
+// through the credential plan) and parked in accessKeyRows until then: the documentation generator only accepts a
+// row once an event emits it.
 func TestKeyLifecycleCatalogRows(t *testing.T) {
 	ok, _ := keyLifecycle(t, 7)
 	rows := map[string]sdk.EventDoc{}
@@ -168,16 +169,21 @@ func TestKeyLifecycleCatalogRows(t *testing.T) {
 			t.Errorf("%s: incomplete row", row.ID)
 		}
 	}
+	all := map[string]sdk.EventDoc{}
 	for _, row := range awsEventRows {
 		if _, dup := rows[row.ID]; dup {
 			t.Errorf("%s is in both awsEventRows and accessKeyRows", row.ID)
 		}
+		all[row.ID] = row.Doc
+	}
+	for id, d := range rows {
+		all[id] = d
 	}
 	seen := map[string]bool{}
 	for _, e := range ok {
 		id, _ := awsEventID(rec(e))
 		seen[id] = true
-		if _, has := rows[id]; !has {
+		if _, has := all[id]; !has {
 			t.Errorf("%s has no catalog row", id)
 		}
 	}

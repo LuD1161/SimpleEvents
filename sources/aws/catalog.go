@@ -263,6 +263,16 @@ var awsEventRows = []sdk.EventRow{
 		UI:         "CloudTrail console → Trails → Delete.",
 		Transitive: "Same as StopLogging, permanent until a new trail is created.",
 	}},
+	{ID: "AwsApiCall/UpdateAccessKey", Doc: sdk.EventDoc{
+		When:       "A key is deactivated (status Inactive), for example during rotation or when its owner leaves, or reactivated (status Active).",
+		UI:         "IAM console → Users → Security credentials → Access keys → Actions → Deactivate (or Activate).",
+		Transitive: "An inactive key can no longer sign requests; calls made with it are rejected at authentication and leave no CloudTrail record (NoEvent reason `auth_rejected`). A session token it minted earlier keeps working for STS, S3 and EC2 calls.",
+	}},
+	{ID: "AwsApiCall/DeleteAccessKey", Doc: sdk.EventDoc{
+		When:       "A key is removed for good, after rotation or when its user is cleaned up (keys must go before DeleteUser).",
+		UI:         "IAM console → Users → Security credentials → Access keys → Actions → Delete.",
+		Transitive: "Same as deactivation, but permanent: later calls with the key are rejected at authentication and leave no record (`auth_rejected`).",
+	}},
 }
 
 // Read rows share their trigger and transitive text; only the UI path differs.
@@ -288,16 +298,6 @@ var lambdaDoc = sdk.EventDoc{
 // when a baseline flow or scenario emits them: the documentation generator rejects a row no event matches, so
 // whoever wires a builder in appends its row to awsEventRows in the same change.
 var accessKeyRows = []sdk.EventRow{
-	{ID: "AwsApiCall/UpdateAccessKey", Doc: sdk.EventDoc{
-		When:       "A key is deactivated (status Inactive), for example during rotation or when its owner leaves, or reactivated (status Active).",
-		UI:         "IAM console → Users → Security credentials → Access keys → Actions → Deactivate (or Activate).",
-		Transitive: "An inactive key can no longer sign requests; calls made with it are rejected at authentication and leave no CloudTrail record (NoEvent reason `auth_rejected`). A session token it minted earlier keeps working for STS, S3 and EC2 calls.",
-	}},
-	{ID: "AwsApiCall/DeleteAccessKey", Doc: sdk.EventDoc{
-		When:       "A key is removed for good, after rotation or when its user is cleaned up (keys must go before DeleteUser).",
-		UI:         "IAM console → Users → Security credentials → Access keys → Actions → Delete.",
-		Transitive: "Same as deactivation, but permanent: later calls with the key are rejected at authentication and leave no record (`auth_rejected`).",
-	}},
 	{ID: "AwsApiCall/DeleteUser", Doc: sdk.EventDoc{
 		When:       "An IAM user is removed, once its keys, policies and other attached items are gone (IAM answers DeleteConflict otherwise).",
 		UI:         "IAM console → Users → Delete.",

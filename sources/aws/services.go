@@ -106,7 +106,10 @@ func onBehalfDecrypt(c *sdk.Ctx, ts float64, account string) sdk.Ev {
 		set, _ := readPermissionSet(c, "kms:Decrypt")
 		caller = baselineSSO(c, ts, sdk.PersonAt(c, ts), account, set, false)
 	} else {
-		caller = baselineIAMUser(c, w.OwnedIamUser(), account)
+		caller = baselineIAMUser(c, ts, w.OwnedIamUser(), account)
+		if caller.dead {
+			return deadUse(c, ts, caller, account, "kms:Decrypt")
+		}
 	}
 	fn := lambdaFn(c, account)
 	return Event(c, ts, onBehalf(caller, "lambda.amazonaws.com"), Call{Source: "kms.amazonaws.com", Name: "Decrypt", Region: fn.Region,

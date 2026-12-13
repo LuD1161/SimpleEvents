@@ -6,7 +6,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/LuD1161/SimpleEvents/internal/config"
 	"github.com/LuD1161/SimpleEvents/internal/core"
+	"github.com/LuD1161/SimpleEvents/internal/engine"
 	"github.com/LuD1161/SimpleEvents/sdk"
 )
 
@@ -93,6 +95,22 @@ func CatalogCoverage(reg *core.Registry) error {
 				if id, ok := eventID(e.Source, rec); ok {
 					emitted[key(e.Source, id)] = true
 				}
+			}
+		}
+	}
+	// Planned credential changes (identities.lifecycle, off by default) are pinned records, not baseline slots:
+	// plan eight weeks with the defaults switched on, a rotation every few days and every old key disabled and
+	// deleted (so each record kind appears), and render them.
+	lc := config.DefaultLifecycle(true)
+	perDay := 0.3
+	lc.Credentials.LongLivedKey.Rotate = config.Rate{PerDay: &perDay}
+	lc.Credentials.LongLivedKey.LeftActiveShare = 0
+	pinned, _ := engine.PlanLifecycle(c, reg.Sources(), 1793491200, 1793491200+20000*240, lc)
+	c.Lifecycle = nil
+	for _, e := range pinned {
+		if rec, ok := e.Record.(map[string]any); ok {
+			if id, ok := eventID(e.Source, rec); ok {
+				emitted[key(e.Source, id)] = true
 			}
 		}
 	}

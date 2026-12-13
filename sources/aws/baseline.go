@@ -366,7 +366,10 @@ func baselineRead(c *sdk.Ctx, ts float64, account string) sdk.Ev {
 			}
 		}
 	default:
-		actor = baselineIAMUser(c, w.OwnedIamUser(), account)
+		actor = baselineIAMUser(c, ts, w.OwnedIamUser(), account)
+		if actor.dead {
+			return deadUse(c, ts, actor, account, readName(r))
+		}
 	}
 	region := "us-east-1"
 	if r.source != "iam.amazonaws.com" && r.source != "sts.amazonaws.com" {
