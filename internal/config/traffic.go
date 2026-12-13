@@ -176,6 +176,44 @@ type Identities struct {
 	VPNEgressIPs int     `yaml:"vpn_egress_ips" req:"1" doc:"Egress addresses the corporate VPN has in networks.vpn, 1 to 16. Everyone on the VPN shares them."`
 	ProxyISPDays float64 `yaml:"proxy_isp_days" req:"1" doc:"Share of person-days on the mobile carrier (networks.carrier, network_owners.carrier), from the person's home city, in [0, 1]."`
 	Travel       Travel  `yaml:"travel" req:"1" doc:"Business trips: a traveller works from another configured location for a few days."`
+	// Lifecycle is experimental and hidden: it is left out of the generated reference and schema until the public
+	// switch ships. Absent means off.
+	Lifecycle *Lifecycle `yaml:"lifecycle,omitempty" hidden:"1" doc:"Credential lifecycles planned from the seed: access-key rotation of long-lived IAM users. Experimental."`
+}
+
+// Lifecycle plans credential lifecycles from the seed alone, before any event exists. Experimental and hidden.
+type Lifecycle struct {
+	Enabled      bool                 `yaml:"enabled" req:"1" doc:"Plan credential lifecycles. Off: every long-lived key is the same for the whole run."`
+	LookbackDays float64              `yaml:"lookback_days" req:"1" doc:"Days planned before the window start, > 0. Changes before the start set the starting state and emit no events."`
+	Credentials  LifecycleCredentials `yaml:"credentials" req:"1" doc:"Lifecycle of each kind of credential."`
+}
+
+// LifecycleCredentials holds the lifecycle of each credential kind.
+type LifecycleCredentials struct {
+	LongLivedKey LongLivedKey `yaml:"long_lived_key" req:"1" doc:"Long-lived access keys of IAM users."`
+}
+
+// LongLivedKey shapes the rotation of a long-lived access key: create the new key, move callers, disable the old
+// key, delete it.
+type LongLivedKey struct {
+	Rotate              Rate    `yaml:"rotate" req:"1" doc:"How often each user's key is rotated: per_day, per_week or per_month."`
+	OverlapHours        Range   `yaml:"overlap_hours" req:"1" doc:"Hours from creating the new key to moving the callers to it."`
+	DisableToDeleteDays Range   `yaml:"disable_to_delete_days" req:"1" doc:"Days from disabling the old key to deleting it."`
+	LeftActiveShare     float64 `yaml:"left_active_share" req:"1" doc:"Share of rotations that leave the old key active (never disabled or deleted), in [0, 1]."`
+	StaleCallerShare    float64 `yaml:"stale_caller_share" req:"1" doc:"Share of callers that move to the new key late and present the old key after it is disabled, in [0, 1]."`
+	StaleLagHours       Range   `yaml:"stale_lag_hours" req:"1" doc:"Hours a stale caller keeps using the old key after the others moved."`
+}
+
+// RotationsPerMonth is the rotate rate in rotations per 30-day month (per_workday is rejected by validation).
+func (k LongLivedKey) RotationsPerMonth() float64 {
+	unit, v := k.Rotate.Unit()
+	switch unit {
+	case PerDay:
+		return v * 30
+	case PerWeek:
+		return v * 30 / 7
+	}
+	return v
 }
 
 // Travel shapes business trips.
@@ -903,6 +941,9 @@ func (v *validator) validateTraffic() {
 	if id.VPNDays >= 0 && id.ProxyISPDays >= 0 && id.VPNDays+id.ProxyISPDays > 1 {
 		v.addf("identities", "vpn_days + proxy_isp_days must be at most 1, got %.4g", id.VPNDays+id.ProxyISPDays)
 	}
+	if lc := id.Lifecycle; lc != nil {
+		v.lifecycle(lc)
+	}
 	tr := id.Travel
 	v.rates("identities.travel", share{"trips_per_week", tr.TripsPerWeek}, share{"min_gap_hours", tr.MinGapHours})
 	v.rng("identities.travel.stay_days", tr.StayDays, 0)
@@ -1345,4 +1386,22 @@ func (v *validator) validateChangeStories() {
 	v.rng(p+"bucket_recreate.recreate_after_minutes", s.BucketRecreate.RecreateAfterMinutes, 0)
 	v.rng(p+"recycled_email.rehire_after_days", s.RecycledEmail.RehireAfterDays, 0)
 	v.rng(p+"connected_later.aws_after_days", s.ConnectedLater.AWSAfterDays, 0)
+}
+
+// lifecycle checks identities.lifecycle.
+func (v *validator) lifecycle(lc *Lifecycle) {
+	const p = "identities.lifecycle"
+	if bad(lc.LookbackDays) || lc.LookbackDays <= 0 {
+		v.addf(p+".lookback_days", "must be a number > 0, got %v", lc.LookbackDays)
+	}
+	k := lc.Credentials.LongLivedKey
+	kp := p + ".credentials.long_lived_key"
+	v.rate(kp+".rotate", k.Rotate)
+	if u, _ := k.Rotate.Unit(); u == PerWorkday {
+		v.addf(kp+".rotate", "per_workday is not supported here: use per_day, per_week or per_month")
+	}
+	v.rng(kp+".overlap_hours", k.OverlapHours, 0)
+	v.rng(kp+".disable_to_delete_days", k.DisableToDeleteDays, 0)
+	v.rng(kp+".stale_lag_hours", k.StaleLagHours, 0)
+	v.shares(kp, false, share{"left_active_share", k.LeftActiveShare}, share{"stale_caller_share", k.StaleCallerShare})
 }

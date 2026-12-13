@@ -402,3 +402,34 @@ func Marshal(c *Config) ([]byte, error) {
 	}
 	return buf.Bytes(), nil
 }
+
+//go:embed lifecycle.yaml
+var lifecycleYAML []byte
+
+// LifecycleYAML returns the default identities.lifecycle block (experimental, hidden), indented to sit under
+// identities: in a configuration file.
+func LifecycleYAML() []byte {
+	var out []byte
+	for _, line := range bytes.SplitAfter(lifecycleYAML, []byte("\n")) {
+		if len(line) == 0 || line[0] == '#' {
+			continue
+		}
+		out = append(append(out, "  "...), line...)
+	}
+	return out
+}
+
+// WithLifecycle returns the configuration file base with the default identities.lifecycle block added and
+// enabled set as given. base must hold a top-level identities: line, as default.yaml does.
+func WithLifecycle(base []byte, enabled bool) ([]byte, error) {
+	block := LifecycleYAML()
+	if enabled {
+		block = bytes.Replace(block, []byte("enabled: false"), []byte("enabled: true"), 1)
+	}
+	i := bytes.Index(base, []byte("\nidentities:\n"))
+	if i < 0 {
+		return nil, fmt.Errorf("config: no top-level identities: section to add the lifecycle block to")
+	}
+	i += len("\nidentities:\n")
+	return append(append(append([]byte(nil), base[:i]...), block...), base[i:]...), nil
+}

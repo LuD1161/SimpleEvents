@@ -1,0 +1,14 @@
+# Default values of identities.lifecycle (experimental, hidden). Copy this block under identities: in a
+# configuration file and set enabled: true to plan credential lifecycles. It is kept out of default.yaml, and so
+# out of the generated reference, until the public switch ships.
+lifecycle:
+  enabled: false
+  lookback_days: 400               # days planned before the window, so keys have a real age at its start
+  credentials:
+    long_lived_key:                # access keys of long-lived IAM users
+      rotate: {per_month: 0.33}    # rotations per user per month
+      overlap_hours: {min: 1, max: 72}          # new key created to callers moved to it
+      disable_to_delete_days: {min: 1, max: 14} # old key disabled to deleted
+      left_active_share: 0.10      # rotations that leave the old key active
+      stale_caller_share: 0.05     # callers that move late and present the disabled key
+      stale_lag_hours: {min: 1, max: 48}        # how late a stale caller moves

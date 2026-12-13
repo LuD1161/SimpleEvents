@@ -35,7 +35,7 @@ func schemaOf(t reflect.Type) map[string]any {
 	case reflect.Struct:
 		props := map[string]any{}
 		required := []string{}
-		for _, f := range structFields(t) {
+		for _, f := range docFields(t) {
 			p := schemaOf(f.Type)
 			p["description"] = f.Tag.Get("doc")
 			props[fieldKey(f)] = p
@@ -67,7 +67,7 @@ func keys(t reflect.Type, path string, out *[]keyDoc) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	for _, f := range structFields(t) {
+	for _, f := range docFields(t) {
 		p := join(path, fieldKey(f))
 		ft := f.Type
 		for ft.Kind() == reflect.Pointer {
@@ -188,4 +188,16 @@ func Reference() string {
 	sb.Write(defaultYAML)
 	sb.WriteString("```\n")
 	return sb.String()
+}
+
+// docFields is structFields without the keys tagged hidden:"1": experimental keys that are accepted in a file but
+// left out of the generated reference and schema.
+func docFields(t reflect.Type) []reflect.StructField {
+	var out []reflect.StructField
+	for _, f := range structFields(t) {
+		if f.Tag.Get("hidden") != "1" {
+			out = append(out, f)
+		}
+	}
+	return out
 }
