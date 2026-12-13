@@ -182,9 +182,12 @@ type Identities struct {
 
 // Lifecycle plans credential lifecycles from the seed alone, before any event exists. Lifecycles are always on.
 type Lifecycle struct {
-	LookbackDays float64              `yaml:"lookback_days" req:"1" doc:"Days planned before the window start, > 0. Changes before the start set the starting state and emit no events."`
-	Credentials  LifecycleCredentials `yaml:"credentials" req:"1" doc:"Lifecycle of each kind of credential."`
-	Offboarding  Offboarding          `yaml:"offboarding" req:"1" doc:"What follows a person leaving: the IdP deactivation, then the cleanup of every principal the person owns."`
+	// AllowUnverifiedOutcomes lets dead-credential outcomes whose evidence is Assumed be used (see the Outcome table
+	// in sources/aws/outcome.go); the scenario checker reads it too.
+	AllowUnverifiedOutcomes bool                 `yaml:"allow_unverified_outcomes,omitempty" doc:"Use dead-credential outcomes that rest on no capture or documentation (evidence Assumed). Off: only Observed and Documented outcomes are used, and a call whose outcome is only assumed is labelled as rejected without an error code. Default false."`
+	LookbackDays            float64              `yaml:"lookback_days" req:"1" doc:"Days planned before the window start, > 0. Changes before the start set the starting state and emit no events."`
+	Credentials             LifecycleCredentials `yaml:"credentials" req:"1" doc:"Lifecycle of each kind of credential."`
+	Offboarding             Offboarding          `yaml:"offboarding" req:"1" doc:"What follows a person leaving: the IdP deactivation, then the cleanup of every principal the person owns."`
 }
 
 // Offboarding shapes offboarding, which is two facts: left_at, when a person left the company, and the later IdP

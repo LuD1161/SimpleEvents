@@ -1,14 +1,24 @@
 package lifecycle
 
-// Scenario-owned changes. After the baseline principals are planned and before Freeze, each placed incident may
-// bind a key it signs with, claim a principal for itself, and revoke a key it claimed. Incidents are identified by
-// an owner number the engine assigns; the builder keeps what each one holds so two incidents never contradict
-// each other: a bound key is never revoked under another incident, and a claimed principal is never bound by
-// another incident after the claim.
+// Scenario-owned changes. After the baseline (people, then principals) is planned and before Freeze, each placed
+// incident may bind a key it signs with, claim a principal for itself, revoke a key it claimed, and own a
+// person's leave (OwnLeave, people.go). Incidents are identified by an owner number the engine assigns; the
+// builder keeps what each one holds so two incidents never contradict each other: a bound key is never revoked
+// under another incident, and a claimed principal is never bound by another incident after the claim.
+//
+// Keys are named by KeyRef (principal and position among its keys), not CredID: owning a leave plans the owner's
+// principals again, which moves every later principal's rows, but never reorders a principal's own keys.
+
+// KeyRef names one key of a principal: its position among the principal's keys, oldest first. It stays valid
+// while the plan is built and after Freeze (View.Key).
+type KeyRef struct {
+	P PrincipalID
+	N uint32
+}
 
 // hold is a bind: owner signs with the key until until.
 type hold struct {
-	cred  CredID
+	key   KeyRef
 	until int64
 	owner int
 }
@@ -25,11 +35,25 @@ type ScenarioStats struct {
 	Holds    int // binds that postponed a planned disable to the incident's last use
 	Claims   int // principals claimed by incidents
 	Revokes  int // keys disabled by incidents
-	Refusals int // binds, claims and revokes refused because they would contradict the plan or another incident
+	Refusals int // binds, claims, revokes and leaves refused because they would contradict the plan or another incident
 }
+
+// Key returns the credential r names.
+func (v *View) Key(r KeyRef) CredID { return CredID(v.credOff[r.P] + r.N) }
+
+func (b *Builder) cred(r KeyRef) CredID { return CredID(b.credOff[r.P] + r.N) }
 
 func (b *Builder) creds(p PrincipalID) (lo, hi int) {
 	return int(b.credOff[p]), int(b.credOff[p+1])
+}
+
+// settle plans again, now, the principals whose owner's leave an incident owns, so what incidents do next reads
+// the plan as it will be frozen.
+func (b *Builder) settle() {
+	if b.owned {
+		b.replanOwned()
+		b.owned = false
+	}
 }
 
 // claimOf returns p's claim and whether one exists.
@@ -42,19 +66,41 @@ func (b *Builder) claimOf(p PrincipalID) (claim, bool) {
 	return claim{}, false
 }
 
+func (b *Builder) refuse() bool { b.sstats.Refusals++; return false }
+
+// removeTrans removes transition i, keeping each principal's range of transitions.
+func (b *Builder) removeTrans(i int) {
+	b.trans = append(b.trans[:i], b.trans[i+1:]...)
+	for q := range b.transOff {
+		if int(b.transOff[q]) > i {
+			b.transOff[q]--
+		}
+	}
+}
+
+// addTrans appends t to its principal's range of transitions.
+func (b *Builder) addTrans(t Transition) {
+	at := int(b.transOff[t.Principal+1])
+	b.trans = append(b.trans, Transition{})
+	copy(b.trans[at+1:], b.trans[at:])
+	b.trans[at] = t
+	for q := int(t.Principal) + 1; q < len(b.transOff); q++ {
+		b.transOff[q]++
+	}
+}
+
 // Bind returns a key of principal p that is active from from to until, so owner can sign with it for its whole
 // span, and holds it: a planned disable that would fall inside the span is postponed to one second after until.
-// It refuses (NoCred, false) when p has no active key at from, when another incident claimed p before until, or
-// when postponing the disable would reach the key's deletion (a cleanup deletes without a disable, and the next
-// key may be created right after it).
-func (b *Builder) Bind(p PrincipalID, from, until int64, owner int) (CredID, bool) {
+// It refuses when p has no active key at from, when another incident claimed p before until, or when postponing
+// the disable would reach the key's deletion (a cleanup deletes without a disable, and the next key may be created
+// right after it).
+func (b *Builder) Bind(p PrincipalID, from, until int64, owner int) (KeyRef, bool) {
 	if b.frozen || int(p) >= len(b.principals) || until < from {
-		b.sstats.Refusals++
-		return NoCred, false
+		return KeyRef{}, b.refuse()
 	}
+	b.settle()
 	if cl, ok := b.claimOf(p); ok && cl.owner != owner && cl.at <= until {
-		b.sstats.Refusals++
-		return NoCred, false
+		return KeyRef{}, b.refuse()
 	}
 	lo, hi := b.creds(p)
 	best := -1
@@ -65,32 +111,32 @@ func (b *Builder) Bind(p PrincipalID, from, until int64, owner int) (CredID, boo
 		}
 	}
 	if best < 0 {
-		b.sstats.Refusals++
-		return NoCred, false
+		return KeyRef{}, b.refuse()
 	}
 	r := &b.rows[best]
 	if r.disabled <= until {
 		at := until + usPerSecond
 		if r.disabled == r.deleted || at >= r.deleted {
-			b.sstats.Refusals++
-			return NoCred, false
+			return KeyRef{}, b.refuse()
 		}
-		b.moveDisable(CredID(best), r.disabled, at)
+		b.moveDisable(p, CredID(best), r.disabled, at)
 		r.disabled = at
 		b.sstats.Holds++
 	}
-	b.holds = append(b.holds, hold{cred: CredID(best), until: until, owner: owner})
+	ref := KeyRef{P: p, N: uint32(best - lo)}
+	b.holds = append(b.holds, hold{key: ref, until: until, owner: owner})
 	b.sstats.Binds++
-	return CredID(best), true
+	return ref, true
 }
 
-// moveDisable moves the planned disable of cred from old to at, dropping it when at falls after the window.
-func (b *Builder) moveDisable(cred CredID, old, at int64) {
-	for i := range b.trans {
+// moveDisable moves the planned disable of cred (of principal p) from old to at, dropping it when at falls after
+// the window.
+func (b *Builder) moveDisable(p PrincipalID, cred CredID, old, at int64) {
+	for i := int(b.transOff[p]); i < int(b.transOff[p+1]); i++ {
 		t := &b.trans[i]
 		if t.Cred == cred && t.Op == OpDisable && t.At == old {
 			if at > b.end {
-				b.trans = append(b.trans[:i], b.trans[i+1:]...)
+				b.removeTrans(i)
 			} else {
 				t.At = at
 			}
@@ -100,40 +146,37 @@ func (b *Builder) moveDisable(cred CredID, old, at int64) {
 }
 
 // Claim gives owner principal p from at to the end of the plan and returns the one key p holds at at. Every
-// planned change of p after at is dropped (keys created later never exist, and the live key is never disabled
-// or deleted by the baseline), so the incident can change p's keys without contradicting a rotation. It refuses
-// when p is already claimed, when another incident's bind on p runs past at, or when p does not hold exactly one
-// key, active, at at (a rotation in progress or a key left active).
-func (b *Builder) Claim(p PrincipalID, at int64, owner int) (CredID, bool) {
+// planned change of p after at is dropped (keys created later never exist, and the live key is never disabled or
+// deleted by the baseline, offboarding cleanup included), so the incident can change p's keys without
+// contradicting the plan. It refuses when p is already claimed, when another incident's bind on p runs past at,
+// or when p does not hold exactly one key, active, at at (a rotation in progress, a key left active, or a user
+// already cleaned up).
+func (b *Builder) Claim(p PrincipalID, at int64, owner int) (KeyRef, bool) {
 	if b.frozen || int(p) >= len(b.principals) {
-		b.sstats.Refusals++
-		return NoCred, false
+		return KeyRef{}, b.refuse()
 	}
+	b.settle()
 	if _, ok := b.claimOf(p); ok {
-		b.sstats.Refusals++
-		return NoCred, false
+		return KeyRef{}, b.refuse()
 	}
-	lo, hi := b.creds(p)
 	for _, h := range b.holds {
-		if int(h.cred) >= lo && int(h.cred) < hi && h.owner != owner && h.until >= at {
-			b.sstats.Refusals++
-			return NoCred, false
+		if h.key.P == p && h.owner != owner && h.until >= at {
+			return KeyRef{}, b.refuse()
 		}
 	}
+	lo, hi := b.creds(p)
 	live := -1
 	for k := lo; k < hi; k++ {
 		r := &b.rows[k]
 		if r.created <= at && at < r.deleted {
 			if live >= 0 || at >= r.disabled {
-				b.sstats.Refusals++
-				return NoCred, false
+				return KeyRef{}, b.refuse()
 			}
 			live = k
 		}
 	}
-	if live < 0 {
-		b.sstats.Refusals++
-		return NoCred, false
+	if live < 0 || b.gone[p] <= at {
+		return KeyRef{}, b.refuse()
 	}
 	for k := lo; k < hi; k++ {
 		r := &b.rows[k]
@@ -144,48 +187,83 @@ func (b *Builder) Claim(p PrincipalID, at int64, owner int) (CredID, bool) {
 			r.disabled, r.deleted = never, never
 		}
 	}
-	kept := b.trans[:0]
-	for _, t := range b.trans {
-		if t.Principal != p || t.At <= at {
-			kept = append(kept, t)
+	for i := int(b.transOff[p]); i < int(b.transOff[p+1]); {
+		if b.trans[i].At > at {
+			b.removeTrans(i)
+		} else {
+			i++
 		}
 	}
-	b.trans = kept
+	b.gone[p] = Never
+	if b.offAt[p] > at {
+		b.offAt[p], b.offMissed[p] = Never, false
+	}
 	b.claimP = append(b.claimP, p)
 	b.claimV = append(b.claimV, claim{at: at, owner: owner})
 	b.sstats.Claims++
-	return CredID(live), true
+	return KeyRef{P: p, N: uint32(live - lo)}, true
 }
 
-// Revoke disables cred at at on behalf of owner, which must have claimed its principal at or before at, while
+// Revoke disables key r at at on behalf of owner, which must have claimed its principal at or before at, while
 // the key is active. The transition is logged and carries CauseScenario: the incident renders its record, so the
 // engine does not pin one.
-func (b *Builder) Revoke(cred CredID, at int64, owner int) bool {
-	if b.frozen || int(cred) >= len(b.rows) {
-		b.sstats.Refusals++
-		return false
+func (b *Builder) Revoke(r KeyRef, at int64, owner int) bool {
+	if b.frozen || int(r.P) >= len(b.principals) {
+		return b.refuse()
 	}
-	p := b.credPrin[cred]
-	cl, ok := b.claimOf(p)
-	r := &b.rows[cred]
-	if !ok || cl.owner != owner || at < cl.at || r.state(at) != Active {
-		b.sstats.Refusals++
-		return false
+	b.settle()
+	cred := b.cred(r)
+	cl, ok := b.claimOf(r.P)
+	row := &b.rows[cred]
+	if !ok || cl.owner != owner || at < cl.at || row.state(at) != Active {
+		return b.refuse()
 	}
-	r.disabled = at
+	row.disabled = at
 	if at >= b.start && at <= b.end {
-		if len(b.trans) == cap(b.trans) {
-			b.growTrans()
-		}
-		b.trans = append(b.trans, Transition{At: at, Principal: p, Person: NoPerson, Cred: cred, Op: OpDisable, To: Disabled,
-			Cause: CauseScenario, Actor: p, Logged: true})
+		b.addTrans(Transition{At: at, Principal: r.P, Person: b.principals[r.P].Owner, Cred: cred, Op: OpDisable, To: Disabled,
+			Cause: CauseScenario, Actor: r.P, Logged: true})
 	}
 	b.sstats.Revokes++
 	return true
 }
 
-// KeyState returns cred's state at at while building, as the frozen view will report it.
-func (b *Builder) KeyState(cred CredID, at int64) State { return b.rows[cred].state(at) }
+// Holds reports whether any incident binds or claims a principal person owns. An incident cannot own the leave
+// of such a person: planning the person's principals again would undo the bind or claim.
+func (b *Builder) Holds(person PersonID) bool {
+	for _, h := range b.holds {
+		if b.principals[h.key.P].Owner == person {
+			return true
+		}
+	}
+	for _, p := range b.claimP {
+		if b.principals[p].Owner == person {
+			return true
+		}
+	}
+	return false
+}
+
+// OwnLeaveNow is OwnLeave for an incident's Plan: it refuses (ErrClaimed) a person whose principals another
+// incident already binds or claims, and plans the person's principals again at once, so the incident can bind
+// their keys right after.
+func (b *Builder) OwnLeaveNow(l Leave) error {
+	if b.Holds(l.Person) {
+		b.sstats.Refusals++
+		return ErrClaimed
+	}
+	if err := b.OwnLeave(l); err != nil {
+		b.sstats.Refusals++
+		return err
+	}
+	b.settle()
+	return nil
+}
+
+// KeyState returns key r's state at at while building, as the frozen view will report it.
+func (b *Builder) KeyState(r KeyRef, at int64) State {
+	b.settle()
+	return b.rows[b.cred(r)].state(at)
+}
 
 // Window returns the run window [start, end] the builder plans for.
 func (b *Builder) Window() (start, end int64) { return b.start, b.end }

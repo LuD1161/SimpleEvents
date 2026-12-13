@@ -62,6 +62,7 @@ type (
 	TimelineActor       = core.TimelineActor
 	LifecycleTransition = lifecycle.Transition
 	CredID              = lifecycle.CredID
+	KeyRef              = lifecycle.KeyRef
 	PrincipalID         = lifecycle.PrincipalID
 	PersonID            = lifecycle.PersonID
 	CredState           = lifecycle.State
@@ -74,9 +75,11 @@ const (
 	CredDisabled = lifecycle.Disabled
 	CredDeleted  = lifecycle.Deleted
 	NoCred       = lifecycle.NoCred
-	OpCreate     = lifecycle.OpCreate
-	OpDisable    = lifecycle.OpDisable
-	OpDelete     = lifecycle.OpDelete
+	// LifecycleNever is the time of something the plan says does not happen.
+	LifecycleNever = lifecycle.Never
+	OpCreate       = lifecycle.OpCreate
+	OpDisable      = lifecycle.OpDisable
+	OpDelete       = lifecycle.OpDelete
 	// Offboarding: a person's own facts, and the cleanup fanned out to the principals they own.
 	OpLeave           = lifecycle.OpLeave
 	OpDeactivate      = lifecycle.OpDeactivate
@@ -200,6 +203,9 @@ func FromEpoch(ts float64) time.Time { return core.FromEpoch(ts) }
 
 // ParseISO parses an RFC 3339 time into epoch seconds.
 func ParseISO(s string) (float64, error) { return core.ParseISO(s) }
+
+// PickPresent picks one of people who has not left the company at ts, as Pick does when nobody leaves.
+func PickPresent(c *Ctx, people []Person, ts float64) Person { return core.PickPresent(c, people, ts) }
 
 // PersonAt picks a person who is working at ts.
 func PersonAt(c *Ctx, ts float64) Person { return core.PersonAt(c, ts) }

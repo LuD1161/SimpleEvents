@@ -59,6 +59,8 @@ type Builder struct {
 	claimP []PrincipalID
 	claimV []claim
 	sstats ScenarioStats
+	// replanned are the principals already planned again for an owned leave (replanOwned).
+	replanned map[PrincipalID]bool
 }
 
 // NewBuilder returns a builder for a run seeded with seed whose window is [start, end] (epoch microseconds). The
@@ -386,10 +388,17 @@ func (b *Builder) growTrans() { b.trans = slices.Grow(b.trans, cap(b.trans)+1024
 
 // replanOwned plans again every principal whose owner's leave an incident took over after the principal was
 // planned, and copies every other principal's rows and transitions unchanged. Ids and order stay the same.
+//
+// A principal is planned again once: incidents settle the plan (scenario.go) as soon as they own a leave, so the
+// binds and claims they make afterwards are not undone by a later replan.
 func (b *Builder) replanOwned() {
+	needs := func(i int) bool {
+		pr := b.principals[i]
+		return pr.Owner != NoPerson && b.people[pr.Owner].Incident != "" && !b.replanned[PrincipalID(i)]
+	}
 	hit := false
-	for _, pr := range b.principals {
-		if pr.Owner != NoPerson && b.people[pr.Owner].Incident != "" {
+	for i := range b.principals {
+		if needs(i) {
 			hit = true
 			break
 		}
@@ -403,9 +412,13 @@ func (b *Builder) replanOwned() {
 	b.credOff, b.transOff = append(make([]uint32, 0, len(credOff)), 0), append(make([]uint32, 0, len(transOff)), 0)
 	b.born, b.trans = make([]int64, 0, len(born)), make([]Transition, 0, len(trans))
 	b.offAt, b.offMissed, b.gone = make([]int64, 0, len(offAt)), make([]bool, 0, len(offMissed)), make([]int64, 0, len(gone))
-	for i, pr := range b.principals {
-		if pr.Owner != NoPerson && b.people[pr.Owner].Incident != "" {
+	for i := range b.principals {
+		if needs(i) {
 			b.plan(PrincipalID(i), b.pseed[i])
+			if b.replanned == nil {
+				b.replanned = map[PrincipalID]bool{}
+			}
+			b.replanned[PrincipalID(i)] = true
 		} else {
 			lo, hi := credOff[i], credOff[i+1]
 			shift := int64(len(b.rows)) - int64(lo)

@@ -31,23 +31,25 @@ type storyPlan struct {
 	key    aws.BoundKey
 }
 
-// offboardedPlan picks the subject of one offboarding story instance: one of offboardedSubjects not deactivated
-// yet in this run while any is left (okta.NextDeactivated), and binds the key of the IAM user that person owns
-// for the whole story. When another incident holds that key, the other subjects are tried in order. Both halves
-// use the pick, so the deactivated person and the key that stays active are one person's.
+// offboardedPlan picks the subject of one offboarding story instance and makes the person's offboarding the
+// incident's (okta.OwnDeactivation): one of offboardedSubjects not deactivated yet in this run while any is left,
+// deactivated by the story at its start. The baseline then plans no cleanup of what the person owns, so their IAM
+// user's key is still active (the missed cleanup is the story), and the Plan binds it for the whole story. Both
+// halves use the pick, so the deactivated person and the key that stays active are one person's.
 func offboardedPlan(p *sdk.Planner, sl sdk.Slot) (sdk.Handles, error) {
-	pool := offboardedSubjects(p.C.World)
-	first := okta.NextDeactivated(p.C, pool)
-	for _, person := range append([]sdk.Person{first}, pool...) {
-		u, ok := p.C.World.IamUserOwnedBy(person.Email())
+	var key aws.BoundKey
+	person, err := okta.OwnDeactivation(p, offboardedSubjects(p.C.World), sl.At, func(m sdk.Person) bool {
+		u, ok := p.C.World.IamUserOwnedBy(m.Email())
 		if !ok {
-			continue
+			return false
 		}
-		if k, ok := aws.BindUser(p, u, sl.At, sl.Until); ok {
-			return storyPlan{person: person, key: k}, nil
-		}
+		key, ok = aws.BindUser(p, u, sl.At, sl.Until)
+		return ok
+	})
+	if err != nil {
+		return nil, err
 	}
-	return nil, sdk.ErrNoSubject
+	return storyPlan{person: person, key: key}, nil
 }
 
 // adminSubject is the subject of the Okta-admin escalation story: an active person who owns an IAM user, so the

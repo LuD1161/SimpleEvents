@@ -553,7 +553,7 @@ func TestScenarioLabelDetail(t *testing.T) {
 		t.Fatal("the attacker's enrolment and sign-in share one unmanaged far session")
 	}
 	// Deactivation targets an offboarded person and is done by an admin.
-	evs = byName["okta_user_deactivated"].GenAt(c, t0, "d-1")
+	evs = sdk.GenerateIncident(c, byName["okta_user_deactivated"], t0, "d-1")
 	gone := rec(evs[0])["target"].([]any)[0].(map[string]any)["alternateId"]
 	if !slices.ContainsFunc(c.World.Offboarded, func(p sdk.Person) bool { return p.Email() == gone }) {
 		t.Fatalf("the deactivated user %v must be an offboarded person", gone)
@@ -692,7 +692,7 @@ func TestPlantedDeactivationsTargetDistinctPeople(t *testing.T) {
 		return target
 	}
 	for i := 0; i < 3; i++ {
-		target := note(sc["okta_user_deactivated"].GenAt(c, t0+float64(i)*3600, "d")[0])
+		target := note(sdk.GenerateIncident(c, sc["okta_user_deactivated"], t0+float64(i)*3600, "d")[0])
 		if _, ok := w.IamUserOwnedBy(target); ok {
 			t.Fatalf("okta_user_deactivated took %s, who owns an IAM user the story needs", target)
 		}
@@ -704,8 +704,8 @@ func TestPlantedDeactivationsTargetDistinctPeople(t *testing.T) {
 	if len(actors) != len(admins(w)) {
 		t.Fatalf("six deactivations by %v, want every one of %d admins", actors, len(admins(w)))
 	}
-	first := sc["okta_user_deactivated"].GenAt(sdktest.Ctx(4), t0, "d")[0]
-	again := sc["okta_user_deactivated"].GenAt(c, t0, "d")[0]
+	first := sdk.GenerateIncident(sdktest.Ctx(4), sc["okta_user_deactivated"], t0, "d")[0]
+	again := sdk.GenerateIncident(c, sc["okta_user_deactivated"], t0, "d")[0]
 	if at(rec(again)["target"].([]any)[0].(map[string]any), "alternateId") != at(rec(first)["target"].([]any)[0].(map[string]any), "alternateId") {
 		t.Fatal("with every plain leaver deactivated, the next deactivation is the one deactivated longest ago")
 	}

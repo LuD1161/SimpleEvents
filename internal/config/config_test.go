@@ -137,7 +137,7 @@ func TestBadReferences(t *testing.T) {
 	// Without an IAM user owned by an offboarded person (the default has several), the offboarding scenarios have
 	// no key to use.
 	src := string(defaultYAML)
-	for _, owned := range []string{"mateo-cli, owner: mateo.rossi", "grace-terraform, owner: grace.mwangi", "ravi-cli, owner: ravi.iyer"} {
+	for _, owned := range []string{"mateo-cli, owner: mateo.rossi", "grace-terraform, owner: grace.mwangi", "ravi-cli, owner: ravi.iyer", "liam-deploy, owner: liam.walsh"} {
 		if !strings.Contains(src, owned) {
 			t.Fatalf("default.yaml lacks %q", owned)
 		}

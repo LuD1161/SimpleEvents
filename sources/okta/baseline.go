@@ -92,7 +92,7 @@ func baseline(c *sdk.Ctx, ts float64) sdk.Ev {
 	case 1:
 		return sessionStart(c, ts, p, opts{result: "FAILURE", reason: "INVALID_CREDENTIALS", severity: "WARN"})
 	case 2:
-		return outsideFailure(c, ts, sdk.Pick(c, c.World.ActivePeople))
+		return outsideFailure(c, ts, sdk.PickPresent(c, c.World.ActivePeople, ts))
 	case 3:
 		return sso(c, ts, p, sdk.Pick(c, appList), opts{})
 	case 4:

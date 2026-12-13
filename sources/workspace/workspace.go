@@ -227,7 +227,7 @@ func adminChange(name string) cadence.Next {
 			ps = []*reports.ActivityEventsParameters{param("APPLICATION_NAME", s.app), param("SETTING_NAME", s.setting),
 				param("OLD_VALUE", old), param("NEW_VALUE", nv), param("ORG_UNIT_NAME", w.Domain)}
 		case "RENAME_USER":
-			p := sdk.Pick(c, w.ActivePeople)
+			p := sdk.PickPresent(c, w.ActivePeople, ts)
 			etype = "USER_SETTINGS"
 			ps = []*reports.ActivityEventsParameters{param("USER_EMAIL", p.Email()),
 				param("NEW_VALUE", renamedHandle(p.Handle)+"@"+p.Domain)}

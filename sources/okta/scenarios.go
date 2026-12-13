@@ -72,15 +72,52 @@ func plainLeavers(w *sdk.World) []sdk.Person {
 	return out
 }
 
-func scDeactivated(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
-	m := NextDeactivated(c, plainLeavers(c.World))
+// OwnDeactivation makes the deactivation of one of pool the incident's: the next person NextDeactivated picks, or
+// when another incident already owns or holds that person, the next of pool who is free. The person keeps the
+// left_at the plan gave them (before the window: they are offboarded), and the incident deactivates them at at,
+// renders that itself and owns their cleanup. accept, when not nil, must also agree to the person (a story needs
+// the person's IAM user key too). It returns the person, or sdk.ErrNoSubject.
+func OwnDeactivation(p *sdk.Planner, pool []sdk.Person, at float64, accept func(sdk.Person) bool) (sdk.Person, error) {
+	if len(pool) == 0 {
+		return sdk.Person{}, sdk.ErrNoSubject
+	}
+	first := NextDeactivated(p.C, pool)
+	for _, m := range append([]sdk.Person{first}, pool...) {
+		f, ok := p.Person(m.Handle)
+		if !ok {
+			continue
+		}
+		left := min(float64(f.LeftAt)/usPerSecond, at)
+		if p.OwnLeave(m.Handle, left, at) != nil {
+			continue
+		}
+		if accept == nil || accept(m) {
+			return m, nil
+		}
+	}
+	return sdk.Person{}, sdk.ErrNoSubject
+}
+
+// deactivationSpan bounds okta_user_deactivated: the app removal up to 5 s after the deactivation.
+const deactivationSpan = 5
+
+func planDeactivated(p *sdk.Planner, sl sdk.Slot) (sdk.Handles, error) {
+	m, err := OwnDeactivation(p, plainLeavers(p.C.World), sl.At, nil)
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+func scDeactivated(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
+	ts, inc, m := sl.At, sl.Incident, h.(sdk.Person)
 	admin := deactivatingAdmin(c)
 	// No technique: deactivating an offboarded account is hygiene; there is no ATT&CK technique for it.
 	kw := opts{scenario: "okta_user_deactivated", incident: inc, write: true,
 		provider: "OKTA_AUTHENTICATION_PROVIDER"}
 	return []sdk.Ev{
 		deactivate(c, ts, &admin, userTarget(m), withDets(kw, []string{"okta_user_deactivated"})),
-		ev(c, ts+c.Uniform(1, 5), &admin, "application.user_membership.remove",
+		ev(c, ts+c.Uniform(1, deactivationSpan)*sl.Scale, &admin, "application.user_membership.remove",
 			"Remove user from application membership", "app.user_management.deactivate_user",
 			[]map[string]any{appTarget(awsApp), userTarget(m)}, withURI(kw, "/api/v1/apps/"+awsApp[0]+"/users/"+m.OktaID())),
 	}

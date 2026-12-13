@@ -47,11 +47,12 @@ func TestBindHoldsTheKeyUntilItsLastUse(t *testing.T) {
 	b := newBusy(n)
 	// An incident starts just before the new key exists and runs an hour past the old key's disable.
 	from, until := next-10*1e6, di+hour
-	c, ok := b.Bind(p, from, until, 1)
+	ref, ok := b.Bind(p, from, until, 1)
 	if !ok {
 		t.Fatal("bind refused")
 	}
 	v := b.Freeze()
+	c := v.Key(ref)
 	first, _ := v.Creds(p)
 	if c != first+ord {
 		t.Fatalf("bound key %d, want the rotating old key %d", c, first+ord)
@@ -119,10 +120,10 @@ func TestClaimAndRevoke(t *testing.T) {
 	b := newBusy(5)
 	var p lifecycle.PrincipalID = 2
 	var at int64
-	var live lifecycle.CredID
+	var liveRef lifecycle.KeyRef
 	ok := false
 	for at = start + day; at < start+29*day && !ok; at += hour {
-		live, ok = b.Claim(p, at, 4)
+		liveRef, ok = b.Claim(p, at, 4)
 	}
 	if !ok {
 		t.Fatal("no quiet moment to claim")
@@ -131,20 +132,21 @@ func TestClaimAndRevoke(t *testing.T) {
 	if _, ok := b.Claim(p, at+day, 5); ok {
 		t.Fatal("claimed a principal twice")
 	}
-	if b.Revoke(live, at+hour, 5) {
+	if b.Revoke(liveRef, at+hour, 5) {
 		t.Fatal("revoked a key another incident claimed")
 	}
-	if b.Revoke(live, at-hour, 4) {
+	if b.Revoke(liveRef, at-hour, 4) {
 		t.Fatal("revoked before the claim")
 	}
 	rev := at + 2*hour
-	if !b.Revoke(live, rev, 4) {
+	if !b.Revoke(liveRef, rev, 4) {
 		t.Fatal("revoke refused")
 	}
-	if b.Revoke(live, rev+hour, 4) {
+	if b.Revoke(liveRef, rev+hour, 4) {
 		t.Fatal("revoked a key that is already disabled")
 	}
 	v := b.Freeze()
+	live := v.Key(liveRef)
 	first, n := v.Creds(p)
 	for c := first; c < first+lifecycle.CredID(n); c++ {
 		cr, di, de := v.Times(c)

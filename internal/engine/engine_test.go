@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -436,6 +437,8 @@ func TestTimelineTruthLeavesOutputAlone(t *testing.T) {
 			t.Fatalf("event %d differs", i)
 		}
 	}
+	// The people's offboarding facts are rows too (lifecycles are always on); the story rows follow them.
+	rows = slices.DeleteFunc(rows, func(r core.TimelineRow) bool { return r.Fact != "" })
 	if len(rows) != 2*3 || rows[0].Incarnation != rows[0].OccurredAt || rows[0].Action != "create" {
 		t.Fatalf("rows %+v", rows)
 	}

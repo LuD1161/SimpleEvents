@@ -25,7 +25,7 @@ const revokedName = "revoked_key_used"
 type revokedPlan struct {
 	user                         sdk.IamUser
 	account                      string
-	stolen                       sdk.CredID
+	stolen                       sdk.KeyRef
 	first, backup, disable, last float64
 	tries                        []float64
 	pivot, pivot2                float64
@@ -119,7 +119,7 @@ func scRevoked(c *sdk.Ctx, sl sdk.Slot, hh sdk.Handles) []sdk.Ev {
 	h := hh.(revokedPlan)
 	inc, acct, user := sl.Incident, h.account, h.user
 	s := scn{revokedName, inc}
-	stolenID := c.Lifecycle.View.Ext(h.stolen)
+	stolenID := c.Lifecycle.View.Ext(c.Lifecycle.View.Key(h.stolen))
 	ip := c.IPIn(c.World.Net.Servers)
 	stolen := iamUserActor(user, acct, stolenID, ip, userID(c, user.Name))
 	read := func(ts float64, a *Actor, source, name string, det ...string) sdk.Ev {

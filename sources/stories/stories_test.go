@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -205,7 +206,12 @@ func TestStoriesThroughEngine(t *testing.T) {
 	if len(story[offboardedStoryName]) != 1 || len(story[escalationStoryName]) != 1 {
 		t.Fatalf("story people: %v", story)
 	}
-	if !story[offboardedStoryName]["mateo.rossi@example.com"] || !story[escalationStoryName]["priya.sharma@example.com"] {
+	for email := range story[offboardedStoryName] {
+		if !slices.ContainsFunc(offboardedSubjects(sdktest.World()), func(p sdk.Person) bool { return p.Email() == email }) {
+			t.Fatalf("offboarding story person %s owns no IAM user or is not offboarded", email)
+		}
+	}
+	if !story[escalationStoryName]["priya.sharma@example.com"] {
 		t.Fatalf("story people: %v", story)
 	}
 }

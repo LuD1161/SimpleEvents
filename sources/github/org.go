@@ -189,7 +189,7 @@ func invite() cadence.Next {
 func memberChange(action string) cadence.Next {
 	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
 		admin := orgAdmin(c, ts)
-		who := login(sdk.Pick(c, c.World.ActivePeople))
+		who := login(sdk.PickPresent(c, c.World.ActivePeople, ts))
 		cred := pickCred(c)
 		if action == "repo.add_member" {
 			return ev(c, ts, admin, action, opts{repo: sdk.Pick(c, repos(c.World)), userLogin: who, cred: cred,

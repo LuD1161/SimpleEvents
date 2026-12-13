@@ -42,10 +42,10 @@ func lifecycleBuilder(c *core.Ctx, srcs []core.Source, start, end float64, lc *c
 		specs = append(specs, ls.LifecyclePrincipals(c.World)...)
 	}
 	b := lifecycle.NewBuilder(uint64(c.Seed), micros(start), micros(end), Policy(lc))
+	core.AddPeople(b, c.World)
 	owners := make(map[string]lifecycle.PersonID, len(c.World.People))
-	for _, p := range c.World.People {
-		owners[p.Email()] = b.AddPerson(lifecycle.PersonSpec{Key: core.PersonKeyPrefix + p.Handle, Offboarded: p.Offboarded,
-			LeftAt: configuredMicros(p.LeftAt), DeactivatedAt: configuredMicros(p.DeactivatedAt)})
+	for i, p := range c.World.People {
+		owners[p.Email()] = lifecycle.PersonID(i)
 	}
 	b.Grow(len(specs)) // the principal count is known: size the tables once
 	for _, ps := range specs {
@@ -56,14 +56,6 @@ func lifecycleBuilder(c *core.Ctx, srcs []core.Source, start, end float64, lc *c
 		b.AddOwnedPrincipal(ps.Key, ps.Scope, ps.Name, owner)
 	}
 	return b, users
-}
-
-// configuredMicros is a configured time (epoch seconds, 0 when not configured) in the plan's microseconds.
-func configuredMicros(ts float64) int64 {
-	if ts == 0 {
-		return 0
-	}
-	return micros(ts)
 }
 
 // renderLifecycle returns the pinned records of the frozen plan's logged transitions inside [start, end], in time

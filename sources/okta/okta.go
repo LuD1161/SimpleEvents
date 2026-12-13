@@ -326,7 +326,8 @@ func (source) Retime(e *sdk.Ev, ts, _ float64) {
 func (source) Scenarios() []sdk.Scenario {
 	return append([]sdk.Scenario{
 		{Name: "okta_user_deactivated", Source: Kind, Summary: "An admin deactivates an offboarded person and removes " +
-			"the AWS app assignment.", Detections: []string{"okta_user_deactivated"}, GenAt: scDeactivated, Class: sdk.ClassNotableChange},
+			"the AWS app assignment.", Detections: []string{"okta_user_deactivated"}, Class: sdk.ClassNotableChange,
+			MaxSpan: sdk.Span(deactivationSpan), Plan: planDeactivated, Gen: scDeactivated},
 		{Name: "okta_mfa_factor_reset", Source: Kind, Summary: "An admin resets all MFA factors; the user then enrolls " +
 			"a new one from an unfamiliar network on an unmanaged device. The reset carries the detection; the enrolment and sign-in that follow, where that evidence is, are anchors (anchor_for).", Detections: []string{"okta_mfa_factor_reset"},
 			Attack: "T1556.006", GenAt: scMFAReset, Class: sdk.ClassAttack,

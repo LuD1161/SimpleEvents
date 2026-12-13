@@ -183,6 +183,16 @@ func ParseISO(s string) (float64, error) {
 	return float64(t.UnixNano()) / 1e9, nil
 }
 
+// PickPresent picks one of pool who has not left the company at ts (the lifecycle plan's left_at), drawing again
+// after a leaver; when everyone in pool has left, the first draw. When nobody leaves, it draws exactly as Pick.
+func PickPresent(c *Ctx, pool []world.Person, ts float64) world.Person {
+	p := Pick(c, pool)
+	for i := 0; i < len(pool) && c.Lifecycle.Left(p.Handle, ts); i++ {
+		p = Pick(c, pool)
+	}
+	return p
+}
+
 // PersonAt picks an active person to act at ts, weighted by who is inside their local working hours then.
 // Baseline traffic uses it so each person is busiest in their own daytime.
 // Nobody acts while travelling (see Whereabouts), and nobody acts after leaving the company (the lifecycle plan's

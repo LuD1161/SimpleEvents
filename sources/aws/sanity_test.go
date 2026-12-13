@@ -552,6 +552,14 @@ func viaPlan(c *sdk.Ctx, user sdk.IamUser, ts, span float64, inc string, gen fun
 			if k, ok := BindUser(p, user, sl.At, sl.Until); ok {
 				return k, nil
 			}
+			// The owner's cleanup came before: take over their offboarding, as the offboarding story does.
+			for _, q := range p.C.World.People {
+				if q.Email() == user.Owner && p.OwnLeave(q.Handle, sl.At-86400, sl.At) == nil {
+					if k, ok := BindUser(p, user, sl.At, sl.Until); ok {
+						return k, nil
+					}
+				}
+			}
 			return nil, sdk.ErrNoSubject
 		},
 		Gen: func(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev { return gen(c, sl, h.(BoundKey)) }}

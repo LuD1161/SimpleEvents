@@ -27,8 +27,8 @@ func TestPlanner(t *testing.T) {
 	if c.RNG.Uint64() != before {
 		t.Fatal("planning moved the main stream")
 	}
-	pr := p.Principal("aws/111111111111/u", "111111111111", "u")
-	if again := q.Principal("aws/111111111111/u", "111111111111", "u"); again != pr {
+	pr := p.Principal("aws/111111111111/u", "111111111111", "u", "")
+	if again := q.Principal("aws/111111111111/u", "111111111111", "u", ""); again != pr {
 		t.Fatal("the same key planned twice")
 	}
 	at := start + 86400
@@ -45,5 +45,16 @@ func TestPlanner(t *testing.T) {
 	}
 	if p.Revoke(held, at+7200) || !q.Revoke(held, at+7200) || q.State(held, at+7201) != lifecycle.Disabled {
 		t.Fatal("revoke")
+	}
+}
+
+// PickPresent draws as Pick when nobody leaves, and never returns a leaver while someone else is present.
+func TestPickPresent(t *testing.T) {
+	a, b := NewCtx(5), NewCtx(5)
+	pool := a.World.ActivePeople
+	for range 20 {
+		if PickPresent(a, pool, 1793491200).Handle != Pick(b, pool).Handle {
+			t.Fatal("PickPresent draws differently with no plan")
+		}
 	}
 }

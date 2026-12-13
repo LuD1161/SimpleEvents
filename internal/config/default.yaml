@@ -55,15 +55,17 @@ people:
   - {handle: emily.carter, name: Emily Carter, team: frontend, home: New York}
   - {handle: noah.johnson, name: Noah Johnson, team: platform, home: San Francisco}
   # People who have left. Okta still lists them until an admin deactivates them; a default week plants six
-  # deactivations (okta_user_deactivated and story_offboarded_still_active, three each), and each one targets a
-  # different person, so the world needs six. Three still own an IAM user (iam_users below): the offboarding
-  # story uses them, the plain deactivation scenario the other three.
+  # deactivations (okta_user_deactivated and story_offboarded_still_active, three each), each incident owns its
+  # person's offboarding, and each one targets a different person, so the world needs six. Four still own an IAM
+  # user (iam_users below): the offboarding story uses three, the plain deactivation scenario the three without
+  # one, and offboarded_user_active takes over the fourth's offboarding when no offboarded owner's key is live.
   - {handle: mateo.rossi, name: Mateo Rossi, team: backend, home: Milan, offboarded: true}
   - {handle: ines.duarte, name: Inês Duarte, team: frontend, home: Madrid, offboarded: true}
   - {handle: tomasz.nowak, name: Tomasz Nowak, team: data, home: Berlin, offboarded: true}
   - {handle: grace.mwangi, name: Grace Mwangi, team: platform, home: London, offboarded: true}
   - {handle: ravi.iyer, name: Ravi Iyer, team: backend, home: Bengaluru, offboarded: true}
   - {handle: julia.santos, name: Júlia Santos, team: data, home: São Paulo, offboarded: true}
+  - {handle: liam.walsh, name: Liam Walsh, team: platform, home: Sydney, offboarded: true}
 
 # Address ranges events come from (IPv4 CIDR, /30 or larger). Defaults are RFC 5737 documentation ranges.
 # people, vpn, carrier and hotels must not overlap: each address has one owner (network_owners).
@@ -148,6 +150,7 @@ identities:
   # lifecycles"). Long-lived IAM user keys are rotated: the new key is created, callers move to it, the old key is
   # disabled, then deleted. Every record and every dead-key call follows this plan. Left out, these values apply.
   lifecycle:
+    allow_unverified_outcomes: false  # use dead-credential outcomes with no capture or documentation behind them (evidence Assumed)
     lookback_days: 400             # days planned before the window, so keys have a real age at its start
     credentials:                   # lifecycle of each kind of credential
       long_lived_key:              # access keys of long-lived IAM users
@@ -239,6 +242,7 @@ aws:
     - {name: cwei-admin, display_name: Chen Wei}
     - {name: grace-terraform, owner: grace.mwangi}  # more offboarded owners: the offboarding story varies its person
     - {name: ravi-cli, owner: ravi.iyer}
+    - {name: liam-deploy, owner: liam.walsh}
   # Resources per account. account: an env from accounts. Every resource has a name (the id for security
   # groups and instances), an optional region (default home_region) and terraform: its resource name in
   # Terraform state. A resource without terraform is not managed in Terraform (changes to it are ClickOps).
