@@ -590,7 +590,11 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 			sinks.HTTPOptions{Limits: &httpLim, Seed: o.seed, Logger: lg, Ctx: env.Ctx, Timeout: o.httpTimeout, FlushInterval: flush,
 				HECSourcetypes: w.Delivery.HTTP.HECSourcetypes().BySource()})
 	case o.layout == "bucket":
-		sink = sinks.NewBucket(o.out, o.seed, 0)
+		opt := sinks.BucketOptions{}
+		if b := w.Delivery.Bucket; b != nil {
+			opt = sinks.BucketOptions{LagMin: b.LagMinSeconds, LagMax: b.LagMaxSeconds, Disorder: b.Disorder}
+		}
+		sink = sinks.NewBucket(o.out, o.seed, opt)
 	default:
 		if sink, err = openJSONL(o.out); err != nil {
 			return fail("%v", err)

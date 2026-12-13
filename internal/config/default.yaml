@@ -161,6 +161,12 @@ delivery:
   duplicates: 0.001                # share of events delivered twice (--duplicates)
   profile: steady                  # steady, spiky or outage (--profile)
   outage_minutes: 10               # outage length for the outage profile (--outage-minutes)
+  # How --layout bucket delivers AWS CloudTrail files: each file is named by its delivery time, the newest record
+  # plus a lag (CloudTrail: about 5 minutes on average), and records inside a file are not time ordered.
+  bucket:
+    lag_min_seconds: 10            # shortest delay from the newest record to the file's name time
+    lag_max_seconds: 300           # longest delay; skewed towards the minimum
+    disorder: 0.3                  # chance each adjacent pair of records in a file is swapped (our choice)
   # Request limits when --out is an http(s):// URL, one block per --http-format. --http-rps and --http-max-bytes
   # override the first two keys for one run. Sources for these values: docs/sending.md, Rate limits.
   http:
@@ -280,16 +286,28 @@ aws:
       reads: 0.98                  # read-only calls; real CloudTrail is read-heavy
       console_logins: 0.02         # console sign-in through IAM Identity Center
     readers:                       # who makes a read (sum to 1)
-      services: 0.40               # AWS services and workloads acting for the account (services below)
+      services: 0.328              # workloads and Auto Scaling acting for the account (services below)
       people: 0.35                 # people through IAM Identity Center
       ci: 0.17                     # CI sessions (see ci_reads_only_in_deploys)
       iam_users: 0.08              # the IAM user owned by an active person (a script with an access key)
+      # Not reads: where AWS services and other accounts show up in a customer's trail. In real trails AWSService is
+      # a few percent, almost all AssumeRole by Lambda (corpus/flaws_stats.json; docs/decisions.md).
+      service_calls: 0.04          # an AWS service principal in its own name (service_calls below)
+      on_behalf: 0.02              # Lambda decrypting a function's environment for its reader (invokedBy)
+      cross_account: 0.01          # staging assuming cross_account_role in prod (type AWSAccount)
+      service_events: 0.002        # EC2 service events with no userIdentity type
     services:                      # which service or workload makes a services read (weights)
       lambda: 1                    # Lambda function code, as its execution role (AssumedRole)
       ecs_task: 1                  # ECS task code, as its task role (AssumedRole)
       autoscaling: 1               # Auto Scaling through its service-linked role
-      cloudformation: 1            # CloudFormation (AWSService)
-      config: 1                    # AWS Config (AWSService)
+      cloudformation: 0            # CloudFormation (AWSService); 0: no public record shows it making customer reads
+      config: 0                    # AWS Config (AWSService); 0: as for cloudformation
+    service_calls:                 # which call an AWS service principal makes in its own name (weights)
+      assume_role: 0.60            # Lambda or ECS assuming the workload role
+      get_bucket_acl: 0.25         # CloudTrail checking its log bucket's ACL
+      generate_data_key: 0.15      # Lambda encrypting a function's environment (aws/lambda)
+    cross_account_role: data-pipeline-role  # prod role the staging account assumes
+    trail_bucket: logs             # Terraform name of the bucket CloudTrail delivers to, per account
     workloads:                     # roles workloads call with (iam_roles of every account)
       lambda_role: app-api-role  # execution role of Lambda functions
       ecs_task_role: data-pipeline-role  # task role of ECS tasks
@@ -314,6 +332,7 @@ aws:
         - {call: s3, code: AccessDenied, denied: true, weight: 2, message: "Access Denied"}
         - {call: s3:GetBucketPolicy, code: NoSuchBucketPolicy, weight: 4, message: "The bucket policy does not exist"}
         - {call: iam, code: AccessDenied, denied: true, weight: 3, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
+        - {call: iam:GetRole, code: NoSuchEntity, weight: 2, message: "The role with name {p.roleName} cannot be found."}
         - {call: iam:GetRolePolicy, code: NoSuchEntity, weight: 3, message: "The role policy with name {p.policyName} cannot be found."}
         - {call: iam, code: Throttling, weight: 1, message: "Rate exceeded"}
         - {call: kms, code: AccessDenied, denied: true, weight: 3, message: "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"}
@@ -407,7 +426,7 @@ aws:
     repeat_identical: false        # false: every write is a real change, so an identical write never follows itself
     s3_bucket: {versioning: 0.3, lifecycle: 0.2, tagging: 0.5}  # PutBucketVersioning, PutBucketLifecycle, PutBucketTagging
     security_group: {authorize: 0.6, revoke: 0.4}  # Authorize/RevokeSecurityGroupIngress
-    iam_role: {attach_policy: 0.25, detach_policy: 0.25, inline_policy: 0.5}  # Attach/DetachRolePolicy, PutRolePolicy
+    iam_role: {attach_policy: 0.3, detach_policy: 0.3, inline_policy: 0.4}  # Attach/DetachRolePolicy, PutRolePolicy
     lambda_function: {code: 0.75, memory: 0.125, timeout: 0.125}  # UpdateFunctionCode, UpdateFunctionConfiguration
     instance: {tags: 0.85, instance_type: 0.15}  # CreateTags, ModifyInstanceAttribute
   # Callers' user agents. The service part is added per call: api/<id>#<version> for the SDKs (the Go module

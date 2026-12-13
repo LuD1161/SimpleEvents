@@ -108,8 +108,10 @@ func typeIs(t string) func(map[string]any, *core.Label) bool {
 var Specs = []Spec{
 	{Name: "asg_run_instances", Scenario: "baseline", Event: "RunInstances", Match: issuerIs("AWSServiceRoleForAutoScaling"),
 		Why: "EC2 RunInstances made by Auto Scaling through its service-linked role (invokedBy and sourceIPAddress name the service, no tlsDetails): an AWS service, not a person"},
-	{Name: "aws_service_describe_noise", Scenario: "baseline", Event: "DescribeInstances", Match: typeIs("AWSService"),
-		Why: "Read-only DescribeInstances by an AWS service principal: noise, not a change"},
+	{Name: "aws_account_cross_account_assume", Scenario: "baseline", Event: "AssumeRole", Match: typeIs("AWSAccount"),
+		Why: "Another account assumes a role here: userIdentity type AWSAccount names only that account and a principal id, so nobody can be attributed from this record"},
+	{Name: "aws_service_assume_role", Scenario: "baseline", Event: "AssumeRole", Match: typeIs("AWSService"),
+		Why: "An AWS service principal (Lambda or ECS tasks) assumes its workload role: type AWSService, no tlsDetails; a service, not a person"},
 	{Name: "clickops_console_signin", Scenario: "clickops_managed_resource", Event: "ConsoleLogin", Match: ssoRole("AWSReservedSSO_"),
 		Why: "SSO console sign-in (tlsDetails present) that precedes the ClickOps change"},
 	{Name: "clickops_console_write", Scenario: "clickops_managed_resource", Event: "AuthorizeSecurityGroupIngress", Match: ssoRole("AWSReservedSSO_"),

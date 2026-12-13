@@ -39,11 +39,23 @@ var Profiles = []string{"steady", "spiky", "outage"}
 
 // Delivery is how events reach the output. Each key is the default of the generate flag of the same name.
 type Delivery struct {
-	Late          float64       `yaml:"late" req:"1" doc:"Share of events delivered 1 to 15 minutes late, in [0, 1]. --late overrides."`
-	Duplicates    float64       `yaml:"duplicates" req:"1" doc:"Share of events delivered twice, in [0, 1]. --duplicates overrides."`
-	Profile       string        `yaml:"profile" req:"1" doc:"Delivery profile: steady, spiky (3 to 5 bursts at 10 to 50 times the rate) or outage (no deliveries for outage_minutes, then the backlog floods out). --profile overrides."`
-	OutageMinutes float64       `yaml:"outage_minutes" req:"1" doc:"Outage length in minutes for the outage profile, > 0. --outage-minutes overrides."`
-	HTTP          *DeliveryHTTP `yaml:"http,omitempty" doc:"Request limits when --out is an http(s):// URL, one block per --http-format. Left out, a block or key takes the built-in default for that format; docs/sending.md, Rate limits, lists the defaults and their sources."`
+	Late          float64         `yaml:"late" req:"1" doc:"Share of events delivered 1 to 15 minutes late, in [0, 1]. --late overrides."`
+	Duplicates    float64         `yaml:"duplicates" req:"1" doc:"Share of events delivered twice, in [0, 1]. --duplicates overrides."`
+	Profile       string          `yaml:"profile" req:"1" doc:"Delivery profile: steady, spiky (3 to 5 bursts at 10 to 50 times the rate) or outage (no deliveries for outage_minutes, then the backlog floods out). --profile overrides."`
+	OutageMinutes float64         `yaml:"outage_minutes" req:"1" doc:"Outage length in minutes for the outage profile, > 0. --outage-minutes overrides."`
+	Bucket        *DeliveryBucket `yaml:"bucket,omitempty" doc:"How --layout bucket delivers AWS CloudTrail files. Left out: no delivery lag and records in arrival order."`
+	HTTP          *DeliveryHTTP   `yaml:"http,omitempty" doc:"Request limits when --out is an http(s):// URL, one block per --http-format. Left out, a block or key takes the built-in default for that format; docs/sending.md, Rate limits, lists the defaults and their sources."`
+}
+
+// DeliveryBucket is how CloudTrail delivers files to a bucket (--layout bucket, aws source). The CloudTrail user guide
+// says it typically delivers logs within an average of about 5 minutes of an API call, that the YYYYMMDDTHHmmZ in
+// a log file name is when the file was delivered, and that log files are not an ordered stack trace, so events
+// don't appear in any specific order (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/how-cloudtrail-works.html,
+// cloudtrail-log-file-examples.html).
+type DeliveryBucket struct {
+	LagMinSeconds float64 `yaml:"lag_min_seconds" req:"1" doc:"Shortest delay in seconds between the newest record in a file and the file's delivery (name) time, >= 0."`
+	LagMaxSeconds float64 `yaml:"lag_max_seconds" req:"1" doc:"Longest such delay, >= lag_min_seconds. Lags are drawn between the two, skewed towards the minimum (median about min + (max-min)/4)."`
+	Disorder      float64 `yaml:"disorder" req:"1" doc:"Chance, in [0, 1], that each adjacent pair of records in a file is swapped; 0 keeps arrival order."`
 }
 
 // ---------------------------------------------------------------- shared shapes
@@ -178,16 +190,19 @@ type Travel struct {
 
 // AWSBaseline shapes routine CloudTrail traffic: what fills the slots -n gives the aws source.
 type AWSBaseline struct {
-	ProdShare       float64          `yaml:"prod_share" req:"1" doc:"Share of events in the prod account; the rest go to staging. In [0, 1]."`
-	SessionHours    float64          `yaml:"session_hours" req:"1" doc:"How long a person's IAM Identity Center session keeps its access key, in hours (AWS allows 1 to 12)."`
-	Events          AWSEvents        `yaml:"events" req:"1" doc:"What a routine event is. Shares that must sum to 1."`
-	Readers         AWSReaders       `yaml:"readers" req:"1" doc:"Who makes a read. Shares that must sum to 1."`
-	Services        AWSServices      `yaml:"services" req:"1" doc:"Which AWS service or workload makes a services read, relative weights."`
-	Workloads       AWSWorkloads     `yaml:"workloads" req:"1" doc:"The IAM roles workloads call with."`
-	PermissionSet   AWSPermissionSet `yaml:"permission_sets" req:"1" doc:"Which IAM Identity Center permission sets people use for what."`
-	CIReadsInDeploy bool             `yaml:"ci_reads_only_in_deploys" req:"1" doc:"true: CI reads happen only while a deploy's session is live (otherwise the slot is a service read). false: a CI read outside a deploy uses a session of its own."`
-	Errors          AWSErrors        `yaml:"errors" req:"1" doc:"Reads that fail, and with which error codes."`
-	Reads           []Weighted       `yaml:"reads" req:"1" doc:"The read API mix: each call (service:Name, from the catalog the aws source knows) and its relative weight. At least one weight above 0."`
+	ProdShare        float64          `yaml:"prod_share" req:"1" doc:"Share of events in the prod account; the rest go to staging. In [0, 1]."`
+	SessionHours     float64          `yaml:"session_hours" req:"1" doc:"How long a person's IAM Identity Center session keeps its access key, in hours (AWS allows 1 to 12)."`
+	Events           AWSEvents        `yaml:"events" req:"1" doc:"What a routine event is. Shares that must sum to 1."`
+	Readers          AWSReaders       `yaml:"readers" req:"1" doc:"Who makes a read. Shares that must sum to 1."`
+	Services         AWSServices      `yaml:"services" req:"1" doc:"Which AWS service or workload makes a services read, relative weights."`
+	Workloads        AWSWorkloads     `yaml:"workloads" req:"1" doc:"The IAM roles workloads call with."`
+	ServiceCalls     AWSServiceCalls  `yaml:"service_calls" req:"1" doc:"Which call an AWS service principal makes in its own name (readers.service_calls), relative weights."`
+	CrossAccountRole string           `yaml:"cross_account_role" req:"1" doc:"The prod role the staging account assumes (readers.cross_account). Must be an iam_roles entry of the prod account."`
+	TrailBucket      string           `yaml:"trail_bucket" req:"1" doc:"Terraform name of the s3_buckets entry, in each account, that CloudTrail delivers logs to (service_calls.get_bucket_acl)."`
+	PermissionSet    AWSPermissionSet `yaml:"permission_sets" req:"1" doc:"Which IAM Identity Center permission sets people use for what."`
+	CIReadsInDeploy  bool             `yaml:"ci_reads_only_in_deploys" req:"1" doc:"true: CI reads happen only while a deploy's session is live (otherwise the slot is a service read). false: a CI read outside a deploy uses a session of its own."`
+	Errors           AWSErrors        `yaml:"errors" req:"1" doc:"Reads that fail, and with which error codes."`
+	Reads            []Weighted       `yaml:"reads" req:"1" doc:"The read API mix: each call (service:Name, from the catalog the aws source knows) and its relative weight. At least one weight above 0."`
 }
 
 // AWSErrors are the failed reads: how many fail, and the error codes and messages each service returns.
@@ -223,6 +238,19 @@ type AWSReaders struct {
 	People   float64 `yaml:"people" req:"1" doc:"People through IAM Identity Center."`
 	CI       float64 `yaml:"ci" req:"1" doc:"CI sessions (Terraform refreshing state); see ci_reads_only_in_deploys."`
 	IAMUsers float64 `yaml:"iam_users" req:"1" doc:"The long-lived IAM user owned by an active person (a script with an access key)."`
+	// The slots below are not customer reads: they are the places AWS services and other accounts appear in a
+	// customer's trail (CloudTrail userIdentity reference). Each makes its own call instead of the drawn read.
+	ServiceCalls  float64 `yaml:"service_calls" req:"1" doc:"An AWS service principal calling in its own name (userIdentity type AWSService); which call is service_calls."`
+	OnBehalf      float64 `yaml:"on_behalf" req:"1" doc:"Lambda calling kms:Decrypt for a person or script reading a function: the caller's identity plus invokedBy, the service as address and user agent, no tlsDetails."`
+	CrossAccount  float64 `yaml:"cross_account" req:"1" doc:"The staging account assuming cross_account_role in prod: userIdentity type AWSAccount."`
+	ServiceEvents float64 `yaml:"service_events" req:"1" doc:"EC2 service events (eventType AwsServiceEvent) whose userIdentity has accountId and invokedBy and no type."`
+}
+
+// AWSServiceCalls weighs the calls an AWS service principal makes in its own name (type AWSService, invokedBy).
+type AWSServiceCalls struct {
+	AssumeRole      float64 `yaml:"assume_role" req:"1" doc:"lambda.amazonaws.com or ecs-tasks.amazonaws.com assuming the workload role (aws.baseline.workloads) whose credentials the function or task then uses."`
+	GetBucketAcl    float64 `yaml:"get_bucket_acl" req:"1" doc:"cloudtrail.amazonaws.com checking the ACL of the bucket it delivers logs to (trail_bucket)."`
+	GenerateDataKey float64 `yaml:"generate_data_key" req:"1" doc:"lambda.amazonaws.com encrypting a function's environment with the AWS managed key aws/lambda."`
 }
 
 // AWSServices weighs the callers of a services read.
@@ -856,6 +884,12 @@ func (v *validator) validateTraffic() {
 	if bad(d.OutageMinutes) || d.OutageMinutes <= 0 {
 		v.addf("delivery.outage_minutes", "must be > 0, got %v", d.OutageMinutes)
 	}
+	if b := d.Bucket; b != nil {
+		if bad(b.LagMinSeconds) || b.LagMinSeconds < 0 || bad(b.LagMaxSeconds) || b.LagMaxSeconds < b.LagMinSeconds {
+			v.addf("delivery.bucket", "needs lag_min_seconds >= 0 and lag_max_seconds >= lag_min_seconds, got %v and %v", b.LagMinSeconds, b.LagMaxSeconds)
+		}
+		v.shares("delivery.bucket", false, share{"disorder", b.Disorder})
+	}
 	for _, f := range []struct {
 		key string
 		n   int
@@ -1040,7 +1074,11 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 	v.shares(p+".events", true, share{"reads", e.Reads}, share{"console_logins", e.ConsoleLogins})
 	r := b.Readers
 	v.shares(p+".readers", true, share{"services", r.Services}, share{"people", r.People}, share{"ci", r.CI},
-		share{"iam_users", r.IAMUsers})
+		share{"iam_users", r.IAMUsers}, share{"service_calls", r.ServiceCalls}, share{"on_behalf", r.OnBehalf},
+		share{"cross_account", r.CrossAccount}, share{"service_events", r.ServiceEvents})
+	sc := b.ServiceCalls
+	v.weights(p+".service_calls", share{"assume_role", sc.AssumeRole}, share{"get_bucket_acl", sc.GetBucketAcl},
+		share{"generate_data_key", sc.GenerateDataKey})
 	s := b.Services
 	v.weights(p+".services", share{"lambda", s.Lambda}, share{"ecs_task", s.ECSTask}, share{"autoscaling", s.AutoScaling},
 		share{"cloudformation", s.CloudFormation}, share{"config", s.Config})
@@ -1068,6 +1106,25 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 			if !found {
 				v.addf(p+".workloads."+x.key, "%q is not an iam_roles entry of the %s account", x.role, set.Account)
 			}
+		}
+	}
+	for _, set := range a.Resources {
+		found := false
+		for _, rr := range set.S3Buckets {
+			found = found || rr.Terraform == b.TrailBucket
+		}
+		if !found {
+			v.addf(p+".trail_bucket", "%q is not the terraform name of an s3_buckets entry of the %s account", b.TrailBucket, set.Account)
+		}
+		if set.Account != "prod" {
+			continue
+		}
+		found = false
+		for _, rr := range set.IAMRoles {
+			found = found || rr.Name == b.CrossAccountRole
+		}
+		if !found {
+			v.addf(p+".cross_account_role", "%q is not an iam_roles entry of the prod account", b.CrossAccountRole)
 		}
 	}
 	if b.Workloads.ECSTasks < 1 || b.Workloads.ECSTasks > 64 {

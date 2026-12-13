@@ -42,6 +42,10 @@ var unmodelledParams = map[string]bool{
 // S3 and EC2 aren't in the API-model check (their CloudTrail parameters don't follow the API models; see corpus/SOURCES.md); any name left here exists
 // in neither source and is listed so it gets reviewed.
 var allowedUnverifiedEvents = map[string]bool{
+	// The two EC2 service events are not API operations, so no API model lists them; their shape (accountId and
+	// invokedBy, no type) is the documented service-event shape
+	// (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/non-api-aws-service-events.html).
+	"ec2.amazonaws.com:AutomatedDefaultVpcCreation": true, "ec2.amazonaws.com:SharedSnapshotVolumeCreated": true,
 	"s3.amazonaws.com:ListBuckets": true, "s3.amazonaws.com:GetBucketPolicy": true, "s3.amazonaws.com:PutBucketTagging": true,
 	"s3.amazonaws.com:DeleteBucketPublicAccessBlock": true,
 	"ec2.amazonaws.com:DescribeSecurityGroups":       true, "ec2.amazonaws.com:DescribeVpcs": true,
@@ -323,7 +327,10 @@ func TestAgainstRealShapes(t *testing.T) {
 		seen := map[string]bool{}
 		for _, r := range records {
 			ui := r["userIdentity"].(map[string]any)
-			typ := ui["type"].(string)
+			typ, _ := ui["type"].(string)
+			if typ == "" {
+				typ = "missing" // service events carry no type; the corpus files their shape under "missing"
+			}
 			seen[typ] = true
 			if unverifiedIdentityTypes[typ] {
 				continue

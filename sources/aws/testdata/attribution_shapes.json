@@ -3,6 +3,7 @@
   "ambiguous_between:array,confidence:string,kind:string,value:null"
  ],
  "baseline": [
+  "confidence:string,kind:string,value:null",
   "confidence:string,kind:string,value:string"
  ],
  "break_glass_used": [

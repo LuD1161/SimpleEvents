@@ -1,7 +1,7 @@
 // Package aws is the AWS CloudTrail management-event source: actors, baseline traffic, scenarios and the output
 // formats (raw CloudTrail records, EventBridge envelopes and LookupEvents items).
 //
-// The record shape follows the CloudTrail record contents (eventVersion 1.10, as in recent real records). Global
+// The record shape follows the CloudTrail record contents (eventVersion 1.11, the current documented version). Global
 // services (IAM, STS global, CloudFront) are recorded in us-east-1, as in AWS. AWS publishes no Go type for the
 // record, so records are plain maps; the tests in this folder check them against the shapes in corpus/.
 package aws
@@ -95,6 +95,9 @@ func lookupItem(r map[string]any) map[string]any {
 	}
 	if user == "" {
 		user = str(ident, "invokedBy")
+	}
+	if user == "" { // another account (type AWSAccount): its principal id is all the record names
+		user = str(ident, "principalId")
 	}
 	res := []any{}
 	rs, _ := r["resources"].([]any)

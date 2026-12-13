@@ -398,7 +398,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.user_identity_type", Source: Kind, Citation: citeUserID,
-			Description: "userIdentity fields agree with its type: AssumedRole has an sts assumed-role ARN, a sessionIssuer of type Role naming the same role and principalId <issuer principalId>:<session>; Root has an arn ending :root and no userName; IAMUser has an iam :user/ ARN whose name is userName; FederatedUser has an sts federated-user ARN and an IAMUser issuer; AWSService has invokedBy and no ARN.",
+			Description: "userIdentity fields agree with its type: AssumedRole has an sts assumed-role ARN, a sessionIssuer of type Role naming the same role and principalId <issuer principalId>:<session>; Root has an arn ending :root and no userName; IAMUser has an iam :user/ ARN whose name is userName; FederatedUser has an sts federated-user ARN and an IAMUser issuer; AWSService has invokedBy and no ARN; AWSAccount has principalId and accountId and no ARN; no type only on AwsServiceEvent records with invokedBy.",
 			Event:       awsIdentity,
 		},
 		{
@@ -667,6 +667,14 @@ func awsIdentity(x *sanity.Env, r *sanity.Rec) []string {
 	case "SAMLUser", "WebIdentityUser":
 		if sanity.Str(u, "userName") == "" || sanity.Str(u, "identityProvider") == "" {
 			return []string{typ + " without userName or identityProvider"}
+		}
+	case "AWSAccount":
+		if arn != "" || sanity.Str(u, "principalId") == "" || sanity.Str(u, "accountId") == "" {
+			return []string{"AWSAccount identity needs principalId and accountId and has no arn"}
+		}
+	case "":
+		if sanity.Str(r.M, "eventType") != "AwsServiceEvent" || sanity.Str(u, "invokedBy") == "" {
+			return []string{"userIdentity without a type outside an AwsServiceEvent with invokedBy"}
 		}
 	default:
 		return []string{fmt.Sprintf("unknown userIdentity.type %q", typ)}

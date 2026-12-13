@@ -113,6 +113,10 @@
               "description": "true: CI reads happen only while a deploy's session is live (otherwise the slot is a service read). false: a CI read outside a deploy uses a session of its own.",
               "type": "boolean"
             },
+            "cross_account_role": {
+              "description": "The prod role the staging account assumes (readers.cross_account). Must be an iam_roles entry of the prod account.",
+              "type": "string"
+            },
             "errors": {
               "additionalProperties": false,
               "description": "Reads that fail, and with which error codes.",
@@ -222,12 +226,28 @@
                   "description": "CI sessions (Terraform refreshing state); see ci_reads_only_in_deploys.",
                   "type": "number"
                 },
+                "cross_account": {
+                  "description": "The staging account assuming cross_account_role in prod: userIdentity type AWSAccount.",
+                  "type": "number"
+                },
                 "iam_users": {
                   "description": "The long-lived IAM user owned by an active person (a script with an access key).",
                   "type": "number"
                 },
+                "on_behalf": {
+                  "description": "Lambda calling kms:Decrypt for a person or script reading a function: the caller's identity plus invokedBy, the service as address and user agent, no tlsDetails.",
+                  "type": "number"
+                },
                 "people": {
                   "description": "People through IAM Identity Center.",
+                  "type": "number"
+                },
+                "service_calls": {
+                  "description": "An AWS service principal calling in its own name (userIdentity type AWSService); which call is service_calls.",
+                  "type": "number"
+                },
+                "service_events": {
+                  "description": "EC2 service events (eventType AwsServiceEvent) whose userIdentity has accountId and invokedBy and no type.",
                   "type": "number"
                 },
                 "services": {
@@ -239,7 +259,11 @@
                 "services",
                 "people",
                 "ci",
-                "iam_users"
+                "iam_users",
+                "service_calls",
+                "on_behalf",
+                "cross_account",
+                "service_events"
               ],
               "type": "object"
             },
@@ -264,6 +288,30 @@
                 "type": "object"
               },
               "type": "array"
+            },
+            "service_calls": {
+              "additionalProperties": false,
+              "description": "Which call an AWS service principal makes in its own name (readers.service_calls), relative weights.",
+              "properties": {
+                "assume_role": {
+                  "description": "lambda.amazonaws.com or ecs-tasks.amazonaws.com assuming the workload role (aws.baseline.workloads) whose credentials the function or task then uses.",
+                  "type": "number"
+                },
+                "generate_data_key": {
+                  "description": "lambda.amazonaws.com encrypting a function's environment with the AWS managed key aws/lambda.",
+                  "type": "number"
+                },
+                "get_bucket_acl": {
+                  "description": "cloudtrail.amazonaws.com checking the ACL of the bucket it delivers logs to (trail_bucket).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "assume_role",
+                "get_bucket_acl",
+                "generate_data_key"
+              ],
+              "type": "object"
             },
             "services": {
               "additionalProperties": false,
@@ -303,6 +351,10 @@
               "description": "How long a person's IAM Identity Center session keeps its access key, in hours (AWS allows 1 to 12).",
               "type": "number"
             },
+            "trail_bucket": {
+              "description": "Terraform name of the s3_buckets entry, in each account, that CloudTrail delivers logs to (service_calls.get_bucket_acl).",
+              "type": "string"
+            },
             "workloads": {
               "additionalProperties": false,
               "description": "The IAM roles workloads call with.",
@@ -340,6 +392,9 @@
             "readers",
             "services",
             "workloads",
+            "service_calls",
+            "cross_account_role",
+            "trail_bucket",
             "permission_sets",
             "ci_reads_only_in_deploys",
             "errors",
@@ -1504,6 +1559,30 @@
       "additionalProperties": false,
       "description": "How events are delivered; the generate flags of the same names override each key.",
       "properties": {
+        "bucket": {
+          "additionalProperties": false,
+          "description": "How --layout bucket delivers AWS CloudTrail files. Left out: no delivery lag and records in arrival order.",
+          "properties": {
+            "disorder": {
+              "description": "Chance, in [0, 1], that each adjacent pair of records in a file is swapped; 0 keeps arrival order.",
+              "type": "number"
+            },
+            "lag_max_seconds": {
+              "description": "Longest such delay, >= lag_min_seconds. Lags are drawn between the two, skewed towards the minimum (median about min + (max-min)/4).",
+              "type": "number"
+            },
+            "lag_min_seconds": {
+              "description": "Shortest delay in seconds between the newest record in a file and the file's delivery (name) time, >= 0.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "lag_min_seconds",
+            "lag_max_seconds",
+            "disorder"
+          ],
+          "type": "object"
+        },
         "duplicates": {
           "description": "Share of events delivered twice, in [0, 1]. --duplicates overrides.",
           "type": "number"

@@ -49,6 +49,8 @@ var allowed = map[string]string{
 	"aws/changes.go:inlineDoc":                 "which actions and resources one inline policy document lists",
 	"aws/changes.go:statefulOp":                "content of one write: package size, byte values",
 	"aws/changes.go:serviceUser":               "ticket number on a tag",
+	"aws/shape.go:b64":                         "byte values of a random identifier",
+	"aws/shape.go:s3EventData":                 "content of one S3 call: its duration in milliseconds and the bytes it moved",
 	"aws/baseline.go:opFor":                    "content of a scenario write: tag values, parameter version",
 	"aws/record.go:record":                     "creationDate of a session first seen mid-way: minutes to hours before the call",
 	"github/org.go:workflowRun":                "run ids and run numbers; the duration of a run before its completion record",
