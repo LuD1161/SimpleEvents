@@ -139,6 +139,10 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `delivery.duplicates` | number | yes | `0.001` | Share of events delivered twice, in [0, 1]. --duplicates overrides. |
 | `delivery.profile` | string | yes | `steady` | Delivery profile: steady, spiky (3 to 5 bursts at 10 to 50 times the rate) or outage (no deliveries for outage_minutes, then the backlog floods out). --profile overrides. |
 | `delivery.outage_minutes` | number | yes | `10` | Outage length in minutes for the outage profile, > 0. --outage-minutes overrides. |
+| `delivery.bucket` | mapping | no | none | How --layout bucket delivers AWS CloudTrail files. Left out: no delivery lag and records in arrival order. |
+| `delivery.bucket.lag_min_seconds` | number | yes | `10` | Shortest delay in seconds between the newest record in a file and the file's delivery (name) time, >= 0. |
+| `delivery.bucket.lag_max_seconds` | number | yes | `300` | Longest such delay, >= lag_min_seconds. Lags are drawn between the two, skewed towards the minimum (median about min + (max-min)/4). |
+| `delivery.bucket.disorder` | number | yes | `0.3` | Chance, in [0, 1], that each adjacent pair of records in a file is swapped; 0 keeps arrival order. |
 | `delivery.http` | mapping | no | none | Request limits when --out is an http(s):// URL, one block per --http-format. Left out, a block or key takes the built-in default for that format; docs/sending.md, Rate limits, lists the defaults and their sources. |
 | `delivery.http.raw` | mapping | no | none | Limits for --http-format raw (a generic collector or webhook). |
 | `delivery.http.raw.requests_per_second` | number | no | `10` | Most requests started per second, retries included, > 0. Requests are spaced evenly. --http-rps overrides. |
@@ -861,6 +865,12 @@ delivery:
   duplicates: 0.001                # share of events delivered twice (--duplicates)
   profile: steady                  # steady, spiky or outage (--profile)
   outage_minutes: 10               # outage length for the outage profile (--outage-minutes)
+  # How --layout bucket delivers AWS CloudTrail files: each file is named by its delivery time, the newest record
+  # plus a lag (CloudTrail: about 5 minutes on average), and records inside a file are not time ordered.
+  bucket:
+    lag_min_seconds: 10            # shortest delay from the newest record to the file's name time
+    lag_max_seconds: 300           # longest delay; skewed towards the minimum
+    disorder: 0.3                  # chance each adjacent pair of records in a file is swapped (our choice)
   # Request limits when --out is an http(s):// URL, one block per --http-format. --http-rps and --http-max-bytes
   # override the first two keys for one run. Sources for these values: docs/sending.md, Rate limits.
   http:

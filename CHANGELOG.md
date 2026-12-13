@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 - AWS records carry eventVersion 1.11, the current version in AWS's CloudTrail record contents documentation (was 1.10).
 - AWS record shapes closer to real CloudTrail: S3 `additionalEventData` (SignatureVersion, CipherSuite, transfer sizes, AuthenticationMethod, `x-amz-id-2`, start and end time, HTTP status) and bracketed client user agents; STS `ExtendedRequestId` and `RequestDetails` on AssumeRole, AssumeRoleWithWebIdentity and GetCallerIdentity; EC2 write responses repeat the record's `requestId`.
+- `--layout bucket` names each CloudTrail file by its delivery time (newest record plus a lag, `delivery.bucket.lag_min_seconds` and `lag_max_seconds`), so the name is after every record in the file, and swaps adjacent records inside a file (`delivery.bucket.disorder`), since CloudTrail files are not time ordered.
 - AWS services appear where real trails show them: `AWSService` only on its own calls (AssumeRole of a workload role, CloudTrail's GetBucketAcl, Lambda's GenerateDataKey), customer identities with `invokedBy` (Lambda decrypting for a reader), `AWSAccount` cross-account AssumeRole and typeless EC2 service events, all weighted by new `aws.baseline.readers` and `aws.baseline.service_calls` keys; CloudFormation and Config no longer make customer reads. Adds a NoSuchEntity error for `iam:GetRole`. Fixture `aws_service_describe_noise` is replaced by `aws_service_assume_role` and `aws_account_cross_account_assume`.
 
 ## v0.2.0 - 2026-12-12

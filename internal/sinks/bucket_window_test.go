@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // bucketFiles maps each file under root (relative path) to its records, decoded from the AWS gzip wrapper or
@@ -49,7 +50,7 @@ func bucketFiles(t *testing.T, root string) map[string][]string {
 // still join their window's file; a straggler past it gets a new file, and no record is lost.
 func TestBucketFlushesExpiredWindows(t *testing.T) {
 	root := t.TempDir()
-	s := NewBucket(root, 1, 0)
+	s := NewBucket(root, 1, BucketOptions{})
 	t0 := 1793491200.0          // 2026-11-01T00:00:00Z
 	for i := 0; i < 6*60; i++ { // one AWS and one GCP record per event-time minute for 6 hours
 		ts := t0 + float64(i)*60
@@ -81,12 +82,14 @@ func TestBucketFlushesExpiredWindows(t *testing.T) {
 	var awsFirst, gcpFirst []string
 	for name, recs := range files {
 		total += len(recs)
-		if strings.Contains(name, "_20261101T0010Z_") {
+		// With no lag a file is named the minute after its newest record: the 00:10 window (newest 00:14) is
+		// delivered at 00:15, the 00:00 window at 00:05 and the straggler's file at 00:01.
+		if strings.Contains(name, "_20261101T0015Z_") {
 			if len(recs) != 6 || recs[5] != `{"late":1}` {
 				t.Fatalf("late record not in its window's file: %s %v", name, recs)
 			}
 		}
-		if strings.Contains(name, "_20261101T0000Z_") {
+		if strings.Contains(name, "_20261101T0005Z_") || strings.Contains(name, "_20261101T0001Z_") {
 			awsFirst = append(awsFirst, name)
 		}
 		if strings.Contains(name, "/00:00:00_00:59:59_") {
@@ -105,7 +108,7 @@ func TestBucketFlushesExpiredWindows(t *testing.T) {
 // The gzip writer is reused across AWS files (gzip.Writer.Reset), and the bytes are those of a fresh writer.
 func TestBucketReusesGzipWriter(t *testing.T) {
 	root := t.TempDir()
-	s := NewBucket(root, 1, 1)
+	s := NewBucket(root, 1, BucketOptions{MaxRecords: 1})
 	_ = s.Write(ev(KindAWS, "a", "r", "", 1e9), map[string]int{"i": 1})
 	zw := s.zw
 	_ = s.Write(ev(KindAWS, "a", "r", "", 1e9), map[string]int{"i": 2})
@@ -126,5 +129,48 @@ func TestBucketReusesGzipWriter(t *testing.T) {
 	})
 	if !found {
 		t.Fatal("no file matches the bytes of a fresh gzip writer")
+	}
+}
+
+// With a delivery lag, every AWS file is named after its newest record and no later than the lag allows, and
+// disorder swaps records inside a file without losing any.
+func TestBucketDeliveryLagAndDisorder(t *testing.T) {
+	root := t.TempDir()
+	s := NewBucket(root, 3, BucketOptions{LagMin: 10, LagMax: 300, Disorder: 1})
+	t0 := 1793491200.0 // 2026-11-01T00:00:00Z
+	for i := 0; i < 600; i++ {
+		if err := s.Write(ev(KindAWS, "111111111111", "us-east-1", "", t0+float64(i)*3), map[string]float64{"ts": t0 + float64(i)*3}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	total, swapped := 0, 0
+	for name, recs := range bucketFiles(t, root) {
+		stamp := name[strings.LastIndex(name, "us-east-1_")+len("us-east-1_"):]
+		at, err := time.Parse("20060102T1504Z", stamp[:14])
+		if err != nil {
+			t.Fatal(err)
+		}
+		newest, prev := 0.0, 0.0
+		for i, r := range recs {
+			var m map[string]float64
+			if err := json.Unmarshal([]byte(r), &m); err != nil {
+				t.Fatal(err)
+			}
+			if i > 0 && m["ts"] < prev {
+				swapped++
+			}
+			prev, newest = m["ts"], max(newest, m["ts"])
+		}
+		lag := float64(at.Unix()) - newest
+		if lag <= 0 || lag > 300+60 {
+			t.Fatalf("%s: name time %v after the newest record, want (0, 360]", name, lag)
+		}
+		total += len(recs)
+	}
+	if total != 600 || swapped == 0 {
+		t.Fatalf("%d records, %d out of order; want 600 and some swapped", total, swapped)
 	}
 }

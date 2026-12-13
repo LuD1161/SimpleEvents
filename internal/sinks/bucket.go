@@ -27,8 +27,17 @@ type bucketKey struct {
 
 // bucketBuf holds the records of one file until it is written.
 type bucketBuf struct {
-	recs [][]byte
-	end  float64 // end of the key's time window (5 minutes for AWS, the hour otherwise), epoch seconds
+	recs   [][]byte
+	end    float64 // end of the key's time window (5 minutes for AWS, the hour otherwise), epoch seconds
+	newest float64 // newest event time among recs: an AWS file is delivered after it
+}
+
+// BucketOptions tunes how the AWS CloudTrail layout delivers files (delivery.bucket in the configuration). The
+// zero value delivers with no lag after the newest record and keeps the order records arrived in.
+type BucketOptions struct {
+	MaxRecords     int     // records in one file at most (default 2000)
+	LagMin, LagMax float64 // delivery lag in seconds after the newest record in a file, drawn between the two
+	Disorder       float64 // chance that each adjacent pair of records in an AWS file is swapped
 }
 
 // BucketHold is how long after its time window ends a file is still held open for stragglers. Records arrive in
@@ -43,18 +52,22 @@ var BucketKinds = []string{KindAWS, KindGCP, KindOkta}
 // Bucket writes files the way the real exports land in object storage.
 //
 //	AWS:  AWSLogs/<account>/CloudTrail/<region>/YYYY/MM/DD/<account>_CloudTrail_<region>_<YYYYMMDDTHHMMZ>_<id>.json.gz
-//	      each file {"Records": [...]}, one file per account, region and 5 minutes.
+//	      each file {"Records": [...]}, one file per account, region and 5 minutes of event time. As in CloudTrail,
+//	      the name time and the date folder are the delivery time: the newest record in the file plus a lag
+//	      (LagMin to LagMax), rounded up to the minute, so the name is after every record in the file. Records
+//	      inside a file are not strictly time ordered (Disorder).
 //	Okta: okta/system_log/YYYY/MM/DD/HH_S<n>.json, NDJSON per hour (Okta has no native bucket export; this is
 //	      a plausible shape for a log shipper).
 //	GCP:  <project>/cloudaudit.googleapis.com/<log>/YYYY/MM/DD/HH:00:00_HH:59:59_S<n>.json, NDJSON per hour.
 //
 // A file is written when it reaches the record limit, once its time window ended BucketHold before the newest
 // event time seen (so memory stays bounded and a live stream lands files as it goes), or at Close.
-// File ids come from the sink's own RNG, so the layout never disturbs the event stream.
+// File ids, lags and swaps come from the sink's own RNG, so the layout never disturbs the event stream.
 type Bucket struct {
 	root   string
 	rng    *rand.Rand
 	max    int
+	opt    BucketOptions
 	bufs   map[bucketKey]*bucketBuf
 	shards map[bucketKey]int
 	enc    *encoder
@@ -67,12 +80,13 @@ type Bucket struct {
 	zw     *gzip.Writer // reused for every AWS file (Reset), instead of a new writer per file
 }
 
-// NewBucket writes under root. seed makes file ids reproducible.
-func NewBucket(root string, seed int64, maxRecords int) *Bucket {
-	if maxRecords < 1 {
-		maxRecords = 2000
+// NewBucket writes under root. seed makes file ids, lags and record order reproducible.
+func NewBucket(root string, seed int64, opt BucketOptions) *Bucket {
+	if opt.MaxRecords < 1 {
+		opt.MaxRecords = 2000
 	}
-	return &Bucket{root: root, rng: rand.New(rand.NewPCG(uint64(seed), 0x6275636b6574)), max: maxRecords,
+	opt.LagMax = max(opt.LagMax, opt.LagMin)
+	return &Bucket{root: root, rng: rand.New(rand.NewPCG(uint64(seed), 0x6275636b6574)), max: opt.MaxRecords, opt: opt,
 		bufs: map[bucketKey]*bucketBuf{}, shards: map[bucketKey]int{}, enc: newEncoder(), sweep: math.Inf(-1)}
 }
 
@@ -107,6 +121,7 @@ func (s *Bucket) Write(e *core.Ev, rendered any) error {
 		s.bufs[key] = buf
 	}
 	buf.recs = append(buf.recs, rec)
+	buf.newest = max(buf.newest, e.TS)
 	if len(buf.recs) >= s.max {
 		if err := s.flush(key); err != nil {
 			return err
@@ -151,8 +166,9 @@ func (s *Bucket) Bytes() int64 { return s.n }
 
 func (s *Bucket) flush(k bucketKey) error {
 	var recs [][]byte
+	newest := 0.0
 	if b := s.bufs[k]; b != nil {
-		recs = b.recs
+		recs, newest = b.recs, b.newest
 	}
 	delete(s.bufs, k)
 	if len(recs) == 0 {
@@ -161,13 +177,15 @@ func (s *Bucket) flush(k bucketKey) error {
 	var dir, name string
 	switch k.layout {
 	case "aws":
-		dir = filepath.Join(s.root, "AWSLogs", k.acct, "CloudTrail", k.region, k.day)
+		at := core.FromEpoch(s.deliveredAt(newest))
+		dir = filepath.Join(s.root, "AWSLogs", k.acct, "CloudTrail", k.region, at.Format("2006/01/02"))
 		const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 		id := make([]byte, 16)
 		for i := range id {
 			id[i] = alpha[s.rng.IntN(len(alpha))]
 		}
-		name = fmt.Sprintf("%s_CloudTrail_%s_%s_%s.json.gz", k.acct, k.region, k.stamp, id)
+		name = fmt.Sprintf("%s_CloudTrail_%s_%s_%s.json.gz", k.acct, k.region, at.Format("20060102T1504Z"), id)
+		s.disorder(recs)
 	case "okta":
 		dir = filepath.Join(s.root, "okta", "system_log", k.day)
 		n := s.shards[k]
@@ -212,6 +230,30 @@ func (s *Bucket) flush(k bucketKey) error {
 		body.WriteByte('\n')
 	}
 	return writeFile(filepath.Join(dir, name), body.Bytes())
+}
+
+// deliveredAt is when CloudTrail writes a file whose newest record is at newest: newest plus a lag drawn from
+// [LagMin, LagMax] (u squared skews it towards LagMin), rounded up to the whole minute the file name carries. The
+// result is always after newest.
+func (s *Bucket) deliveredAt(newest float64) float64 {
+	u := s.rng.Float64()
+	t := math.Ceil((newest+s.opt.LagMin+(s.opt.LagMax-s.opt.LagMin)*u*u)/60) * 60
+	if t <= newest {
+		t += 60
+	}
+	return t
+}
+
+// disorder swaps each adjacent pair with probability Disorder, in one pass front to back.
+func (s *Bucket) disorder(recs [][]byte) {
+	if s.opt.Disorder <= 0 {
+		return
+	}
+	for i := 0; i+1 < len(recs); i++ {
+		if s.rng.Float64() < s.opt.Disorder {
+			recs[i], recs[i+1] = recs[i+1], recs[i]
+		}
+	}
 }
 
 func writeFile(path string, b []byte) error {

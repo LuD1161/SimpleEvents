@@ -39,11 +39,23 @@ var Profiles = []string{"steady", "spiky", "outage"}
 
 // Delivery is how events reach the output. Each key is the default of the generate flag of the same name.
 type Delivery struct {
-	Late          float64       `yaml:"late" req:"1" doc:"Share of events delivered 1 to 15 minutes late, in [0, 1]. --late overrides."`
-	Duplicates    float64       `yaml:"duplicates" req:"1" doc:"Share of events delivered twice, in [0, 1]. --duplicates overrides."`
-	Profile       string        `yaml:"profile" req:"1" doc:"Delivery profile: steady, spiky (3 to 5 bursts at 10 to 50 times the rate) or outage (no deliveries for outage_minutes, then the backlog floods out). --profile overrides."`
-	OutageMinutes float64       `yaml:"outage_minutes" req:"1" doc:"Outage length in minutes for the outage profile, > 0. --outage-minutes overrides."`
-	HTTP          *DeliveryHTTP `yaml:"http,omitempty" doc:"Request limits when --out is an http(s):// URL, one block per --http-format. Left out, a block or key takes the built-in default for that format; docs/sending.md, Rate limits, lists the defaults and their sources."`
+	Late          float64         `yaml:"late" req:"1" doc:"Share of events delivered 1 to 15 minutes late, in [0, 1]. --late overrides."`
+	Duplicates    float64         `yaml:"duplicates" req:"1" doc:"Share of events delivered twice, in [0, 1]. --duplicates overrides."`
+	Profile       string          `yaml:"profile" req:"1" doc:"Delivery profile: steady, spiky (3 to 5 bursts at 10 to 50 times the rate) or outage (no deliveries for outage_minutes, then the backlog floods out). --profile overrides."`
+	OutageMinutes float64         `yaml:"outage_minutes" req:"1" doc:"Outage length in minutes for the outage profile, > 0. --outage-minutes overrides."`
+	Bucket        *DeliveryBucket `yaml:"bucket,omitempty" doc:"How --layout bucket delivers AWS CloudTrail files. Left out: no delivery lag and records in arrival order."`
+	HTTP          *DeliveryHTTP   `yaml:"http,omitempty" doc:"Request limits when --out is an http(s):// URL, one block per --http-format. Left out, a block or key takes the built-in default for that format; docs/sending.md, Rate limits, lists the defaults and their sources."`
+}
+
+// DeliveryBucket is how CloudTrail delivers files to a bucket (--layout bucket, aws source). The CloudTrail user guide
+// says it typically delivers logs within an average of about 5 minutes of an API call, that the YYYYMMDDTHHmmZ in
+// a log file name is when the file was delivered, and that log files are not an ordered stack trace, so events
+// don't appear in any specific order (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/how-cloudtrail-works.html,
+// cloudtrail-log-file-examples.html).
+type DeliveryBucket struct {
+	LagMinSeconds float64 `yaml:"lag_min_seconds" req:"1" doc:"Shortest delay in seconds between the newest record in a file and the file's delivery (name) time, >= 0."`
+	LagMaxSeconds float64 `yaml:"lag_max_seconds" req:"1" doc:"Longest such delay, >= lag_min_seconds. Lags are drawn between the two, skewed towards the minimum (median about min + (max-min)/4)."`
+	Disorder      float64 `yaml:"disorder" req:"1" doc:"Chance, in [0, 1], that each adjacent pair of records in a file is swapped; 0 keeps arrival order."`
 }
 
 // ---------------------------------------------------------------- shared shapes
@@ -871,6 +883,12 @@ func (v *validator) validateTraffic() {
 	}
 	if bad(d.OutageMinutes) || d.OutageMinutes <= 0 {
 		v.addf("delivery.outage_minutes", "must be > 0, got %v", d.OutageMinutes)
+	}
+	if b := d.Bucket; b != nil {
+		if bad(b.LagMinSeconds) || b.LagMinSeconds < 0 || bad(b.LagMaxSeconds) || b.LagMaxSeconds < b.LagMinSeconds {
+			v.addf("delivery.bucket", "needs lag_min_seconds >= 0 and lag_max_seconds >= lag_min_seconds, got %v and %v", b.LagMinSeconds, b.LagMaxSeconds)
+		}
+		v.shares("delivery.bucket", false, share{"disorder", b.Disorder})
 	}
 	for _, f := range []struct {
 		key string

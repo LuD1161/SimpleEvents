@@ -118,7 +118,7 @@ func ev(src, acct, region, log string, ts float64) *core.Ev {
 
 func TestBucketLayouts(t *testing.T) {
 	root := t.TempDir()
-	s := NewBucket(root, 1, 2)
+	s := NewBucket(root, 1, BucketOptions{MaxRecords: 2})
 	ts := 1793491200.0 + 7*60 // 2026-11-01T00:07:00Z
 	for i := 0; i < 3; i++ {
 		if err := s.Write(ev(KindAWS, "111111111111", "us-east-1", "", ts), map[string]int{"i": i}); err != nil {
@@ -142,7 +142,7 @@ func TestBucketLayouts(t *testing.T) {
 	})
 	joined := strings.Join(files, "\n")
 	for _, want := range []string{
-		"AWSLogs/111111111111/CloudTrail/us-east-1/2026/11/01/111111111111_CloudTrail_us-east-1_20261101T0005Z_",
+		"AWSLogs/111111111111/CloudTrail/us-east-1/2026/11/01/111111111111_CloudTrail_us-east-1_20261101T0008Z_", // delivered after 00:07
 		"example-prod-111111/cloudaudit.googleapis.com/activity/2026/11/01/00:00:00_00:59:59_S0.json",
 		"example-prod-111111/cloudaudit.googleapis.com/activity/2026/11/01/00:00:00_00:59:59_S1.json",
 		"okta/system_log/2026/11/01/00_S0.json",
@@ -179,7 +179,7 @@ func TestBucketLayouts(t *testing.T) {
 func TestBucketIsDeterministicAndRejectsUnknown(t *testing.T) {
 	names := func() string {
 		root := t.TempDir()
-		s := NewBucket(root, 9, 0)
+		s := NewBucket(root, 9, BucketOptions{})
 		_ = s.Write(ev(KindAWS, "a", "r", "", 1e9), 1)
 		_ = s.Close()
 		var n []string
@@ -194,7 +194,7 @@ func TestBucketIsDeterministicAndRejectsUnknown(t *testing.T) {
 	if a, b := names(), names(); a != b {
 		t.Fatalf("file ids differ across runs: %s vs %s", a, b)
 	}
-	s := NewBucket(t.TempDir(), 1, 0)
+	s := NewBucket(t.TempDir(), 1, BucketOptions{})
 	if err := s.Write(ev("example.log", "", "", "", 1), 1); err == nil || !strings.Contains(err.Error(), "aws, gcp and okta sources only") {
 		t.Fatalf("want unsupported-source error, got %v", err)
 	}
@@ -207,7 +207,7 @@ func TestBucketIsDeterministicAndRejectsUnknown(t *testing.T) {
 	// A file that cannot be created surfaces on flush.
 	root := t.TempDir()
 	_ = os.WriteFile(filepath.Join(root, "okta"), []byte("x"), 0o644)
-	b := NewBucket(root, 1, 0)
+	b := NewBucket(root, 1, BucketOptions{})
 	_ = b.Write(ev(KindOkta, "", "", "", 1), 1)
 	if err := b.Close(); err == nil || errors.Is(err, io.EOF) {
 		t.Fatalf("want mkdir error, got %v", err)

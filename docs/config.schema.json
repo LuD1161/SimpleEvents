@@ -1559,6 +1559,30 @@
       "additionalProperties": false,
       "description": "How events are delivered; the generate flags of the same names override each key.",
       "properties": {
+        "bucket": {
+          "additionalProperties": false,
+          "description": "How --layout bucket delivers AWS CloudTrail files. Left out: no delivery lag and records in arrival order.",
+          "properties": {
+            "disorder": {
+              "description": "Chance, in [0, 1], that each adjacent pair of records in a file is swapped; 0 keeps arrival order.",
+              "type": "number"
+            },
+            "lag_max_seconds": {
+              "description": "Longest such delay, >= lag_min_seconds. Lags are drawn between the two, skewed towards the minimum (median about min + (max-min)/4).",
+              "type": "number"
+            },
+            "lag_min_seconds": {
+              "description": "Shortest delay in seconds between the newest record in a file and the file's delivery (name) time, >= 0.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "lag_min_seconds",
+            "lag_max_seconds",
+            "disorder"
+          ],
+          "type": "object"
+        },
         "duplicates": {
           "description": "Share of events delivered twice, in [0, 1]. --duplicates overrides.",
           "type": "number"
