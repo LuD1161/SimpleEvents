@@ -126,7 +126,7 @@ Then point your detector at the logs and let `score` grade it. Before you have a
 ```bash
 # every scenario, three incidents each
 simple-events generate -n 20000 --seed 1 --scenarios all --labels truth.jsonl > events.jsonl
-simple-events: 20,018 events in 0.5s (39,072/s); 313 from 30 scenarios
+simple-events: 20,027 events in 0.5s (41,259/s); 333 from 31 scenarios; 10 no-event labels
 # a fake detector that just repeats the answer key
 jq -c 'select(.event_id != null and .duplicate != true) | {event_id, detections}' truth.jsonl > pred.jsonl
 simple-events score --truth truth.jsonl --predictions pred.jsonl --fail-under detection_f1=0.9
@@ -135,7 +135,7 @@ GATES
   pass  detection_f1 1.000 >= 0.9
 ```
 
-`--scenarios all` plants three incidents in each of the 30 scenarios (GitHub and Workspace join in when you add them to `--sources`). The prediction format and how to get there from a SIEM export are in [docs/scoring.md](docs/scoring.md).
+`--scenarios all` plants three incidents in each of the 31 scenarios (GitHub and Workspace join in when you add them to `--sources`). The prediction format and how to get there from a SIEM export are in [docs/scoring.md](docs/scoring.md).
 
 ## Your first incident
 

@@ -109,8 +109,8 @@ func shapeRules() []sanity.Rule {
 			},
 		},
 		{
-			ID: "aws.iam_rejects_session_token", Source: Kind, Citation: captureSource,
-			Description: "IAM rejects GetSessionToken credentials obtained without MFA (InvalidClientTokenId, not logged), even while STS, S3 and EC2 accept them: no successful IAM call is signed by such a session.",
+			ID: "aws.iam_rejects_session_token", Source: Kind, Citation: "https://docs.aws.amazon.com/STS/latest/APIReference/API_GetSessionToken.html",
+			Description: "IAM rejects GetSessionToken credentials obtained without MFA (the API reference says they cannot call IAM; the 2026-12-12 capture saw InvalidClientTokenId and no record), even while STS, S3 and EC2 accept them: no successful IAM call is signed by such a session.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				if sanity.Str(r.M, "eventSource") != "iam.amazonaws.com" || sanity.Str(r.M, "errorCode") != "" ||
 					sanity.Str(r.M, "userIdentity.type") != "IAMUser" || !strings.HasPrefix(sanity.Str(r.M, "userIdentity.accessKeyId"), "ASIA") ||

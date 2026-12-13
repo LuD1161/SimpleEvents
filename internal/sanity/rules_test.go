@@ -311,6 +311,9 @@ var cases = []ruleCase{
 		del("responseElements.accessKey.createDate"), del("responseElements.accessKey.status"),
 		set("responseElements.accessKey.secretAccessKey", "x"),
 	}},
+	{rule: "aws.iam_rejects_session_token", source: awsK, pick: func(m map[string]any) bool {
+		return eq("eventSource", "iam.amazonaws.com")(m) && strVal(m, "errorCode") == "" && strVal(m, "userIdentity.type") == "IAMUser"
+	}, bad: []func(map[string]any){set("userIdentity.accessKeyId", "ASIAEXAMPLEABCDEFGHI")}},
 	{rule: "aws.list_buckets_host", source: awsK, pick: eq("eventName", "ListBuckets"), bad: []func(map[string]any){
 		set("requestParameters", nil),
 	}},
