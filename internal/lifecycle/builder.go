@@ -215,9 +215,10 @@ func (b *Builder) plan(id PrincipalID, ps uint64) {
 	}
 }
 
-// leftover is the oldest planned key still live at time at: the key a left-active rotation kept.
+// leftover is the older of the two keys live at time at: the key a left-active rotation kept. Only the last two
+// keys can be live (see live).
 func (b *Builder) leftover(at int64) int {
-	for k := range b.sRows {
+	for k := max(0, len(b.sRows)-2); k < len(b.sRows); k++ {
 		if b.sRows[k].created <= at && at < b.sRows[k].deleted {
 			return k
 		}
@@ -225,10 +226,12 @@ func (b *Builder) leftover(at int64) int {
 	return len(b.sRows) - 1
 }
 
-// live counts the planned keys that exist and are not deleted at time at.
+// live counts the planned keys that exist and are not deleted at time at. A key is created only while at most one
+// other is live, and at is never earlier than the newest key's creation, so every key but the last two is already
+// deleted: the scan looks at those two only, keeping planning linear in a principal's history.
 func (b *Builder) live(at int64) int {
 	n := 0
-	for k := range b.sRows {
+	for k := max(0, len(b.sRows)-2); k < len(b.sRows); k++ {
 		if b.sRows[k].created <= at && at < b.sRows[k].deleted {
 			n++
 		}
