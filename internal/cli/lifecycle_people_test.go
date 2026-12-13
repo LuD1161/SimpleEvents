@@ -209,8 +209,9 @@ func TestLifecyclePeopleFieldsInWorld(t *testing.T) {
 	}
 }
 
-// The offboarding gate: in-window leavers, cleanups done and missed, every scenario planted, 3 seeds (50 at
-// 100,000 events with SIMPLE_EVENTS_LIFECYCLE_GATE=1): no L1, L2, L3 or L5 violation.
+// The offboarding gate: in-window leavers, cleanups done and missed, 3 seeds (50 at 100,000 events with
+// SIMPLE_EVENTS_LIFECYCLE_GATE=1): no L1, L2, L3 or L5 violation. No scenario is planted, so every offboarding is
+// the baseline's (planted deactivations own their person's leave); TestLifecycleGate covers every scenario.
 func TestLifecycleOffboardingGate(t *testing.T) {
 	seeds, n := 3, 20000
 	if os.Getenv("SIMPLE_EVENTS_LIFECYCLE_GATE") == "1" {
@@ -223,7 +224,7 @@ func TestLifecycleOffboardingGate(t *testing.T) {
 	for seed := 1; seed <= seeds; seed++ {
 		t.Run(fmt.Sprint("seed", seed), func(t *testing.T) {
 			t.Parallel()
-			evs, labels, truth := genLifecycle(t, cfg, seed, n, "--scenarios", "all").parse(t)
+			evs, labels, truth := genLifecycle(t, cfg, seed, n, "--scenarios", "none").parse(t)
 			if v := lifecycleViolations(sanity.CheckLifecycle(evs, labels, truth)); len(v) > 0 {
 				t.Fatalf("%d violations, first %v", len(v), v[:min(5, len(v))])
 			}
