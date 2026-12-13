@@ -6,22 +6,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## v0.3.1 - 2026-12-12
 
-### TL;DR
-
-- **Ship the v0.3.0 changes:** the v0.3.0 tag never produced a release because a flaky self-update test failed its build.
-- **Release faster:** a tag reuses the CI result of its main commit, and CI runs its tests in parallel shards.
-
-### Fixed
-
-- `TestSelfUpdateTimeout` no longer fails at random: its fake server could answer with an empty reply as the client gave up.
-
-## v0.3.0 - 2026-12-12
+v0.3.0 was tagged but never released: a flaky test failed its build. v0.3.1 carries everything below.
 
 ### TL;DR
 
-- **Fix the timeline ground truth** to follow ADR-0002: person links only with `onBehalfOf` evidence, `unknown-start` lifetimes, ambiguous same-second writes, and a `truth_format` on every row.
-- **Match real CloudTrail more closely:** AWS services appear only on the calls real trails show them on, records carry eventVersion 1.11 and the S3, STS and EC2 fields real records have.
+- **Make AWS logs look like real CloudTrail:** each IAM user and role keeps one ID per run (one per user, where v0.2.0 minted thousands), and callers, error codes and messages, S3, STS and EC2 fields and eventVersion 1.11 are checked against a real sandbox capture.
+- **Fix the timeline ground truth** to follow ADR-0002: person links only on `onBehalfOf` evidence, `unknown-start` lifetimes, ambiguous same-second writes, and `truth_format` on every row.
 - **Name bucket-layout files by delivery time,** after every record they hold, with records slightly out of order as in real trails.
+- **Release faster:** CI runs its tests in parallel shards (3.5 min, was 8.5) and a tag reuses its main commit's CI result.
 
 ### Changed
 
@@ -30,6 +22,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 - AWS record shapes closer to real CloudTrail: S3 `additionalEventData` (SignatureVersion, CipherSuite, transfer sizes, AuthenticationMethod, `x-amz-id-2`, start and end time, HTTP status) and bracketed client user agents; STS `ExtendedRequestId` and `RequestDetails` on AssumeRole, AssumeRoleWithWebIdentity and GetCallerIdentity; EC2 write responses repeat the record's `requestId`.
 - `--layout bucket` names each CloudTrail file by its delivery time (newest record plus a lag, `delivery.bucket.lag_min_seconds` and `lag_max_seconds`), so the name is after every record in the file, and swaps adjacent records inside a file (`delivery.bucket.disorder`), since CloudTrail files are not time ordered.
 - AWS services appear where real trails show them: `AWSService` only on its own calls (AssumeRole of a workload role, CloudTrail's GetBucketAcl, Lambda's GenerateDataKey), customer identities with `invokedBy` (Lambda decrypting for a reader), `AWSAccount` cross-account AssumeRole and typeless EC2 service events, all weighted by new `aws.baseline.readers` and `aws.baseline.service_calls` keys; CloudFormation and Config no longer make customer reads. Adds a NoSuchEntity error for `iam:GetRole`. Fixture `aws_service_describe_noise` is replaced by `aws_service_assume_role` and `aws_account_cross_account_assume`.
+
+### Fixed
+
+- `TestSelfUpdateTimeout` no longer fails at random: its fake server could answer with an empty reply as the client gave up.
+
+### Upgrade notes
+
+- Truth files changed format: tools reading `--timeline-truth` should check `truth_format`.
+- Fixture `aws_service_describe_noise` is replaced by `aws_service_assume_role` and `aws_account_cross_account_assume`.
 
 ## v0.2.0 - 2026-12-12
 
