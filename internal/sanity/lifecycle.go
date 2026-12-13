@@ -189,8 +189,8 @@ var lifecycleActions = map[string]bool{
 
 // AddTruth takes one truth row. Rows that are not about IAM users or access keys are ignored.
 func (c *LifecycleChecker) AddTruth(r LifecycleTruthRow) {
-	if r.Source != "" && r.Source != cloudTrail {
-		return
+	if (r.Source != "" && r.Source != cloudTrail) || r.Fact != "" {
+		return // a planned fact (a missed cleanup) changes nothing the log could replay
 	}
 	keyID := truthKey(&r)
 	if keyID == "" && !lifecycleActions[r.SourceAction] {

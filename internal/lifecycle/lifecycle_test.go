@@ -72,8 +72,16 @@ func project(v *lifecycle.View) map[string][]string {
 		}
 	}
 	for _, tr := range v.Transitions() {
-		k := v.Principal(tr.Principal).Key
-		out[k] = append(out[k], fmt.Sprintf("%d %s %s %s %v", tr.At, v.Ext(tr.Cred), tr.Op, tr.To, tr.Logged))
+		var k, ext string
+		if tr.Principal == lifecycle.NoPrincipal {
+			k = v.Person(tr.Person).Key
+		} else {
+			k = v.Principal(tr.Principal).Key
+		}
+		if tr.Cred != lifecycle.NoCred {
+			ext = v.Ext(tr.Cred)
+		}
+		out[k] = append(out[k], fmt.Sprintf("%d %s %s %s %v %s", tr.At, ext, tr.Op, tr.To, tr.Logged, tr.Cause))
 	}
 	return out
 }
@@ -161,6 +169,16 @@ func checkPlan(t *testing.T, v *lifecycle.View, pol lifecycle.Policy) {
 			t.Fatalf("transitions out of order at %d", i)
 		}
 		cleanup := x.Cause == lifecycle.CauseCleanup && x.Op == lifecycle.OpDelete
+		switch x.Cause {
+		case lifecycle.CauseOffboarding, lifecycle.CauseScenario:
+			// Offboarding (checked by checkOffboarding): only a leave and a missed cleanup are unlogged, and an
+			// owned deactivation, which the incident renders.
+			unlogged := x.Op == lifecycle.OpLeave || x.Op == lifecycle.OpMissedCleanup || x.Cause == lifecycle.CauseScenario
+			if x.Logged == unlogged || x.Op < lifecycle.OpDelete || (x.Cause == lifecycle.CauseScenario && x.Principal != lifecycle.NoPrincipal) {
+				t.Fatalf("bad offboarding flags: %+v", x)
+			}
+			continue
+		}
 		if x.Logged != (x.Op != lifecycle.OpSwitch) || (x.Cause != lifecycle.CauseRotation && !cleanup) {
 			t.Fatalf("bad flags: %+v", x)
 		}
@@ -185,11 +203,15 @@ func checkPlan(t *testing.T, v *lifecycle.View, pol lifecycle.Policy) {
 				// The old key is disabled exactly when callers switch, or never (left active), or, when a rotation
 				// left it active, deleted outright by the cleanup before the next rotation (disabled == deleted).
 				next, _, _ := v.Times(c + 1)
-				if di != math.MaxInt64 && di == de {
-					if di >= ws && di <= we && !hasCleanup(v, c, di) {
+				offboarded := offboardDelete(v, c, de)
+				switch {
+				case di != math.MaxInt64 && di == de:
+					if di >= ws && di <= we && !hasCleanup(v, c, di) && !offboarded {
 						t.Fatalf("principal %d key %d: deleted at %d with no cleanup transition", p, c, di)
 					}
-				} else if di != math.MaxInt64 {
+				case offboarded:
+					// Disabled by its rotation, deleted early by the offboarding cleanup.
+				case di != math.MaxInt64:
 					sw := switchOf(v, c+1)
 					if di != sw {
 						t.Fatalf("old key disabled at %d, switch at %d", di, sw)
@@ -216,6 +238,19 @@ func checkPlan(t *testing.T, v *lifecycle.View, pol lifecycle.Policy) {
 			}
 		}
 	}
+}
+
+// offboardDelete reports whether key c is deleted at at by its owner's offboarding cleanup: the plan holds the
+// delete (in the window), or the principal's cleanup was due at or before at (before the window).
+func offboardDelete(v *lifecycle.View, c lifecycle.CredID, at int64) bool {
+	for _, x := range v.Transitions() {
+		if x.Cred == c && x.At == at && x.Op == lifecycle.OpDelete && x.Cause == lifecycle.CauseOffboarding {
+			return true
+		}
+	}
+	due, missed := v.Offboarding(v.Credential(c).Principal)
+	ws, _ := v.Window()
+	return !missed && due <= at && at < ws
 }
 
 // hasCleanup reports whether the plan holds the cleanup delete of key c at at.

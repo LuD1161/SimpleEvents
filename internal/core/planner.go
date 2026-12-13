@@ -75,6 +75,12 @@ func LifecyclePolicy(lc *config.Lifecycle) lifecycle.Policy {
 		LeftActiveShare: k.LeftActiveShare, StaleCallerShare: k.StaleCallerShare, StaleLagHours: r(k.StaleLagHours),
 		LeftoverCleanupDays: r(k.LeftoverCleanupDays),
 		LookbackDays:        lc.LookbackDays,
+		Offboarding: lifecycle.Offboarding{
+			DeactivationLagHours: r(lc.Offboarding.DeactivationLagHours),
+			Cleanup: [lifecycle.NumProviders]lifecycle.Cleanup{
+				lifecycle.ProviderAWS: {DelayHours: r(lc.Offboarding.CleanupDelayHours.AWS), MissedShare: lc.Offboarding.MissedShare.AWS},
+			},
+		},
 	}
 }
 

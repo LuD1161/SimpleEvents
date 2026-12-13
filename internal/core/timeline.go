@@ -21,6 +21,15 @@ const TruthFormat = "timeline-truth/2"
 // ChangeActions is the closed vocabulary of a timeline row's action: the normalized verbs of a change timeline.
 var ChangeActions = []string{"create", "update", "delete", "grant", "revoke", "add_member", "remove_member", "enable", "disable", "rename"}
 
+// Planned facts no record shows (TimelineRow.Fact), and the source of the people's own facts, which belong to no
+// event source.
+const (
+	FactLeft          = "left"
+	FactDeactivated   = "deactivated"
+	FactCleanupMissed = "cleanup_missed"
+	FactSource        = "lifecycle.plan"
+)
+
 // LifetimePreWindow is the Change.Lifetime of an entity whose lifetime began before the oldest log in the run,
 // and the incarnation id such a lifetime gets.
 const LifetimePreWindow = "pre-window"
@@ -115,6 +124,7 @@ type TimelineRow struct {
 	Incident      string            `json:"incident,omitempty" desc:"Truth only: the incident of the story."`
 	Cause         string            `json:"cause,omitempty" desc:"Truth only: why a planned credential change happened, for example rotation. Absent on change story rows."`
 	PreWindow     bool              `json:"pre_window,omitempty" desc:"Truth only: the row states a fact that held before the window (a key created before it). No event in the output carries it: source_event_id is fixed (pre-window:<key>:<action>), and tools are not expected to write such rows."`
+	Fact          string            `json:"fact,omitempty" enum:"left,deactivated,cleanup_missed" desc:"Truth only: a planned fact no record shows. left: the person left the company at occurred_at. deactivated: the identity provider deactivated the person at occurred_at, in a run whose output has no record of it. cleanup_missed: the offboarding cleanup of the entity was due at occurred_at and never happened, so its credentials stay active. source_event_id is fixed (fact:<fact>:<subject>), score-timeline ignores these rows, and tools are not expected to write them."`
 	TruthFormat   string            `json:"truth_format,omitempty" desc:"Truth only: the truth rules the row follows. timeline-truth/2 on every row SimpleEvents writes now; absent means format 1 (v0.2.0 and before: pre-window incarnations, links from role and session names, a known before on same-second ties)."`
 }
 

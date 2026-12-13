@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/LuD1161/SimpleEvents/internal/config"
@@ -87,8 +88,25 @@ func TestLifecyclePinsRecordsAndKeepsTheCount(t *testing.T) {
 	if emitted != p.Count {
 		t.Fatalf("emitted %d events, want exactly %d", emitted, p.Count)
 	}
+	// The six offboarded people of the default world left before the window: each has a left fact row.
+	var facts []core.TimelineRow
+	truth = slices.DeleteFunc(truth, func(r core.TimelineRow) bool {
+		if r.Fact != "" {
+			facts = append(facts, r)
+		}
+		return r.Fact != ""
+	})
 	if len(truth) != pinned+1 || !truth[0].PreWindow || truth[1].Cause != "rotation" {
 		t.Fatalf("truth: %d rows for %d pinned, first %+v", len(truth), pinned, truth[0])
+	}
+	left := 0
+	for _, f := range facts {
+		if f.Fact == core.FactLeft && f.PreWindow && f.Source == core.FactSource && f.Cause == "offboarding" {
+			left++
+		}
+	}
+	if left != len(world.Default().Offboarded) {
+		t.Fatalf("%d pre-window left facts, want %d: %+v", left, len(world.Default().Offboarded), facts)
 	}
 	// The count check includes pinned records.
 	p.Count, p.Timeline = pinned-1, nil

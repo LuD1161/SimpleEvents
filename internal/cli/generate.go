@@ -701,7 +701,9 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		if ls, ok := engine.StatsOf(c); ok {
 			doc.Lifecycle = &telemetry.LifecycleDoc{Principals: ls.Principals, Segments: ls.Segments, Transitions: ls.Transitions,
 				TableBytes: ls.TableBytes, BuildSeconds: ls.BuildTime.Seconds(), PinnedRecords: ls.Pinned, DeadUses: ls.DeadUses,
-				Binds: ls.Scenario.Binds, Holds: ls.Scenario.Holds, Claims: ls.Scenario.Claims, Revokes: ls.Scenario.Revokes, Refusals: ls.Scenario.Refusals}
+				People: ls.People, Leaves: ls.Leaves, Deactivations: ls.Deactivations, Cleanups: ls.Cleanups, MissedCleanups: ls.MissedCleanups,
+				OwnedLeaves: ls.OwnedLeaves,
+				Binds:       ls.Scenario.Binds, Holds: ls.Scenario.Holds, Claims: ls.Scenario.Claims, Revokes: ls.Scenario.Revokes, Refusals: ls.Scenario.Refusals}
 		}
 		doc.Placement = &telemetry.PlacementDoc{Placed: placement.Placed, LeftOut: len(placement.LeftOut)}
 		for _, l := range placement.LeftOut {

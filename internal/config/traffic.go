@@ -184,6 +184,26 @@ type Identities struct {
 type Lifecycle struct {
 	LookbackDays float64              `yaml:"lookback_days" req:"1" doc:"Days planned before the window start, > 0. Changes before the start set the starting state and emit no events."`
 	Credentials  LifecycleCredentials `yaml:"credentials" req:"1" doc:"Lifecycle of each kind of credential."`
+	Offboarding  Offboarding          `yaml:"offboarding" req:"1" doc:"What follows a person leaving: the IdP deactivation, then the cleanup of every principal the person owns."`
+}
+
+// Offboarding shapes offboarding, which is two facts: left_at, when a person left the company, and the later IdP
+// deactivation. The cleanup of each principal the person owns counts from the deactivation.
+type Offboarding struct {
+	DeactivationLagHours Range          `yaml:"deactivation_lag_hours" req:"1" doc:"Hours from a person's left_at to their IdP deactivation, unless people[].deactivated_at sets it."`
+	CleanupDelayHours    ProviderRanges `yaml:"cleanup_delay_hours" req:"1" doc:"Per provider: hours from the deactivation to the cleanup of each principal the person owns (for AWS: delete each access key, then the IAM user)."`
+	MissedShare          ProviderShares `yaml:"missed_share" req:"1" doc:"Per provider: share of cleanups that never happen, in [0, 1]. A missed cleanup is a planned fact, written to the timeline truth with its cause."`
+}
+
+// ProviderRanges is one range per provider whose principals the plan holds. AWS is the only one today; the
+// others join when their principals are planned.
+type ProviderRanges struct {
+	AWS Range `yaml:"aws" req:"1" doc:"AWS IAM users."`
+}
+
+// ProviderShares is one share per provider whose principals the plan holds (see ProviderRanges).
+type ProviderShares struct {
+	AWS float64 `yaml:"aws" req:"1" doc:"AWS IAM users, in [0, 1]."`
 }
 
 // LifecycleSettings returns identities.lifecycle, or the built-in values when the configuration leaves it out.
@@ -1522,4 +1542,8 @@ func (v *validator) lifecycle(lc *Lifecycle) {
 	v.rng(kp+".stale_lag_hours", k.StaleLagHours, 0)
 	v.rng(kp+".leftover_cleanup_days", k.LeftoverCleanupDays, 0)
 	v.shares(kp, false, share{"left_active_share", k.LeftActiveShare}, share{"stale_caller_share", k.StaleCallerShare})
+	op := p + ".offboarding"
+	v.rng(op+".deactivation_lag_hours", lc.Offboarding.DeactivationLagHours, 0)
+	v.rng(op+".cleanup_delay_hours.aws", lc.Offboarding.CleanupDelayHours.AWS, 0)
+	v.shares(op+".missed_share", false, share{"aws", lc.Offboarding.MissedShare.AWS})
 }

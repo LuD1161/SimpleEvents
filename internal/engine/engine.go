@@ -265,7 +265,7 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 
 	// Incidents are placed first so the baseline fills the rest of the count exactly: every incident gets its slot,
 	// then every Plan runs on the credential plan, the plan is frozen, and only then is any incident generated.
-	lb, users := newLifecyclePlan(c, srcs, p.Start, p.End, c.World.Identities.LifecycleSettings())
+	lb, users := lifecycleBuilder(c, srcs, p.Start, p.End, c.World.Identities.LifecycleSettings())
 	incs, err := place(reg, c, p, span)
 	if err != nil {
 		return nil, err

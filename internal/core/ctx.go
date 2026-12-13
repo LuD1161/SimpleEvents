@@ -185,15 +185,18 @@ func ParseISO(s string) (float64, error) {
 
 // PersonAt picks an active person to act at ts, weighted by who is inside their local working hours then.
 // Baseline traffic uses it so each person is busiest in their own daytime.
-// Nobody acts while travelling (see Whereabouts): a pick in transit is drawn again.
+// Nobody acts while travelling (see Whereabouts), and nobody acts after leaving the company (the lifecycle plan's
+// left_at, read through Lifecycle.Left): such a pick is drawn again. When nobody leaves, the draws are exactly
+// those of a run without a plan.
 func PersonAt(c *Ctx, ts float64) world.Person {
+	away := func(p world.Person) bool { return InTransit(c, p, ts) || c.Lifecycle.Left(p.Handle, ts) }
 	p := c.World.PersonAt(ts, c.Float())
-	for i := 0; i < 4 && InTransit(c, p, ts); i++ {
+	for i := 0; i < 4 && away(p); i++ {
 		p = c.World.PersonAt(ts, c.Float())
 	}
-	if InTransit(c, p, ts) {
+	if away(p) {
 		for _, q := range c.World.ActivePeople {
-			if !InTransit(c, q, ts) {
+			if !away(q) {
 				return q
 			}
 		}

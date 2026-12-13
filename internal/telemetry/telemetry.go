@@ -258,6 +258,13 @@ type LifecycleDoc struct {
 	Claims        int     `json:"claims"`         // principals incidents claimed
 	Revokes       int     `json:"revokes"`        // keys incidents disabled
 	Refusals      int     `json:"refusals"`       // binds, claims and revokes refused (the incident tried another subject or was left out)
+	// Offboarding, counted once when the plan is frozen.
+	People         int `json:"people"`          // people planned
+	Leaves         int `json:"leaves"`          // people who leave inside the window
+	Deactivations  int `json:"deactivations"`   // IdP deactivations inside the window
+	Cleanups       int `json:"cleanups"`        // principals whose offboarding cleanup deletes them inside the window
+	MissedCleanups int `json:"missed_cleanups"` // offboarding cleanups due inside the window that never happen
+	OwnedLeaves    int `json:"owned_leaves"`    // leaves an incident owns
 }
 
 // HTTPDoc is what the HTTP output sent and how it was limited. The counters are kept per request by the sink,
