@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+## v0.3.0 - 2026-12-12
+
+### TL;DR
+
+- **Fix the timeline ground truth** to follow ADR-0002: person links only with `onBehalfOf` evidence, `unknown-start` lifetimes, ambiguous same-second writes, and a `truth_format` on every row.
+- **Match real CloudTrail more closely:** AWS services appear only on the calls real trails show them on, records carry eventVersion 1.11 and the S3, STS and EC2 fields real records have.
+- **Name bucket-layout files by delivery time,** after every record they hold, with records slightly out of order as in real trails.
+
 ### Changed
 
 - **Timeline truth follows ADR-0002 (`truth_format: "timeline-truth/2"` on every truth row).** v0.2.0 truth had three defects that counted correct tools as wrong. (1) AWS actors were linked to a person from the `AWSReservedSSO_` role name and session name alone, which anyone who can create a role can choose; a link now needs `userIdentity.onBehalfOf` (`userId` and `identityStoreArn`), and the change stories' Identity Center sessions now carry it. (2) A lifetime that began before the log was `pre-window`; it is now `unknown-start:<occurred_at of its first row>`. (3) Same-second writes of one path got a known before picked by sorting random event ids; they now have `before_known: false` and `before_candidates`, with adds commuting with adds and removes with removes, and a whole-entity (`*`) change tying with every path of its second. `order_ambiguous` now flags every same-second row, whoever made it. `score-timeline` reads both formats and reports which one it scored. See docs/timeline-truth.md.
