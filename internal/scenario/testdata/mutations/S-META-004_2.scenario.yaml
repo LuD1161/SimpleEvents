@@ -1,0 +1,27 @@
+# want: S-META-004
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {aws: 1}
+labels:
+  class: attack
+  detections: [found_it]
+  anchors: {found_it: [aws.s3.GetObject]}  # <-
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  aws.iam.user:
+    svc: {bind: {account: prod}}
+  aws.iam.access_key:
+    old: {bind: {user: aws.iam.user.svc, state: active}}
+    new: {}
+  aws.s3.bucket:
+    b: {bind: {account: prod}}
+  aws.s3.object:
+    o: {bind: {bucket: aws.s3.bucket.b}}
+times:
+  t0: start
+events:
+  - {id: list, do: aws.s3.ListBuckets, at: t0, actor: aws.iam.user.svc, credential: aws.iam.access_key.old, detections: [found_it]}
+  - {id: get, do: aws.s3.GetObject, at: t0 + 1m, actor: aws.iam.user.svc, credential: aws.iam.access_key.old,
+     bucket: aws.s3.bucket.b, object: aws.s3.object.o}

@@ -1,0 +1,22 @@
+# want: S-META-003
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {aws: 1}
+labels:
+  class: attack
+  detections: [found_it]
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  aws.iam.user:
+    svc: {bind: {account: prod}}
+  aws.iam.access_key:
+    old: {bind: {user: aws.iam.user.svc, state: active}}
+    new: {}
+times:
+  t0: start
+events:
+  - {id: disable, do: aws.iam.UpdateAccessKey, at: t0, actor: person.eng, key: aws.iam.access_key.old, status: Inactive, detections: [found_it]}
+  - {id: dead, do: aws.s3.ListBuckets, at: t0 + 5m, actor: aws.iam.user.svc, credential: aws.iam.access_key.old,
+     expect: {result: auth_rejected}, detections: [found_it]}  # <-

@@ -1,0 +1,21 @@
+# want: S-TIME-002
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  aws.iam.user:
+    svc: {bind: {account: prod}}
+  aws.iam.access_key:
+    old: {bind: {user: aws.iam.user.svc, state: active}}
+    new: {}
+  aws.cloudtrail.trail:
+    trail: {bind: {account: prod}}
+times:
+  t0: start
+events:
+  - {id: stop, do: aws.cloudtrail.StopLogging, at: t0, actor: person.eng, trail: aws.cloudtrail.trail.trail}
+  - {id: hidden, do: aws.iam.ListRoles, at: t0 + 30s..2m, actor: person.eng}  # <-

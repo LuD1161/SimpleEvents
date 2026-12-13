@@ -1,0 +1,18 @@
+# want: S-STATE-011
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {gcp: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  gcp.iam.service_account:
+    sa: {bind: {project: example-prod}}
+  gcp.iam.service_account_key:
+    k: {bind: {service_account: gcp.iam.service_account.sa, state: disabled}}
+times:
+  t0: start
+events:
+  - {id: dead, do: gcp.storage.objects.list, at: t0, actor: gcp.iam.service_account.sa, credential: gcp.iam.service_account_key.k,  # <-
+     expect: {result: auth_rejected}}

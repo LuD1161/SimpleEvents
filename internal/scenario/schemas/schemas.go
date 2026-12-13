@@ -1,3 +1,5 @@
+//go:generate go run ../../../cmd/simple-events scenarios schema --out ../../../docs/scenario.schema.json
+
 // Package schemas links the provider schemas of the scenario language, the way sources/all links the sources.
 // Each provider ships its schema as embedded data in sources/<name>/schema; this package only lists them.
 package schemas

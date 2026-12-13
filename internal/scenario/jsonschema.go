@@ -163,8 +163,30 @@ func jsonPointerEscape(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "~", "~0"), "/", "~1")
 }
 
+// def stores a schema under a name in $defs once and returns a reference to it.
+func (g *jsGen) def(name string, build func() obj) obj {
+	if _, ok := g.defs[name]; !ok {
+		g.defs[name] = obj{} // reserve the name: build may recurse
+		g.defs[name] = build()
+	}
+	return obj{"$ref": "#/$defs/" + jsonPointerEscape(name)}
+}
+
+// fieldSig names a field schema by what it accepts, so equal fields share one definition.
+func fieldSig(f *Field) string {
+	sig := f.Type + "|" + f.Template + "|" + strings.Join(f.Values, ",") + "|" + strings.Join(f.Kinds, ",")
+	if f.Min != nil {
+		sig += "|min" + itoa(*f.Min)
+	}
+	return sig
+}
+
 // anyRef matches a full reference of any type.
 func (g *jsGen) anyRef(kinds []string) obj {
+	return g.def("refs:"+orDash(strings.Join(kinds, "+")), func() obj { return g.anyRefInline(kinds) })
+}
+
+func (g *jsGen) anyRefInline(kinds []string) obj {
 	var types []string
 	for _, s := range g.schemas() {
 		for n, t := range s.EntityTypes {
@@ -227,7 +249,11 @@ func (g *jsGen) scalar(f *Field) obj {
 
 // field is the schema of an action field: a value, or {one_of}, {by_index}, {prev} for an entity.
 func (g *jsGen) field(f *Field) obj {
-	v := g.scalar(f)
+	return g.def("field:"+fieldSig(f), func() obj { return g.fieldInline(f) })
+}
+
+func (g *jsGen) fieldInline(f *Field) obj {
+	v := g.def("value:"+fieldSig(f), func() obj { return g.scalar(f) })
 	alts := []any{v,
 		obj{"type": "object", "additionalProperties": false, "required": []string{"one_of"}, "properties": obj{"one_of": obj{"type": "array", "minItems": 1, "items": v}}},
 		obj{"type": "object", "additionalProperties": false, "required": []string{"by_index"}, "properties": obj{"by_index": obj{"type": "array", "minItems": 1, "items": v}}},
@@ -366,7 +392,15 @@ func (g *jsGen) item() obj {
 }
 
 func (g *jsGen) event() obj {
-	common := obj{
+	common := obj{}
+	for k, v := range g.commonInline() {
+		common[k] = g.def("common:"+k, func() obj { return v.(obj) })
+	}
+	return g.eventWith(common)
+}
+
+func (g *jsGen) commonInline() obj {
+	return obj{
 		"id":         obj{"$ref": "#/$defs/plain_name"},
 		"do":         obj{"type": "string"},
 		"at":         obj{"$ref": "#/$defs/time"},
@@ -382,16 +416,18 @@ func (g *jsGen) event() obj {
 		"region":     obj{"type": "string"},
 		"detections": obj{"type": "array", "items": obj{"type": "string"}},
 	}
+}
+
+func (g *jsGen) eventWith(common obj) obj {
 	var ids []string
 	var cases []any
 	for _, s := range g.schemas() {
 		for _, n := range sortedKeys(s.Actions) {
 			a := s.Actions[n]
 			ids = append(ids, n)
+			// the common fields sit on the event schema; each action adds its own, and unevaluatedProperties
+			// refuses anything neither names
 			props := obj{}
-			for k, v := range common {
-				props[k] = v
-			}
 			var req []string
 			if !a.Fact {
 				req = append(req, "actor")
@@ -405,13 +441,16 @@ func (g *jsGen) event() obj {
 				}
 			}
 			for _, k := range sortedKeys(s.PersonFields) {
-				props[k] = g.scalar(s.PersonFields[k])
+				pf := s.PersonFields[k]
+				props[k] = g.def("value:"+fieldSig(pf), func() obj { return g.scalar(pf) })
 			}
 			results := append(slices.Clone(s.DefaultResults), a.Results...)
 			results = append(results, "derived")
-			props["expect"] = obj{"type": "object", "additionalProperties": false, "required": []string{"result"}, "properties": obj{
-				"result": obj{"enum": results}, "error": obj{"type": "string"}, "logged": obj{"type": "boolean"}}}
-			then := obj{"properties": props, "additionalProperties": false}
+			props["expect"] = g.def("expect:"+strings.Join(results, ","), func() obj {
+				return obj{"type": "object", "additionalProperties": false, "required": []string{"result"}, "properties": obj{
+					"result": obj{"enum": results}, "error": obj{"type": "string"}, "logged": obj{"type": "boolean"}}}
+			})
+			then := obj{"properties": props}
 			if len(req) > 0 {
 				then["required"] = req
 			}
@@ -421,7 +460,13 @@ func (g *jsGen) event() obj {
 			cases = append(cases, obj{"if": obj{"properties": obj{"do": obj{"const": n}}, "required": []string{"do"}}, "then": then})
 		}
 	}
+	top := obj{}
+	for k, v := range common {
+		top[k] = v
+	}
+	top["do"] = obj{"enum": ids}
 	return obj{"type": "object", "required": []string{"id", "do", "at"},
-		"properties": obj{"do": obj{"enum": ids}},
-		"allOf":      cases}
+		"properties":            top,
+		"allOf":                 cases,
+		"unevaluatedProperties": false}
 }

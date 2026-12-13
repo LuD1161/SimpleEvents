@@ -109,7 +109,9 @@ func (c *checker) checkSpan(sc *scope, sp Span, p pos) {
 // ---- variables ----
 
 func (c *checker) typecheckVar(sc *scope, v *VarDecl) {
-	bad := func(format string, a ...any) { c.errf(TypeCond, sc.file, v.pos, "variable %q: "+format, append([]any{v.Name}, a...)...) }
+	bad := func(format string, a ...any) {
+		c.errf(TypeCond, sc.file, v.pos, "variable %q: "+format, append([]any{v.Name}, a...)...)
+	}
 	switch v.Type {
 	case "int":
 		if v.Range == "" && v.OneOf == nil {

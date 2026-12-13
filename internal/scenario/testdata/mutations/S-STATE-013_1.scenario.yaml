@@ -1,0 +1,17 @@
+# want: S-STATE-013
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  aws.s3.bucket:
+    b: {name: "scratch-{hex:6}"}
+times:
+  t0: start
+events:
+  - {id: make, do: aws.s3.CreateBucket, at: t0, actor: person.eng, bucket: aws.s3.bucket.b}
+  - {id: open, do: aws.s3.PutBucketPolicy, at: t0 + 5m, actor: person.eng, bucket: aws.s3.bucket.b,  # <-
+     policy: public_read}

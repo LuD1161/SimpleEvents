@@ -1,0 +1,14 @@
+# want: S-STATE-003
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+times:
+  t0: start
+events:
+  - {id: leave, do: core.person.leave, at: t0, person: person.eng}
+  - {id: after, do: aws.iam.ListRoles, at: t0 + 1h, actor: person.eng}  # <-

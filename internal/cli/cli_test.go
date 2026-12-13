@@ -280,7 +280,7 @@ func TestGenerateRejectsBadInput(t *testing.T) {
 			t.Errorf("%s: code %d err %q, want %q", args, r.code, r.err, want)
 		}
 	}
-	if r := run(t, "scenarios", "extra"); r.code != 2 || !strings.Contains(r.err, `unexpected argument "extra"`) {
+	if r := run(t, "scenarios", "extra"); r.code != 2 || !strings.Contains(r.err, "use `scenarios`") {
 		t.Errorf("scenarios with an argument: %+v", r)
 	}
 	// With --scenarios all (added by runCtx), a small -n plants what fits in half of it and says so, instead of failing: one
