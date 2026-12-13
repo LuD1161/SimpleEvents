@@ -85,7 +85,7 @@ Start from the template: copy `sources/_template` and follow [docs/adding-a-sour
 A source is a self-contained folder, `sources/<name>`, written against the public `sdk/...` packages (`sdk`, `sdk/cfg`, `sdk/cadence`, `sdk/sanity`, `sdk/conformance`, `sdk/sdktest`), the standard library and its vendor SDKs. It never imports `internal/...`; `sources/all` enforces this with a test. The `sdk` packages are experimental and may change before v1.0.
 
 1. Create `sources/<name>` with a type that implements `sdk.Source` (see `sources/example` for the smallest one). Register it with `sdk.Register(...)` in `init`.
-2. Implement `Baseline`, `Scenarios` and `Retime`. `Retime` must keep every timestamp in the record consistent. Cross-source stories go through `sdk.RegisterStories`. Sources that re-shape records on output also implement `sdk.Renderer`.
+2. Implement `Baseline`, `Scenarios` and `Retime`. `Retime` must keep every timestamp in the record consistent; it is used for incidents of scenarios on the older `GenAt` contract and goes once every source uses `Gen`. Cross-source stories go through `sdk.RegisterStories`. Sources that re-shape records on output also implement `sdk.Renderer`.
 3. Register the source's parts from its own folder: its event catalog for docs/events.md (`sdk.RegisterEventCatalog`), its record-value rules (`sanity.Register` from `sdk/sanity`), the call catalogs its configuration may name (`cfg.RegisterCatalog`), and its vendor-typed check (`conformance.Register` from `sdk/conformance`, in the test-only subpackage `sources/<name>/conformance`).
 4. Add one blank import to `sources/all/all.go` (and, for a vendor check, to `sources/all/conformance/conformance.go`).
 5. Run `go generate ./...` and commit the regenerated docs.
@@ -93,7 +93,7 @@ A source is a self-contained folder, `sources/<name>`, written against the publi
 
 ## Add a scenario
 
-1. Write a `Gen` function returning the events of one incident, built with `sdk.NewLabel` so `planned_in_code` and `clickops` follow the definitions `score` expects. The first event must be the earliest.
+1. Write a `Gen` function returning the events of one incident at their final times, built with `sdk.NewLabel` so `planned_in_code` and `clickops` follow the definitions `score` expects. It gets an `sdk.Slot`: the first event goes at `At`, every gap is drawn at full length and multiplied by `Scale`, and nothing may fall after `Until`. Declare `MaxSpan` (the sum of the largest gaps), and `MinScale` when the incident cannot shrink (a real-time floor). A scenario that signs with a long-lived key, or changes one, does it in `Plan`: bind the planned key (it stays active until the incident's last use) or claim the subject, and pass what Plan secured to `Gen` (see `sources/aws/planned.go` and `revoked.go`). The engine places every incident, runs every `Plan`, then generates, and never moves an event. Sources not moved over yet use the older `GenAt`, which the engine retimes.
 2. Add an `sdk.Scenario` to the source's `Scenarios()`, listing the detections it should trigger and, when they exist, its Stratus and ATT&CK ids.
 3. Label what a perfect system would conclude: attribution and confidence, `planned_in_code`, `clickops`, `actor_is_platform`.
 4. Run `go generate ./...`.
