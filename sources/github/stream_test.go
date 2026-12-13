@@ -96,7 +96,7 @@ func TestStreamShapes(t *testing.T) {
 			}
 		case "git.clone", "git.push":
 			seen[a]++
-			if has(r, "created_at") || has(r, "actor_is_bot") || has(r, "repo_id") || has(r, "operation_type") {
+			if has(r, "created_at") || has(r, "actor_is_bot") || has(r, "repo_id") || has(r, "public_repo") || has(r, "operation_type") {
 				t.Fatalf("git entry with REST-only fields: %v", keys(r))
 			}
 			if !has(r, "actor_id", "repository_id", "request_id", "token_scopes", "request_access_security_header",

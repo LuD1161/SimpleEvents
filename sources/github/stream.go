@@ -181,6 +181,7 @@ func gitEvent(c *sdk.Ctx, ts float64, a actor, action string, fine bool) sdk.Ev 
 	delete(rec, "operation_type") // ev() writes it for REST entries; streamed git entries carry none
 	id := rec["repo_id"].(int64)
 	delete(rec, "repo_id")
+	delete(rec, "public_repo") // streamed git entries name repository_public instead
 	tokenFor(a.login, fine).fields(rec, false)
 	if fine {
 		rec["token_scopes"] = "" // a fine-grained token has no scopes; git entries still carry the field
