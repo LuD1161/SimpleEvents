@@ -5,12 +5,31 @@ on:
 permissions:
   contents: write   # create the draft release and upload assets
   id-token: write   # keyless cosign signing
+  actions: read     # look up earlier CI runs for the tagged commit
 jobs:
+  green:
+    # A tag usually points at a main commit whose CI already passed. Re-running the same suite on the same
+    # commit only adds minutes (and a second chance for a flaky test), so the release reuses that result.
+    runs-on: ubuntu-latest
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${{ github.sha }}&event=push&status=success" --jq '.total_count')
+          echo "successful push CI runs for ${{ github.sha }}: $n"
+          if [ "${n:-0}" -gt 0 ]; then echo "passed=true" >> "$GITHUB_OUTPUT"; else echo "passed=false" >> "$GITHUB_OUTPUT"; fi
   ci:
     # This repo's full CI (generated docs, byte-identical smoke, telemetry gate), resolved at the tagged commit.
+    # Runs only when no successful CI run exists for this commit.
+    needs: green
+    if: needs.green.outputs.passed != 'true'
     uses: ./.github/workflows/ci.yml
   release:
-    needs: ci
+    needs: [green, ci]
+    if: ${{ !cancelled() && needs.green.result == 'success' && (needs.ci.result == 'success' || needs.ci.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

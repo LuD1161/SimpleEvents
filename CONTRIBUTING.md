@@ -127,7 +127,7 @@ A claim of speed or accuracy in a PR links to measurements: the command, the mac
   2. Optional: add a release summary SVG under `docs/releases/` in the `docs/brand/` style.
   3. Run `goreleaser check`. For a local dry run: `goreleaser release --snapshot --clean --skip=sign,sbom,publish`, then delete `dist/`.
   4. Tag `vX.Y.Z` and push the tag, only with the maintainer's approval.
-  5. The `release` workflow runs CI, then GoReleaser builds archives, `checksums.txt`, SBOMs and a keyless cosign signature, and creates a DRAFT GitHub release with the CHANGELOG section as notes. The maintainer reviews and publishes it by hand.
+  5. The `release` workflow reuses the CI result when `main` already passed on the tagged commit (otherwise it runs CI), then GoReleaser builds archives, `checksums.txt`, SBOMs and a keyless cosign signature, and creates a DRAFT GitHub release with the CHANGELOG section as notes. The maintainer reviews and publishes it by hand.
 - Verify a download (with `checksums.txt`, `checksums.txt.sig` and `checksums.txt.pem` from the release):
 
 ```sh

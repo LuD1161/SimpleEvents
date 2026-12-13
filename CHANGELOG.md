@@ -4,6 +4,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+## v0.3.1 - 2026-12-12
+
+### TL;DR
+
+- **Ship the v0.3.0 changes:** the v0.3.0 tag never produced a release because a flaky self-update test failed its build.
+- **Release faster:** a tag reuses the CI result of its main commit, and CI runs its tests in parallel shards.
+
+### Fixed
+
+- `TestSelfUpdateTimeout` no longer fails at random: its fake server could answer with an empty reply as the client gave up.
+
 ## v0.3.0 - 2026-12-12
 
 ### TL;DR
