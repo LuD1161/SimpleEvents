@@ -26,7 +26,9 @@ func run(t testing.TB, n int, seed int64, per int) []sdk.Ev {
 	}
 	var out []sdk.Ev
 	for _, e := range it {
-		out = append(out, *e)
+		if !e.NoEvent { // a call rejected for a dead key: a label, no record
+			out = append(out, *e)
+		}
 	}
 	return out
 }
@@ -88,8 +90,8 @@ func TestSourceContract(t *testing.T) {
 	if _, ok := sdk.SourceByName("aws"); !ok {
 		t.Fatal("source must register itself")
 	}
-	if got := len(s.Scenarios()); got != 22 {
-		t.Fatalf("%d scenarios, want 22 (18, and 4 opt-in change stories)", got)
+	if got := len(s.Scenarios()); got != 23 {
+		t.Fatalf("%d scenarios, want 23 (19, and 4 opt-in change stories)", got)
 	}
 	c := sdktest.Ctx(1)
 	for _, sc := range s.Scenarios() {
@@ -97,6 +99,12 @@ func TestSourceContract(t *testing.T) {
 		for i, e := range evs {
 			if i > 0 && e.TS < evs[0].TS {
 				t.Fatalf("%s: first event must be the earliest", sc.Name)
+			}
+			if e.NoEvent { // a rejected call: a label naming the incident, no record
+				if e.Label.Incident == nil || *e.Label.Incident != sc.Name+"-1" || e.Label.NoEvent.Reason != sdk.ReasonAuthRejected {
+					t.Fatalf("%s: rejected call label %+v", sc.Name, e.Label)
+				}
+				continue
 			}
 			l := e.Label
 			if l.Scenario != sc.Name || *l.Incident != sc.Name+"-1" || *l.EventID != rec(e)["eventID"] {
@@ -489,6 +497,9 @@ func TestRetimeKeepsSessionTimesConsistent(t *testing.T) {
 	c := sdktest.Ctx(3)
 	for _, sc := range (source{}).Scenarios() {
 		for _, e := range sdk.GenerateIncident(c, sc, end-86400, sc.Name+"-1") {
+			if e.NoEvent {
+				continue
+			}
 			old := e.TS
 			(source{}).Retime(&e, old+1000, 1000)
 			r := rec(e)

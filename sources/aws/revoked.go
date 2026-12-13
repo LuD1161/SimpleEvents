@@ -36,11 +36,11 @@ func revokedKeyScenario() sdk.Scenario {
 		Name:   revokedName,
 		Source: Kind,
 		Summary: "A stolen IAM user key mints a backup key, is disabled, is tried again and rejected (no record: NoEvent auth_rejected), " +
-			"and the backup key takes over from the same address.",
+			"and the backup key takes over from the same address and makes a bucket public.",
 		Detections: []string{revokedName},
 		Attack:     "T1078.004",
 		Class:      sdk.ClassAttack,
-		Anchors:    map[string][]string{revokedName: {"AwsApiCall/ListBuckets"}},
+		Anchors:    map[string][]string{revokedName: {"AwsApiCall/GetCallerIdentity"}},
 		MaxSpan:    func(w *sdk.World) float64 { return w.AWS.ScenarioSettings().RevokedKeyUsed.MaxSpan() },
 		MinScale:   1, // the gap after the disable is a real-time floor: never squeezed
 		Plan:       planRevoked,
@@ -152,8 +152,10 @@ func scRevoked(c *sdk.Ctx, sl sdk.Slot, hh sdk.Handles) []sdk.Ev {
 		out = append(out, rejected(c, t, stolen, acct, call.source, hostPrefix(call.source)+":"+call.name, keyDisabled, why, inc, ""))
 	}
 
-	// The pivot to the backup key, from the same address.
+	// The pivot to the backup key, from the same address: it checks who it is, then makes a bucket public.
 	backup := iamUserActor(user, acct, backupID, ip, userID(c, user.Name))
-	out = append(out, read(h.pivot, backup, "sts.amazonaws.com", "GetCallerIdentity", revokedName))
-	return append(out, read(h.pivot2, backup, "s3.amazonaws.com", "ListBuckets"))
+	out = append(out, read(h.pivot, backup, "sts.amazonaws.com", "GetCallerIdentity"))
+	b := sdk.Pick(c, c.World.Res("aws_s3_bucket", sdk.Query{Account: acct}))
+	return append(out, Event(c, h.pivot2, backup, Call{Source: "s3.amazonaws.com", Name: "PutBucketAcl", Region: "us-east-1", Account: acct,
+		Res: &b, Params: publicReadACL(acct, b.Name), Scenario: s.scenario, Incident: inc, Detections: []string{revokedName}}))
 }

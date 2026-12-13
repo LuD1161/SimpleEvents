@@ -54,6 +54,10 @@
  "platform_remediation": [
   "confidence:string,kind:string,value:string"
  ],
+ "revoked_key_used": [
+  "confidence:string,kind:string,value:null",
+  "confidence:string,kind:string,value:string"
+ ],
  "role_chaining": [
   "confidence:string,kind:string,value:string",
   "confidence:string,kind:string,value:string,via:array"

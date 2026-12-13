@@ -40,6 +40,7 @@ var allowed = map[string]string{
 	// Change stories: the story's own shape is its definition (what pitfall it plants); its timing is in
 	// change_stories in the configuration.
 	"aws/change.go:scSameSecond":       "the two writes are placed in the two halves of one second: the tie is the story",
+	"aws/change.go:package:0.01":       "the smallest scale at which change.same_second_policy still holds its whole second (sameSecondMinScale)",
 	"aws/change.go:scBucketRecreated":  "lifecycle transition days inside one record (record content)",
 	"workspace/change.go:UserChange:0": "no busy horizon: a single event",
 	// The example source is a template for authors of new sources, not part of the generated company.

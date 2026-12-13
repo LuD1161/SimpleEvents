@@ -8,9 +8,11 @@ import (
 	"github.com/LuD1161/SimpleEvents/sdk/sdktest"
 )
 
-// Routine traffic must not look like a new key or a new address every call: a long-lived IAM user keeps one access
-// key for the run, a person calls from a few addresses, and an IAM Identity Center session keeps its key for the
-// session. Scenario events use fresh keys, so "new key for this user" detections fire on them only.
+// Routine traffic must not look like a new key or a new address every call: a long-lived IAM user signs with the
+// keys its credential plan holds (one, or two around a rotation), a person calls from a few addresses, and an IAM
+// Identity Center session keeps its key for the session. Scenario events sign with the same planned keys: a stolen
+// key is a real key of the user, so what tells the attack apart is the address and the calls, not a key nobody
+// has seen.
 func TestBaselineIdentitiesAreStable(t *testing.T) {
 	evs := run(t, 20000, 1, 1)
 	owned := ownedUser(t)
@@ -38,15 +40,15 @@ func TestBaselineIdentitiesAreStable(t *testing.T) {
 			ssoEvents++
 		}
 	}
-	if len(baseKeys) != 1 {
-		t.Fatalf("baseline IAM user %s must keep one access key for the run, got %d", owned, len(baseKeys))
+	if len(baseKeys) == 0 || len(baseKeys) > 2 {
+		t.Fatalf("baseline IAM user %s signs with %d access keys in a day, want its planned one or two", owned, len(baseKeys))
 	}
 	if len(scenKeys) == 0 {
 		t.Fatal("no scenario event by the owned IAM user; the test needs one")
 	}
 	for k := range scenKeys {
-		if baseKeys[k] {
-			t.Fatalf("scenario key %s is the baseline key: a new-key detection would have nothing to find", k)
+		if !baseKeys[k] && len(baseKeys) == 1 {
+			t.Fatalf("scenario key %s is not the user's planned key %v: scenarios must not sign with fresh keys", k, baseKeys)
 		}
 	}
 	perPerson := sdktest.World().Identities.PersonIPs

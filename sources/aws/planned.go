@@ -77,7 +77,9 @@ func keyedUser(c *sdk.Ctx, k BoundKey) *Actor {
 }
 
 // userID is the stable IAM user id of user.
-func userID(c *sdk.Ctx, user string) string { return "AIDA" + "EXAMPLE" + c.StableB32(10, "iam-user-id", user) }
+func userID(c *sdk.Ctx, user string) string {
+	return "AIDA" + "EXAMPLE" + c.StableB32(10, "iam-user-id", user)
+}
 
 // one returns the single user u as a candidate list (none when u is the zero user).
 func one(u sdk.IamUser) []sdk.IamUser {
@@ -111,7 +113,7 @@ func shuffled(c *sdk.Ctx, users []sdk.IamUser) []sdk.IamUser {
 var (
 	planOwned = bindPlan(func(c *sdk.Ctx) ([]sdk.IamUser, string) { return one(c.World.OwnedIamUser()), prod(c) }, true)
 	// The key is used once, to mint a session; the session outlives a disable or delete of the key.
-	planOwnedOnce = bindPlan(func(c *sdk.Ctx) ([]sdk.IamUser, string) { return one(c.World.OwnedIamUser()), prod(c) }, false)
+	planOwnedOnce  = bindPlan(func(c *sdk.Ctx) ([]sdk.IamUser, string) { return one(c.World.OwnedIamUser()), prod(c) }, false)
 	planOffboarded = bindPlan(func(c *sdk.Ctx) ([]sdk.IamUser, string) {
 		return one(c.World.OffboardedIamUser()), prod(c)
 	}, true)

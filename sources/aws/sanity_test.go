@@ -586,7 +586,8 @@ func TestStoryHalves(t *testing.T) {
 				t.Fatalf("%s %d: write %v readOnly %v", name, i, l.Write, r["readOnly"])
 			}
 			id := ident(e)
-			if id["type"] != "IAMUser" || id["userName"] != user || !strings.HasPrefix(str0(id, "accessKeyId"), "AKIA") {
+			minted := r["eventName"] == "ListRoles" && strings.HasPrefix(str0(id, "userName"), "temp-") // the escalation's new key, used
+			if id["type"] != "IAMUser" || (id["userName"] != user && !minted) || !strings.HasPrefix(str0(id, "accessKeyId"), "AKIA") {
 				t.Fatalf("%s %d: identity %v", name, i, id)
 			}
 			if r["recipientAccountId"] != prod(c) || r["awsRegion"] != "us-east-1" {
@@ -617,7 +618,7 @@ func TestStoryHalves(t *testing.T) {
 	}
 
 	active := sdktest.World().OwnedIamUser()
-	check("escalation", adm, "st2", "st2-1", active.Name, []string{"CreateUser", "AttachUserPolicy", "CreateAccessKey"}, []bool{true, true, true}, 1, "det_b")
+	check("escalation", adm, "st2", "st2-1", active.Name, []string{"CreateUser", "AttachUserPolicy", "CreateAccessKey", "ListRoles"}, []bool{true, true, true, false}, 1, "det_b")
 	created := rec(adm[0])["requestParameters"].(map[string]any)["userName"].(string)
 	if !strings.HasPrefix(created, "temp-") {
 		t.Fatalf("created user %q", created)

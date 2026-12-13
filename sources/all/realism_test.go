@@ -35,7 +35,7 @@ func run(t *testing.T, seed int64, n int, weeks float64, mix []core.Weighted, sc
 	}
 	var out []core.Ev
 	for _, e := range it {
-		if !e.Label.Duplicate {
+		if !e.Label.Duplicate && !e.NoEvent { // a rejected call is a label with no record
 			out = append(out, *e)
 		}
 	}
