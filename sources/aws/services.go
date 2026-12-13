@@ -1,6 +1,9 @@
 package aws
 
 import (
+	"math"
+	"strconv"
+
 	"github.com/LuD1161/SimpleEvents/sdk"
 	"github.com/LuD1161/SimpleEvents/sdk/cfg"
 )
@@ -122,8 +125,18 @@ func crossAccountAssume(c *sdk.Ctx, ts float64) sdk.Ev {
 		Identity: map[string]any{"type": "AWSAccount", "principalId": principal, "accountId": staging(c)}}
 	role := c.World.AWS.Baseline.CrossAccountRole
 	session := "audit-" + c.StableB32(8, "cross-account", role)
-	e, _ := assumeRole(c, ts, caller, prod(c), role, session, caller.Attribution, scn{})
-	return e
+	// The role's id belongs to the role, and the session's key lasts a credential window, as for workloads: a
+	// routine cross-account read is not a new principal each time.
+	hours := c.World.AWS.Baseline.Workloads.CredentialHours * 3600
+	n := strconv.FormatFloat(math.Floor(ts/hours), 'f', 0, 64)
+	rid := "AROA" + "EXAMPLE" + c.StableB32(10, "role-id", prod(c), role)
+	k := "ASIA" + "EXAMPLE" + c.StableB32(9, "cross-account-key", role, session, n)
+	roleARN := "arn:aws:iam::" + prod(c) + ":role/" + role
+	return Event(c, ts, caller, Call{Source: "sts.amazonaws.com", Name: "AssumeRole", Region: "us-east-1", Account: prod(c),
+		Params: map[string]any{"roleArn": roleARN, "roleSessionName": session, "durationSeconds": 3600},
+		Response: map[string]any{"credentials": sessionCreds(c, ts, k), "assumedRoleUser": map[string]any{"assumedRoleId": rid + ":" + session,
+			"arn": "arn:aws:sts::" + prod(c) + ":assumed-role/" + role + "/" + session}},
+		Resources: []any{roleResource(prod(c), roleARN)}, ReadOnly: true})
 }
 
 // ec2ServiceEvent is an EC2 service event: a default VPC created for a newly enabled Region, or a volume created
