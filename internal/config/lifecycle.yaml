@@ -13,3 +13,7 @@ lifecycle:
       stale_caller_share: 0.05     # callers that move late and present the disabled key
       stale_lag_hours: {min: 1, max: 48}        # how late a stale caller moves
       leftover_cleanup_days: {min: 0, max: 7}   # a due rotation to deleting the key an earlier one left active
+  offboarding:                     # a person leaves (left_at), the IdP deactivates them later, then their principals are cleaned up
+    deactivation_lag_hours: {min: 0, max: 72}   # left_at to the IdP deactivation
+    cleanup_delay_hours: {aws: {min: 1, max: 96}} # deactivation to deleting the keys and the IAM user
+    missed_share: {aws: 0.2}       # cleanups that never happen: the keys stay active

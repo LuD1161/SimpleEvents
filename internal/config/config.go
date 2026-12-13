@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	yaml "go.yaml.in/yaml/v3"
 )
@@ -94,6 +95,21 @@ type Person struct {
 	Team       string `yaml:"team" req:"1" doc:"Team. The security team administers Okta and Workspace."`
 	Home       string `yaml:"home" req:"1" doc:"Name of the location the person lives and works in; sets their time zone and usual sign-in place."`
 	Offboarded bool   `yaml:"offboarded,omitempty" doc:"The person has left the company; scenarios use offboarded people whose credentials still work."`
+	// LeftAt and DeactivatedAt are read only when identities.lifecycle is on, so they are hidden with it.
+	LeftAt        string `yaml:"left_at,omitempty" hidden:"1" doc:"When the person left the company, RFC 3339. Routine traffic for the person stops then. With offboarded: true and no left_at, a time before the window is drawn from the seed."`
+	DeactivatedAt string `yaml:"deactivated_at,omitempty" hidden:"1" doc:"When the IdP deactivated the person, RFC 3339, at or after left_at (which it needs). Left out: left_at plus identities.lifecycle.offboarding.deactivation_lag_hours."`
+}
+
+// LeftAtTime and DeactivatedAtTime are left_at and deactivated_at as times, zero when not set. Validation has
+// checked both parse.
+func (p Person) LeftAtTime() time.Time { return parseTime(p.LeftAt) }
+
+// DeactivatedAtTime is deactivated_at as a time, zero when not set (see LeftAtTime).
+func (p Person) DeactivatedAtTime() time.Time { return parseTime(p.DeactivatedAt) }
+
+func parseTime(s string) time.Time {
+	t, _ := time.Parse(time.RFC3339, s)
+	return t
 }
 
 // Networks are the address ranges events come from.

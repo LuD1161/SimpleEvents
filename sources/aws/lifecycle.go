@@ -2,6 +2,7 @@ package aws
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"time"
 
@@ -18,19 +19,30 @@ import (
 // lookalike of a revoked key being used, so an alert on it is neither a true nor a false positive.
 const staleCallerNoise = "stale_access_key_caller"
 
-// LifecyclePrincipals: the IAM user baseline scripts call as, in each account the baseline uses. Each account's
-// user is its own principal, with its own keys.
+// LifecyclePrincipals: every configured IAM user, in each account the baseline uses (prod, then staging), each
+// linked to the person its owner tag names. Each account's user is its own principal, with its own keys and its
+// own random stream, so adding a user changes no other user's history. The user the baseline scripts call as
+// (OwnedIamUser) comes first.
 func (source) LifecyclePrincipals(w *sdk.World) []sdk.PrincipalSpec {
-	u := w.OwnedIamUser()
-	if !w.HasAWS || u.Name == "" {
+	if !w.HasAWS {
 		return nil
 	}
-	var out []sdk.PrincipalSpec
-	for _, account := range []string{w.AWSProd, w.AWSStaging} {
-		if account == "" || (len(out) > 0 && out[0].Scope == account) {
-			continue
+	var accounts []string
+	for _, a := range []string{w.AWSProd, w.AWSStaging} {
+		if a != "" && !slices.Contains(accounts, a) {
+			accounts = append(accounts, a)
 		}
-		out = append(out, sdk.PrincipalSpec{Key: "aws/" + account + "/" + u.Name, Scope: account, Name: u.Name})
+	}
+	users := slices.Clone(w.IamUsers)
+	if first := w.OwnedIamUser(); first.Name != "" {
+		users = slices.DeleteFunc(users, func(u sdk.IamUser) bool { return u.Name == first.Name })
+		users = append([]sdk.IamUser{first}, users...)
+	}
+	var out []sdk.PrincipalSpec
+	for _, u := range users {
+		for _, account := range accounts {
+			out = append(out, sdk.PrincipalSpec{Key: "aws/" + account + "/" + u.Name, Scope: account, Name: u.Name, Owner: u.Owner})
+		}
 	}
 	return out
 }
@@ -98,18 +110,33 @@ func rotationSigner(c *sdk.Ctx, l *sdk.LifecyclePlan, t sdk.LifecycleTransition,
 	// No other key is active (the user's first key): the owner makes the change in an IAM Identity Center session.
 	set := c.World.AWSBaseline.PermissionSet.Console
 	for _, p := range c.World.People {
-		if p.Handle == user.Owner {
+		if p.Email() == user.Owner {
 			return baselineSSO(c, float64(t.At)/usPerSecond, p, account, set, true)
 		}
 	}
 	return planUser(c, user, account, l.View.Ext(t.Cred), 0)
 }
 
+// offboardingAdmin is who performs an offboarding cleanup: a person working at that moment (never the leaver,
+// who has left), in an IAM Identity Center console session.
+func offboardingAdmin(c *sdk.Ctx, ts float64, account string) (*Actor, sdk.Person) {
+	p := sdk.PersonAt(c, ts)
+	return baselineSSO(c, ts, p, account, c.World.AWSBaseline.PermissionSet.Console, true), p
+}
+
 // RenderTransition renders one logged transition of a planned key as its IAM record, carrying the timeline truth
-// (entity: the IAM user; the key is a member of its accessKeys).
+// (entity: the IAM user; the key is a member of its accessKeys). The offboarding cleanup renders as
+// DeleteAccessKey of each key, then DeleteUser, made by an administrator. A person's own transitions (the IdP
+// deactivation) are not AWS's.
 func (source) RenderTransition(c *sdk.Ctx, l *sdk.LifecyclePlan, t sdk.LifecycleTransition) (sdk.Ev, bool) {
+	if t.Principal == sdk.NoPrincipal {
+		return sdk.Ev{}, false
+	}
 	pr := l.View.Principal(t.Principal)
-	account, ext := pr.Scope, l.View.Ext(t.Cred)
+	account, ext := pr.Scope, ""
+	if t.Cred != sdk.NoCred {
+		ext = l.View.Ext(t.Cred)
+	}
 	user := sdk.IamUser{Name: pr.Name}
 	for _, u := range c.World.IamUsers {
 		if u.Name == pr.Name {
@@ -117,7 +144,15 @@ func (source) RenderTransition(c *sdk.Ctx, l *sdk.LifecyclePlan, t sdk.Lifecycle
 		}
 	}
 	ts := float64(t.At) / usPerSecond
-	a := rotationSigner(c, l, t, user, account)
+	var a *Actor
+	actorEntity := ""
+	if t.Cause == sdk.CauseOffboarding {
+		var admin sdk.Person
+		a, admin = offboardingAdmin(c, ts, account)
+		actorEntity = sdk.PersonKey(admin.Email()) // an Identity Center session names the person (onBehalfOf)
+	} else {
+		a = rotationSigner(c, l, t, user, account)
+	}
 	var k Call
 	var action string
 	var path sdk.ChangePath
@@ -134,24 +169,39 @@ func (source) RenderTransition(c *sdk.Ctx, l *sdk.LifecyclePlan, t sdk.Lifecycle
 	case sdk.OpDelete:
 		k = DeleteAccessKeyCall(account, user.Name, ext)
 		action, path = "update", sdk.ChangePath{Path: "accessKeys/" + ext, Known: true, Op: "remove"}
+	case sdk.OpDeletePrincipal:
+		k = DeleteUserCall(account, user.Name)
+		action = "delete"
 	default:
 		return sdk.Ev{}, false
 	}
 	e := Event(c, ts, a, k)
 	arn := userARN(account, user.Name)
+	var paths []sdk.ChangePath
+	if path.Path != "" {
+		paths = []sdk.ChangePath{path}
+	}
 	e.Changes = []sdk.Change{{Subject: arn, Entity: "aws:" + arn, Action: action, SourceAction: k.Name, ActorRaw: actorRaw(a),
-		Lifetime: sdk.LifetimePreWindow, Paths: []sdk.ChangePath{path}, Cause: t.Cause.String()}}
+		ActorEntity: actorEntity, Lifetime: sdk.LifetimePreWindow, Paths: paths, Cause: t.Cause.String()}}
 	return e, true
 }
 
 // PreWindow is the timeline truth of the keys each planned user held at start: created (and disabled) before the
-// window, so no record in the output shows it.
+// window, so no record in the output shows it. It also holds each missed offboarding cleanup due by the window's
+// end: a planned fact (cleanup_missed) with no record, pre_window when it was due before the start.
 func (source) PreWindow(l *sdk.LifecyclePlan, start float64) []sdk.TimelineRow {
 	s := micros(start)
+	_, end := l.View.Window()
 	var out []sdk.TimelineRow
 	for p := 0; p < l.View.NumPrincipals(); p++ {
 		pr := l.View.Principal(sdk.PrincipalID(p))
 		arn := userARN(pr.Scope, pr.Name)
+		if due, missed := l.View.Offboarding(sdk.PrincipalID(p)); missed && due <= end {
+			out = append(out, sdk.TimelineRow{Source: Kind, SourceEventID: "fact:" + sdk.FactCleanupMissed + ":" + arn, Subject: arn,
+				EntityKey: "aws:" + arn, OccurredAt: sdk.ISO(float64(due)/usPerSecond, false), Action: "delete", SourceAction: "DeleteUser",
+				Actor: sdk.TimelineActor{RawIdentity: arn}, Cause: "offboarding", PreWindow: due < s, Fact: sdk.FactCleanupMissed,
+				TruthFormat: sdk.TruthFormat})
+		}
 		first, n := l.View.Creds(sdk.PrincipalID(p))
 		for i := 0; i < n; i++ {
 			k := first + sdk.CredID(i)

@@ -237,6 +237,13 @@ type LifecycleDoc struct {
 	BuildSeconds  float64 `json:"build_seconds"`  // time to build and freeze the plan
 	PinnedRecords int64   `json:"pinned_records"` // lifecycle records placed inside the window (they count toward -n)
 	DeadUses      int64   `json:"dead_uses"`      // calls signed with a key no longer active: NoEvent auth_rejected, no record
+	// Offboarding, counted once when the plan is frozen.
+	People         int `json:"people"`          // people planned
+	Leaves         int `json:"leaves"`          // people who leave inside the window
+	Deactivations  int `json:"deactivations"`   // IdP deactivations inside the window
+	Cleanups       int `json:"cleanups"`        // principals whose offboarding cleanup deletes them inside the window
+	MissedCleanups int `json:"missed_cleanups"` // offboarding cleanups due inside the window that never happen
+	OwnedLeaves    int `json:"owned_leaves"`    // leaves an incident owns
 }
 
 // HTTPDoc is what the HTTP output sent and how it was limited. The counters are kept per request by the sink,

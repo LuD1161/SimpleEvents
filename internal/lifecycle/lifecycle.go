@@ -46,17 +46,37 @@ type (
 )
 
 // NoPerson marks a principal no person owns (a service identity). NoCred is returned when a principal has no
-// credential at the asked time.
+// credential at the asked time, and is the Cred of a transition that changes no credential. NoPrincipal is the
+// Principal of a person's own transitions (leaving, the IdP deactivation) and the Actor of a change nobody in the
+// plan performs (an administrator's offboarding cleanup).
 const (
-	NoPerson PersonID = math.MaxUint32
-	NoCred   CredID   = math.MaxUint32
+	NoPerson    PersonID    = math.MaxUint32
+	NoCred      CredID      = math.MaxUint32
+	NoPrincipal PrincipalID = math.MaxUint32
 )
+
+// Provider is the system a principal lives in. Each has its own offboarding cleanup policy.
+type Provider uint8
+
+// Providers. AWS is the zero value: AddPrincipal plans AWS IAM users, whose key ids are AKIA ids.
+const (
+	ProviderAWS  Provider = iota
+	NumProviders          // the number of providers, the length of per-provider tables
+)
+
+func (p Provider) String() string {
+	if p == ProviderAWS {
+		return "aws"
+	}
+	return "unknown"
+}
 
 // Cause says why a transition happened.
 type Cause uint8
 
-// Transition causes. M1 plans rotations and the cleanup of keys a rotation left active; the others are reserved
-// for offboarding and scenarios.
+// Transition causes. CauseRotation: a routine key rotation. CauseCleanup: deleting a key an earlier rotation left
+// active. CauseOffboarding: a person leaving, the IdP deactivation, and the cleanup of the principals they own
+// (also a missed cleanup). CauseScenario: a change an incident owns (View.LeaveIncident names it).
 const (
 	CauseRotation Cause = iota + 1
 	CauseOffboarding
@@ -81,12 +101,18 @@ func (c Cause) String() string {
 // Op is the step a transition performs. A rotation is OpCreate, OpSwitch, OpDisable and OpDelete, in that order.
 type Op uint8
 
-// Transition steps, in the order they happen within one rotation (also the tiebreak at equal times).
+// Transition steps. The first four are the steps of one rotation, in order (also the tiebreak at equal times).
+// The others belong to offboarding: a person's own facts (OpLeave, OpDeactivate, with Principal NoPrincipal) and
+// the fan-out to the principals they own (OpDelete of each key, then OpDeletePrincipal, or OpMissedCleanup).
 const (
-	OpCreate  Op = iota + 1 // a new key exists (Absent to Active)
-	OpSwitch                // callers move to the new key; no provider record
-	OpDisable               // the old key is disabled
-	OpDelete                // the old key is deleted
+	OpCreate          Op = iota + 1 // a new key exists (Absent to Active)
+	OpSwitch                        // callers move to the new key; no provider record
+	OpDisable                       // the old key is disabled
+	OpDelete                        // the old key is deleted
+	OpLeave                         // the person left the company; no provider record
+	OpDeactivate                    // the IdP deactivates the person (Okta user.lifecycle.deactivate)
+	OpDeletePrincipal               // the principal itself is deleted (AWS DeleteUser), after its keys
+	OpMissedCleanup                 // a cleanup was due and did not happen; no provider record
 )
 
 func (o Op) String() string {
@@ -99,16 +125,25 @@ func (o Op) String() string {
 		return "disable"
 	case OpDelete:
 		return "delete"
+	case OpLeave:
+		return "leave"
+	case OpDeactivate:
+		return "deactivate"
+	case OpDeletePrincipal:
+		return "delete_principal"
+	case OpMissedCleanup:
+		return "missed_cleanup"
 	}
 	return "unknown"
 }
 
 // Principal is an identity that holds credentials: for AWS an IAM user, keyed by account and name.
 type Principal struct {
-	Key   string   // stable key the principal's random stream is seeded from
-	Scope string   // AWS account, GCP project, GitHub org or Okta org
-	Name  string   // user or service-account name
-	Owner PersonID // NoPerson for service identities
+	Key      string   // stable key the principal's random stream is seeded from
+	Scope    string   // AWS account, GCP project, GitHub org or Okta org
+	Name     string   // user or service-account name
+	Owner    PersonID // NoPerson for service identities
+	Provider Provider
 }
 
 // Credential is one long-lived key of a principal.
@@ -118,7 +153,9 @@ type Credential struct {
 	NotAfter  int64  // hard expiry, 0 for none
 }
 
-// Transition is one planned change, at an exact time.
+// Transition is one planned change, at an exact time. A person's own transitions (OpLeave, OpDeactivate) have
+// Principal NoPrincipal; transitions that change no credential (OpDeletePrincipal, OpMissedCleanup and the
+// person's own) have Cred NoCred. Person is the principal's owner, or NoPerson.
 type Transition struct {
 	At        int64
 	Principal PrincipalID
@@ -127,8 +164,8 @@ type Transition struct {
 	Op        Op
 	To        State
 	Cause     Cause
-	Actor     PrincipalID // who performs the change (for a routine rotation, the user itself)
-	Logged    bool        // false when the provider writes no record (the caller switch)
+	Actor     PrincipalID // who performs the change: the user itself for a rotation, NoPrincipal for offboarding
+	Logged    bool        // false when the provider writes no record (the caller switch, a leave, a missed cleanup)
 }
 
 // Range is a closed interval [Min, Max] a value is drawn uniformly from.
@@ -146,15 +183,36 @@ type Policy struct {
 	StaleLagHours       Range   // stale_lag_hours: how late a stale caller switches
 	LeftoverCleanupDays Range   // leftover_cleanup_days: a due rotation to the deletion of a key left active earlier
 	LookbackDays        float64 // lookback_days: the plan starts this long before the window
+	Offboarding         Offboarding
+}
+
+// Offboarding mirrors identities.lifecycle.offboarding. A person's IdP deactivation follows their left_at by
+// DeactivationLagHours (unless configured). The cleanup of each principal they own follows the deactivation by
+// the provider's CleanupDelayHours, and a provider's MissedShare of cleanups never happen.
+type Offboarding struct {
+	DeactivationLagHours Range                 // deactivation_lag_hours
+	Cleanup              [NumProviders]Cleanup // per provider, indexed by Provider
+}
+
+// Cleanup is one provider's offboarding cleanup policy (identities.lifecycle.offboarding.*.<provider>).
+type Cleanup struct {
+	DelayHours  Range   // cleanup_delay_hours: the deactivation to the cleanup
+	MissedShare float64 // missed_share: cleanups that never happen, in [0, 1]
 }
 
 // Stats describes a frozen plan, for telemetry.
 type Stats struct {
-	Principals  int
-	Segments    int // key rows in the table, one per credential
-	Transitions int // transitions inside [start, end]
-	TableBytes  int // bytes held by the hot-path tables and interned ids
-	BuildNs     int64
+	Principals     int
+	Segments       int // key rows in the table, one per credential
+	Transitions    int // transitions inside [start, end]
+	TableBytes     int // bytes held by the hot-path tables and interned ids
+	BuildNs        int64
+	People         int // people planned
+	Leaves         int // people who leave inside the window
+	Deactivations  int // IdP deactivations inside the window
+	Cleanups       int // principals cleaned up (deleted) inside the window
+	MissedCleanups int // cleanups due inside the window that never happen
+	OwnedLeaves    int // leaves an incident owns
 }
 
 const (
@@ -168,6 +226,10 @@ const (
 	b32         = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 	// streamTag separates lifecycle draws from other users of the same stable seed ("lifecycl" in ASCII).
 	streamTag = 0x6c6966656379636c
+	// offTag seeds a principal's offboarding draws, apart from its rotation draws, whose count varies ("offboard").
+	offTag = 0x6f6666626f617264
+	// personTag seeds a person's own draws ("personal").
+	personTag = 0x706572736f6e616c
 )
 
 // stable derives a number from the seed and parts with the same scheme as core.Ctx.Stable (SHA-256 over the

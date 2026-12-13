@@ -192,6 +192,7 @@ func (v *validator) validatePeople() {
 		if !v.locs[p.Home] {
 			v.addf(path+".home", "%q is not a name in locations", p.Home)
 		}
+		v.leaveTimes(path, p)
 	}
 	if !v.hasActive(func(Person) bool { return true }) {
 		v.addf("people", "needs at least one active (not offboarded) person")
@@ -595,4 +596,30 @@ func DistanceKm(a, b Location) float64 {
 	dlat, dlon := (b.Lat-a.Lat)*rad, (b.Lon-a.Lon)*rad
 	h := math.Sin(dlat/2)*math.Sin(dlat/2) + math.Cos(a.Lat*rad)*math.Cos(b.Lat*rad)*math.Sin(dlon/2)*math.Sin(dlon/2)
 	return 2 * r * math.Asin(math.Min(1, math.Sqrt(h)))
+}
+
+// leaveTimes checks people[].left_at and deactivated_at: RFC 3339 times, the deactivation needing a leave and
+// never coming before it.
+func (v *validator) leaveTimes(path string, p Person) {
+	var left, deact time.Time
+	for _, f := range []struct {
+		key, val string
+		t        *time.Time
+	}{{"left_at", p.LeftAt, &left}, {"deactivated_at", p.DeactivatedAt, &deact}} {
+		if f.val == "" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339, f.val)
+		if err != nil {
+			v.addf(path+"."+f.key, "%q is not an RFC 3339 time (for example 2026-01-02T15:04:05Z)", f.val)
+			continue
+		}
+		*f.t = t
+	}
+	switch {
+	case p.DeactivatedAt != "" && p.LeftAt == "":
+		v.addf(path+".deactivated_at", "needs left_at: a person is deactivated only after leaving")
+	case !left.IsZero() && !deact.IsZero() && deact.Before(left):
+		v.addf(path+".deactivated_at", "must not be before left_at (%s)", p.LeftAt)
+	}
 }

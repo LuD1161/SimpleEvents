@@ -48,6 +48,7 @@ type (
 	LifecycleTransition = lifecycle.Transition
 	CredID              = lifecycle.CredID
 	PrincipalID         = lifecycle.PrincipalID
+	PersonID            = lifecycle.PersonID
 	CredState           = lifecycle.State
 )
 
@@ -61,6 +62,23 @@ const (
 	OpCreate     = lifecycle.OpCreate
 	OpDisable    = lifecycle.OpDisable
 	OpDelete     = lifecycle.OpDelete
+	// Offboarding: a person's own facts, and the cleanup fanned out to the principals they own.
+	OpLeave           = lifecycle.OpLeave
+	OpDeactivate      = lifecycle.OpDeactivate
+	OpDeletePrincipal = lifecycle.OpDeletePrincipal
+	OpMissedCleanup   = lifecycle.OpMissedCleanup
+	NoPrincipal       = lifecycle.NoPrincipal
+	CauseRotation     = lifecycle.CauseRotation
+	CauseCleanup      = lifecycle.CauseCleanup
+	CauseOffboarding  = lifecycle.CauseOffboarding
+	CauseScenario     = lifecycle.CauseScenario
+)
+
+// Planned facts no record shows (TimelineRow.Fact).
+const (
+	FactLeft          = core.FactLeft
+	FactDeactivated   = core.FactDeactivated
+	FactCleanupMissed = core.FactCleanupMissed
 )
 
 // TruthFormat is the truth_format of every timeline truth row SimpleEvents writes.

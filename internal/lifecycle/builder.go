@@ -38,6 +38,16 @@ type Builder struct {
 	extV       []uint64
 	credPrin   []PrincipalID
 	trans      []Transition
+	transOff   []uint32 // transitions of principal p are trans[transOff[p], transOff[p+1]) until Freeze sorts them
+	offAt      []int64  // when each principal's offboarding cleanup is due, never when none is
+	offMissed  []bool   // the cleanup never happens
+	gone       []int64  // when each principal is deleted, never when it is not
+
+	// People, planned as they are added (people.go). owned is set once an incident owns a leave.
+	people []PersonFacts
+	pkeys  map[string]PersonID
+	owned  bool
+	stats  Stats
 
 	// Scratch for the principal being planned, reused across principals.
 	sRows []keyRow
@@ -49,7 +59,7 @@ type Builder struct {
 // plan covers [start - policy.LookbackDays, end].
 func NewBuilder(seed uint64, start, end int64, policy Policy) *Builder {
 	lo := start - int64(policy.LookbackDays*float64(usPerDay))
-	return &Builder{seed: seed, start: start, end: end, lo: lo, pol: policy, t0: time.Now(), credOff: []uint32{0}}
+	return &Builder{seed: seed, start: start, end: end, lo: lo, pol: policy, t0: time.Now(), credOff: []uint32{0}, transOff: []uint32{0}}
 }
 
 // Grow reserves room for n more principals and the keys and transitions the policy is expected to give them, so
@@ -72,6 +82,10 @@ func (b *Builder) Grow(n int) {
 	b.pseed = slices.Grow(b.pseed, n)
 	b.born = slices.Grow(b.born, n)
 	b.credOff = slices.Grow(b.credOff, n)
+	b.transOff = slices.Grow(b.transOff, n)
+	b.offAt = slices.Grow(b.offAt, n)
+	b.offMissed = slices.Grow(b.offMissed, n)
+	b.gone = slices.Grow(b.gone, n)
 	b.rows = slices.Grow(b.rows, keys)
 	b.extV = slices.Grow(b.extV, keys)
 	b.credPrin = slices.Grow(b.credPrin, keys)
@@ -79,11 +93,22 @@ func (b *Builder) Grow(n int) {
 	b.ids.grow(b.pseed, len(b.pseed)+n)
 }
 
-// AddPrincipal plans the history of the principal identified by key (for AWS, a key built from account and user
-// name) and returns its id. Adding the same key again returns the existing id. It panics after Freeze.
+// AddPrincipal plans the history of the AWS IAM user identified by key (built from account and user name) that no
+// person owns, and returns its id. Adding the same key again returns the existing id. It panics after Freeze.
 func (b *Builder) AddPrincipal(key string, account, name string) PrincipalID {
+	return b.AddOwnedPrincipal(key, account, name, NoPerson)
+}
+
+// AddOwnedPrincipal is AddPrincipal for a principal person owner owns (the owner tag), or NoPerson. The owner must
+// already be added (AddPerson): the principal's routine rotations stop at the owner's left_at, and its
+// offboarding cleanup (or missed cleanup) counts from the owner's deactivation. Adding the same key again returns
+// the existing id and keeps its first owner.
+func (b *Builder) AddOwnedPrincipal(key string, account, name string, owner PersonID) PrincipalID {
 	if b.frozen {
 		panic("lifecycle: AddPrincipal after Freeze")
+	}
+	if owner != NoPerson && int(owner) >= len(b.people) {
+		panic("lifecycle: AddOwnedPrincipal with an owner not added")
 	}
 	ps := stable(b.seed, "lifecycle", key)
 	id := PrincipalID(len(b.principals))
@@ -96,12 +121,17 @@ func (b *Builder) AddPrincipal(key string, account, name string) PrincipalID {
 		b.pseed = slices.Grow(b.pseed, c-len(b.pseed))
 		b.born = slices.Grow(b.born, c-len(b.born))
 		b.credOff = slices.Grow(b.credOff, c+1-len(b.credOff))
+		b.transOff = slices.Grow(b.transOff, c+1-len(b.transOff))
+		b.offAt = slices.Grow(b.offAt, c-len(b.offAt))
+		b.offMissed = slices.Grow(b.offMissed, c-len(b.offMissed))
+		b.gone = slices.Grow(b.gone, c-len(b.gone))
 	}
-	b.principals = append(b.principals, Principal{Key: key, Scope: account, Name: name, Owner: NoPerson})
+	b.principals = append(b.principals, Principal{Key: key, Scope: account, Name: name, Owner: owner, Provider: ProviderAWS})
 	b.pseed = append(b.pseed, ps)
 	b.ids.commit(len(b.pseed))
 	b.plan(id, ps)
 	b.credOff = append(b.credOff, uint32(len(b.rows)))
+	b.transOff = append(b.transOff, uint32(len(b.trans)))
 	return id
 }
 
@@ -139,9 +169,23 @@ func (b *Builder) plan(id PrincipalID, ps uint64) {
 	if p.RotatePerMonth > 0 {
 		mean = float64(usPerMonth) / p.RotatePerMonth
 	}
+	// The owner's offboarding: routine rotations stop at their left_at (nobody rotates a leaver's key), and the
+	// cleanup counts from their deactivation unless an incident owns the leave.
+	left, deact, owned := Never, Never, false
+	if o := b.principals[id].Owner; o != NoPerson {
+		f := &b.people[o]
+		left, deact, owned = f.LeftAt, f.DeactivatedAt, f.Incident != ""
+	}
+	stop := b.end
+	if left <= stop {
+		stop = left - 1
+	}
 	// The initial key exists before the plan starts, with an age of up to one mean rotation interval, and always
-	// strictly before the window.
+	// strictly before the window and before the owner left.
 	c0 := min(b.lo-int64(r.Float64()*mean), b.start-1)
+	if left != Never {
+		c0 = min(c0, left-usPerSecond)
+	}
 	b.sRows = append(b.sRows, keyRow{created: c0, switchAt: c0, staleUntil: c0, disabled: never, deleted: never, salt: mix(ps)})
 	b.sExt = append(b.sExt, r.Uint64())
 	b.born = append(b.born, c0)
@@ -154,7 +198,7 @@ func (b *Builder) plan(id PrincipalID, ps uint64) {
 		leftActive := r.Float64() < p.LeftActiveShare
 		ext := r.Uint64()
 		cleanup := int64(in(r, p.LeftoverCleanupDays) * float64(usPerDay))
-		if next > b.end {
+		if next > stop {
 			break
 		}
 		// An earlier rotation left its old key active, so the user already holds two keys and AWS refuses a
@@ -168,7 +212,7 @@ func (b *Builder) plan(id PrincipalID, ps uint64) {
 				b.emit(Transition{At: at, Principal: id, Cred: CredID(off + left), Op: OpDelete, To: Deleted, Logged: true, Cause: CauseCleanup})
 			}
 			next = at + usPerSecond
-			if next > b.end {
+			if next > stop {
 				break
 			}
 		}
@@ -207,6 +251,12 @@ func (b *Builder) plan(id PrincipalID, ps uint64) {
 		}
 	}
 
+	offAt, missed, gone := Never, false, Never
+	if deact != Never && !owned {
+		offAt, missed, gone = b.offboard(id, ps, deact, t0, off)
+	}
+	b.offAt, b.offMissed, b.gone = append(b.offAt, offAt), append(b.offMissed, missed), append(b.gone, gone)
+
 	// Keep a key if it still exists at the window start, or if stale callers may still sign with it then. Keys
 	// gone earlier only shaped the starting state.
 	b.sMap = b.sMap[:0]
@@ -229,8 +279,60 @@ func (b *Builder) plan(id PrincipalID, ps uint64) {
 		}
 		b.sMap = append(b.sMap, g)
 	}
+	o := b.principals[id].Owner
 	for i := t0; i < len(b.trans); i++ {
-		b.trans[i].Cred = b.sMap[int(b.trans[i].Cred)-off]
+		if c := b.trans[i].Cred; c != NoCred {
+			b.trans[i].Cred = b.sMap[int(c)-off]
+		}
+		b.trans[i].Person = o
+	}
+}
+
+// offboard plans the cleanup of principal id, whose owner was deactivated at deact: due after the provider's
+// cleanup delay, or missed with the provider's missed share. Its draws come from the principal's own offboarding
+// stream, always the same two, so the rotation draws never shift them. A cleanup deletes every key live then, one
+// second apart, then the principal itself (AWS refuses DeleteUser while the user has keys), and drops whatever
+// the rotations had planned after it. It returns the due time, whether it was missed, and when the principal is
+// deleted. t0 and off locate the principal's transitions and scratch keys, as in plan.
+func (b *Builder) offboard(id PrincipalID, ps uint64, deact int64, t0, off int) (due int64, missed bool, gone int64) {
+	cp := &b.pol.Offboarding.Cleanup[b.principals[id].Provider]
+	r := &stream{s: ps ^ offTag}
+	due = deact + int64(in(r, cp.DelayHours)*float64(usPerHour))
+	missed = r.Float64() < cp.MissedShare
+	if missed {
+		b.emitOff(Transition{At: due, Principal: id, Cred: NoCred, Op: OpMissedCleanup, To: Active})
+		return due, true, Never
+	}
+	// Nothing the rotations planned happens after the cleanup: a rotation still in progress is cut short.
+	kept := b.trans[:t0]
+	for _, t := range b.trans[t0:] {
+		if t.At <= due {
+			kept = append(kept, t)
+		}
+	}
+	b.trans = kept
+	at := due
+	for k := range b.sRows {
+		row := &b.sRows[k]
+		if row.created > due || row.deleted <= due {
+			continue // created after the cleanup cannot happen (rotations stop at left_at); already deleted
+		}
+		row.deleted, row.disabled = at, min(row.disabled, at)
+		b.emitOff(Transition{At: at, Principal: id, Cred: CredID(off + k), Op: OpDelete, To: Deleted, Logged: true})
+		at += usPerSecond
+	}
+	b.emitOff(Transition{At: at, Principal: id, Cred: NoCred, Op: OpDeletePrincipal, To: Deleted, Logged: true})
+	return due, false, at
+}
+
+// emitOff records an offboarding transition: caused by the offboarding and performed by nobody in the plan (an
+// administrator).
+func (b *Builder) emitOff(t Transition) {
+	t.Cause = CauseOffboarding
+	n := len(b.trans)
+	b.emit(t)
+	if len(b.trans) > n {
+		b.trans[n].Actor = NoPrincipal
 	}
 }
 
@@ -276,9 +378,60 @@ func (b *Builder) emit(t Transition) {
 // growTrans makes room for more transitions, kept out of emit so emit stays small enough to inline.
 func (b *Builder) growTrans() { b.trans = slices.Grow(b.trans, cap(b.trans)+1024) }
 
+// replanOwned plans again every principal whose owner's leave an incident took over after the principal was
+// planned, and copies every other principal's rows and transitions unchanged. Ids and order stay the same.
+func (b *Builder) replanOwned() {
+	hit := false
+	for _, pr := range b.principals {
+		if pr.Owner != NoPerson && b.people[pr.Owner].Incident != "" {
+			hit = true
+			break
+		}
+	}
+	if !hit {
+		return
+	}
+	rows, extV, credPrin, credOff, born, trans, transOff := b.rows, b.extV, b.credPrin, b.credOff, b.born, b.trans, b.transOff
+	offAt, offMissed, gone := b.offAt, b.offMissed, b.gone
+	b.rows, b.extV, b.credPrin = make([]keyRow, 0, len(rows)), make([]uint64, 0, len(extV)), make([]PrincipalID, 0, len(credPrin))
+	b.credOff, b.transOff = append(make([]uint32, 0, len(credOff)), 0), append(make([]uint32, 0, len(transOff)), 0)
+	b.born, b.trans = make([]int64, 0, len(born)), make([]Transition, 0, len(trans))
+	b.offAt, b.offMissed, b.gone = make([]int64, 0, len(offAt)), make([]bool, 0, len(offMissed)), make([]int64, 0, len(gone))
+	for i, pr := range b.principals {
+		if pr.Owner != NoPerson && b.people[pr.Owner].Incident != "" {
+			b.plan(PrincipalID(i), b.pseed[i])
+		} else {
+			lo, hi := credOff[i], credOff[i+1]
+			shift := int64(len(b.rows)) - int64(lo)
+			b.rows, b.extV, b.credPrin = append(b.rows, rows[lo:hi]...), append(b.extV, extV[lo:hi]...), append(b.credPrin, credPrin[lo:hi]...)
+			b.born, b.offAt, b.offMissed, b.gone = append(b.born, born[i]), append(b.offAt, offAt[i]), append(b.offMissed, offMissed[i]), append(b.gone, gone[i])
+			for _, t := range trans[transOff[i]:transOff[i+1]] {
+				if t.Cred != NoCred {
+					t.Cred = CredID(int64(t.Cred) + shift)
+				}
+				b.trans = append(b.trans, t)
+			}
+		}
+		b.credOff = append(b.credOff, uint32(len(b.rows)))
+		b.transOff = append(b.transOff, uint32(len(b.trans)))
+	}
+}
+
 // Freeze ends building and returns the frozen plan. The builder must not be used afterwards.
 func (b *Builder) Freeze() *View {
 	b.frozen = true
+	if b.owned {
+		b.replanOwned() // owned leaves change only the owners' principals
+	}
+	for i, due := range b.offAt {
+		switch {
+		case due < b.start || due > b.end:
+		case b.offMissed[i]:
+			b.stats.MissedCleanups++
+		case b.gone[i] <= b.end:
+			b.stats.Cleanups++
+		}
+	}
 	n := len(b.rows)
 
 	// Intern external ids. They come from each principal's own stream, so two can collide (about 2^-46 per pair).
@@ -295,7 +448,11 @@ func (b *Builder) Freeze() *View {
 	}
 
 	// Each principal's transitions are already in step order and principals were appended in id order, so a
-	// stable sort by time gives the documented order: time, then principal, then step.
+	// stable sort by time gives the documented order: time, then the people's own transitions (in person order),
+	// then principal, then step.
+	if pt := b.personTransitions(); len(pt) > 0 {
+		b.trans = append(pt, b.trans...)
+	}
 	b.trans = sortByAt(b.trans, b.start)
 
 	thresh := uint64(math.MaxUint64)
@@ -306,15 +463,13 @@ func (b *Builder) Freeze() *View {
 		start: b.start, end: b.end, staleThresh: thresh,
 		principals: b.principals, born: b.born, credOff: b.credOff, rows: b.rows, credPrin: b.credPrin,
 		ext: unsafe.String(unsafe.SliceData(ext), len(ext)), trans: b.trans,
+		offAt: b.offAt, offMissed: b.offMissed, gone: b.gone, people: b.people, leaves: b.leaveList(),
 	}
-	v.stats = Stats{
-		Principals:  len(b.principals),
-		Segments:    n,
-		Transitions: len(b.trans),
-		TableBytes: 8*len(b.born) + 4*len(b.credOff) + n*(rowSize+4) + len(v.ext) + len(b.trans)*transSize +
-			8*len(b.pseed),
-		BuildNs: time.Since(b.t0).Nanoseconds(),
-	}
+	v.stats = b.stats
+	v.stats.Principals, v.stats.Segments, v.stats.Transitions, v.stats.People = len(b.principals), n, len(b.trans), len(b.people)
+	v.stats.TableBytes = 8*len(b.born) + 4*len(b.credOff) + n*(rowSize+4) + len(v.ext) + len(b.trans)*transSize +
+		8*len(b.pseed) + 17*len(b.gone) + int(unsafe.Sizeof(PersonLeave{}))*len(v.leaves)
+	v.stats.BuildNs = time.Since(b.t0).Nanoseconds()
 	*b = Builder{frozen: true}
 	return v
 }

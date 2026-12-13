@@ -39,8 +39,11 @@ type Person struct {
 	Name       string // display name
 	Team       string
 	Offboarded bool
-	Domain     string   // the company's email domain
-	Home       Location // where the person lives and usually signs in from
+	// LeftAt and DeactivatedAt are the configured people[].left_at and deactivated_at in epoch seconds, 0 when not
+	// configured. The run's lifecycle plan holds the times in effect, including drawn ones.
+	LeftAt, DeactivatedAt float64
+	Domain                string   // the company's email domain
+	Home                  Location // where the person lives and usually signs in from
 }
 
 // Email is the person's address, identical in every source.
@@ -216,7 +219,7 @@ func New(c *config.Config) (*World, error) {
 	}
 	for _, p := range c.People {
 		w.People = append(w.People, Person{Handle: p.Handle, Name: p.Name, Team: p.Team, Offboarded: p.Offboarded, Domain: c.Company.Domain,
-			Home: locs[p.Home]})
+			Home: locs[p.Home], LeftAt: epoch(p.LeftAtTime()), DeactivatedAt: epoch(p.DeactivatedAtTime())})
 	}
 	h, err := newHours(c.Company.WorkingHours)
 	if err != nil {
@@ -370,6 +373,14 @@ func gcpResources(g *config.GCP, envIDs map[string]string) []Resource {
 		}
 	}
 	return out
+}
+
+// epoch is t in epoch seconds, 0 for the zero time.
+func epoch(t time.Time) float64 {
+	if t.IsZero() {
+		return 0
+	}
+	return float64(t.UnixMicro()) / 1e6
 }
 
 func indexOf(ls []config.Location, name string) int {

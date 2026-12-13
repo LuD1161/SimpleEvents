@@ -2,7 +2,9 @@ package world
 
 import (
 	"fmt"
+	"math"
 	"strings"
+	"time"
 )
 
 // Description is the content of world.json.
@@ -27,6 +29,10 @@ type PersonDesc struct {
 	OktaUserID string `json:"okta_user_id"`
 	Team       string `json:"team"`
 	Offboarded bool   `json:"offboarded"`
+	// LeftAt and DeactivatedAt are the configured times (people[].left_at and deactivated_at), absent when not
+	// configured. Times drawn from the seed are in the run's timeline truth.
+	LeftAt        string `json:"left_at,omitempty"`
+	DeactivatedAt string `json:"deactivated_at,omitempty"`
 }
 
 type IamUserDesc struct {
@@ -49,7 +55,7 @@ func (w *World) Describe() Description {
 	d := Description{Domain: w.Domain, GithubOrg: w.GithubOrg, OktaOrg: w.OktaOrg, AWSAccounts: w.AWSAccounts, AWSRegions: w.AWSRegions,
 		AWSPermissionSets: w.PermissionSetNames, CIRole: w.CIRole, RemediationRole: w.RemediationRole, GCPProjects: w.GCPProjects}
 	for _, p := range w.People {
-		d.People = append(d.People, PersonDesc{p.Email(), p.OktaID(), p.Team, p.Offboarded})
+		d.People = append(d.People, PersonDesc{p.Email(), p.OktaID(), p.Team, p.Offboarded, iso(p.LeftAt), iso(p.DeactivatedAt)})
 	}
 	for _, r := range w.CIRepos {
 		d.CIRepos = append(d.CIRepos, r.Repo+"@"+r.Ref)
@@ -66,6 +72,14 @@ func (w *World) Describe() Description {
 		d.Resources = append(d.Resources, ResourceDesc{r.Kind, r.Name, r.ARN, r.Account, r.Region, r.Managed})
 	}
 	return d
+}
+
+// iso is epoch seconds as RFC 3339 UTC, "" for 0.
+func iso(ts float64) string {
+	if ts == 0 {
+		return ""
+	}
+	return time.UnixMicro(int64(math.Round(ts * 1e6))).UTC().Format(time.RFC3339)
 }
 
 // TFState is a Terraform state file (format v4).

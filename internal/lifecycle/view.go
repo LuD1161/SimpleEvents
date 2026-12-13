@@ -26,6 +26,12 @@ type View struct {
 
 	trans []Transition
 	stats Stats
+
+	offAt     []int64
+	offMissed []bool
+	gone      []int64
+	people    []PersonFacts
+	leaves    []PersonLeave
 }
 
 // Window returns the run window [start, end] the plan was built for.
@@ -71,11 +77,14 @@ func (v *View) Times(c CredID) (created, disabled, deleted int64) {
 	return r.created, r.disabled, r.deleted
 }
 
-// PrincipalState returns principal p's state at time at: Absent before its first key exists, Active after. M1
-// plans no principal deletion.
+// PrincipalState returns principal p's state at time at: Absent before its first key exists, Active after, and
+// Deleted from its offboarding cleanup on.
 func (v *View) PrincipalState(p PrincipalID, at int64) State {
-	if at < v.born[p] {
+	switch {
+	case at < v.born[p]:
 		return Absent
+	case at >= v.gone[p]:
+		return Deleted
 	}
 	return Active
 }
@@ -108,8 +117,8 @@ func (v *View) Signing(p PrincipalID, caller uint8, at int64) (CredID, State) {
 	return CredID(lo + k), rows[k].state(at)
 }
 
-// Transitions returns every planned transition inside the window, sorted by time, then principal, then step,
-// then credential. The slice is shared: callers must not modify it.
+// Transitions returns every planned transition inside the window, sorted by time, then the people's own
+// transitions (in person order), then principal, then step. The slice is shared: callers must not modify it.
 func (v *View) Transitions() []Transition { return v.trans }
 
 // Stats returns the plan's size and build time.

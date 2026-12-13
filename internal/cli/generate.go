@@ -680,7 +680,9 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		doc.Planned = planned
 		if ls, ok := engine.StatsOf(c); ok {
 			doc.Lifecycle = &telemetry.LifecycleDoc{Principals: ls.Principals, Segments: ls.Segments, Transitions: ls.Transitions,
-				TableBytes: ls.TableBytes, BuildSeconds: ls.BuildTime.Seconds(), PinnedRecords: ls.Pinned, DeadUses: ls.DeadUses}
+				TableBytes: ls.TableBytes, BuildSeconds: ls.BuildTime.Seconds(), PinnedRecords: ls.Pinned, DeadUses: ls.DeadUses,
+				People: ls.People, Leaves: ls.Leaves, Deactivations: ls.Deactivations, Cleanups: ls.Cleanups, MissedCleanups: ls.MissedCleanups,
+				OwnedLeaves: ls.OwnedLeaves}
 		}
 		if hs, ok := sink.(*sinks.HTTP); ok {
 			doc.HTTP = httpTelemetry(hs, o.httpFormat)

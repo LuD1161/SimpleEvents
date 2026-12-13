@@ -113,8 +113,12 @@ func TruthFormatOf(rows []core.TimelineRow) string {
 	return "1"
 }
 
-// Score compares predicted rows with truth rows.
+// Score compares predicted rows with truth rows. Truth rows of planned facts no record shows (Fact) are left out:
+// no tool can see them.
 func Score(truth, preds []core.TimelineRow) Report {
+	if slices.ContainsFunc(truth, func(r core.TimelineRow) bool { return r.Fact != "" }) {
+		truth = slices.DeleteFunc(slices.Clone(truth), func(r core.TimelineRow) bool { return r.Fact != "" })
+	}
 	r := Report{TruthFormat: TruthFormatOf(truth), TruthRows: len(truth), ByScenario: map[string]*Counts{}}
 	byKey := map[rowKey]*core.TimelineRow{}
 	events := map[[2]string]bool{}
