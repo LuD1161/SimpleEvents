@@ -70,8 +70,23 @@ func TestTimelineTruthEndToEnd(t *testing.T) {
 		}
 	}
 	stories := map[string]bool{}
+	links := 0
 	for _, r := range rows {
 		stories[r.Scenario] = true
+		if r.TruthFormat != core.TruthFormat || r.Incarnation == core.LifetimePreWindow {
+			t.Fatalf("row %s: format %q incarnation %q", r.SourceEventID, r.TruthFormat, r.Incarnation)
+		}
+		// An AWS person link stands only on Identity Center user context in the record (ADR-0002).
+		if r.Source == "aws.cloudtrail" && r.Actor.EntityKey != "" {
+			links++
+			line := eventLine(t, string(ev), r.SourceEventID)
+			if !strings.Contains(line, `"onBehalfOf":{"identityStoreArn":"arn:aws:identitystore::`) || !strings.Contains(line, `"userId":"`) {
+				t.Fatalf("linked row %s has no onBehalfOf: %s", r.SourceEventID, line)
+			}
+		}
+	}
+	if links == 0 {
+		t.Fatal("no AWS row is linked to a person")
 	}
 	if len(stories) != len(strings.Split(changeStories(), ",")) {
 		t.Fatalf("stories in the truth: %v", stories)
@@ -124,18 +139,16 @@ func TestTimelineTruthEndToEnd(t *testing.T) {
 			mut[i].EntityKey = rows[leaver].EntityKey
 		}
 	}
-	// f. decide the same-second tie the other way (accepted: the order is ambiguous), but drop its flag (an error)
+	// f. give a same-second write a known before (the log cannot order the tie: an error), and drop its flag
 	tie := pick("change.same_second_policy", func(r core.TimelineRow) bool {
-		return len(r.Changed) > 0 && r.Changed[0].BeforeFrom != "" && slices.ContainsFunc(rows, func(o core.TimelineRow) bool {
-			return o.SourceEventID == r.Changed[0].BeforeFrom && o.Action == "update"
-		})
+		return len(r.Changed) > 0 && len(r.Changed[0].BeforeCandidates) == 2
 	})
-	mut[tie].Changed[0].BeforeFrom = rows[pick("change.same_second_policy", func(r core.TimelineRow) bool {
-		return r.EntityKey == rows[tie].EntityKey && r.Action == "create"
-	})].SourceEventID
-	if !slices.Contains(rows[tie].Flags, core.FlagOrderAmbiguous) {
-		t.Fatalf("same-second rows of two people must be flagged: %+v", rows[tie])
+	if *rows[tie].Changed[0].BeforeKnown || !slices.Contains(rows[tie].Flags, core.FlagOrderAmbiguous) {
+		t.Fatalf("same-second writes must be flagged, with an unknown before: %+v", rows[tie])
 	}
+	known := true
+	mut[tie].Changed[0].BeforeKnown, mut[tie].Changed[0].BeforeCandidates = &known, nil
+	mut[tie].Changed[0].BeforeFrom = rows[tie].Changed[0].BeforeCandidates[0]
 	mut[tie].Flags = nil
 	// i, ii. take the last policy's before from the ACL row instead of the first policy (the failed call has no row)
 	last := pick("change.failed_and_interleaved", func(r core.TimelineRow) bool {
@@ -179,7 +192,7 @@ func TestTimelineTruthEndToEnd(t *testing.T) {
 	}
 	m = rep["metrics"].(map[string]any)
 	want := map[string]float64{"missed": 1, "extra": 0, "incarnation_errors": 1, "self_asserted_links": 1, "wrong_merges": 2,
-		"wrong_splits": 1, "before_from_errors": 1, "op_errors": 1, "flag_errors": 2, "action_errors": 0}
+		"wrong_splits": 1, "before_errors": 1, "before_from_errors": 1, "op_errors": 1, "flag_errors": 2, "action_errors": 0}
 	for k, v := range want {
 		if m[k] != v {
 			t.Errorf("mutated: %s = %v, want %v", k, m[k], v)
@@ -227,4 +240,16 @@ func TestTimelineTruthWithoutStories(t *testing.T) {
 	if b, err := os.ReadFile(path); err != nil || len(b) != 0 {
 		t.Fatalf("%v %q", err, b)
 	}
+}
+
+// eventLine is the output line holding event id.
+func eventLine(t *testing.T, events, id string) string {
+	t.Helper()
+	for _, l := range strings.Split(events, "\n") {
+		if strings.Contains(l, id) {
+			return l
+		}
+	}
+	t.Fatalf("no event %s", id)
+	return ""
 }

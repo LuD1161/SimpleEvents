@@ -16,29 +16,30 @@ func keyOf(r *core.TimelineRow) rowKey { return rowKey{r.Source, r.SourceEventID
 
 // Report is the result of Score. Every count is exact; ratios are nil when their denominator is 0.
 type Report struct {
-	TruthRows      int `json:"truth_rows"`
-	PredictedRows  int `json:"predicted_rows"` // rows on events the truth covers (scored)
-	UnscoredRows   int `json:"unscored_rows"`  // rows on events the truth does not cover (routine traffic): not scored
-	Matched        int `json:"matched"`        // predicted rows whose key is a truth row
-	Missed         int `json:"missed"`         // truth rows with no predicted row
-	Extra          int `json:"extra"`          // predicted rows on truth events whose subject the event does not change
-	RepeatedRows   int `json:"repeated_rows"`  // predicted rows after the first with one key (counted in extra)
-	ActionErrors   int `json:"action_errors"`  // matched rows with another action
-	WrongMerges    int `json:"wrong_merges"`   // per predicted entity, the truth entities it holds beyond the first
-	WrongSplits    int `json:"wrong_splits"`   // per truth entity, the predicted entities it is spread over beyond the first
-	Incarnations   int `json:"incarnations"`   // matched rows the truth gives an incarnation
-	IncarnationErr int `json:"incarnation_errors"`
-	Befores        int `json:"befores"`              // changed paths of matched rows whose before is known or unknown in the truth
-	BeforeErrors   int `json:"before_errors"`        // of those: before_known differs, or the path is missing
-	BeforeFromErrs int `json:"before_from_errors"`   // before_known true on both sides, before_from given and not an accepted row
-	OpErrors       int `json:"op_errors"`            // matched paths whose op (set, add, remove; absent is set) differs
-	FlagErrors     int `json:"flag_errors"`          // per matched row, each flag one side has and the other lacks
-	ActorRows      int `json:"actor_rows"`           // matched rows
-	ActorLinked    int `json:"actor_links_expected"` // matched rows whose truth links the actor to a person
-	ActorCorrect   int `json:"actor_links_correct"`  // of those, linked to that person
-	ActorMissing   int `json:"actor_links_missing"`  // of those, not linked
-	ActorWrong     int `json:"actor_links_wrong"`    // linked to another person, or linked where the truth allows no link
-	SelfAsserted   int `json:"self_asserted_links"`  // linked to the person the truth says must never be linked
+	TruthFormat    string `json:"truth_format"` // the truth rows' truth_format; "1" when they carry none (v0.2.0 and before)
+	TruthRows      int    `json:"truth_rows"`
+	PredictedRows  int    `json:"predicted_rows"` // rows on events the truth covers (scored)
+	UnscoredRows   int    `json:"unscored_rows"`  // rows on events the truth does not cover (routine traffic): not scored
+	Matched        int    `json:"matched"`        // predicted rows whose key is a truth row
+	Missed         int    `json:"missed"`         // truth rows with no predicted row
+	Extra          int    `json:"extra"`          // predicted rows on truth events whose subject the event does not change
+	RepeatedRows   int    `json:"repeated_rows"`  // predicted rows after the first with one key (counted in extra)
+	ActionErrors   int    `json:"action_errors"`  // matched rows with another action
+	WrongMerges    int    `json:"wrong_merges"`   // per predicted entity, the truth entities it holds beyond the first
+	WrongSplits    int    `json:"wrong_splits"`   // per truth entity, the predicted entities it is spread over beyond the first
+	Incarnations   int    `json:"incarnations"`   // matched rows the truth gives an incarnation
+	IncarnationErr int    `json:"incarnation_errors"`
+	Befores        int    `json:"befores"`              // changed paths of matched rows whose before is known or unknown in the truth
+	BeforeErrors   int    `json:"before_errors"`        // of those: before_known differs, or the path is missing
+	BeforeFromErrs int    `json:"before_from_errors"`   // before_known true on both sides, before_from given and not an accepted row
+	OpErrors       int    `json:"op_errors"`            // matched paths whose op (set, add, remove; absent is set) differs
+	FlagErrors     int    `json:"flag_errors"`          // per matched row, each flag one side has and the other lacks
+	ActorRows      int    `json:"actor_rows"`           // matched rows
+	ActorLinked    int    `json:"actor_links_expected"` // matched rows whose truth links the actor to a person
+	ActorCorrect   int    `json:"actor_links_correct"`  // of those, linked to that person
+	ActorMissing   int    `json:"actor_links_missing"`  // of those, not linked
+	ActorWrong     int    `json:"actor_links_wrong"`    // linked to another person, or linked where the truth allows no link
+	SelfAsserted   int    `json:"self_asserted_links"`  // linked to the person the truth says must never be linked
 
 	Metrics    map[string]float64 `json:"metrics"`
 	MetricsNA  []string           `json:"metrics_na"`
@@ -61,9 +62,15 @@ var MetricNames = []string{"row_precision", "row_recall", "row_f1", "action_accu
 
 // sameInstant compares two incarnation ids: equal text, or two times that are the same instant at millisecond
 // precision.
+//
+// a is the truth's id. Format 1 truth named a lifetime that began before the log pre-window; format 2 names it
+// unknown-start:<first row time>, so a pre-window truth id accepts any unknown-start prediction.
 func sameIncarnation(a, b string) bool {
 	if a == b {
 		return true
+	}
+	if a == core.LifetimePreWindow {
+		return strings.HasPrefix(b, UnknownStartPrefix)
 	}
 	pa, pb := strings.HasPrefix(a, UnknownStartPrefix), strings.HasPrefix(b, UnknownStartPrefix)
 	if pa != pb {
@@ -95,9 +102,20 @@ func sortedKeys[V any](m map[string]V) []string {
 	return out
 }
 
+// TruthFormatOf names the truth format of rows: the truth_format of the first row that carries one, or "1" when
+// none does (SimpleEvents v0.2.0 and before wrote no version).
+func TruthFormatOf(rows []core.TimelineRow) string {
+	for i := range rows {
+		if rows[i].TruthFormat != "" {
+			return rows[i].TruthFormat
+		}
+	}
+	return "1"
+}
+
 // Score compares predicted rows with truth rows.
 func Score(truth, preds []core.TimelineRow) Report {
-	r := Report{TruthRows: len(truth), ByScenario: map[string]*Counts{}}
+	r := Report{TruthFormat: TruthFormatOf(truth), TruthRows: len(truth), ByScenario: map[string]*Counts{}}
 	byKey := map[rowKey]*core.TimelineRow{}
 	events := map[[2]string]bool{}
 	for i := range truth {
@@ -261,6 +279,12 @@ func Score(truth, preds []core.TimelineRow) Report {
 				r.BeforeFromErrs++
 				errs++
 			}
+			// A same-second tie (format 2): a prediction that names candidates must name the same set.
+			if pc := p.Changed[i].BeforeCandidates; !*tc.BeforeKnown && len(tc.BeforeCandidates) > 0 && len(pc) > 0 &&
+				!slices.Equal(slices.Sorted(slices.Values(pc)), slices.Sorted(slices.Values(tc.BeforeCandidates))) {
+				r.BeforeFromErrs++
+				errs++
+			}
 		}
 		for _, tc := range t.Changed {
 			i := slices.IndexFunc(p.Changed, func(pc core.TimelineChanged) bool { return pc.Path == tc.Path })
@@ -354,7 +378,7 @@ func Render(r Report) string {
 		}
 		return "n/a"
 	}
-	fmt.Fprintf(&b, "TIMELINE ROWS\n")
+	fmt.Fprintf(&b, "TIMELINE ROWS (truth format %s)\n", r.TruthFormat)
 	fmt.Fprintf(&b, "  truth %d  predicted %d  matched %d  missed %d  extra %d (repeated %d)  unscored %d\n",
 		r.TruthRows, r.PredictedRows, r.Matched, r.Missed, r.Extra, r.RepeatedRows, r.UnscoredRows)
 	fmt.Fprintf(&b, "  precision %s  recall %s  f1 %s  action accuracy %s (%d errors)\n",

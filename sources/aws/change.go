@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"fmt"
 	"math"
 	"slices"
 
@@ -76,10 +77,23 @@ func policyRoleARN(c *sdk.Ctx, b sdk.Resource) string {
 	return sdk.Pick(c, c.World.Res("aws_iam_role", sdk.Query{Account: b.Account, Managed: sdk.Managed(true)})).ARN
 }
 
+// identityCenterSSO is p's IAM Identity Center session carrying the Identity Center user context real records
+// carry, userIdentity.onBehalfOf {userId, identityStoreArn}: the evidence ADR-0002 needs for a high-confidence
+// person link. The role and session names alone are not evidence (anyone who can create a role can choose them).
+// The user id is a stable UUID per person and the identity store id a stable d-<10 hex> per account.
+func identityCenterSSO(c *sdk.Ctx, p sdk.Person, account, permset string) *Actor {
+	a := SSO(c, p, account, permset, false)
+	u := sdk.PersonKey("identitystore-user:" + p.Email())[len("person:"):]
+	store := fmt.Sprintf("d-%010x", c.Stable("identity-store", account)%(1<<40))
+	a.Identity["onBehalfOf"] = map[string]any{"userId": u,
+		"identityStoreArn": "arn:aws:identitystore::" + account + ":identitystore/" + store}
+	return a
+}
+
 // ssoChanger is a person changing things through IAM Identity Center from the CLI: a high-confidence link.
 func ssoChanger(c *sdk.Ctx) (*Actor, string) {
 	p := sdk.Pick(c, c.World.ActivePeople)
-	return SSO(c, p, prod(c), "AdministratorAccess", false), sdk.PersonKey(p.Email())
+	return identityCenterSSO(c, p, prod(c), "AdministratorAccess"), sdk.PersonKey(p.Email())
 }
 
 // scBucketRecreated: create, policy, lifecycle rule ("archiving" is a lifecycle rule, labelled as the API names
@@ -115,13 +129,13 @@ func scSameSecond(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	c.RNG.Shuffle(len(people), func(i, j int) { people[i], people[j] = people[j], people[i] })
 	b := changeBucket(c)
 	policy := sdk.ChangePath{Path: "bucketPolicy", Known: true}
-	first := SSO(c, people[0], prod(c), "AdministratorAccess", false)
+	first := identityCenterSSO(c, people[0], prod(c), "AdministratorAccess")
 	out := []sdk.Ev{bucketCall(c, ts, first, b, "CreateBucket", nil, s,
 		sdk.Change{Action: "create", Lifetime: "L1", ActorEntity: sdk.PersonKey(people[0].Email())})}
 	sec := math.Floor(ts + step(c))
 	for i, frac := range []float64{c.Uniform(0.05, 0.45), c.Uniform(0.5, 0.95)} {
 		p := people[i]
-		a := SSO(c, p, prod(c), "AdministratorAccess", false)
+		a := identityCenterSSO(c, p, prod(c), "AdministratorAccess")
 		out = append(out, bucketCall(c, sec+frac, a, b, "PutBucketPolicy", bucketPolicy(b, policyRoleARN(c, b)), s,
 			sdk.Change{Action: "update", Lifetime: "L1", Paths: []sdk.ChangePath{policy}, ActorEntity: sdk.PersonKey(p.Email())}))
 	}
@@ -155,7 +169,7 @@ func scSelfAsserted(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 // Center (an AWSReservedSSO role session named by their email, a high-confidence link), tags a bucket that
 // existed before the window. In that story it is the person's first AWS row, days after their other sources.
 func ConnectedLaterHalf(c *sdk.Ctx, ts float64, p sdk.Person, incident, story string) sdk.Ev {
-	a := SSO(c, p, prod(c), "PowerUserAccess", false)
+	a := identityCenterSSO(c, p, prod(c), "PowerUserAccess")
 	b := changeBucket(c)
 	tags := map[string]any{"Tagging": map[string]any{"TagSet": map[string]any{"Tag": []any{
 		map[string]any{"Key": "owner", "Value": p.Email()}}}}}

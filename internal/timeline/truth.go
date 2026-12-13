@@ -98,14 +98,20 @@ func Rows(evs []*core.Ev) []core.TimelineRow {
 		if s.e.Label.Incident != nil {
 			inc = *s.e.Label.Incident
 		}
+		link := s.ch.ActorEntity
+		if link != "" && !linkEvidenced(s.e) {
+			link = "" // a role or session name alone is no evidence of a person (ADR-0002): no link
+		}
 		r := core.TimelineRow{Source: s.e.Source, SourceEventID: *s.e.Label.EventID, Subject: s.ch.Subject, EntityKey: s.ch.Entity,
 			OccurredAt: OccurredAt(s.e), Action: s.ch.Action, SourceAction: s.ch.SourceAction,
-			Actor:    core.TimelineActor{RawIdentity: s.ch.ActorRaw, EntityKey: s.ch.ActorEntity, MustNotLink: s.ch.ActorNot},
-			Scenario: s.e.Label.Scenario, Incident: inc}
+			Actor:    core.TimelineActor{RawIdentity: s.ch.ActorRaw, EntityKey: link, MustNotLink: s.ch.ActorNot},
+			Scenario: s.e.Label.Scenario, Incident: inc, TruthFormat: core.TruthFormat}
 		switch s.ch.Lifetime {
 		case "":
 		case core.LifetimePreWindow:
-			r.Incarnation = core.LifetimePreWindow
+			// The lifetime began before the oldest log: the log cannot tell that from a create lost in a coverage
+			// gap, so it is named by its first row like any lifetime whose create is missing (ADR-0002).
+			r.Incarnation = UnknownStartPrefix + r.OccurredAt
 		default:
 			if t, ok := creates[life{inc, s.ch.Entity, s.ch.Lifetime}]; ok {
 				r.Incarnation = t
@@ -143,17 +149,127 @@ func Rows(evs []*core.Ev) []core.TimelineRow {
 	return rows
 }
 
-// fillBefore sets before_known and before_from on rows sorted in the total order. A path's before value is known
-// when an earlier row of the same entity, incarnation and source set it with a known value, or that source
-// created the entity (its initial state is then known); the latest such row is the one named. Paths are the
-// source's own fields, so one source's row never gives another source's before (a person's Okta status is not
-// their Workspace status). A create row has no before.
+// linkEvidenced reports whether e's record carries evidence ADR-0002 accepts for a high-confidence person link.
+// For CloudTrail that is an IAM Identity Center user context: userIdentity.onBehalfOf with both userId and
+// identityStoreArn. A role name starting AWSReservedSSO_ or a session name is chosen by whoever creates the role
+// or the session, so it is not evidence. Other sources name the person directly (an Okta user id, an email).
+func linkEvidenced(e *core.Ev) bool {
+	if e.Source != "aws.cloudtrail" {
+		return true
+	}
+	rec, _ := e.Record.(map[string]any)
+	ui, _ := rec["userIdentity"].(map[string]any)
+	obo, _ := ui["onBehalfOf"].(map[string]any)
+	uid, _ := obo["userId"].(string)
+	store, _ := obo["identityStoreArn"].(string)
+	return uid != "" && store != ""
+}
+
+// BeforeUnknown is the before_candidates entry for a value the log does not carry.
+const BeforeUnknown = "unknown"
+
+// tiedPath is one path written by rows of one second, entity and source: the ids of the rows, in total order,
+// whether they tie (ADR-0002: adds commute with adds and removes with removes; anything else ties), and whether a
+// whole-entity (*) row is in the tie, which leaves the path unknown afterwards.
+type tiedPath struct {
+	ids  []string
+	tie  bool
+	star bool
+}
+
+// pathTies groups the non-create rows of each second that write one path, keyed by tieKey, incarnation and path.
+// A whole-entity change (path *) ties with every path written in its second: its row joins each path's group, and
+// every other row of the second joins the * group.
+func pathTies(rows []core.TimelineRow) map[string]*tiedPath {
+	type grp struct {
+		ids []string
+		ops map[string]bool
+	}
+	type second struct {
+		paths map[string]*grp
+		order []string
+	}
+	secs := map[string]*second{}
+	var secOrder []string
+	for i := range rows {
+		r := &rows[i]
+		if r.Action == "create" {
+			continue
+		}
+		sk := TieKey(r) + "\x00" + r.Incarnation
+		sec := secs[sk]
+		if sec == nil {
+			sec = &second{paths: map[string]*grp{}}
+			secs[sk] = sec
+			secOrder = append(secOrder, sk)
+		}
+		for _, c := range r.Changed {
+			g := sec.paths[c.Path]
+			if g == nil {
+				g = &grp{ops: map[string]bool{}}
+				sec.paths[c.Path] = g
+				sec.order = append(sec.order, c.Path)
+			}
+			op := c.Op
+			if op == "" || c.Path == "*" {
+				op = "set"
+			}
+			g.ids = append(g.ids, r.SourceEventID)
+			g.ops[op] = true
+		}
+	}
+	out := map[string]*tiedPath{}
+	for _, sk := range secOrder {
+		sec := secs[sk]
+		var star []string
+		if g := sec.paths["*"]; g != nil {
+			star = g.ids
+		}
+		for _, path := range sec.order {
+			g := sec.paths[path]
+			ids := slices.Clone(g.ids)
+			withStar := false
+			if path == "*" {
+				for _, other := range sec.order {
+					for _, id := range sec.paths[other].ids {
+						if !slices.Contains(ids, id) {
+							ids = append(ids, id)
+						}
+					}
+				}
+				withStar = len(ids) > 1
+			} else {
+				for _, id := range star {
+					if !slices.Contains(ids, id) {
+						ids, withStar = append(ids, id), true
+					}
+				}
+			}
+			commute := !withStar && len(g.ops) == 1 && (g.ops["add"] || g.ops["remove"])
+			out[sk+"\x00"+path] = &tiedPath{ids: ids, tie: len(ids) > 1 && !commute, star: withStar}
+		}
+	}
+	return out
+}
+
+// fillBefore sets before_known, before_from and before_candidates on rows sorted in the total order. A path's
+// before value is known when an earlier row of the same entity, incarnation and source set it with a known value,
+// or that source created the entity (its initial state is then known); the latest such row is the one named.
+// Paths are the source's own fields, so one source's row never gives another source's before (a person's Okta
+// status is not their Workspace status). A create row has no before.
+//
+// Rows of one second that write one path and tie (pathTies) cannot be ordered from the log: each before is one of
+// the value before that second and the other writes (before_known false, before_candidates), and the next write's
+// before is one of the tied writes. When a whole-entity (*) row is in the tie, the path is unknown afterwards.
 func fillBefore(rows []core.TimelineRow) {
 	type key struct{ entity, inc, source string }
 	type last struct {
 		id    string
 		known bool
+		cands []string // set when the value is one of several tied writes
 	}
+	ties := pathTies(rows)
+	prior := map[string][]string{} // tied group -> candidates for the value before its second
 	created := map[key]string{}
 	set := map[key]map[string]last{}
 	for i := range rows {
@@ -165,25 +281,56 @@ func fillBefore(rows []core.TimelineRow) {
 		if r.Action == "create" {
 			created[k] = r.SourceEventID
 			for _, c := range r.Changed {
-				set[k][c.Path] = last{r.SourceEventID, c.Known}
+				set[k][c.Path] = last{id: r.SourceEventID, known: c.Known}
 			}
 			continue
 		}
+		after := map[string]last{}
 		for j := range r.Changed {
 			c := &r.Changed[j]
-			known, from := false, ""
+			known, from, cands := false, "", []string(nil)
 			if l, ok := set[k][c.Path]; ok {
-				known = l.known
-				if known {
-					from = l.id
+				switch {
+				case l.cands != nil:
+					cands = l.cands
+				case l.known:
+					known, from = true, l.id
 				}
 			} else if id, ok := created[k]; ok {
 				known, from = true, id
 			}
-			c.BeforeKnown, c.BeforeFrom = &known, from
+			after[c.Path] = last{id: r.SourceEventID, known: c.Known}
+			gk := TieKey(r) + "\x00" + r.Incarnation + "\x00" + c.Path
+			if t := ties[gk]; t != nil && t.tie {
+				p, ok := prior[gk]
+				if !ok {
+					switch {
+					case cands != nil:
+						p = cands
+					case known:
+						p = []string{from}
+					default:
+						p = []string{BeforeUnknown}
+					}
+					prior[gk] = p
+				}
+				cs := slices.Clone(p)
+				for _, id := range t.ids {
+					if id != r.SourceEventID && !slices.Contains(cs, id) {
+						cs = append(cs, id)
+					}
+				}
+				slices.Sort(cs)
+				known, from, cands = false, "", cs
+				after[c.Path] = last{cands: slices.Sorted(slices.Values(t.ids))}
+				if t.star {
+					after[c.Path] = last{} // a whole-entity change in the same second: the path is unknown afterwards
+				}
+			}
+			c.BeforeKnown, c.BeforeFrom, c.BeforeCandidates = &known, from, cands
 		}
-		for _, c := range r.Changed {
-			set[k][c.Path] = last{r.SourceEventID, c.Known}
+		for p, l := range after {
+			set[k][p] = l
 		}
 	}
 }
@@ -257,19 +404,15 @@ func TieKey(r *core.TimelineRow) string {
 	return r.EntityKey + "\x00" + r.Source + "\x00" + r.OccurredAt
 }
 
-// flagAmbiguous flags order_ambiguous on every row of a tie whose rows come from different actors: the log
-// cannot say which came first. A tie by one actor keeps the total order and no flag.
+// flagAmbiguous flags order_ambiguous on every row of a tie, whoever made the rows: the log cannot say which came
+// first, and a single actor's same-second writes are no more ordered than two actors' (ADR-0002).
 func flagAmbiguous(rows []core.TimelineRow) {
-	actors := map[string]map[string]bool{}
+	n := map[string]int{}
 	for i := range rows {
-		k := TieKey(&rows[i])
-		if actors[k] == nil {
-			actors[k] = map[string]bool{}
-		}
-		actors[k][rows[i].Actor.RawIdentity] = true
+		n[TieKey(&rows[i])]++
 	}
 	for i := range rows {
-		if len(actors[TieKey(&rows[i])]) > 1 && !slices.Contains(rows[i].Flags, core.FlagOrderAmbiguous) {
+		if n[TieKey(&rows[i])] > 1 && !slices.Contains(rows[i].Flags, core.FlagOrderAmbiguous) {
 			rows[i].Flags = append(rows[i].Flags, core.FlagOrderAmbiguous)
 			slices.Sort(rows[i].Flags)
 		}

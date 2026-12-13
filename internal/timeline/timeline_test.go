@@ -55,11 +55,20 @@ func TestRowsIncarnationsAndBefore(t *testing.T) {
 	if k, f := before(1); !k || f != "e1" {
 		t.Fatalf("first policy: before %v from %s, want the create", k, f)
 	}
-	if k, f := before(4); !k || f != "e4" {
-		t.Fatalf("e5: before %v from %s, want the second create", k, f)
+	// e5 and e6 write the policy in one second: neither before names one row (ADR-0002).
+	for i, want := range map[int][]string{4: {"e4", "e6"}, 5: {"e4", "e5"}} {
+		c := rows[i].Changed[0]
+		if *c.BeforeKnown || c.BeforeFrom != "" || !slices.Equal(c.BeforeCandidates, want) {
+			t.Fatalf("%s: before %+v, want unknown with candidates %v", rows[i].SourceEventID, c, want)
+		}
+		if !slices.Contains(rows[i].Flags, core.FlagOrderAmbiguous) {
+			t.Fatalf("%s: a same-second row by one actor is flagged too: %v", rows[i].SourceEventID, rows[i].Flags)
+		}
 	}
-	if k, f := before(5); !k || f != "e5" {
-		t.Fatalf("e6: before %v from %s, want e5 (the tie goes by source_event_id)", k, f)
+	for _, r := range rows {
+		if r.TruthFormat != core.TruthFormat {
+			t.Fatalf("row %s truth_format %q", r.SourceEventID, r.TruthFormat)
+		}
 	}
 	if rows[0].OccurredAt != "2026-11-01T00:00:00Z" {
 		t.Fatalf("CloudTrail occurred_at %s, want seconds", rows[0].OccurredAt)
@@ -83,7 +92,9 @@ func TestRowsPreWindowUnknownStartAndSources(t *testing.T) {
 	for _, r := range rows {
 		by[r.SourceEventID] = r
 	}
-	if by["a1"].Incarnation != core.LifetimePreWindow || *by["a1"].Changed[0].BeforeKnown {
+	// A lifetime that began before the log is named by its first row, like one whose create fell in a gap.
+	if by["a1"].Incarnation != UnknownStartPrefix+"2026-11-01T00:00:00Z" || by["a3"].Incarnation != by["a1"].Incarnation ||
+		*by["a1"].Changed[0].BeforeKnown {
 		t.Fatalf("pre-window first row: %+v", by["a1"])
 	}
 	if k := *by["a3"].Changed[0].BeforeKnown; k {
@@ -155,24 +166,135 @@ func TestAmbiguousTieOpsAndFlags(t *testing.T) {
 	if rows[0].Flags != nil || rows[3].Flags != nil || rows[3].Changed[1].Op != "add" || rows[3].Changed[0].Op != "set" {
 		t.Fatalf("%+v %+v", rows[0], rows[3])
 	}
-	// The truth, by id order, has p1 first (before from c1), then p2 (from p1), then p3 (from p2). The other order
-	// (p2 from c1, p1 from p2, p3 from p1) is just as right.
+	if c := rows[3].Changed[0]; *c.BeforeKnown || !slices.Equal(c.BeforeCandidates, []string{"p1", "p2"}) {
+		t.Fatalf("p3 after the tie: %+v", c)
+	}
+	for i, want := range map[int][]string{1: {"c1", "p2"}, 2: {"c1", "p1"}} {
+		if c := rows[i].Changed[0]; *c.BeforeKnown || !slices.Equal(c.BeforeCandidates, want) {
+			t.Fatalf("%s: %+v, want candidates %v", rows[i].SourceEventID, c, want)
+		}
+	}
 	pr := asPredictions(rows)
 	for i := range pr {
 		pr[i].Changed = slices.Clone(pr[i].Changed)
 	}
-	set := func(id, from string) { pr[find(pr, id, "arn:aws:s3:::b")].Changed[0].BeforeFrom = from }
-	set("p2", "c1")
-	set("p1", "p2")
-	set("p3", "p1")
-	if r := Score(rows, pr); r.BeforeFromErrs != 0 || r.FlagErrors != 0 || r.OpErrors != 0 {
-		t.Fatalf("the other order: %+v", r)
+	if r := Score(rows, pr); r.BeforeErrors != 0 || r.BeforeFromErrs != 0 || r.TruthFormat != core.TruthFormat {
+		t.Fatalf("perfect: %+v", r)
 	}
-	set("p3", "c1")
+	// Candidates the tool names must be the truth's set; a known before on a tie is a before error.
+	pr[find(pr, "p1", "arn:aws:s3:::b")].Changed[0].BeforeCandidates = []string{"c1"}
+	known := true
+	pr[find(pr, "p2", "arn:aws:s3:::b")].Changed[0].BeforeKnown = &known
 	pr[find(pr, "p1", "arn:aws:s3:::b")].Flags = nil
 	pr[find(pr, "p3", "arn:aws:s3:::b")].Changed[1].Op = ""
 	pr[find(pr, "c1", "arn:aws:s3:::b")].Flags = []string{core.FlagRecycledIdentity}
-	if r := Score(rows, pr); r.BeforeFromErrs != 1 || r.FlagErrors != 2 || r.OpErrors != 1 {
-		t.Fatalf("errors: from %d, flags %d, ops %d", r.BeforeFromErrs, r.FlagErrors, r.OpErrors)
+	if r := Score(rows, pr); r.BeforeErrors != 1 || r.BeforeFromErrs != 1 || r.FlagErrors != 2 || r.OpErrors != 1 {
+		t.Fatalf("errors: before %d, from %d, flags %d, ops %d", r.BeforeErrors, r.BeforeFromErrs, r.FlagErrors, r.OpErrors)
+	}
+}
+
+// Adds in one second commute: each keeps the before of the row order. An add with a remove ties.
+func TestCommutingAddsAndAddRemoveTie(t *testing.T) {
+	add := core.ChangePath{Path: "members", Known: true, Op: "add"}
+	rm := core.ChangePath{Path: "members", Known: true, Op: "remove"}
+	rows := Rows([]*core.Ev{
+		ev("aws.cloudtrail", "c1", "i-1", t0, bucket("create", "L1", core.ChangePath{Path: "members", Known: true})),
+		ev("aws.cloudtrail", "a1", "i-1", t0+10.1, bucket("update", "L1", add)),
+		ev("aws.cloudtrail", "a2", "i-1", t0+10.6, bucket("update", "L1", add)),
+		ev("aws.cloudtrail", "a3", "i-1", t0+20.1, bucket("update", "L1", add)),
+		ev("aws.cloudtrail", "r1", "i-1", t0+20.6, bucket("update", "L1", rm)),
+	})
+	if c := rows[1].Changed[0]; !*c.BeforeKnown || c.BeforeFrom != "c1" || c.BeforeCandidates != nil {
+		t.Fatalf("a1: %+v", c)
+	}
+	if c := rows[2].Changed[0]; !*c.BeforeKnown || c.BeforeFrom != "a1" {
+		t.Fatalf("a2: %+v", c)
+	}
+	if c := rows[4].Changed[0]; *c.BeforeKnown || !slices.Equal(c.BeforeCandidates, []string{"a2", "a3"}) {
+		t.Fatalf("r1: %+v", c)
+	}
+}
+
+// A whole-entity change (*) ties with every path written in its second, and leaves the path unknown afterwards.
+func TestWholeEntityTie(t *testing.T) {
+	star := core.ChangePath{Path: "*"}
+	rows := Rows([]*core.Ev{
+		ev("aws.cloudtrail", "c1", "i-1", t0, bucket("create", "L1", policy...)),
+		ev("aws.cloudtrail", "p1", "i-1", t0+10.2, bucket("update", "L1", policy...)),
+		ev("aws.cloudtrail", "s1", "i-1", t0+10.7, bucket("update", "L1", star)),
+		ev("aws.cloudtrail", "p2", "i-1", t0+20, bucket("update", "L1", policy...)),
+	})
+	by := map[string]core.TimelineChanged{}
+	for _, r := range rows {
+		if r.Action != "create" {
+			by[r.SourceEventID] = r.Changed[0]
+		}
+	}
+	if c := by["p1"]; *c.BeforeKnown || !slices.Equal(c.BeforeCandidates, []string{"c1", "s1"}) {
+		t.Fatalf("p1: %+v", c)
+	}
+	if c := by["s1"]; *c.BeforeKnown || !slices.Equal(c.BeforeCandidates, []string{"c1", "p1"}) {
+		t.Fatalf("s1: %+v", c)
+	}
+	if c := by["p2"]; *c.BeforeKnown || c.BeforeCandidates != nil {
+		t.Fatalf("p2 after a whole-entity tie: %+v", c)
+	}
+}
+
+// An AWS link stands only on Identity Center user context in the record.
+func TestLinkEvidenced(t *testing.T) {
+	withLink := func(id string, rec any) *core.Ev {
+		c := bucket("update", "L1", policy...)
+		c.ActorEntity = "person:p"
+		e := ev("aws.cloudtrail", id, "i-1", t0, c)
+		e.Record = rec
+		return e
+	}
+	ui := func(obo map[string]any) map[string]any {
+		u := map[string]any{"type": "AssumedRole", "arn": "arn:aws:sts::111111111111:assumed-role/AWSReservedSSO_AdministratorAccess_0123456789abcdef/p@example.com"}
+		if obo != nil {
+			u["onBehalfOf"] = obo
+		}
+		return map[string]any{"userIdentity": u}
+	}
+	full := map[string]any{"userId": "11111111-2222-4333-8444-555555555555", "identityStoreArn": "arn:aws:identitystore::111111111111:identitystore/d-0123456789"}
+	rows := Rows([]*core.Ev{
+		withLink("ok", ui(full)),
+		withLink("name-only", ui(nil)),
+		withLink("no-store", ui(map[string]any{"userId": "u"})),
+		withLink("no-record", nil),
+	})
+	for _, r := range rows {
+		want := ""
+		if r.SourceEventID == "ok" {
+			want = "person:p"
+		}
+		if r.Actor.EntityKey != want {
+			t.Errorf("%s: link %q, want %q", r.SourceEventID, r.Actor.EntityKey, want)
+		}
+	}
+	okta := ev("okta.system_log", "o1", "i-1", t0, core.Change{Subject: "00u1", Entity: "person:q", Action: "disable", ActorRaw: "00u2", ActorEntity: "person:p"})
+	if r := Rows([]*core.Ev{okta}); r[0].Actor.EntityKey != "person:p" {
+		t.Fatalf("an Okta actor names the person directly: %+v", r[0].Actor)
+	}
+}
+
+// Format 1 truth (no truth_format) is still scored: pre-window accepts an unknown-start prediction.
+func TestScoreFormat1(t *testing.T) {
+	no := false
+	truth := []core.TimelineRow{{Source: "aws.cloudtrail", SourceEventID: "a1", Subject: "s", EntityKey: "aws:s", Action: "update",
+		Incarnation: core.LifetimePreWindow, Changed: []core.TimelineChanged{{Path: "p", BeforeKnown: &no}}}}
+	pred := slices.Clone(truth)
+	pred[0].Incarnation = UnknownStartPrefix + "2026-11-01T00:00:00Z"
+	r := Score(truth, pred)
+	if r.TruthFormat != "1" || r.IncarnationErr != 0 {
+		t.Fatalf("%+v", r)
+	}
+	if !strings.Contains(Render(r), "truth format 1") {
+		t.Fatalf("text: %s", Render(r))
+	}
+	pred[0].Incarnation = "2026-11-01T00:00:00Z"
+	if r := Score(truth, pred); r.IncarnationErr != 1 {
+		t.Fatalf("a create-time id is not pre-window: %+v", r)
 	}
 }

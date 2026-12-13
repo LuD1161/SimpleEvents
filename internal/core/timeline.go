@@ -13,6 +13,11 @@ import (
 // is the label schema's (LabelSchemaVersion).
 const TimelineSchemaVersion = 1
 
+// TruthFormat is the truth_format every truth row carries: which truth rules the file follows. "timeline-truth/2"
+// follows ADR-0002 (actor links only on Identity Center evidence, unknown-start incarnations, same-second ties
+// with before_candidates). A file whose rows carry no truth_format is format 1 (SimpleEvents v0.2.0 and before).
+const TruthFormat = "timeline-truth/2"
+
 // ChangeActions is the closed vocabulary of a timeline row's action: the normalized verbs of a change timeline.
 var ChangeActions = []string{"create", "update", "delete", "grant", "revoke", "add_member", "remove_member", "enable", "disable", "rename"}
 
@@ -33,8 +38,8 @@ var PathOps = []string{"set", "add", "remove"}
 
 // Row flags (TimelineRow.Flags): facts a perfect tool must state about a row, not only get right.
 const (
-	// FlagOrderAmbiguous marks rows of one entity and source that share occurred_at but come from different
-	// actors: the log cannot tell their order, so either order is correct and the tool must say it is unsure.
+	// FlagOrderAmbiguous marks rows of one entity and source that share occurred_at, whoever made them: the log
+	// cannot tell their order, so either order is correct and the tool must say it is unsure (ADR-0002).
 	FlagOrderAmbiguous = "order_ambiguous"
 	// FlagRecycledIdentity marks a create of a subject (login or email) that an earlier, different person held,
 	// when the source shows no deletion of the earlier holder (it fell outside the source's retention): the create
@@ -77,12 +82,14 @@ type TimelineChanged struct {
 	Op          string `json:"op,omitempty" enum:"set,add,remove" desc:"set: the path's value is replaced; add, remove: one member of a collection is added or removed (AttachRolePolicy adds one policy ARN, a group membership add adds one group). Absent means set."`
 	BeforeKnown *bool  `json:"before_known,omitempty" desc:"Whether the value before the change is known: true when an earlier row of the same entity, incarnation and source set this path with a known value, or that source created the entity, with continuous coverage in between; false otherwise. Absent on create rows (nothing existed before)."`
 	BeforeFrom  string `json:"before_from,omitempty" desc:"When before_known is true: source_event_id of the row whose value is the before value. Rows are ordered by (occurred_at, source, source_event_id). Failed calls (an errorCode) make no row, so they are never the before value. Where rows tie and are flagged order_ambiguous, any row of the tie is accepted."`
+	// BeforeCandidates is set when same-second writes of one path tie (ADR-0002): the before is one of them.
+	BeforeCandidates []string `json:"before_candidates,omitempty" desc:"When before_known is false because rows of one second write this path and the log cannot order them: the sorted source_event_ids the before value may come from, and unknown for a value the log does not carry (format timeline-truth/2)."`
 }
 
 // TimelineActor is who made a change.
 type TimelineActor struct {
 	RawIdentity string `json:"raw_identity" desc:"The actor exactly as the record states it: an ARN, an Okta user id, an email, a GitHub login."`
-	EntityKey   string `json:"entity_key,omitempty" desc:"The person (person:<id>) the actor is linked to. Absent when no automatic (high-confidence) link is possible."`
+	EntityKey   string `json:"entity_key,omitempty" desc:"The person (person:<id>) the actor is linked to. Absent when no automatic (high-confidence) link is possible. For AWS a link needs userIdentity.onBehalfOf.userId and identityStoreArn in the record (an IAM Identity Center user); a role or session name alone is never enough."`
 	MustNotLink string `json:"must_not_link,omitempty" desc:"Truth only: a person the actor must never be linked to, because the only evidence is self-asserted (an AssumeRole session name set by the caller)."`
 }
 
@@ -97,12 +104,13 @@ type TimelineRow struct {
 	OccurredAt    string            `json:"occurred_at,omitempty" desc:"Event time from the source, RFC 3339 UTC, at the precision the source records (seconds for CloudTrail, milliseconds otherwise)."`
 	Action        string            `json:"action" enum:"create,update,delete,grant,revoke,add_member,remove_member,enable,disable,rename" desc:"Normalized verb."`
 	SourceAction  string            `json:"source_action,omitempty" desc:"The source's own name for the change: eventName, eventType, the admin event name or the audit action."`
-	Incarnation   string            `json:"incarnation,omitempty" desc:"Which lifetime of a reusable name the row belongs to: the occurred_at of its create row, pre-window when the lifetime began before the oldest log, or unknown-start:<time> when it began inside a coverage gap. Absent for entities without incarnations (people)."`
+	Incarnation   string            `json:"incarnation,omitempty" desc:"Which lifetime of a reusable name the row belongs to: the occurred_at of its create row, or unknown-start:<occurred_at of its first row> when its create is not in the log (it began before the oldest log or inside a coverage gap; format 1 wrote pre-window for the former). Absent for entities without incarnations (people)."`
 	Changed       []TimelineChanged `json:"changed,omitempty" desc:"The changed paths."`
 	Actor         TimelineActor     `json:"actor" desc:"Who made the change."`
-	Flags         []string          `json:"flags,omitempty" desc:"Facts the tool must state about the row. order_ambiguous: rows of one entity and source share occurred_at but come from different actors, so their order is unknown. recycled_identity: a create of a subject (login or email) that an earlier, different person held, with the earlier holder's deletion outside the source's retention; the create starts a new person."`
+	Flags         []string          `json:"flags,omitempty" desc:"Facts the tool must state about the row. order_ambiguous: rows of one entity and source share occurred_at (whoever made them), so their order is unknown. recycled_identity: a create of a subject (login or email) that an earlier, different person held, with the earlier holder's deletion outside the source's retention; the create starts a new person."`
 	Scenario      string            `json:"scenario,omitempty" desc:"Truth only: the change story that planted the row."`
 	Incident      string            `json:"incident,omitempty" desc:"Truth only: the incident of the story."`
+	TruthFormat   string            `json:"truth_format,omitempty" desc:"Truth only: the truth rules the row follows. timeline-truth/2 on every row SimpleEvents writes now; absent means format 1 (v0.2.0 and before: pre-window incarnations, links from role and session names, a known before on same-second ties)."`
 }
 
 // TimelineSchema returns the JSON Schema (draft 2020-12) of one line of a timeline truth or predictions file,

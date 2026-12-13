@@ -47,7 +47,7 @@
     },
     "incarnation": {
       "type": "string",
-      "description": "Which lifetime of a reusable name the row belongs to: the occurred_at of its create row, pre-window when the lifetime began before the oldest log, or unknown-start:\u003ctime\u003e when it began inside a coverage gap. Absent for entities without incarnations (people)."
+      "description": "Which lifetime of a reusable name the row belongs to: the occurred_at of its create row, or unknown-start:\u003coccurred_at of its first row\u003e when its create is not in the log (it began before the oldest log or inside a coverage gap; format 1 wrote pre-window for the former). Absent for entities without incarnations (people)."
     },
     "changed": {
       "type": "array",
@@ -78,6 +78,13 @@
           "before_from": {
             "type": "string",
             "description": "When before_known is true: source_event_id of the row whose value is the before value. Rows are ordered by (occurred_at, source, source_event_id). Failed calls (an errorCode) make no row, so they are never the before value. Where rows tie and are flagged order_ambiguous, any row of the tie is accepted."
+          },
+          "before_candidates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "When before_known is false because rows of one second write this path and the log cannot order them: the sorted source_event_ids the before value may come from, and unknown for a value the log does not carry (format timeline-truth/2)."
           }
         },
         "required": [
@@ -96,7 +103,7 @@
         },
         "entity_key": {
           "type": "string",
-          "description": "The person (person:\u003cid\u003e) the actor is linked to. Absent when no automatic (high-confidence) link is possible."
+          "description": "The person (person:\u003cid\u003e) the actor is linked to. Absent when no automatic (high-confidence) link is possible. For AWS a link needs userIdentity.onBehalfOf.userId and identityStoreArn in the record (an IAM Identity Center user); a role or session name alone is never enough."
         },
         "must_not_link": {
           "type": "string",
@@ -113,7 +120,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Facts the tool must state about the row. order_ambiguous: rows of one entity and source share occurred_at but come from different actors, so their order is unknown. recycled_identity: a create of a subject (login or email) that an earlier, different person held, with the earlier holder's deletion outside the source's retention; the create starts a new person."
+      "description": "Facts the tool must state about the row. order_ambiguous: rows of one entity and source share occurred_at (whoever made them), so their order is unknown. recycled_identity: a create of a subject (login or email) that an earlier, different person held, with the earlier holder's deletion outside the source's retention; the create starts a new person."
     },
     "scenario": {
       "type": "string",
@@ -122,6 +129,10 @@
     "incident": {
       "type": "string",
       "description": "Truth only: the incident of the story."
+    },
+    "truth_format": {
+      "type": "string",
+      "description": "Truth only: the truth rules the row follows. timeline-truth/2 on every row SimpleEvents writes now; absent means format 1 (v0.2.0 and before: pre-window incarnations, links from role and session names, a known before on same-second ties)."
     }
   },
   "required": [
