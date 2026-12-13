@@ -109,6 +109,18 @@ func shapeRules() []sanity.Rule {
 			},
 		},
 		{
+			ID: "aws.iam_rejects_session_token", Source: Kind, Citation: captureSource,
+			Description: "IAM rejects GetSessionToken credentials obtained without MFA (InvalidClientTokenId, not logged), even while STS, S3 and EC2 accept them: no successful IAM call is signed by such a session.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				if sanity.Str(r.M, "eventSource") != "iam.amazonaws.com" || sanity.Str(r.M, "errorCode") != "" ||
+					sanity.Str(r.M, "userIdentity.type") != "IAMUser" || !strings.HasPrefix(sanity.Str(r.M, "userIdentity.accessKeyId"), "ASIA") ||
+					sanity.Str(r.M, "userIdentity.sessionContext.attributes.mfaAuthenticated") == "true" {
+					return nil
+				}
+				return []string{"successful " + sanity.Str(r.M, "eventName") + " signed by a GetSessionToken session without MFA"}
+			},
+		},
+		{
 			ID: "aws.list_buckets_host", Source: Kind, Citation: citeS3Entries,
 			Description: "ListBuckets requestParameters names the host the call was sent to (the S3 CloudTrail example logs it); it is never null.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
