@@ -22,30 +22,6 @@ import (
 	"testing"
 )
 
-// Field groups the known differences below share. Each is a set of keys real entries carry and generated ones do
-// not (yet).
-var (
-	// Every captured entry made by a person or a token carries operation_type (create, modify, ...), request_id
-	// and request_access_security_header (null in every capture). The generator emits none of them.
-	requestFields = []string{"operation_type", "request_access_security_header", "request_id"}
-	// Entries about a repository carry public_repo (false in the capture: all its repositories were private).
-	repoFields = []string{"public_repo"}
-	// A call made with a classic personal access token adds these; the generator models people in a browser,
-	// so where the capture has the action only from a classic token, the token fields show as missing.
-	classicTokenFields = []string{"hashed_token", "programmatic_access_type", "token_id", "token_scopes"}
-	// The fine-grained token equivalent: no token_scopes, and the token's name in user_programmatic_access_name.
-	fineGrainedTokenFields = []string{"hashed_token", "programmatic_access_type", "token_id", "user_programmatic_access_name"}
-	// protected_branch.destroy carries the whole protection rule as it was before deletion.
-	branchRuleFields = []string{"admin_enforced", "allow_deletions_enforcement_level", "allow_force_pushes_enforcement_level",
-		"authorized_actor_names", "create_protected", "dismiss_stale_reviews_on_push", "enforcement_level",
-		"ignore_approvals_from_contributors", "linear_history_requirement_enforcement_level", "lock_allows_fetch_and_merge",
-		"lock_branch_enforcement_level", "merge_queue_enforcement_level", "pull_request_reviews_enforcement_level",
-		"require_code_owner_review", "require_last_push_approval", "required_approving_review_count",
-		"required_deployments_enforcement_level", "required_review_thread_resolution_enforcement_level",
-		"required_status_checks_enforcement_level", "signature_requirement_enforcement_level",
-		"strict_required_status_checks_policy"}
-)
-
 // knownDrift is how generated records of an action differ from the captured entries today. class is the
 // captured auth class the action is compared with (see authClass); missing are keys real entries have and
 // generated ones lack, extra the reverse. The test requires the differences to match exactly, so a new one fails
@@ -245,6 +221,13 @@ var credKeys = map[string][]string{
 	"system":           {},
 }
 
+// credKeyTypes are the captured JSON types of the caller keys (corpus/github_real_shapes.json).
+var credKeyTypes = map[string]string{
+	"request_id": "string", "request_access_security_header": "null", "hashed_token": "string", "token_id": "int",
+	"programmatic_access_type": "string", "token_scopes": "string", "user_programmatic_access_name": "string",
+	"request_method": "string",
+}
+
 // recordClass is the kind of caller a generated record says it came from.
 func recordClass(rec map[string]any) string {
 	switch rec["programmatic_access_type"] {
@@ -302,7 +285,7 @@ func swapCred(s ghShape, from, to string) ghShape {
 		if !slices.Contains(out.Keys, k) {
 			out.Keys = append(out.Keys, k)
 		}
-		out.Types[k] = []string{"string", "int", "null"}
+		out.Types[k] = []string{credKeyTypes[k]}
 	}
 	sort.Strings(out.Keys)
 	return out

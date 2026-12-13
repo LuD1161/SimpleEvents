@@ -1384,20 +1384,20 @@ github:
     repo_remove_topic: {per_month: 2}  # repo.remove_topic
     token_request: {per_month: 4, approve_minutes: {min: 10, max: 240}}  # then access_granted by an owner
     branch_protection_update:      # the remediation tool's app re-applying protection: one entry per changed setting
-      per_week: 2
+      per_week: 2                  # occurrences per week
       settings: {min: 1, max: 4}   # settings one call changes
       weights:                     # which settings change (relative weights; our choice)
-        required_approving_review_count: 3
-        admin_enforced: 2
-        pull_request_reviews_enforcement_level: 2
-        require_code_owner_review: 1
-        allow_force_pushes_enforcement_level: 2
-        signature_requirement_enforcement_level: 1
-        strict_required_status_checks_policy: 1
-        required_status_checks_enforcement_level: 2
-        linear_history_requirement_enforcement_level: 1
-        dismiss_stale_reviews: 1
-        required_status_check_create: 1
+        required_approving_review_count: 3  # protected_branch.update_required_approving_review_count
+        admin_enforced: 2          # protected_branch.update_admin_enforced
+        pull_request_reviews_enforcement_level: 2  # protected_branch.update_pull_request_reviews_enforcement_level
+        require_code_owner_review: 1  # protected_branch.update_require_code_owner_review
+        allow_force_pushes_enforcement_level: 2  # protected_branch.update_allow_force_pushes_enforcement_level
+        signature_requirement_enforcement_level: 1  # protected_branch.update_signature_requirement_enforcement_level
+        strict_required_status_checks_policy: 1  # protected_branch.update_strict_required_status_checks_policy
+        required_status_checks_enforcement_level: 2  # protected_branch.update_required_status_checks_enforcement_level
+        linear_history_requirement_enforcement_level: 1  # protected_branch.update_linear_history_requirement_enforcement_level
+        dismiss_stale_reviews: 1   # protected_branch.dismiss_stale_reviews
+        required_status_check_create: 1  # required_status_check.create
   lookalikes:                      # benign, unlabelled entries that resemble an attack (rates: our choice, as for aws)
     internal_oauth_app: {per_week: 3}  # an owner registers an internal tool's OAuth app
     release_branch_unprotect: {per_week: 3}  # an owner removes protection from a retired release branch
