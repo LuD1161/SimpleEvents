@@ -409,6 +409,9 @@ func TestSelfUpdateTimeout(t *testing.T) {
 		select {
 		case <-block:
 		case <-r.Context().Done():
+			// Never answer: an empty 200 sent as the client gives up can win the race and
+			// surface as a JSON error instead of the deadline.
+			panic(http.ErrAbortHandler)
 		}
 	}))
 	defer srv.Close()
