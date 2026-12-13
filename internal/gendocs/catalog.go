@@ -99,12 +99,10 @@ func CatalogCoverage(reg *core.Registry) error {
 		}
 	}
 	// Planned credential changes (identities.lifecycle, off by default) are pinned records, not baseline slots:
-	// plan eight weeks with the defaults switched on, a rotation every few days and every old key disabled and
-	// deleted (so each record kind appears), and render them.
+	// plan eight weeks with the defaults switched on and a rotation every few days, and render them.
 	lc := config.DefaultLifecycle(true)
 	perDay := 0.3
 	lc.Credentials.LongLivedKey.Rotate = config.Rate{PerDay: &perDay}
-	lc.Credentials.LongLivedKey.LeftActiveShare = 0
 	pinned, _ := engine.PlanLifecycle(c, reg.Sources(), 1793491200, 1793491200+20000*240, lc)
 	c.Lifecycle = nil
 	for _, e := range pinned {

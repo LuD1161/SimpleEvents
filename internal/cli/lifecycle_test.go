@@ -37,13 +37,14 @@ func lifecycleConfig(t *testing.T, enabled bool, replace ...string) string {
 }
 
 // fastRotation is a rotation every few hours with short overlaps and quick deletes: many transitions in a week.
+// left_active_share stays at its default, so leftover keys and their cleanups are part of every run.
 var fastRotation = []string{
 	"rotate: {per_month: 0.33}", "rotate: {per_day: 4}",
 	"overlap_hours: {min: 1, max: 72}", "overlap_hours: {min: 0.5, max: 3}",
 	"disable_to_delete_days: {min: 1, max: 14}", "disable_to_delete_days: {min: 0.05, max: 0.3}",
 	"stale_caller_share: 0.05", "stale_caller_share: 0.3",
-	"left_active_share: 0.10", "left_active_share: 0",
 	"stale_lag_hours: {min: 1, max: 48}", "stale_lag_hours: {min: 1, max: 6}",
+	"leftover_cleanup_days: {min: 0, max: 7}", "leftover_cleanup_days: {min: 0.05, max: 0.5}",
 }
 
 type lcRun struct{ events, labels, truth []byte }
@@ -171,8 +172,14 @@ func TestLifecycleGate(t *testing.T) {
 					}
 				}
 			}
-			t.Logf("seed %d: %d events, creates %d, disables %d, deletes %d, dead uses %d, keys %d, signed %d",
-				seed, len(evs), names["CreateAccessKey"], names["disable"], names["DeleteAccessKey"], dead, rep.Keys, rep.SignedSuccesses)
+			cleanups := 0
+			for _, r := range truth {
+				if r.Cause == "cleanup" {
+					cleanups++
+				}
+			}
+			t.Logf("seed %d: %d events, creates %d, disables %d, deletes %d (cleanups %d), dead uses %d, keys %d, signed %d",
+				seed, len(evs), names["CreateAccessKey"], names["disable"], names["DeleteAccessKey"], cleanups, dead, rep.Keys, rep.SignedSuccesses)
 			if names["CreateAccessKey"] < 5 || names["disable"] < 5 || names["DeleteAccessKey"] < 5 {
 				t.Errorf("too few lifecycle records: %v", names)
 			}
