@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ### Added
 
-- **NoEvent reason `auth_rejected`:** a call signed with a deactivated, deleted or never-issued AWS access key is rejected at authentication and leaves no CloudTrail record, so `--no-events` now labels it as a visibility gap (evidence in docs/decisions.md). AWS record builders for `UpdateAccessKey`, `DeleteAccessKey` and `DeleteUser`, shaped from real records, are ready for scenarios to use.
+- **NoEvent reason `auth_rejected`:** a call signed with a deactivated, deleted or never-issued AWS access key is rejected at authentication and leaves no CloudTrail record, so it is labelled as a visibility gap (evidence in docs/decisions.md). `--no-events` does not draw it, so its output is unchanged. AWS record builders for `UpdateAccessKey`, `DeleteAccessKey` and `DeleteUser`, shaped from real records, are ready for scenarios to use.
 
 ## v0.3.1 - 2026-12-12
 

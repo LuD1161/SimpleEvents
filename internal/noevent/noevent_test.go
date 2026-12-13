@@ -69,10 +69,13 @@ func TestEventsAreLabelOnlyOrderedAndWellFormed(t *testing.T) {
 			}
 		}
 	}
-	for _, r := range core.NoEventReasons {
+	for _, r := range drawnReasons {
 		if !seen[r] {
 			t.Errorf("reason %s never generated in 400 changes", r)
 		}
+	}
+	if seen[core.ReasonAuthRejected] {
+		t.Error("auth_rejected comes from the credential plan only, never from --no-events")
 	}
 }
 

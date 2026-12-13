@@ -242,13 +242,18 @@ func Events(c *core.Ctx, n int, start, end float64) []core.Ev {
 	out := make([]core.Ev, 0, n)
 	for i := 0; i < n; i++ {
 		ts := start + c.Float()*math.Max(end-start, 1e-3)
-		reason := core.Pick(c, core.NoEventReasons)
+		reason := core.Pick(c, drawnReasons)
 		l := core.Pick(c, byReason[reason]).build(c, ts)
 		out = append(out, core.Ev{TS: ts, Source: l.Source, Label: l, NoEvent: true})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].TS < out[j].TS })
 	return out
 }
+
+// drawnReasons are the reasons --no-events draws from: every reason but auth_rejected. Dead-key uses come from the
+// credential plan (the source renders them with the real user and key), so they are never drawn at random, and
+// --no-events output is the same as before the reason existed.
+var drawnReasons = []string{core.ReasonNotLoggedByDefault, core.ReasonNotCloudAudited, core.ReasonInGuest, core.ReasonDeliveryGap}
 
 // Count is how many NoEvent changes a rate asks for: rate per emitted event, rounded.
 func Count(rate float64, events int) int {
