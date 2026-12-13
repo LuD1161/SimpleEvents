@@ -63,6 +63,7 @@ const (
 	ReasonNotCloudAudited    = core.ReasonNotCloudAudited
 	ReasonInGuest            = core.ReasonInGuest
 	ReasonDeliveryGap        = core.ReasonDeliveryGap
+	ReasonAuthRejected       = core.ReasonAuthRejected
 	NoEventScenario          = core.NoEventScenario
 )
 

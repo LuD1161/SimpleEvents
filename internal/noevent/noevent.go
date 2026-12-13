@@ -52,6 +52,16 @@
 //	[gcp-sink]   Google Cloud, "Configure and manage sinks":
 //	             https://docs.cloud.google.com/logging/docs/export/configure_export_v2
 //	             Exclusion filters are "log entries that you don't want your sink to route."
+//	[iam-upd]    IAM API reference, UpdateAccessKey:
+//	             https://docs.aws.amazon.com/IAM/latest/APIReference/API_UpdateAccessKey.html
+//	             Changes a key's status between Active and Inactive, for example to disable a key during rotation.
+//	[iam-keys]   IAM User Guide, "Manage access keys for IAM users":
+//	             https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html
+//	             An inactive or deleted key can no longer sign requests.
+//	[dead-keys]  Our own capture (docs/decisions.md, "A rejected key leaves no CloudTrail record"): calls signed with
+//	             a deactivated, a deleted and a never-issued access key were all rejected, and the trail recorded
+//	             none of them, while the UpdateAccessKey and DeleteAccessKey calls around them were recorded. AWS
+//	             does not state this on any page we found, so the claim rests on the capture.
 package noevent
 
 import (
@@ -186,6 +196,24 @@ func deliveryGapGCP(c *core.Ctx, ts float64) core.Label {
 		core.LabelOpts{Write: true, Attribution: attr, Managed: fw.Managed, Console: false})
 }
 
+// authRejectedAWS is a call signed with a dead access key: one deactivated with UpdateAccessKey, deleted with
+// DeleteAccessKey, or never issued. AWS rejects it at authentication, so nothing changes (write is false) and the
+// trail records nothing [dead-keys]. The key's holder is the actor; the resource is the IAM user the key belonged to.
+func authRejectedAWS(c *core.Ctx, ts float64) core.Label {
+	attr, email := person(c)
+	resource := pick(c, "aws_s3_bucket").ARN
+	if len(c.World.IamUsers) > 0 {
+		resource = "arn:aws:iam::" + c.World.AWSProd + ":user/" + core.Pick(c, c.World.IamUsers).Name
+	}
+	change := core.Pick(c, []string{"deactivated (UpdateAccessKey status Inactive)", "deleted (DeleteAccessKey)", "never issued"})
+	return core.NewNoEventLabel(awsKind, ts, core.NoEvent{Reason: core.ReasonAuthRejected,
+		Change:            "API call signed with an access key that was " + change + ", rejected at authentication",
+		Resource:          resource,
+		Actor:             email,
+		WouldBeVisibleVia: "nothing in CloudTrail: only the caller sees the error, so client-side logs of the tool that used the key"},
+		core.LabelOpts{Write: false, Attribution: attr})
+}
+
 var templates = []template{
 	{core.ReasonNotLoggedByDefault, awsS3(true, "S3 PutObject (a data event: trails log management events only by default)",
 		"CloudTrail S3 data events (resources.type AWS::S3::Object) enabled on a trail; or S3 server access logs")},
@@ -200,6 +228,7 @@ var templates = []template{
 	{core.ReasonInGuest, inGuest},
 	{core.ReasonDeliveryGap, deliveryGapAWS},
 	{core.ReasonDeliveryGap, deliveryGapGCP},
+	{core.ReasonAuthRejected, authRejectedAWS},
 }
 
 // Events returns n NoEvent changes at uniformly random times in [start, end), sorted by time. Each Ev has
@@ -251,4 +280,7 @@ var Docs = []Doc{
 	{core.ReasonDeliveryGap, "The platform generated the event, but it never reached the consumer. Generated apart from the event stream, so a gap is never also a late or duplicate delivery.",
 		"A CloudTrail trail stopped with StopLogging (Event history still holds the event for 90 days); a Cloud Logging sink exclusion filter that keeps entries from the SIEM destination.",
 		[]string{"https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_StopLogging.html", "https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging.html", "https://docs.cloud.google.com/logging/docs/export/configure_export_v2"}},
+	{core.ReasonAuthRejected, "The call never got past authentication: it was signed with an access key that is inactive, deleted or was never issued, so nothing changed and CloudTrail recorded nothing. AWS documents the key states, not the missing record; that rests on our own capture (docs/decisions.md, \"A rejected key leaves no CloudTrail record\").",
+		"An AWS API call signed with a key deactivated by UpdateAccessKey, deleted by DeleteAccessKey, or never issued. A session token the key minted earlier keeps working for STS, S3 and EC2 calls; those are recorded and are not this reason.",
+		[]string{"https://docs.aws.amazon.com/IAM/latest/APIReference/API_UpdateAccessKey.html", "https://docs.aws.amazon.com/IAM/latest/APIReference/API_DeleteAccessKey.html", "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html"}},
 }

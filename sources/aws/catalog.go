@@ -283,3 +283,24 @@ var lambdaDoc = sdk.EventDoc{
 	UI:         "Lambda console → Function → Code / Configuration, or Terraform.",
 	Transitive: "The next invocation runs the new code; invocations are not management events.",
 }
+
+// accessKeyRows document the access key and user lifecycle calls built in accesskeys.go. They join awsEventRows
+// when a baseline flow or scenario emits them: the documentation generator rejects a row no event matches, so
+// whoever wires a builder in appends its row to awsEventRows in the same change.
+var accessKeyRows = []sdk.EventRow{
+	{ID: "AwsApiCall/UpdateAccessKey", Doc: sdk.EventDoc{
+		When:       "A key is deactivated (status Inactive), for example during rotation or when its owner leaves, or reactivated (status Active).",
+		UI:         "IAM console → Users → Security credentials → Access keys → Actions → Deactivate (or Activate).",
+		Transitive: "An inactive key can no longer sign requests; calls made with it are rejected at authentication and leave no CloudTrail record (NoEvent reason `auth_rejected`). A session token it minted earlier keeps working for STS, S3 and EC2 calls.",
+	}},
+	{ID: "AwsApiCall/DeleteAccessKey", Doc: sdk.EventDoc{
+		When:       "A key is removed for good, after rotation or when its user is cleaned up (keys must go before DeleteUser).",
+		UI:         "IAM console → Users → Security credentials → Access keys → Actions → Delete.",
+		Transitive: "Same as deactivation, but permanent: later calls with the key are rejected at authentication and leave no record (`auth_rejected`).",
+	}},
+	{ID: "AwsApiCall/DeleteUser", Doc: sdk.EventDoc{
+		When:       "An IAM user is removed, once its keys, policies and other attached items are gone (IAM answers DeleteConflict otherwise).",
+		UI:         "IAM console → Users → Delete.",
+		Transitive: "The record lists the user in `resources` as `AWS::IAM::User`. Calls with the user's keys, and with sessions they minted, are rejected and leave no record (`auth_rejected`).",
+	}},
+}

@@ -135,10 +135,11 @@ const (
 	ReasonNotCloudAudited    = "not_cloud_audited"
 	ReasonInGuest            = "in_guest"
 	ReasonDeliveryGap        = "delivery_gap"
+	ReasonAuthRejected       = "auth_rejected"
 )
 
 // NoEventReasons lists the valid NoEvent.Reason values in documentation order.
-var NoEventReasons = []string{ReasonNotLoggedByDefault, ReasonNotCloudAudited, ReasonInGuest, ReasonDeliveryGap}
+var NoEventReasons = []string{ReasonNotLoggedByDefault, ReasonNotCloudAudited, ReasonInGuest, ReasonDeliveryGap, ReasonAuthRejected}
 
 // NoEventScenario is the Label.Scenario of a change that left no audit record.
 const NoEventScenario = "no_event"
@@ -146,7 +147,7 @@ const NoEventScenario = "no_event"
 // NoEvent describes a real change that produced no event a SIEM could see. Such a change can never be detected,
 // so a scorer reports it as a visibility gap instead of a miss.
 type NoEvent struct {
-	Reason            string `json:"reason" desc:"Why nothing was recorded: not_logged_by_default, not_cloud_audited, in_guest or delivery_gap."`
+	Reason            string `json:"reason" desc:"Why nothing was recorded: not_logged_by_default, not_cloud_audited, in_guest, delivery_gap or auth_rejected."`
 	Change            string `json:"change" desc:"What changed, in words, for example S3 PutObject."`
 	Resource          string `json:"resource" desc:"The resource that changed: an ARN, a full GCP resource name or a Kubernetes object."`
 	Actor             string `json:"actor" desc:"Who made the change (the true actor, as in attribution.value)."`
