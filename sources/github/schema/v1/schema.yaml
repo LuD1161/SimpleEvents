@@ -1,0 +1,6 @@
+# GitHub schema 1 of the scenario language: a reserved slot. Its entity types, actions and outcome rows come
+# from a separate workstream and must satisfy the provider interface of the scenario language design.
+provider: github
+version: 1
+event_kind: github.audit
+precision: 1ms
