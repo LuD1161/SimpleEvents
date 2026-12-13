@@ -287,6 +287,7 @@ type GitHub struct {
 	Schedule   Schedule            `yaml:"schedule" req:"1" doc:"How planned GitHub objects fit into the event count."`
 	Events     GitHubEventsPlanned `yaml:"events" req:"1" doc:"Planned changes to the organization; they follow the clock, not -n."`
 	Lookalikes GitHubLookalikes    `yaml:"lookalikes" req:"1" doc:"Benign, unlabelled entries that resemble planted attacks; they follow the clock."`
+	FanOut     GitHubFanOut        `yaml:"fan_out" req:"1" doc:"Entries one call logs besides its own (a captured organization: repo.create logs repository merge settings first, repo.destroy is followed by a vulnerability-alerts entry)."`
 }
 
 // GitHubBusiness is the enterprise account an organization belongs to.

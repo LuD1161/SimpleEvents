@@ -38,8 +38,26 @@ var githubExtras = map[string]string{
 	"workflow_id": "number", "workflow_run_id": "number", "run_number": "number", "run_attempt": "number",
 	"head_branch": "string", "head_sha": "string", "event": "string", "conclusion": "string",
 	"started_at": "string", "completed_at": "string",
-	// protected_branch.update
-	"required_approving_review_count": "number", "required_status_checks_enforcement_level": "number", // levels are 0, 1 or 2, as numbers in a real capture
+	// protected_branch.update_<setting> and the rule snapshot of protected_branch.destroy; levels are 0, 1 or 2,
+	// as numbers in a real capture (corpus/github_real_shapes.json)
+	"required_approving_review_count": "number", "required_status_checks_enforcement_level": "number",
+	"admin_enforced": "bool", "allow_deletions_enforcement_level": "number", "allow_force_pushes_enforcement_level": "number",
+	"authorized_actor_names": "array", "create_protected": "bool", "dismiss_stale_reviews_on_push": "bool",
+	"enforcement_level": "string", "ignore_approvals_from_contributors": "bool",
+	"linear_history_requirement_enforcement_level": "number", "lock_allows_fetch_and_merge": "bool",
+	"lock_branch_enforcement_level": "number", "merge_queue_enforcement_level": "number",
+	"pull_request_reviews_enforcement_level": "number", "require_code_owner_review": "bool",
+	"require_last_push_approval": "bool", "required_deployments_enforcement_level": "number",
+	"required_review_thread_resolution_enforcement_level": "number", "signature_requirement_enforcement_level": "number",
+	"strict_required_status_checks_policy": "bool", "context": "string",
+	// Request metadata and credential fields of entries a person or a token makes (captured shapes).
+	"operation_type": "string", "request_id": "string", "request_access_security_header": "null", "public_repo": "bool",
+	"request_category": "string", "request_method": "string", "hashed_token": "string", "token_id": "number",
+	"token_scopes": "string", "programmatic_access_type": "string", "user_programmatic_access_name": "string",
+	// Action fields seen in the capture.
+	"review_id": "number", "team_type": "string", "invitation_id": "number", "reason": "string", "trigger_id": "number",
+	"permissions": "object", "permissions_added": "object", "permissions_unchanged": "object", "permissions_upgraded": "object",
+	"repository_selection": "string", "user_programmatic_access_id": "number", "user_programmatic_access_request_id": "number",
 }
 
 func init() {
@@ -65,6 +83,12 @@ func GitHub(line []byte) []conformance.Violation {
 				got = "bool"
 			case float64:
 				got = "number"
+			case nil:
+				got = "null"
+			case []any:
+				got = "array"
+			case map[string]any:
+				got = "object"
 			}
 			if got != want {
 				out = append(out, conformance.Violation{Check: "extra_type", Detail: k + " is not a " + want})
@@ -87,8 +111,10 @@ func GitHub(line []byte) []conformance.Violation {
 		}
 		out = append(out, conformance.Violation{Check: "unknown_field", Detail: k + " is not a field of AuditEntry"})
 	}
-	if e.CreatedAt == nil || e.Timestamp == nil || e.DocumentID == nil || e.Action == nil || e.Actor == nil ||
-		e.ActorID == nil || e.Org == nil || e.OrgID == nil {
+	// GitHub's own follow-up entries (repository_vulnerability_alerts.disable) carry no actor fields at all; an
+	// entry with an actor must have both actor and actor_id.
+	if e.CreatedAt == nil || e.Timestamp == nil || e.DocumentID == nil || e.Action == nil || (e.Actor == nil) != (e.ActorID == nil) ||
+		e.Org == nil || e.OrgID == nil {
 		out = append(out, conformance.Violation{Check: "typed_fields", Detail: "a typed AuditEntry field did not decode"})
 	}
 	return out

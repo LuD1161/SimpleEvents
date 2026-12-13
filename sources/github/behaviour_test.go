@@ -2,6 +2,7 @@ package github
 
 import (
 	"encoding/json"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,6 +32,15 @@ func allEmitted(t *testing.T) []sdk.Ev {
 	evs := spread(c, 20000, 240)
 	for _, sc := range (source{}).Scenarios() {
 		evs = append(evs, sdk.GenerateIncident(c, sc, t0, sc.Name+"-1")...)
+	}
+	// Every branch protection setting once, so a rarely drawn one is still covered whatever the weights.
+	for k := range cfg.BranchSettingNames {
+		action, data := branchSetting(c, k)
+		data["name"] = "main"
+		if action == "required_status_check.create" {
+			delete(data, "name")
+		}
+		evs = append(evs, ev(c, t0, platformActor(repos(c.World)[0]), action, opts{data: data}))
 	}
 	return evs
 }
@@ -334,7 +344,7 @@ func TestBaselineKnobs(t *testing.T) {
 		}
 		runs++
 		d := r
-		if r["actor"] != "github-actions[bot]" || r["user_agent"] != botUA || d["conclusion"] != "failure" ||
+		if r["actor"] != "github-actions[bot]" || r["user_agent"] != nil || d["conclusion"] != "failure" ||
 			d["event"] != "pull_request" || !strings.HasPrefix(d["head_branch"].(string), "feature/") {
 			t.Fatalf("workflow run ignores the knobs: %v", r)
 		}
@@ -499,10 +509,12 @@ func TestScenarioRecords(t *testing.T) {
 				d["oauth_application_id"] == nil || d["oauth_app_scope"] != nil || !active[r["actor"].(string)] {
 				t.Fatalf("%v", r)
 			}
+			owner := false
 			for _, p := range c.World.TeamMembers(c.World.GitHub.OwnerTeams) {
-				if login(p) == r["actor"] {
-					t.Fatalf("the OAuth app is registered by an owner, which is the lookalike's actor: %v", r)
-				}
+				owner = owner || login(p) == r["actor"]
+			}
+			if ip, err := netip.ParseAddr(r["actor_ip"].(string)); !owner || err != nil || !c.World.Net.Unfamiliar.Contains(ip) {
+				t.Fatalf("only an owner registers an organization's OAuth app; the attack's session comes from networks.unfamiliar: %v", r)
 			}
 			if _, ok := r["repo"]; ok {
 				t.Fatalf("an OAuth app belongs to no repository: %v", r)
@@ -525,8 +537,8 @@ func TestBaselineNeverLabelled(t *testing.T) {
 		if l.Scenario != "baseline" || l.Incident != nil || len(l.Detections) != 0 {
 			t.Fatalf("baseline entry labelled: %+v", l)
 		}
-		if r := e.Record.(map[string]any); (r["action"] == "protected_branch.update") != l.ActorIsPlatform {
-			t.Fatalf("only the remediation app's protected_branch.update is a platform action: %v %+v", r, l)
+		if r := e.Record.(map[string]any); (r["actor"] == "remediation-bot[bot]") != l.ActorIsPlatform {
+			t.Fatalf("only the remediation app's branch protection entries are platform actions: %v %+v", r, l)
 		}
 	}
 }

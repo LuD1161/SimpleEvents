@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Fixed
+
+- GitHub audit log matches a real captured organization: `protected_branch.update` (never logged by GitHub) is replaced by one `protected_branch.update_<setting>` / `dismiss_stale_reviews` / `required_status_check.create` entry per changed setting (`github.events.branch_protection_update.settings` and `.weights`); `repo.create` is preceded by `repo.change_merge_setting` entries and `repo.destroy` followed by an actor-less `repository_vulnerability_alerts.disable` (`github.fan_out`); entries carry request metadata and, for API calls, token fields per credential kind (`github.baseline.credentials`); workflow runs carry no `user_agent` and gain `trigger_id` and `topic`; `github_oauth_app_created` is now an owner session from an unfamiliar network, since only owners can register an organization's OAuth apps.
+
 ### Added
 
 - **GitHub records checked against a real capture:** `corpus/github_real_shapes.json` holds the shapes of 228 real GitHub Enterprise Cloud audit-log entries (keys, key order, types, nested keys; no identifying values), and a conformance test compares every generated GitHub action with them. Today's differences (request metadata and token fields not modelled, no real `protected_branch.update` action, `user_agent` on finished workflow runs) are listed with their reasons in the test; findings are in corpus/SOURCES.md.

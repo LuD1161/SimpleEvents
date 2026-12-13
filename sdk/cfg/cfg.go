@@ -55,6 +55,10 @@ type (
 	GitHubBaseline      = config.GitHubBaseline
 	GitHubEventsPlanned = config.GitHubEventsPlanned
 	GitHubLookalikes    = config.GitHubLookalikes
+	GitHubCredentials   = config.GitHubCredentials
+	GitHubFanOut        = config.GitHubFanOut
+	BranchProtection    = config.BranchProtectionUpdate
+	BranchSettingMix    = config.BranchSettingMix
 	HandChange          = config.HandChange
 	HelpdeskMFAReset    = config.HelpdeskMFAReset
 	IAMUser             = config.IAMUser
@@ -119,6 +123,8 @@ var (
 	// TwoStepMethodNames are the login_challenge_method values of TwoStepMethods.List, in order.
 	TwoStepMethodNames = config.TwoStepMethodNames
 	Weekdays           = config.Weekdays
+	// BranchSettingNames are the branch protection settings of BranchSettingMix.List, in order.
+	BranchSettingNames = config.BranchSettingNames
 )
 
 // Choose returns the index of the share that u, a uniform number in [0,1), falls into.

@@ -564,10 +564,60 @@ type MistypedPassword struct {
 
 // GitHubBaseline shapes routine GitHub audit log traffic.
 type GitHubBaseline struct {
-	Actors           GitHubActors  `yaml:"actors" req:"1" doc:"Who acts in routine traffic. Shares that must sum to 1."`
-	Actions          GitHubActions `yaml:"actions" req:"1" doc:"Which routine action a person takes. Shares that must sum to 1."`
-	WorkflowFailures float64       `yaml:"workflow_failures" req:"1" doc:"Share of workflow runs that conclude in failure, in [0, 1]."`
-	WorkflowPRs      float64       `yaml:"workflow_pull_requests" req:"1" doc:"Share of workflow runs triggered by a pull request (the rest by a push to main), in [0, 1]."`
+	Actors           GitHubActors      `yaml:"actors" req:"1" doc:"Who acts in routine traffic. Shares that must sum to 1."`
+	Actions          GitHubActions     `yaml:"actions" req:"1" doc:"Which routine action a person takes. Shares that must sum to 1."`
+	WorkflowFailures float64           `yaml:"workflow_failures" req:"1" doc:"Share of workflow runs that conclude in failure, in [0, 1]."`
+	WorkflowPRs      float64           `yaml:"workflow_pull_requests" req:"1" doc:"Share of workflow runs triggered by a pull request (the rest by a push to main), in [0, 1]."`
+	Credentials      GitHubCredentials `yaml:"credentials" req:"1" doc:"How a person's action reaches GitHub, which decides the request and token fields of the entry. Shares that must sum to 1. Applies to the everyday actions and the planned organization changes; registering an OAuth app and requesting or approving a fine-grained token are web-only."`
+}
+
+// GitHubCredentials are the shares of each way a person's action reaches GitHub.
+type GitHubCredentials struct {
+	WebUI          float64 `yaml:"web_ui" req:"1" doc:"The browser: a browser user_agent and no token fields."`
+	ClassicPAT     float64 `yaml:"classic_pat" req:"1" doc:"The REST API with a classic personal access token: hashed_token, token_id, token_scopes and programmatic_access_type."`
+	FineGrainedPAT float64 `yaml:"fine_grained_pat" req:"1" doc:"The REST API with a fine-grained personal access token: hashed_token, token_id, user_programmatic_access_name and programmatic_access_type; no token_scopes."`
+}
+
+// GitHubFanOut is the entries one call logs besides its own. Real GitHub logs them within seconds of the call.
+type GitHubFanOut struct {
+	RepoCreateMergeSettings        int   `yaml:"repo_create_merge_settings" req:"1" doc:"repo.change_merge_setting entries logged just before each repo.create (the new repository's merge settings), 0 to 10."`
+	RepoDestroyVulnerabilityAlerts bool  `yaml:"repo_destroy_vulnerability_alerts" req:"1" doc:"Log a repository_vulnerability_alerts.disable (no actor, reason repo_deleted) just after each repo.destroy."`
+	GapSeconds                     Range `yaml:"gap_seconds" req:"1" doc:"Seconds between the entries of one call."`
+}
+
+// BranchProtectionUpdate shapes a re-application of branch protection: one call, one entry per changed setting.
+type BranchProtectionUpdate struct {
+	Rate     `yaml:",inline"`
+	Settings IntRange         `yaml:"settings" req:"1" doc:"Settings one call changes, drawn uniformly in [min, max], 1 to 11. Each logs its own entry."`
+	Weights  BranchSettingMix `yaml:"weights" req:"1" doc:"Which settings change, relative weights; a call draws its settings without repeats."`
+}
+
+// BranchSettingMix are the relative weights of each branch protection setting change, one per audit-log action.
+type BranchSettingMix struct {
+	RequiredApprovingReviewCount             float64 `yaml:"required_approving_review_count" req:"1" doc:"protected_branch.update_required_approving_review_count."`
+	AdminEnforced                            float64 `yaml:"admin_enforced" req:"1" doc:"protected_branch.update_admin_enforced."`
+	PullRequestReviewsEnforcementLevel       float64 `yaml:"pull_request_reviews_enforcement_level" req:"1" doc:"protected_branch.update_pull_request_reviews_enforcement_level."`
+	RequireCodeOwnerReview                   float64 `yaml:"require_code_owner_review" req:"1" doc:"protected_branch.update_require_code_owner_review."`
+	AllowForcePushesEnforcementLevel         float64 `yaml:"allow_force_pushes_enforcement_level" req:"1" doc:"protected_branch.update_allow_force_pushes_enforcement_level."`
+	SignatureRequirementEnforcementLevel     float64 `yaml:"signature_requirement_enforcement_level" req:"1" doc:"protected_branch.update_signature_requirement_enforcement_level."`
+	StrictRequiredStatusChecksPolicy         float64 `yaml:"strict_required_status_checks_policy" req:"1" doc:"protected_branch.update_strict_required_status_checks_policy."`
+	RequiredStatusChecksEnforcementLevel     float64 `yaml:"required_status_checks_enforcement_level" req:"1" doc:"protected_branch.update_required_status_checks_enforcement_level."`
+	LinearHistoryRequirementEnforcementLevel float64 `yaml:"linear_history_requirement_enforcement_level" req:"1" doc:"protected_branch.update_linear_history_requirement_enforcement_level."`
+	DismissStaleReviews                      float64 `yaml:"dismiss_stale_reviews" req:"1" doc:"protected_branch.dismiss_stale_reviews."`
+	RequiredStatusCheckCreate                float64 `yaml:"required_status_check_create" req:"1" doc:"required_status_check.create (a status check added to the rule)."`
+}
+
+// BranchSettingNames are the yaml keys of BranchSettingMix, in List order.
+var BranchSettingNames = []string{"required_approving_review_count", "admin_enforced", "pull_request_reviews_enforcement_level",
+	"require_code_owner_review", "allow_force_pushes_enforcement_level", "signature_requirement_enforcement_level",
+	"strict_required_status_checks_policy", "required_status_checks_enforcement_level",
+	"linear_history_requirement_enforcement_level", "dismiss_stale_reviews", "required_status_check_create"}
+
+// List returns the weights in BranchSettingNames order.
+func (m BranchSettingMix) List() []float64 {
+	return []float64{m.RequiredApprovingReviewCount, m.AdminEnforced, m.PullRequestReviewsEnforcementLevel, m.RequireCodeOwnerReview,
+		m.AllowForcePushesEnforcementLevel, m.SignatureRequirementEnforcementLevel, m.StrictRequiredStatusChecksPolicy,
+		m.RequiredStatusChecksEnforcementLevel, m.LinearHistoryRequirementEnforcementLevel, m.DismissStaleReviews, m.RequiredStatusCheckCreate}
 }
 
 // GitHubActors are the shares of each kind of GitHub actor.
@@ -586,15 +636,15 @@ type GitHubActions struct {
 
 // GitHubEventsPlanned are the planned GitHub objects: changes to the organization itself, rare in a small one.
 type GitHubEventsPlanned struct {
-	OrgInviteMember        OrgInvite    `yaml:"org_invite_member" req:"1" doc:"org.invite_member by an owner, then team.add_member once the invitee accepts."`
-	TeamAddMember          Planned      `yaml:"team_add_member" req:"1" doc:"team.add_member by an owner."`
-	TeamRemoveMember       Planned      `yaml:"team_remove_member" req:"1" doc:"team.remove_member by an owner."`
-	RepoAddMember          Planned      `yaml:"repo_add_member" req:"1" doc:"repo.add_member by an owner."`
-	RepoCreate             Planned      `yaml:"repo_create" req:"1" doc:"repo.create (private) by a person."`
-	RepoAddTopic           Planned      `yaml:"repo_add_topic" req:"1" doc:"repo.add_topic by a person."`
-	RepoRemoveTopic        Planned      `yaml:"repo_remove_topic" req:"1" doc:"repo.remove_topic by a person."`
-	TokenRequest           TokenRequest `yaml:"token_request" req:"1" doc:"personal_access_token.request_created by a person, then access_granted by an owner."`
-	BranchProtectionUpdate Planned      `yaml:"branch_protection_update" req:"1" doc:"The remediation tool's GitHub app re-applying branch protection (protected_branch.update)."`
+	OrgInviteMember        OrgInvite              `yaml:"org_invite_member" req:"1" doc:"org.invite_member by an owner, then team.add_member once the invitee accepts."`
+	TeamAddMember          Planned                `yaml:"team_add_member" req:"1" doc:"team.add_member by an owner."`
+	TeamRemoveMember       Planned                `yaml:"team_remove_member" req:"1" doc:"team.remove_member by an owner."`
+	RepoAddMember          Planned                `yaml:"repo_add_member" req:"1" doc:"repo.add_member by an owner."`
+	RepoCreate             Planned                `yaml:"repo_create" req:"1" doc:"repo.create (private) by a person."`
+	RepoAddTopic           Planned                `yaml:"repo_add_topic" req:"1" doc:"repo.add_topic by a person."`
+	RepoRemoveTopic        Planned                `yaml:"repo_remove_topic" req:"1" doc:"repo.remove_topic by a person."`
+	TokenRequest           TokenRequest           `yaml:"token_request" req:"1" doc:"personal_access_token.request_created by a person, then access_granted by an owner."`
+	BranchProtectionUpdate BranchProtectionUpdate `yaml:"branch_protection_update" req:"1" doc:"The remediation tool's GitHub app re-applying branch protection: one call logs one protected_branch.update_<setting> entry per changed setting (GitHub logs no protected_branch.update)."`
 }
 
 // OrgInvite shapes an organization invitation.
@@ -611,7 +661,7 @@ type TokenRequest struct {
 
 // GitHubLookalikes are benign audit log entries that resemble a planted attack.
 type GitHubLookalikes struct {
-	InternalOAuthApp       Planned `yaml:"internal_oauth_app" req:"1" doc:"An owner (github.owner_teams) registers an OAuth app for an internal tool's sign-in. The record has the planted github_oauth_app_created's shape (a registration names no scopes); the planted one is registered by a member outside the owner teams."`
+	InternalOAuthApp       Planned `yaml:"internal_oauth_app" req:"1" doc:"An owner (github.owner_teams) registers an OAuth app for an internal tool's sign-in, from their usual address. The record has the planted github_oauth_app_created's shape (a registration names no scopes); the planted one is an owner session from an unfamiliar network (networks.unfamiliar)."`
 	ReleaseBranchUnprotect Planned `yaml:"release_branch_unprotect" req:"1" doc:"An owner removes branch protection from a retired release/<version> branch (protected_branch.destroy on a branch that is not main, which the planted github_protected_branch_destroyed hits)."`
 	ArchivedRepoDelete     Planned `yaml:"archived_repo_delete" req:"1" doc:"An owner deletes an archived repository (repo.destroy by an active person; the planted github_offboarded_repo_destroyed is an offboarded person's account)."`
 }
@@ -1089,6 +1139,9 @@ func (v *validator) validateTraffic() {
 		b := g.Baseline
 		a, x := b.Actors, b.Actions
 		v.shares("github.baseline", false, share{"workflow_failures", b.WorkflowFailures}, share{"workflow_pull_requests", b.WorkflowPRs})
+		cr := b.Credentials
+		v.shares("github.baseline.credentials", true, share{"web_ui", cr.WebUI}, share{"classic_pat", cr.ClassicPAT},
+			share{"fine_grained_pat", cr.FineGrainedPAT})
 		v.shares("github.baseline.actors", true, share{"people", a.People}, share{"ci", a.CI})
 		v.shares("github.baseline.actions", true, share{"pull_request_create", x.PullRequestCreate},
 			share{"pull_request_merge", x.PullRequestMerge}, share{"pull_request_close", x.PullRequestClose},
@@ -1115,7 +1168,21 @@ func (v *validator) validateTraffic() {
 		v.rate(p+"repo_remove_topic", e.RepoRemoveTopic.Rate)
 		v.rate(p+"token_request", e.TokenRequest.Rate)
 		v.rng(p+"token_request.approve_minutes", e.TokenRequest.ApproveMinutes, 0)
-		v.rate(p+"branch_protection_update", e.BranchProtectionUpdate.Rate)
+		bp := e.BranchProtectionUpdate
+		v.rate(p+"branch_protection_update", bp.Rate)
+		if bp.Settings.Min < 1 || bp.Settings.Max < bp.Settings.Min || bp.Settings.Max > len(BranchSettingNames) {
+			v.addf(p+"branch_protection_update.settings", "must satisfy 1 <= min <= max <= %d, got [%d, %d]", len(BranchSettingNames), bp.Settings.Min, bp.Settings.Max)
+		}
+		var bw []share
+		for i, x := range bp.Weights.List() {
+			bw = append(bw, share{BranchSettingNames[i], x})
+		}
+		v.weights(p+"branch_protection_update.weights", bw...)
+		f := g.FanOut
+		if f.RepoCreateMergeSettings < 0 || f.RepoCreateMergeSettings > 10 {
+			v.addf("github.fan_out.repo_create_merge_settings", "must be in [0, 10], got %d", f.RepoCreateMergeSettings)
+		}
+		v.rng("github.fan_out.gap_seconds", f.GapSeconds, 0)
 		l := g.Lookalikes
 		v.rate("github.lookalikes.internal_oauth_app", l.InternalOAuthApp.Rate)
 		v.rate("github.lookalikes.release_branch_unprotect", l.ReleaseBranchUnprotect.Rate)
