@@ -51,9 +51,14 @@ func appBranchDrift() map[string]knownDrift {
 	return out
 }
 
-// noCorpusEntry are catalog actions the capture has no entry for, with the reason. Empty: every action the
-// generator emits has a captured entry.
-var noCorpusEntry = map[string]string{}
+// noCorpusEntry are catalog actions the capture has no entry for, with the reason.
+var noCorpusEntry = map[string]string{
+	// Stream-only actions: the REST audit-log API returns none of them, so the REST capture has none. Their
+	// shapes come from a private capture of a streamed audit log (sources/github/stream.go).
+	"api.request": "stream only; the REST capture holds none",
+	"git.clone":   "stream only; the REST capture holds none",
+	"git.push":    "stream only; the REST capture holds none",
+}
 
 // lines is the difference lines of d, in the form shapeDiff writes them, prefixed by the class.
 func (d knownDrift) lines() map[string]bool {

@@ -42,7 +42,8 @@ func allEmitted(t *testing.T) []sdk.Ev {
 		}
 		evs = append(evs, ev(c, t0, platformActor(repos(c.World)[0]), action, opts{data: data}))
 	}
-	return evs
+	// Stream-only entries (github.stream, off by default) with the documented example setting.
+	return append(evs, gen(streamCtx(2121, *exampleStream()), 3000)...)
 }
 
 func TestAvailable(t *testing.T) {

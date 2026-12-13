@@ -151,7 +151,14 @@ func TestOffboardedScenario(t *testing.T) {
 				continue
 			}
 			found = true
-			if !reflect.DeepEqual(e.Label.Detections, []string{"offboarded_still_active"}) || e.Record.(map[string]any)["actor"] != "mateo-rossi" {
+			r := e.Record.(map[string]any)
+			if r["action"] == "repository_vulnerability_alerts.disable" { // GitHub's follow-up: in the incident, no detection
+				if len(e.Label.Detections) != 0 || e.Label.Scenario != sc.Name || r["user"] != "mateo-rossi" || r["actor"] != nil {
+					t.Fatalf("follow-up %+v", e)
+				}
+				continue
+			}
+			if !reflect.DeepEqual(e.Label.Detections, []string{"offboarded_still_active"}) || r["actor"] != "mateo-rossi" {
 				t.Fatalf("%+v", e)
 			}
 		}
@@ -168,8 +175,17 @@ func TestScenarioLabels(t *testing.T) {
 	c := sdktest.Ctx(3)
 	for _, sc := range (source{}).Scenarios() {
 		evs := sc.Gen(c, t0, sc.Name+"-1")
-		if len(evs) != 1 || evs[0].Label.Scenario != sc.Name || !reflect.DeepEqual(evs[0].Label.Detections, sc.Detections) {
+		want := 1
+		if sc.Name == "github_offboarded_repo_destroyed" {
+			want = 2 // the repo.destroy and GitHub's repository_vulnerability_alerts.disable follow-up
+		}
+		if len(evs) != want || evs[0].Label.Scenario != sc.Name || !reflect.DeepEqual(evs[0].Label.Detections, sc.Detections) {
 			t.Fatalf("%s: %+v", sc.Name, evs)
+		}
+		for _, e := range evs[1:] {
+			if e.Label.Scenario != sc.Name || len(e.Label.Detections) != 0 || e.TS <= evs[0].TS {
+				t.Fatalf("%s follow-up: %+v", sc.Name, e)
+			}
 		}
 	}
 	// the platform actor is labelled as such and never carries detections in baseline traffic
