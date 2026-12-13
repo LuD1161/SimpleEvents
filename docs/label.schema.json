@@ -200,7 +200,7 @@
       "properties": {
         "reason": {
           "type": "string",
-          "description": "Why nothing was recorded: not_logged_by_default, not_cloud_audited, in_guest or delivery_gap."
+          "description": "Why nothing was recorded: not_logged_by_default, not_cloud_audited, in_guest, delivery_gap or auth_rejected."
         },
         "change": {
           "type": "string",
