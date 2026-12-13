@@ -1,0 +1,21 @@
+language: 1
+scenario: github_offboarded_repo_destroyed
+summary: An offboarded person's account deletes a repository.
+schema: {github: 1}
+labels:
+  class: attack
+  technique: {attack: T1078.004}
+  detections: [offboarded_still_active]
+  person: person.leaver
+entities:
+  person:
+    leaver: {bind: {left: true}}
+  github.org.user:
+    acct: {bind: {person: person.leaver, state: member}}
+  github.repo.repository:
+    target: {bind: {name: {one_of: [scratch, old-infra, poc]}}}
+events:
+  # The person has left, but their GitHub account is still a member: offboarding missed it, so it acts.
+  # These three names are not in the default configuration, so the file yields no incident until they are.
+  - {id: destroy, do: github.repo.destroy, at: start, actor: github.org.user.acct,
+     repo: github.repo.repository.target, detections: [offboarded_still_active]}

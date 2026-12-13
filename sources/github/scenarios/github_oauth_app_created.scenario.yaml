@@ -1,0 +1,17 @@
+language: 1
+scenario: github_oauth_app_created
+summary: An organization owner's session from an unfamiliar network registers an OAuth application in the organization, the setup step of consent phishing (only owners can register an organization's OAuth apps). The record names the app only. Scopes are asked for later, when a user authorizes it.
+schema: {github: 1}
+labels:
+  class: attack
+  technique: {attack: T1098}
+  detections: [github_oauth_app_created]
+entities:
+  person:
+    owner: {bind: {active: true, team: {in: [security, platform]}}}
+  github.oauth_application.app:
+    app: {name: "ci-metrics-{hex:4}"}
+events:
+  # The owner teams are written out here; the Go function reads them from github.owner_teams.
+  - {id: register, do: github.oauth_application.create, at: start, actor: person.owner, network: unfamiliar,
+     app: github.oauth_application.app.app, detections: [github_oauth_app_created]}

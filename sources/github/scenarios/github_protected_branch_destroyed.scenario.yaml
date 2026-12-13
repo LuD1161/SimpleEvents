@@ -1,0 +1,18 @@
+language: 1
+scenario: github_protected_branch_destroyed
+summary: Branch protection on `main` of a core repo is removed by an engineer.
+schema: {github: 1}
+labels:
+  class: attack
+  technique: {attack: T1562.001}
+  detections: [github_protected_branch_destroyed]
+entities:
+  person:
+    eng: {bind: {active: true}}
+  github.repo.repository:
+    core: {bind: {name: platform-api}}
+  github.protected_branch.rule:
+    main: {bind: {repo: github.repo.repository.core, branch: main}}
+events:
+  - {id: unprotect, do: github.protected_branch.destroy, at: start, actor: person.eng,
+     rule: github.protected_branch.rule.main, detections: [github_protected_branch_destroyed]}
