@@ -67,7 +67,7 @@ func (b *Builder) Grow(n int) {
 				float64(usPerDay)*(p.DisableToDeleteDays.Min+p.DisableToDeleteDays.Max)/2)
 		rot = float64(b.end-b.start) / cycle
 	}
-	keys := n + int(float64(n)*(rot+1))
+	keys := int(float64(n) * (rot + 2)) // about one key per rotation in the window, plus the one or two at its start
 	b.principals = slices.Grow(b.principals, n)
 	b.pseed = slices.Grow(b.pseed, n)
 	b.born = slices.Grow(b.born, n)
@@ -133,6 +133,7 @@ func (b *Builder) plan(id PrincipalID, ps uint64) {
 	p := &b.pol
 	b.sRows, b.sExt = b.sRows[:0], b.sExt[:0]
 	t0 := len(b.trans) // this principal's transitions, with scratch key indexes until remapped below
+	off := 0           // scratch rows dropped from the front: a row's key index is off plus its position
 
 	mean := 0.0
 	if p.RotatePerMonth > 0 {
@@ -157,13 +158,15 @@ func (b *Builder) plan(id PrincipalID, ps uint64) {
 			break
 		}
 		// An earlier rotation left its old key active, so the user already holds two keys and AWS refuses a
-		// third. The leftover is deleted (without a disable, as a cleanup) cleanup after the rotation falls
-		// due, and the new key is created one second later.
+		// third. The leftover is deleted, without a disable, leftover_cleanup_days after the rotation falls due
+		// (the cause is CauseCleanup), and the new key is created one second later.
 		if b.live(next) >= 2 {
 			left := b.leftover(next)
 			at := next + cleanup
 			b.sRows[left].disabled, b.sRows[left].deleted = at, at
-			b.emit(Transition{At: at, Principal: id, Cred: CredID(left), Op: OpDelete, To: Deleted, Logged: true, Cause: CauseCleanup})
+			if at >= b.start {
+				b.emit(Transition{At: at, Principal: id, Cred: CredID(off + left), Op: OpDelete, To: Deleted, Logged: true, Cause: CauseCleanup})
+			}
 			next = at + usPerSecond
 			if next > b.end {
 				break
@@ -172,19 +175,35 @@ func (b *Builder) plan(id PrincipalID, ps uint64) {
 		if b.live(next) >= 2 {
 			break // at most two keys per user, as AWS enforces
 		}
-		old, nw := len(b.sRows)-1, CredID(len(b.sRows))
+		// A long lookback holds many keys that only led up to the starting state. Before this principal has a
+		// transition in the window, drop from the front every key the keep step below would drop anyway: gone
+		// before the window, with its successor's stale callers gone too. Neither value changes later, since only
+		// live keys are ever changed. Key indexes stay logical (off), so hash salts and ids are unchanged.
+		for len(b.trans) == t0 && len(b.sRows) > 1 && b.sRows[0].deleted < b.start && b.sRows[1].staleUntil <= b.start {
+			b.sRows, b.sExt = append(b.sRows[:0], b.sRows[1:]...), append(b.sExt[:0], b.sExt[1:]...)
+			off++
+		}
+		old, nw := len(b.sRows)-1, CredID(off+len(b.sRows))
 		sw := next + overlap
 		b.sRows = append(b.sRows, keyRow{created: next, switchAt: sw, staleUntil: sw + lag, disabled: never, deleted: never,
 			salt: mix(ps ^ uint64(nw))})
 		b.sExt = append(b.sExt, ext)
-		b.emit(Transition{At: next, Principal: id, Cred: nw, Op: OpCreate, To: Active, Logged: true})
-		b.emit(Transition{At: sw, Principal: id, Cred: nw, Op: OpSwitch, To: Active})
 		t = sw + lag
+		last := sw // the rotation's latest change
 		if !leftActive {
 			b.sRows[old].disabled, b.sRows[old].deleted = sw, sw+toDelete
-			b.emit(Transition{At: sw, Principal: id, Cred: CredID(old), Op: OpDisable, To: Disabled, Logged: true})
-			b.emit(Transition{At: sw + toDelete, Principal: id, Cred: CredID(old), Op: OpDelete, To: Deleted, Logged: true})
-			t = max(t, sw+toDelete)
+			t, last = max(t, sw+toDelete), sw+toDelete
+		}
+		// Most rotations of a long lookback end before the window: they only shape the starting state, kept in
+		// the key rows above, and every transition of theirs would be dropped by emit. Skip building them.
+		if last < b.start {
+			continue
+		}
+		b.emit(Transition{At: next, Principal: id, Cred: nw, Op: OpCreate, To: Active, Logged: true})
+		b.emit(Transition{At: sw, Principal: id, Cred: nw, Op: OpSwitch, To: Active})
+		if !leftActive {
+			b.emit(Transition{At: sw, Principal: id, Cred: CredID(off + old), Op: OpDisable, To: Disabled, Logged: true})
+			b.emit(Transition{At: sw + toDelete, Principal: id, Cred: CredID(off + old), Op: OpDelete, To: Deleted, Logged: true})
 		}
 	}
 
@@ -211,7 +230,7 @@ func (b *Builder) plan(id PrincipalID, ps uint64) {
 		b.sMap = append(b.sMap, g)
 	}
 	for i := t0; i < len(b.trans); i++ {
-		b.trans[i].Cred = b.sMap[b.trans[i].Cred]
+		b.trans[i].Cred = b.sMap[int(b.trans[i].Cred)-off]
 	}
 }
 
@@ -249,10 +268,13 @@ func (b *Builder) emit(t Transition) {
 	}
 	t.Person, t.Actor = NoPerson, t.Principal
 	if len(b.trans) == cap(b.trans) {
-		b.trans = slices.Grow(b.trans, cap(b.trans)+1024)
+		b.growTrans()
 	}
 	b.trans = append(b.trans, t)
 }
+
+// growTrans makes room for more transitions, kept out of emit so emit stays small enough to inline.
+func (b *Builder) growTrans() { b.trans = slices.Grow(b.trans, cap(b.trans)+1024) }
 
 // Freeze ends building and returns the frozen plan. The builder must not be used afterwards.
 func (b *Builder) Freeze() *View {
