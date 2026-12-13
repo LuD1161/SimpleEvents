@@ -101,9 +101,6 @@ type VarDecl struct {
 	Range   string
 	Chance  *float64
 	OneOf   []*yaml.Node
-	Pick    int
-	PickPos pos
-	From    string
 	node    *yaml.Node
 }
 
@@ -122,7 +119,15 @@ type EntityDecl struct {
 	NameTP  pos
 	Keys    map[string]*yaml.Node // account, region, network, kind
 	keyPos  map[string]pos
+	// a pick: a keyed draw of Pick members from the set From (a set itself when Pick > 1)
+	Pick    int
+	PickPos pos
+	From    string
+	node    *yaml.Node
 }
+
+// key is the entity's name in its type's namespace.
+func (e *EntityDecl) key() string { return e.Type + "." + e.Name }
 
 // BindKV is one bind key and its raw value.
 type BindKV struct {
@@ -223,8 +228,11 @@ type Input struct {
 }
 
 // Output is one name a fragment exports.
+// An entity output is written in full (Inner is <type>.<name>, Name is its key in the use's namespace); a time
+// output maps a plain name to a time or an event.
 type Output struct {
 	Name, Inner string
+	Entity      bool
 	pos
 }
 
@@ -494,10 +502,18 @@ func (p *parser) parseFragment(doc *yaml.Node, f *File) {
 				f.Inputs = append(f.Inputs, i)
 			}
 		case "outputs":
-			for _, o := range p.mapping(e.v, "outputs", nil) {
-				if p.checkName(o.k, "output") {
-					inner, _ := p.str(o.v, "output "+o.key)
-					f.Outputs = append(f.Outputs, &Output{Name: o.key, Inner: inner, pos: at(o.k)})
+			for _, o := range p.mapping(e.v, "outputs", []string{"entities", "times"}) {
+				if o.key == "entities" {
+					for _, x := range p.list(o.v, "outputs.entities") {
+						f.Outputs = append(f.Outputs, &Output{Name: x.Value, Inner: x.Value, Entity: true, pos: at(x)})
+					}
+					continue
+				}
+				for _, t := range p.mapping(o.v, "outputs.times", nil) {
+					if p.checkName(t.k, "output") {
+						inner, _ := p.str(t.v, "output "+t.key)
+						f.Outputs = append(f.Outputs, &Output{Name: t.key, Inner: inner, pos: at(t.k)})
+					}
 				}
 			}
 		default:
@@ -590,7 +606,7 @@ func (p *parser) parseVars(n *yaml.Node) []*VarDecl {
 			continue
 		}
 		v := &VarDecl{Name: e.key, pos: at(e.k), node: e.v}
-		for _, k := range p.mapping(e.v, "variable "+e.key, []string{"type", "range", "chance", "one_of", "pick", "from"}) {
+		for _, k := range p.mapping(e.v, "variable "+e.key, []string{"type", "range", "chance", "one_of"}) {
 			switch k.key {
 			case "type":
 				v.Type, v.TypePos = k.v.Value, at(k.v)
@@ -607,14 +623,6 @@ func (p *parser) parseVars(n *yaml.Node) []*VarDecl {
 				if v.OneOf == nil {
 					v.OneOf = []*yaml.Node{}
 				}
-			case "pick":
-				v.Pick, _ = strconv.Atoi(k.v.Value)
-				v.PickPos = at(k.v)
-				if v.Pick == 0 {
-					v.Pick = -1
-				}
-			case "from":
-				v.From = k.v.Value
 			}
 		}
 		out = append(out, v)
@@ -622,7 +630,7 @@ func (p *parser) parseVars(n *yaml.Node) []*VarDecl {
 	return out
 }
 
-var entityKeys = []string{"bind", "set", "shared", "name", "account", "region", "network", "kind"}
+var entityKeys = []string{"bind", "set", "shared", "name", "account", "region", "network", "kind", "pick", "from"}
 
 // typeNameRe is the form of an entity type name: person, caller, or provider.service.name.
 var typeNameRe = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$`)
@@ -643,7 +651,7 @@ func (p *parser) parseEntities(n *yaml.Node) []*EntityDecl {
 			if !p.checkName(e.k, "entity") {
 				continue
 			}
-			d := &EntityDecl{Name: e.key, pos: at(e.k), Type: g.key, TypePos: at(g.k), Keys: map[string]*yaml.Node{}, keyPos: map[string]pos{}}
+			d := &EntityDecl{Name: e.key, pos: at(e.k), Type: g.key, TypePos: at(g.k), Keys: map[string]*yaml.Node{}, keyPos: map[string]pos{}, node: e.v}
 			if e.v.Kind == yaml.ScalarNode && e.v.Tag == "!!null" {
 				out = append(out, d) // `name:` with no keys: a created entity of the group's type
 				continue
@@ -661,6 +669,15 @@ func (p *parser) parseEntities(n *yaml.Node) []*EntityDecl {
 					d.Shared = k.v.Value == "true"
 				case "name":
 					d.NameT, d.NameTP = k.v.Value, at(k.v)
+				case "pick":
+					d.PickPos = at(k.v)
+					if n, err := strconv.Atoi(k.v.Value); err == nil && n > 0 {
+						d.Pick = n
+					} else {
+						d.Pick = -1
+					}
+				case "from":
+					d.From = k.v.Value
 				default:
 					d.Keys[k.key] = k.v
 					d.keyPos[k.key] = at(k.k)

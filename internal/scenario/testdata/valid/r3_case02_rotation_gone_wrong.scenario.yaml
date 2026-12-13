@@ -1,0 +1,97 @@
+# Round-3 stress case 02: Rotation gone wrong (benign twin, AWS). Written by a tester from the design text alone, converted to the typed syntax.
+# Fixed: after_all(a, b) inside a YAML flow mapping must be quoted: the comma splits the mapping.
+language: 1
+scenario: rotation_gone_wrong
+summary: An engineer rotates a legacy deploy user's key. Three services switch over in a staggered way, a cron job keeps the old key, the old
+  key is disabled and the cron job fails four times. The engineer re-enables the key, the cron job is moved to the new key, and the old key is
+  disabled and deleted a week later.
+schema: {aws: 1}
+labels: {class: benign_control}
+vars: {cron_runs: {type: int, range: 3..6}}
+entities:
+  person: {eng: {bind: {team: platform, active: !!bool 'true'}}}
+  aws.iam.user: {svc: {bind: {account: prod, name: deploy-legacy}}}
+  aws.iam.access_key: {old: {bind: {user: aws.iam.user.svc, state: active}}, new: {}}
+  caller:
+    hosts: {network: servers, kind: service, set: 3}
+    cronhost: {network: servers, kind: cron}
+times: {t0: start}
+events:
+- id: create_new
+  do: aws.iam.CreateAccessKey
+  at: t0
+  actor: person.eng
+  user: aws.iam.user.svc
+  key: aws.iam.access_key.new
+- repeat: switch
+  for_each: caller.hosts
+  as: h
+  first: t0 + 10m..3h
+  spread: 0s..2d
+  events:
+  - id: svc_use_new
+    do: aws.s3.ListBuckets
+    at: each
+    actor: aws.iam.user.svc
+    credential: aws.iam.access_key.new
+    caller: caller.h
+- repeat: cron_before
+  count: cron_runs
+  first: t0 + 1h..3h
+  gap: 30m..4h
+  events:
+  - id: cron_use_old
+    do: aws.s3.ListBuckets
+    at: each
+    actor: aws.iam.user.svc
+    credential: aws.iam.access_key.old
+    caller: caller.cronhost
+- id: disable_old
+  do: aws.iam.UpdateAccessKey
+  at: "after_all(switch.end, cron_before.end) + 5m..1h"
+  actor: person.eng
+  key: aws.iam.access_key.old
+  status: Inactive
+- repeat: cron_fail
+  count: 4
+  first: disable_old + 2m..20m
+  gap: 1h..2h
+  events:
+  - id: cron_dead
+    do: aws.s3.ListBuckets
+    at: each
+    actor: aws.iam.user.svc
+    credential: aws.iam.access_key.old
+    caller: caller.cronhost
+    expect: {result: auth_rejected, logged: !!bool 'false'}
+- id: reenable_old
+  do: aws.iam.UpdateAccessKey
+  at: cron_fail.end + 10m..2h
+  actor: person.eng
+  key: aws.iam.access_key.old
+  status: Active
+- id: cron_ok_old
+  do: aws.s3.ListBuckets
+  at: reenable_old + 1m..30m
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.old
+  caller: caller.cronhost
+- id: cron_fixed
+  do: aws.s3.ListBuckets
+  at: cron_ok_old + 5m..1h
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.new
+  caller: caller.cronhost
+- id: disable_again
+  do: aws.iam.UpdateAccessKey
+  at: reenable_old + 6d..8d
+  actor: person.eng
+  key: aws.iam.access_key.old
+  status: Inactive
+- id: delete_old
+  do: aws.iam.DeleteAccessKey
+  at: disable_again + 1h..1d
+  actor: person.eng
+  key: aws.iam.access_key.old
+assert:
+- {from: create_new, to: delete_old, max: 14d}

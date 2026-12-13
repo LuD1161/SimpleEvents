@@ -1,0 +1,97 @@
+# Round-3 stress case 15: Two attackers share one stolen key (AWS). Written by a tester from the design text alone, converted to the typed syntax.
+language: 1
+scenario: two_attackers_one_key
+summary: Two callers on different networks use one stolen key for 30 minutes. A defender disables it halfway. Later calls from both fail. One
+  caller pivots to a second key it created earlier.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1078.004}
+  detections:
+  - stolen_key_two_sources
+  anchors: {stolen_key_two_sources: [aws.s3.ListBuckets]}
+vars:
+  pre_a: {type: int, range: 3..6}
+  pre_b: {type: int, range: 3..6}
+  post_a: {type: int, range: 2..5}
+  post_b: {type: int, range: 2..5}
+entities:
+  person: {admin: {bind: {team: security, active: !!bool 'true'}}}
+  aws.iam.user: {svc: {bind: {account: prod}}}
+  aws.iam.access_key: {stolen: {bind: {user: aws.iam.user.svc, state: active}}, second: {}}
+  caller: {atk_a: {network: far_away, kind: cli}, atk_b: {network: unfamiliar, kind: cli}}
+times: {t0: start, mk: t0 + 1m..3m, disable_at: t0 + 15m, pivot_at: disable_at + 3m..10m}
+events:
+- id: make_second
+  do: aws.iam.CreateAccessKey
+  at: mk
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.stolen
+  caller: caller.atk_b
+  user: aws.iam.user.svc
+  key: aws.iam.access_key.second
+- repeat: a_pre
+  count: pre_a
+  first: t0
+  spread: 0s..13m
+  events:
+  - id: a_use
+    do: aws.s3.ListBuckets
+    at: each
+    actor: aws.iam.user.svc
+    credential: aws.iam.access_key.stolen
+    caller: caller.atk_a
+    detections:
+    - stolen_key_two_sources
+- repeat: b_pre
+  count: pre_b
+  first: t0
+  spread: 0s..13m
+  events:
+  - id: b_use
+    do: aws.s3.ListBuckets
+    at: each
+    actor: aws.iam.user.svc
+    credential: aws.iam.access_key.stolen
+    caller: caller.atk_b
+    detections:
+    - stolen_key_two_sources
+- id: disable
+  do: aws.iam.UpdateAccessKey
+  at: disable_at
+  actor: person.admin
+  key: aws.iam.access_key.stolen
+  status: Inactive
+- repeat: a_post
+  count: post_a
+  first: disable_at + 2m
+  spread: 0s..13m
+  events:
+  - id: a_dead
+    do: aws.s3.ListBuckets
+    at: each
+    actor: aws.iam.user.svc
+    credential: aws.iam.access_key.stolen
+    caller: caller.atk_a
+    expect: {result: auth_rejected, logged: !!bool 'false'}
+- repeat: b_post
+  count: post_b
+  first: disable_at + 2m
+  spread: 0s..13m
+  events:
+  - id: b_dead
+    do: aws.s3.ListBuckets
+    at: each
+    actor: aws.iam.user.svc
+    credential: aws.iam.access_key.stolen
+    caller: caller.atk_b
+    expect: {result: auth_rejected, logged: !!bool 'false'}
+- id: pivot_use
+  do: aws.s3.ListBuckets
+  at: pivot_at
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.second
+  caller: caller.atk_b
+assert:
+- {from: make_second, to: disable, min: 10m}
+- {from: disable, to: pivot_use, min: 60s}

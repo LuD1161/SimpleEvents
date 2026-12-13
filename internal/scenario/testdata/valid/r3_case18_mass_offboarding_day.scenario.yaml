@@ -1,0 +1,40 @@
+# Round-3 stress case 18: Mass offboarding day (Okta and AWS, benign). Written by a tester from the design text alone, converted to the typed syntax.
+language: 1
+scenario: mass_offboarding_day
+summary: HR offboards 15 people on one afternoon. Okta deactivates each within 1 to 4 hours, AWS key cleanup follows 1 to 2 days later, and 2
+  of the 15 cleanups are missed.
+schema: {aws: 1, okta: 1}
+labels: {class: benign_control, person: person.leavers}
+entities:
+  person:
+    admin: {bind: {team: security, active: !!bool 'true'}}
+    leavers: {bind: {active: !!bool 'true'}, set: 15}
+    missed: {pick: 2, from: person.leavers}
+events:
+- repeat: offboard
+  for_each: person.leavers
+  as: p
+  first: start
+  spread: 0s..4h
+  entities:
+    okta.user: {login: {bind: {person: person.p, state: active}}}
+    aws.iam.user: {svc: {bind: {owner: person.p}}}
+    aws.iam.access_key: {key: {bind: {user: aws.iam.user.svc, state: active}}}
+  events:
+  - {id: leave, do: core.person.leave, at: each, person: person.p}
+  - id: deactivate
+    do: okta.user.lifecycle.deactivate
+    at: each + 1h..4h
+    actor: person.admin
+    user: okta.user.login
+  - id: cleanup
+    when: {not: {item: person.p, in: person.missed}}
+    do: aws.iam.DeleteAccessKey
+    at: deactivate + 1d..2d
+    actor: person.admin
+    key: aws.iam.access_key.key
+  - id: no_cleanup
+    when: {item: person.p, in: person.missed}
+    do: core.cleanup.missed
+    at: deactivate + 2d
+    entity: aws.iam.access_key.key

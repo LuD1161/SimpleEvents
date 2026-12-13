@@ -89,7 +89,7 @@ func parseTime(s string) (*TimeExpr, error) {
 	if rest, ok := strings.CutPrefix(s, "after_all("); ok {
 		end := strings.IndexByte(rest, ')')
 		if end < 0 {
-			return nil, errors.New("after_all( has no closing )")
+			return nil, errors.New("after_all( has no closing ); inside a {flow: mapping} the comma ends the value, so quote the time: at: \"after_all(a, b) + 1m\"")
 		}
 		te.AfterAll = true
 		for _, r := range strings.Split(rest[:end], ",") {

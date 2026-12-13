@@ -1,0 +1,46 @@
+# Round-3 stress case 17: CloudTrail tamper and restore (AWS). Written by a tester from the design text alone, converted to the typed syntax.
+language: 1
+scenario: cloudtrail_tamper_restore
+summary: An attacker stops a trail, makes six calls while nothing is delivered, then starts the trail again. The truth still lists the six hidden
+  calls.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1562.001}
+  detections:
+  - logging_disabled
+  anchors: {logging_disabled: [aws.cloudtrail.StopLogging]}
+entities:
+  person: {eve: {bind: {active: !!bool 'true'}}}
+  aws.cloudtrail.trail: {trail: {bind: {account: prod}}}
+times:
+  t0: start
+  stop: t0 + 30s..2m
+  h1: stop + 1m..3m
+  h2: h1 + 10s..2m
+  h3: h2 + 10s..2m
+  h4: h3 + 10s..2m
+  h5: h4 + 10s..2m
+  h6: h5 + 10s..2m
+  restart: h6 + 1m..5m
+events:
+- id: stop_trail
+  do: aws.cloudtrail.StopLogging
+  at: stop
+  actor: person.eve
+  trail: aws.cloudtrail.trail.trail
+  detections:
+  - logging_disabled
+- {id: hid1, do: aws.s3.ListBuckets, at: h1, actor: person.eve, visible: !!bool 'false'}
+- {id: hid2, do: aws.iam.ListRoles, at: h2, actor: person.eve, visible: !!bool 'false'}
+- {id: hid3, do: aws.ec2.DescribeInstances, at: h3, actor: person.eve, visible: !!bool 'false'}
+- {id: hid4, do: aws.secretsmanager.ListSecrets, at: h4, actor: person.eve, visible: !!bool 'false'}
+- {id: hid5, do: aws.kms.ListKeys, at: h5, actor: person.eve, visible: !!bool 'false'}
+- {id: hid6, do: aws.sts.GetCallerIdentity, at: h6, actor: person.eve, visible: !!bool 'false'}
+- id: start_trail
+  do: aws.cloudtrail.StartLogging
+  at: restart
+  actor: person.eve
+  trail: aws.cloudtrail.trail.trail
+assert:
+- {from: stop_trail, to: start_trail, max: 20m}

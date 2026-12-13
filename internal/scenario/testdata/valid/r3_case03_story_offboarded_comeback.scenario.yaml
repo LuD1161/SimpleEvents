@@ -1,0 +1,66 @@
+# Round-3 stress case 03: Offboarded engineer comeback (Okta then AWS). Written by a tester from the design text alone, converted to the typed syntax.
+language: 1
+scenario: story_offboarded_comeback
+summary: A person leaves. Okta deactivates them 2 days later. The cleanup of their AWS key is missed. 9 days after they left, the key is used
+  from outside to list buckets, read objects and mint a second key for persistence.
+schema: {aws: 1, okta: 1}
+labels:
+  class: attack
+  technique: {attack: T1078.004}
+  detections:
+  - offboarded_still_active
+  anchors: {offboarded_still_active: [aws.iam.CreateAccessKey]}
+  person: person.leaver
+entities:
+  person: {leaver: {bind: {active: !!bool 'true'}}, admin: {bind: {team: security, active: !!bool 'true'}}}
+  okta.user: {login: {bind: {person: person.leaver, state: active}}}
+  aws.iam.user: {svc: {bind: {owner: person.leaver}}}
+  aws.iam.access_key: {key: {bind: {user: aws.iam.user.svc, state: active}}, newkey: {}}
+  aws.s3.bucket: {bkt: {bind: {managed: !!bool 'true'}}}
+  aws.s3.object: {objs: {bind: {bucket: aws.s3.bucket.bkt}, set: 3}}
+  caller: {home: {network: people, kind: cli}}
+times:
+  left_at: start
+  deact_at: left_at + 2d
+  miss_at: deact_at + 1d..2d
+  use_at: left_at + 9d
+  persist_at: grab.end + 1m..10m
+events:
+- {id: leave, do: core.person.leave, at: left_at, person: person.leaver}
+- id: deactivate
+  do: okta.user.lifecycle.deactivate
+  at: deact_at
+  actor: person.admin
+  user: okta.user.login
+- {id: missed, do: core.cleanup.missed, at: miss_at, entity: aws.iam.access_key.key}
+- id: look
+  do: aws.s3.ListBuckets
+  at: use_at
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.key
+  caller: caller.home
+- repeat: grab
+  for_each: aws.s3.object.objs
+  as: o
+  first: look + 30s..3m
+  gap: 5s..60s
+  events:
+  - id: download
+    do: aws.s3.GetObject
+    at: each
+    actor: aws.iam.user.svc
+    credential: aws.iam.access_key.key
+    caller: caller.home
+    bucket: aws.s3.bucket.bkt
+    object: aws.s3.object.o
+    visible: !!bool 'false'
+- id: persist
+  do: aws.iam.CreateAccessKey
+  at: persist_at
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.key
+  caller: caller.home
+  user: aws.iam.user.svc
+  key: aws.iam.access_key.newkey
+  detections:
+  - offboarded_still_active

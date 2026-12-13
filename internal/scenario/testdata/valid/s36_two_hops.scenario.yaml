@@ -1,0 +1,22 @@
+# Design 3.6: one fragment used twice; each use has its own session, named <use>.<type>.<name>.
+language: 1
+scenario: two_role_hops
+summary: An engineer assumes an operations role, reads, then assumes it again later and reads once more.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eve: {bind: {team: platform, active: true}}
+  aws.iam.role:
+    ops: {bind: {account: prod, managed: true}}
+times:
+  t0: start
+  t1: hop.done + 2h..3h
+events:
+  - {use: assume_role, as: hop, with: {who: person.eve, role: aws.iam.role.ops, at: t0, life: 1h}}
+  - {id: look, do: aws.s3.ListBuckets, at: hop.done + 1m..5m, actor: hop.aws.sts.session.s}
+  - {use: assume_role, as: hop2, with: {who: person.eve, role: aws.iam.role.ops, at: t1, life: 30m}}
+  - {id: look_again, do: aws.ec2.DescribeInstances, at: hop2.done + 1m..5m, actor: hop2.aws.sts.session.s}
+assert:
+  - {from: look, to: hop.aws.sts.session.s.expires, min: 0s}
+  - {from: look_again, to: hop2.aws.sts.session.s.expires, min: 0s}

@@ -47,6 +47,15 @@ type symbol struct {
 	rep  *Item    // an item symbol's repeat
 
 	guards []*Cond // conditions an event, repeat or use carries, outermost first (its own when last)
+	etype  string  // for a name in an entity namespace: its type
+}
+
+// full is how a file writes the symbol: <type>.<name> for an entity, the plain name otherwise.
+func (s *symbol) full() string {
+	if s.etype != "" {
+		return s.etype + "." + s.name
+	}
+	return s.name
 }
 
 // guardKeys are the conjuncts of every guard of a symbol.
@@ -61,13 +70,15 @@ func (s *symbol) guardKeys() []string {
 // scope is the namespace of a file's top level, of one repeat body, or of one fragment use.
 type scope struct {
 	parent *scope
-	syms   map[string]*symbol
+	syms   map[string]*symbol // plain names: variables, times, events, repeats, uses, literal items, plain inputs
+	ents   map[string]*symbol // entity names, keyed <type>.<name>
 	file   string
 	rep    *Item    // a repeat body
 	repSym *symbol  // the repeat's symbol
 	use    *useInst // a fragment use's top level
 	guards []*Cond
-	names  map[string]pos // the one namespace of this file (shared by every scope of the file)
+	names  map[string]pos // the plain namespace of this file (shared by every scope of the file)
+	enames map[string]pos // the entity namespaces of this file, keyed <type>.<name>
 	depth  int            // repeat nesting
 }
 
@@ -78,6 +89,19 @@ func (s *scope) lookup(name string) *symbol {
 		}
 		if sc.use != nil {
 			// A fragment's names are private: lookups stop at its top level.
+			return nil
+		}
+	}
+	return nil
+}
+
+// lookupEnt finds an entity by <type>.<name>, with the same visibility as lookup.
+func (s *scope) lookupEnt(key string) *symbol {
+	for sc := s; sc != nil; sc = sc.parent {
+		if sym, ok := sc.ents[key]; ok {
+			return sym
+		}
+		if sc.use != nil {
 			return nil
 		}
 	}
@@ -103,7 +127,8 @@ type useInst struct {
 	frag    *File
 	sc      *scope
 	caller  *scope
-	outputs map[string]*symbol
+	outputs map[string]*symbol // time outputs, by plain name
+	entOut  map[string]*symbol // entity outputs, by <type>.<name>
 	args    map[string]*useArg
 	depth   int
 	sym     *symbol
@@ -128,8 +153,12 @@ func (c *checker) declare(sc *scope, s *symbol) {
 	if s.name == "" {
 		return
 	}
+	if c.typeRoot(s.name) {
+		c.errf(ParseSyntax, sc.file, s.pos, "%s name %q is reserved: person, caller, core and the provider ids begin entity references", symKindName[s.kind], s.name)
+		return
+	}
 	if prev, ok := sc.names[s.name]; ok {
-		c.errf(ResolveDuplicate, sc.file, s.pos, "name %q is declared twice; the first is on line %d (variables, entities, times, events, repeats and uses share one namespace)", s.name, prev.line)
+		c.errf(ResolveDuplicate, sc.file, s.pos, "name %q is declared twice; the first is on line %d (variables, times, events, repeats and uses share one namespace)", s.name, prev.line)
 		return
 	}
 	sc.names[s.name] = s.pos
@@ -137,14 +166,37 @@ func (c *checker) declare(sc *scope, s *symbol) {
 	sc.syms[s.name] = s
 }
 
+// typeRoot reports whether a plain name is reserved because entity references begin with it.
+func (c *checker) typeRoot(name string) bool {
+	return name == "person" || name == "caller" || name == "core" || c.reg.hasProvider(name)
+}
+
+// declareEnt adds an entity name to its type's namespace. The same short name may exist under two types.
+func (c *checker) declareEnt(sc *scope, s *symbol, typ string) {
+	if s.name == "" || typ == "" {
+		return
+	}
+	s.etype = typ
+	key := typ + "." + s.name
+	if prev, ok := sc.enames[key]; ok {
+		c.errf(ResolveDuplicate, sc.file, s.pos, "entity %s is declared twice; the first is on line %d", key, prev.line)
+		return
+	}
+	sc.enames[key] = s.pos
+	s.sc, s.file = sc, sc.file
+	sc.ents[key] = s
+}
+
 func newScope(parent *scope, file string) *scope {
-	sc := &scope{parent: parent, syms: map[string]*symbol{}, file: file}
+	sc := &scope{parent: parent, syms: map[string]*symbol{}, ents: map[string]*symbol{}, file: file}
 	if parent != nil && parent.file == file {
 		sc.names = parent.names
+		sc.enames = parent.enames
 		sc.depth = parent.depth
 		sc.guards = parent.guards
 	} else {
 		sc.names = map[string]pos{}
+		sc.enames = map[string]pos{}
 	}
 	return sc
 }
@@ -155,7 +207,7 @@ func (c *checker) declareBody(sc *scope, vars []*VarDecl, ents []*EntityDecl, ti
 		c.declare(sc, &symbol{kind: symVar, name: v.Name, pos: v.pos, v: v})
 	}
 	for _, e := range ents {
-		c.declare(sc, &symbol{kind: symEntity, name: e.Name, pos: e.pos, ent: e})
+		c.declareEnt(sc, &symbol{kind: symEntity, name: e.Name, pos: e.pos, ent: e}, e.Type)
 	}
 	for _, t := range times {
 		c.declare(sc, &symbol{kind: symTime, name: t.Name, pos: t.pos, t: t})
@@ -185,13 +237,19 @@ func (c *checker) declareItems(sc *scope, items []*Item, guards []*Cond) {
 				c.errf(TypeCond, sc.file, it.pos, "repeats nest at most two deep")
 			}
 			if it.As != "" {
-				c.declare(body, &symbol{kind: symItem, name: it.As, pos: it.AsPos, rep: it})
+				item := &symbol{kind: symItem, name: it.As, pos: it.AsPos, rep: it}
+				if it.ForEach != nil && it.ForEach.Kind == yaml.ScalarNode {
+					// an item of a set is an entity, used as <set's type>.<item>
+					c.declareEnt(body, item, c.typeOfRefText(it.ForEach.Value))
+				} else {
+					c.declare(body, item)
+				}
 			}
 			for _, v := range it.Vars {
 				c.declare(body, &symbol{kind: symVar, name: v.Name, pos: v.pos, v: v})
 			}
 			for _, e := range it.Entities {
-				c.declare(body, &symbol{kind: symEntity, name: e.Name, pos: e.pos, ent: e})
+				c.declareEnt(body, &symbol{kind: symEntity, name: e.Name, pos: e.pos, ent: e}, e.Type)
 			}
 			c.repeats = append(c.repeats, s)
 			c.declareItems(body, it.Body, g)
@@ -229,7 +287,7 @@ func (c *checker) instantiate(caller *scope, s *symbol, guards []*Cond) {
 	if f == nil {
 		return
 	}
-	u := &useInst{item: it, frag: f, caller: caller, outputs: map[string]*symbol{}, args: map[string]*useArg{}, depth: depth, sym: s}
+	u := &useInst{item: it, frag: f, caller: caller, outputs: map[string]*symbol{}, entOut: map[string]*symbol{}, args: map[string]*useArg{}, depth: depth, sym: s}
 	s.use = u
 	sc := newScope(caller, f.Path)
 	sc.use = u
@@ -245,7 +303,12 @@ func (c *checker) instantiate(caller *scope, s *symbol, guards []*Cond) {
 			c.errf(ResolveFragment, caller.file, it.pos, "fragment %q needs input %q (type %s); give it under with:", f.Name, in.Name, in.Type)
 			continue
 		}
-		c.declare(sc, &symbol{kind: symInput, name: in.Name, pos: in.pos, in: in, arg: a})
+		is := &symbol{kind: symInput, name: in.Name, pos: in.pos, in: in, arg: a}
+		if _, ok := c.reg.anyType(in.Type); ok {
+			c.declareEnt(sc, is, in.Type)
+		} else {
+			c.declare(sc, is)
+		}
 	}
 	for _, w := range it.With {
 		if !slices.ContainsFunc(f.Inputs, func(in *Input) bool { return in.Name == w.Key }) {
@@ -254,9 +317,19 @@ func (c *checker) instantiate(caller *scope, s *symbol, guards []*Cond) {
 	}
 	c.declareBody(sc, f.Vars, f.Entities, f.Times, f.Events)
 	for _, o := range f.Outputs {
+		if o.Entity {
+			typ, short := c.splitTyped(o.Inner)
+			inner := sc.ents[typ+"."+short]
+			if typ == "" || inner == nil {
+				c.errf(ResolveUnknown, f.Path, o.pos, "outputs.entities: %q is not an entity of this fragment; write it in full, such as aws.sts.session.s", o.Inner)
+				continue
+			}
+			u.entOut[typ+"."+short] = inner
+			continue
+		}
 		inner := sc.syms[o.Inner]
-		if inner == nil {
-			c.errf(ResolveUnknown, f.Path, o.pos, "output %q names %q, which the fragment does not declare", o.Name, o.Inner)
+		if inner == nil || (inner.kind != symTime && inner.kind != symEvent && inner.kind != symRepeat) {
+			c.errf(ResolveUnknown, f.Path, o.pos, "outputs.times: %q names %q, which is not a time, an event or a repeat of the fragment", o.Name, o.Inner)
 			continue
 		}
 		u.outputs[o.Name] = inner
@@ -271,35 +344,41 @@ func reverse(s []string) []string {
 }
 
 func (c *checker) loadFragment(name, from string, at pos) *File {
-	if f, ok := c.frags[name]; ok {
-		return f
+	src, ok := c.fragSrc[name]
+	if !ok {
+		if !nameRe.MatchString(name) {
+			c.errf(ResolveFragment, from, at, "fragment name %q breaks the NAME rule", name)
+			return nil
+		}
+		path, b, err := c.readFragment(name)
+		if err != nil {
+			c.errf(ResolveFragment, from, at, "fragment %q not found: %v", name, err)
+			c.fragSrc[name] = nil
+			return nil
+		}
+		src = &fileInfo{path: path, src: b}
+		c.fragSrc[name] = src
+		c.files = append(c.files, *src)
 	}
-	if !nameRe.MatchString(name) {
-		c.errf(ResolveFragment, from, at, "fragment name %q breaks the NAME rule", name)
+	if src == nil {
+		c.errf(ResolveFragment, from, at, "fragment %q not found", name)
 		return nil
 	}
-	path, src, err := c.readFragment(name)
-	if err != nil {
-		c.errf(ResolveFragment, from, at, "fragment %q not found: %v", name, err)
-		c.frags[name] = nil
+	if len(src.src) > maxFileBytes {
+		c.errf(ParseLimit, src.path, pos{1, 1}, "fragment is %d bytes; the limit is %d (256 KiB)", len(src.src), maxFileBytes)
 		return nil
 	}
-	if len(src) > maxFileBytes {
-		c.errf(ParseLimit, path, pos{1, 1}, "fragment is %d bytes; the limit is %d (256 KiB)", len(src), maxFileBytes)
-		return nil
-	}
-	f := parseFile(path, src, c.ds)
-	c.frags[name] = f
+	// Parse afresh for each use: every use gets its own nodes, so its resolved references stay its own.
+	f := parseFile(src.path, src.src, c.ds)
 	if f == nil {
 		return nil
 	}
-	c.files = append(c.files, fileInfo{path: path, src: src})
 	if !f.Fragment {
-		c.errf(ResolveFragment, path, f.top, "%s is not a fragment: it has no fragment: key", filepath.Base(path))
+		c.errf(ResolveFragment, src.path, f.top, "%s is not a fragment: it has no fragment: key", filepath.Base(src.path))
 		return nil
 	}
 	if f.Name != name {
-		c.errf(ResolveFragment, path, f.NamePos, "the file declares fragment %q, but it is used as %q", f.Name, name)
+		c.errf(ResolveFragment, src.path, f.NamePos, "the file declares fragment %q, but it is used as %q", f.Name, name)
 	}
 	return f
 }
@@ -368,13 +447,16 @@ type timeTarget struct {
 // resolveRef resolves one time ref in scope sc. eachScope is the repeat body whose iteration start `each` means
 // (nil outside any repeat).
 func (c *checker) resolveRef(sc *scope, r Ref, at pos, eachScope *scope, guards []string, what string) *timeTarget {
-	if typ, rest := c.splitTyped(r.String()); typ != "" {
-		short := Ref{Parts: strings.Split(rest, ".")}
-		if s := sc.lookup(short.Parts[0]); s != nil && c.symType(s) != typ {
-			c.errf(TypeValue, sc.file, at, "%s: %q is a %s, not a %s", r.String(), s.name, c.symType(s), typ)
+	if n := len(r.Parts); n >= 3 && r.Parts[n-1] == "expires" {
+		ref := c.resolveEntityText(sc, strings.Join(r.Parts[:n-1], "."), at)
+		if ref == nil {
 			return nil
 		}
-		r = short
+		if ref.isSet || ref.member != 0 {
+			c.errf(TypeValue, sc.file, at, "%s: .expires needs one session, not a set", r.String())
+			return nil
+		}
+		return &timeTarget{kind: "expires", sym: ref.sym}
 	}
 	if len(r.Parts) > 3 {
 		c.errf(ParseSyntax, sc.file, at, "ref %q has too many dots", r.String())
@@ -463,42 +545,149 @@ func (c *checker) resolveRef(sc *scope, r Ref, at pos, eachScope *scope, guards 
 		return nil
 	case symEntity:
 		if sub == "expires" {
-			return &timeTarget{kind: "expires", sym: s}
+			c.errf(ResolveUnknown, sc.file, at, "write the session in full: %s.%s.expires", c.symType(s), head)
+			return nil
 		}
 	}
-	c.errf(ResolveUnknown, sc.file, at, "%q has no time %q; dotted times are <repeat>.first, .last, .end, .each, <session>.expires and <use>.<output>", head, sub)
+	c.errf(ResolveUnknown, sc.file, at, "%q has no time %q; dotted times are <repeat>.first, .last, .end, .each, <type>.<session>.expires and <use>.<output>", head, sub)
 	return nil
 }
 
-// memberRe reads a set member: name[2], name.first, name.last, repeat.entity[2].
-var memberRe = regexp.MustCompile(`^([a-z][a-z0-9_]*)(?:\.([a-z][a-z0-9_]*))?(?:\[(\d+)\]|\.(first|last))?$`)
+// shortRe reads the part of an entity reference after its type: a name, and for a set an optional member.
+var shortRe = regexp.MustCompile(`^([a-z][a-z0-9_]*)(?:\[(\d+)\]|\.(first|last))?$`)
 
 // entRef is a resolved reference to an entity in a field.
 type entRef struct {
 	sym    *symbol // entity, item, var (pick 1, entity from) or input
 	member int     // 1-based member of a set; -1 = last; 0 = the entity itself
 	formed *symbol // the repeat of a formed set, sym is then the body entity
-	prev   int     // {prev: v, back: N}
 	isSet  bool
 }
 
-// resolveEntityText resolves a field value naming an entity.
+// resolveEntityText resolves an entity reference. The full form is mandatory: <type>.<name>, with a set member
+// as <type>.<name>[2], .first or .last; a fragment use's entity as <use>.<type>.<output>; a repeat's formed set
+// as <repeat>.<type>.<entity>. The short name appears only where the entity is declared.
 func (c *checker) resolveEntityText(sc *scope, text string, at pos) *entRef {
-	typ, text := c.splitTyped(text)
-	ref := c.resolveEntityShort(sc, text, at)
-	if ref != nil && typ != "" {
-		if got := c.symType(ref.sym); got != typ {
-			c.errf(TypeValue, sc.file, at, "%s.%s: %q is a %s, not a %s", typ, text, ref.sym.name, got, typ)
+	var via *symbol
+	if head, rest, ok := strings.Cut(text, "."); ok {
+		if s := sc.lookup(head); s != nil && (s.kind == symUse || s.kind == symRepeat) {
+			via, text = s, rest
+		}
+	}
+	typ, short := c.splitTyped(text)
+	if typ == "" {
+		msg := fmt.Sprintf("%q is not an entity reference: write the type and the name, such as aws.s3.bucket.b1 or person.alice", text)
+		name, _, _ := strings.Cut(text, "[")
+		name, _, _ = strings.Cut(name, ".")
+		if other := c.entityNamed(sc, name); other != "" && via == nil {
+			msg = fmt.Sprintf("%q is not an entity reference: write it in full, such as %s", text, other)
+		}
+		c.errf(ResolveUnknown, sc.file, at, "%s", msg)
+		return nil
+	}
+	m := shortRe.FindStringSubmatch(short)
+	if m == nil {
+		c.errf(ResolveUnknown, sc.file, at, "%s.%s: expected a name after the type, with an optional [N], .first or .last", typ, short)
+		return nil
+	}
+	ref := &entRef{}
+	key := typ + "." + m[1]
+	switch {
+	case via == nil:
+		ref.sym = sc.lookupEnt(key)
+		if ref.sym == nil {
+			msg := fmt.Sprintf("entity %s is not declared", key)
+			if other := c.entityNamed(sc, m[1]); other != "" {
+				msg += fmt.Sprintf(" (did you mean %s?)", other)
+			}
+			c.errf(ResolveUnknown, sc.file, at, "%s", msg)
 			return nil
 		}
+	case via.kind == symUse:
+		if via.use == nil {
+			return nil
+		}
+		ref.sym = via.use.entOut[key]
+		if ref.sym == nil {
+			c.errf(ResolveUnknown, sc.file, at, "fragment use %q exports no entity %s", via.name, key)
+			return nil
+		}
+	default:
+		inner := via.body.ents[key]
+		if inner == nil || inner.kind != symEntity {
+			c.errf(ResolveUnknown, sc.file, at, "repeat %q declares no entity %s", via.name, key)
+			return nil
+		}
+		ref.sym, ref.formed, ref.isSet = inner, via, true
+		c.formedOutside[via] = true
+	}
+	if ref.sym == nil {
+		return nil
+	}
+	if got := c.symType(ref.sym); got != typ {
+		c.errf(TypeValue, sc.file, at, "%s.%s: %q is a %s, not a %s", typ, short, m[1], orDash(got), typ)
+		return nil
+	}
+	switch {
+	case m[2] != "":
+		ref.member, _ = strconv.Atoi(m[2])
+		if ref.member < 1 {
+			c.errf(ResolveUnknown, sc.file, at, "set members are counted from 1")
+			return nil
+		}
+	case m[3] == "first":
+		ref.member = 1
+	case m[3] == "last":
+		ref.member = -1
+	}
+	if ref.member != 0 {
+		if ref.formed == nil && !c.isSetSym(ref.sym) {
+			c.errf(ResolveUnknown, sc.file, at, "%s.%s: %q is not a set, so it has no members", typ, short, m[1])
+			return nil
+		}
+		ref.isSet = false
+	} else if ref.formed == nil {
+		ref.isSet = c.isSetSym(ref.sym)
 	}
 	return ref
 }
 
-// splitTyped splits a fully qualified reference such as aws.s3.bucket.b1 into its type and the short name.
+// entityNamed finds a visible entity with a short name, for the fix in a message.
+func (c *checker) entityNamed(sc *scope, name string) string {
+	var hits []string
+	for s := sc; s != nil; s = s.parent {
+		for k, sym := range s.ents {
+			if sym.name == name {
+				hits = append(hits, k)
+			}
+		}
+		if s.use != nil {
+			break
+		}
+	}
+	slices.Sort(hits)
+	if len(hits) == 0 {
+		return ""
+	}
+	return hits[0]
+}
+
+// typeOfRefText returns the type a reference text names, past an optional scope head.
+func (c *checker) typeOfRefText(text string) string {
+	if t, _ := c.splitTyped(text); t != "" {
+		return t
+	}
+	if _, rest, ok := strings.Cut(text, "."); ok {
+		t, _ := c.splitTyped(rest)
+		return t
+	}
+	return ""
+}
+
+// splitTyped splits a reference such as aws.s3.bucket.b1 into its type and the rest; the longest known type wins.
 func (c *checker) splitTyped(text string) (string, string) {
 	best := ""
-	for t := range c.v.types {
+	for t := range c.reg.allTypes() {
 		if len(t) > len(best) && strings.HasPrefix(text, t+".") {
 			best = t
 		}
@@ -509,71 +698,10 @@ func (c *checker) splitTyped(text string) (string, string) {
 	return best, text[len(best)+1:]
 }
 
-func (c *checker) resolveEntityShort(sc *scope, text string, at pos) *entRef {
-	m := memberRe.FindStringSubmatch(text)
-	if m == nil {
-		c.errf(ResolveUnknown, sc.file, at, "%q does not name an entity", text)
-		return nil
-	}
-	s := c.resolveName(sc, m[1], at, "entity")
-	if s == nil {
-		return nil
-	}
-	ref := &entRef{sym: s}
-	if m[2] != "" {
-		switch s.kind {
-		case symUse:
-			if s.use == nil {
-				return nil
-			}
-			out := s.use.outputs[m[2]]
-			if out == nil {
-				c.errf(ResolveUnknown, sc.file, at, "fragment use %q has no output %q", m[1], m[2])
-				return nil
-			}
-			ref.sym = out
-		case symRepeat:
-			inner := s.body.syms[m[2]]
-			if inner == nil || inner.kind != symEntity {
-				c.errf(ResolveUnknown, sc.file, at, "repeat %q declares no entity %q", m[1], m[2])
-				return nil
-			}
-			ref.sym, ref.formed, ref.isSet = inner, s, true
-			c.formedOutside[s] = true
-		default:
-			if m[2] == "first" || m[2] == "last" {
-				break
-			}
-			c.errf(ResolveUnknown, sc.file, at, "%q has no member %q", m[1], m[2])
-			return nil
-		}
-	}
-	switch {
-	case m[3] != "":
-		ref.member, _ = strconv.Atoi(m[3])
-		if ref.member < 1 {
-			c.errf(ResolveUnknown, sc.file, at, "set members are counted from 1")
-			return nil
-		}
-	case m[4] == "first" || m[2] == "first":
-		ref.member = 1
-	case m[4] == "last" || m[2] == "last":
-		ref.member = -1
-	}
-	if ref.member != 0 {
-		ref.isSet = false
-	} else if ref.formed == nil {
-		ref.isSet = c.isSetSym(ref.sym)
-	}
-	return ref
-}
-
 func (c *checker) isSetSym(s *symbol) bool {
 	switch s.kind {
 	case symEntity:
-		return s.ent.Set != nil
-	case symVar:
-		return s.v.Pick > 1
+		return s.ent.Set != nil || s.ent.Pick > 1
 	case symInput:
 		return false
 	}

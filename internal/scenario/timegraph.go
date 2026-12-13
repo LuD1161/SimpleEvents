@@ -375,12 +375,17 @@ func (p *program) changedBy(ev *xEvent) []int {
 		}
 		return nil
 	}
+	// A parent's count of children is its own resource (id len(ents)+parent): only creations and deletions of
+	// counted children touch it, so a use of the parent needs no order against a creation.
+	countOf := func(id int) {
+		if par := p.ents[id].parent; par >= 0 && p.ents[id].typ.Limit != nil {
+			add(len(p.ents) + par)
+		}
+	}
 	for _, t := range a.Transitions {
 		for _, id := range fieldEnts(t.Entity) {
 			add(id)
-			if par := p.ents[id].parent; par >= 0 && p.ents[id].typ.Limit != nil {
-				add(par)
-			}
+			countOf(id)
 		}
 	}
 	for _, s := range a.Sets {
@@ -391,9 +396,7 @@ func (p *program) changedBy(ev *xEvent) []int {
 	for k := range a.Creates {
 		for _, id := range fieldEnts(k) {
 			add(id)
-			if par := p.ents[id].parent; par >= 0 && p.ents[id].typ.Limit != nil {
-				add(par)
-			}
+			countOf(id)
 		}
 	}
 	slices.Sort(out)
@@ -426,6 +429,9 @@ func (p *program) checkLocality() {
 			continue
 		}
 		for _, id := range p.changedBy(ev) {
+			if id >= len(p.ents) {
+				id -= len(p.ents) // a count belongs where its parent belongs
+			}
 			x := p.ents[id]
 			if !p.belongs(x, ev.local) {
 				c.errf(TypeCond, ev.file, ev.it.pos, "%s depends on a per-iteration condition or count, so it may change only that iteration's entities; it changes %s (locality rule). Move the condition to a file-level variable, or declare the entity in the repeat body", ev.desc, x.name)

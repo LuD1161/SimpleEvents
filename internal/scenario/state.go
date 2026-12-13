@@ -605,7 +605,7 @@ func (ps *pass) compare(ev *xEvent, declared, required, why string, row *Outcome
 	}
 	if resDef != nil && resDef.Evidence == "assumed" {
 		ps.p.assumed = append(ps.p.assumed, assumedUse{ev: ev, what: declared + " on " + ev.act.name})
-		c.notef(StateEvidence, ev.file, rp, "%s relies on an Assumed result (%s); it runs only when the configuration sets identities.lifecycle.allow_unverified_outcomes", ev.desc, declared)
+		c.notef(StateEvidence, ev.file, rp, "%s relies on an Assumed result (%s); it runs only when the configuration sets identities.lifecycle.allow_unverified_outcomes", "event "+strconv.Quote(ev.it.ID), declared)
 	}
 	return true
 }
@@ -633,7 +633,7 @@ func (ps *pass) checkRow(ev *xEvent, row *Outcome) bool {
 	}
 	if row.Evidence == "assumed" {
 		ps.p.assumed = append(ps.p.assumed, assumedUse{ev: ev, what: fmt.Sprintf("%s on %s (%s)", row.Result, ev.act.family, row.Source)})
-		ps.p.c.notef(StateEvidence, ev.file, exp.ResultPos, "%s relies on an Assumed outcome row: %s / %s / %s (%s); it runs only when the configuration sets identities.lifecycle.allow_unverified_outcomes", ev.desc, row.Credential, strings.Join(row.State, ","), ev.act.family, row.Source)
+		ps.p.c.notef(StateEvidence, ev.file, exp.ResultPos, "%s relies on an Assumed outcome row: %s / %s / %s (%s); it runs only when the configuration sets identities.lifecycle.allow_unverified_outcomes", "event "+strconv.Quote(ev.it.ID), row.Credential, strings.Join(row.State, ","), ev.act.family, row.Source)
 	}
 	return true
 }
@@ -830,3 +830,5 @@ type assumedUse struct {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+var _ = itoa

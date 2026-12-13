@@ -1,0 +1,44 @@
+# Round-3 stress case 19: MFA fatigue (Okta then AWS). Written by a tester from the design text alone, converted to the typed syntax.
+language: 1
+scenario: mfa_fatigue_okta_to_aws
+summary: An attacker holding a victim's password gets into Okta (the push prompts that wore the victim down are not expressible), then signs in
+  to AWS as the same person and creates an access key.
+schema: {okta: 1, aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1621}
+  detections:
+  - mfa_fatigue_then_key_created
+  person: person.victim
+entities:
+  person: {victim: {bind: {active: !!bool 'true'}}}
+  okta.user: {login: {bind: {person: person.victim, state: active}}}
+  aws.iam.user: {svc: {bind: {owner: person.victim}}}
+  aws.iam.access_key: {newkey: {}}
+  okta.session: {osess: {}}
+  caller: {thief: {network: attackers.sign_in_networks}}
+times: {t0: start, signin: t0 + 40m..45m, aws_use: signin + 1m..10m, mint: aws_use + 10s..2m}
+events:
+- id: okta_login
+  do: okta.user.session.start
+  at: signin
+  actor: okta.user.login
+  user: okta.user.login
+  session: okta.session.osess
+  caller: caller.thief
+- id: aws_look
+  do: aws.s3.ListBuckets
+  at: aws_use
+  actor: person.victim
+  caller: caller.thief
+- id: make_key
+  do: aws.iam.CreateAccessKey
+  at: mint
+  actor: person.victim
+  user: aws.iam.user.svc
+  key: aws.iam.access_key.newkey
+  caller: caller.thief
+  detections:
+  - mfa_fatigue_then_key_created
+assert:
+- {from: okta_login, to: make_key, max: 15m}

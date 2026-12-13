@@ -1,0 +1,65 @@
+# want: S-STATE-001
+# Round-3 stress case 11: GCP service-account key abuse (GCP). Written by a tester from the design text alone, converted to the typed syntax.
+# As written it is invalid: an entity with no bind is created by the file; the service account is a world subject, so it binds with bind: {}.
+language: 1
+scenario: gcp_sa_key_abuse
+summary: An engineer creates a service-account key. It leaks and is used from an unfamiliar network to read a bucket and make it public. Security
+  disables the key, and three later uses fail.
+schema: {gcp: 1}
+labels:
+  class: attack
+  technique: {attack: T1078.004}
+  detections:
+  - gcp_bucket_made_public
+  anchors: {gcp_bucket_made_public: [gcp.storage.setIamPermissions]}
+entities:
+  person:
+    eng: {bind: {team: platform, active: !!bool 'true'}}
+    sec: {bind: {team: security, active: !!bool 'true'}}
+  gcp.iam.service_account: {sa: {}}
+  gcp.iam.service_account_key: {k1: {}}
+  gcp.storage.bucket: {target: {bind: {managed: !!bool 'true'}}}
+  caller: {thief: {network: unfamiliar}}
+times: {t0: start, first_use: t0 + 5m..2h, set_pol: first_use + 1m..20m, disable: set_pol + 10m..1h}
+events:
+- id: mint
+  do: gcp.iam.CreateServiceAccountKey
+  at: t0
+  actor: person.eng
+  service_account: gcp.iam.service_account.sa
+  key: gcp.iam.service_account_key.k1
+- id: list_use
+  do: gcp.storage.objects.list
+  at: first_use
+  actor: gcp.iam.service_account.sa
+  credential: gcp.iam.service_account_key.k1
+  caller: caller.thief
+  bucket: gcp.storage.bucket.target
+- id: make_public
+  do: gcp.storage.setIamPermissions
+  at: set_pol
+  actor: gcp.iam.service_account.sa
+  credential: gcp.iam.service_account_key.k1
+  caller: caller.thief
+  bucket: gcp.storage.bucket.target
+  policy: all_users_read
+  detections:
+  - gcp_bucket_made_public
+- id: kill
+  do: gcp.iam.DisableServiceAccountKey
+  at: disable
+  actor: person.sec
+  key: gcp.iam.service_account_key.k1
+- repeat: late_uses
+  count: 3
+  first: disable + 2m..20m
+  gap: 30s..10m
+  events:
+  - id: dead_use
+    do: gcp.storage.objects.list
+    at: each
+    actor: gcp.iam.service_account.sa
+    credential: gcp.iam.service_account_key.k1
+    caller: caller.thief
+    bucket: gcp.storage.bucket.target
+    expect: {result: auth_rejected}

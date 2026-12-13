@@ -1,0 +1,51 @@
+# Round-3 stress case 14: Cloud persistence via Lambda (AWS). Written by a tester from the design text alone, converted to the typed syntax.
+# Relies on Assumed outcome rows: valid statically, and at plan time only with allow_unverified_outcomes.
+language: 1
+scenario: lambda_persistence_keys
+summary: An attacker creates a role and a function that uses it. Twelve times, five minutes apart, the role mints an access key for a user.
+schema: {aws: 1}
+labels: {class: attack, technique: {attack: T1098.001}, detections: [lambda_key_minting]}
+entities:
+  person: {eve: {bind: {active: !!bool 'true'}}}
+  aws.iam.role: {role: {name: 'persist-{hex:6}', account: prod}}
+  aws.sts.session: {sess: {}}
+  aws.lambda.function: {fn: {name: 'persist-fn-{hex:6}', account: prod}}
+  aws.iam.user: {svc: {bind: {account: prod}}}
+times: {t0: start, role_at: t0, use_at: role_at + 1m..3m, fn_at: use_at + 1m..3m}
+events:
+- id: make_role
+  do: aws.iam.CreateRole
+  at: role_at
+  actor: person.eve
+  role: aws.iam.role.role
+  trust: lambda_service
+- id: use_role
+  do: aws.sts.AssumeRole
+  at: use_at
+  actor: person.eve
+  role: aws.iam.role.role
+  session: aws.sts.session.sess
+  duration: 2h
+- id: make_fn
+  do: aws.lambda.CreateFunction
+  at: fn_at
+  actor: person.eve
+  function: aws.lambda.function.fn
+  role: aws.iam.role.role
+- repeat: runs
+  count: 12
+  first: fn_at + 5m
+  gap: 5m
+  entities: {aws.iam.access_key: {k: {}}}
+  events:
+  - id: mint
+    do: aws.iam.CreateAccessKey
+    at: each
+    actor: aws.sts.session.sess
+    user: aws.iam.user.svc
+    key: aws.iam.access_key.k
+    expect: {result: derived}
+    detections:
+    - lambda_key_minting
+assert:
+- {from: runs.end, to: aws.sts.session.sess.expires, min: 0s}

@@ -1,0 +1,82 @@
+# Round-3 stress case 10: Brute force then success (Okta). Written by a tester from the design text alone, converted to the typed syntax.
+# Fixed: the Okta app bind name comes from the named list (appendix A6).
+language: 1
+scenario: okta_bruteforce_then_sso
+summary: 40 failed Okta sign-ins for one user from 5 addresses in 10 minutes, then a success, an MFA reset, a new factor, an SSO sign-in to AWS
+  and a console login.
+schema: {okta: 1, aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1110}
+  detections:
+  - okta_bruteforce_success
+  person: person.victim
+entities:
+  person: {victim: {bind: {active: !!bool 'true'}}}
+  okta.user: {login: {bind: {person: person.victim, state: active}}}
+  okta.app: {awsapp: {bind: {name: AWS IAM Identity Center}}}
+  caller:
+    ips: {network: attackers.sign_in_networks, kind: cli, set: 5}
+    thief: {network: attackers.sign_in_networks, kind: cli}
+  okta.session: {s: {}}
+times:
+  t0: start
+  success: fails.end + 5s..60s
+  reset: success + 1m..5m
+  enroll: reset + 30s..3m
+  sso: enroll + 1m..10m
+  console: sso + 10s..2m
+events:
+- repeat: fails
+  for_each: caller.ips
+  as: ip
+  first: t0
+  spread: 0s..2m
+  events:
+  - repeat: tries
+    count: 8
+    first: each
+    spread: 0s..8m
+    events:
+    - id: bad_login
+      do: okta.user.session.start
+      at: each
+      actor: okta.user.login
+      user: okta.user.login
+      caller: caller.ip
+      expect: {result: failure}
+- id: good_login
+  do: okta.user.session.start
+  at: success
+  actor: okta.user.login
+  user: okta.user.login
+  session: okta.session.s
+  caller: caller.thief
+  detections:
+  - okta_bruteforce_success
+- id: mfa_reset
+  do: okta.user.mfa.factor.reset_all
+  at: reset
+  actor: okta.user.login
+  user: okta.user.login
+  caller: caller.thief
+- id: mfa_new
+  do: okta.user.mfa.factor.activate
+  at: enroll
+  actor: okta.user.login
+  user: okta.user.login
+  caller: caller.thief
+- id: app_sso
+  do: okta.user.authentication.sso
+  at: sso
+  actor: okta.user.login
+  user: okta.user.login
+  app: okta.app.awsapp
+  caller: caller.thief
+- id: aws_login
+  do: aws.signin.ConsoleLogin
+  at: console
+  actor: person.victim
+  caller: caller.thief
+assert:
+- {from: t0, to: fails.end, max: 10m}

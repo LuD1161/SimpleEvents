@@ -1,0 +1,80 @@
+# Round-3 stress case 04: Role chaining across accounts (AWS). Written by a tester from the design text alone, converted to the typed syntax.
+# Relies on Assumed outcome rows: valid statically, and at plan time only with allow_unverified_outcomes.
+language: 1
+scenario: role_chain_expiry_reassume
+summary: A person signs in through single sign-on to staging, assumes a bridge role into prod, chains into a data role, reads five parameters
+  and decrypts. The chained session expires, two calls are rejected without a log record, then the person re-assumes and continues.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person: {eve: {bind: {active: !!bool 'true'}}}
+  aws.iam.role:
+    bridge: {bind: {account: prod, name: ops-bridge}}
+    dadmin: {bind: {account: prod, name: data-admin}}
+  aws.sts.session: {bridge_sess: {}, data_sess: {}, data_sess2: {}}
+  aws.ssm.parameter: {params: {bind: {account: prod}, set: 5}}
+times:
+  t0: start
+  chain: t0 + 1m..5m
+  late1: aws.sts.session.data_sess.expires + 10s..2m
+  late2: late1 + 5s..60s
+  reassume: late2 + 10s..2m
+events:
+- id: hop1
+  do: aws.sts.AssumeRole
+  at: t0
+  actor: person.eve
+  account: staging
+  role: aws.iam.role.bridge
+  session: aws.sts.session.bridge_sess
+  duration: 1h
+- id: hop2
+  do: aws.sts.AssumeRole
+  at: chain
+  actor: aws.sts.session.bridge_sess
+  role: aws.iam.role.dadmin
+  session: aws.sts.session.data_sess
+  duration: 15m
+- repeat: reads
+  for_each: aws.ssm.parameter.params
+  as: p
+  first: chain + 5s..30s
+  gap: 10s..60s
+  events:
+  - id: read_param
+    do: aws.ssm.GetParameter
+    at: each
+    actor: aws.sts.session.data_sess
+    parameter: aws.ssm.parameter.p
+- {id: decrypt, do: aws.kms.Decrypt, at: reads.end + 5s..30s, actor: aws.sts.session.data_sess}
+- id: expired_read
+  do: aws.ssm.GetParameter
+  at: late1
+  actor: aws.sts.session.data_sess
+  expect: {result: expired, logged: !!bool 'false'}
+- id: expired_decrypt
+  do: aws.kms.Decrypt
+  at: late2
+  actor: aws.sts.session.data_sess
+  expect: {result: expired, logged: !!bool 'false'}
+- id: hop3
+  do: aws.sts.AssumeRole
+  at: reassume
+  actor: aws.sts.session.bridge_sess
+  role: aws.iam.role.dadmin
+  session: aws.sts.session.data_sess2
+  duration: 30m
+- repeat: more_reads
+  count: 2
+  first: hop3 + 10s..60s
+  gap: 10s..60s
+  events:
+  - {id: read_again, do: aws.ssm.GetParameter, at: each, actor: aws.sts.session.data_sess2}
+- id: decrypt_again
+  do: aws.kms.Decrypt
+  at: more_reads.end + 5s..30s
+  actor: aws.sts.session.data_sess2
+assert:
+- {from: decrypt, to: aws.sts.session.data_sess.expires, min: 0s}
+- {from: decrypt_again, to: aws.sts.session.bridge_sess.expires, min: 0s}
+- {from: decrypt_again, to: aws.sts.session.data_sess2.expires, min: 0s}

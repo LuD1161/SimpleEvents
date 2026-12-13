@@ -24,7 +24,7 @@ func (c *checker) timeCheck(p *program) {
 		}
 	}
 	// who touches and who changes each entity
-	p.touchers = make([][]int, len(p.ents))
+	p.touchers = make([][]int, 2*len(p.ents))
 	changes := make([][]int, len(p.evs))
 	for _, ev := range p.evs {
 		changes[ev.id] = p.changedBy(ev)
@@ -57,8 +57,14 @@ func (c *checker) timeCheck(p *program) {
 					if !reported[[2]int{a.id, b.id}] {
 						reported[[2]int{a.id, b.id}] = true
 						lo, hi := p.diff(b.at, a.at)
+						what := ""
+						if id >= len(p.ents) {
+							what = "the count of children of " + p.ents[id-len(p.ents)].name
+						} else {
+							what = p.ents[id].name
+						}
 						c.errf(TimeOrder, b.file, b.it.pos, "%s and %s both touch %s and one of them changes it, but neither order is guaranteed (%s minus %s lies in %s..%s); anchor one on the other",
-							b.desc, a.desc, p.ents[id].name, b.it.ID, a.it.ID, fmtDur(lo), fmtDur(hi))
+							b.desc, a.desc, what, b.it.ID, a.it.ID, fmtDur(lo), fmtDur(hi))
 					}
 					continue
 				}
@@ -82,7 +88,7 @@ func (c *checker) timeCheck(p *program) {
 func (p *program) touchedBy(ev *xEvent) []int {
 	var out []int
 	add := func(id int) {
-		if id >= 0 && !p.ents[id].declared && !slices.Contains(out, id) {
+		if id >= 0 && (id >= len(p.ents) || !p.ents[id].declared) && !slices.Contains(out, id) {
 			out = append(out, id)
 		}
 	}

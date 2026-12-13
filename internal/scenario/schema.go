@@ -24,6 +24,7 @@ type Schema struct {
 	Precision      string                 `yaml:"precision"`
 	Identity       *Identity              `yaml:"identity"`
 	PersonFields   map[string]*Field      `yaml:"person_fields"`
+	DeniedResult   string                 `yaml:"denied_result"`
 	EntityTypes    map[string]*EntityType `yaml:"entity_types"`
 	DefaultResults []string               `yaml:"default_results"`
 	Results        map[string]*ResultDef  `yaml:"results"`
@@ -244,6 +245,7 @@ var coreYAML []byte
 type Registry struct {
 	core    *Schema
 	schemas map[string]map[int]*Schema
+	types   map[string]*EntityType
 }
 
 // NewRegistry loads the core schema and each provider's versions from fsys (one folder v<N> per version,
@@ -301,6 +303,18 @@ func NewRegistry(providers map[string]fs.FS) (*Registry, error) {
 	if err := r.validate(core); err != nil {
 		errs = append(errs, err)
 	}
+	var tnames []string
+	for n := range r.allTypes() {
+		tnames = append(tnames, n)
+	}
+	sort.Strings(tnames)
+	for _, a := range tnames {
+		for _, b := range tnames {
+			if strings.HasPrefix(b, a+".") {
+				errs = append(errs, fmt.Errorf("type %s is a dotted prefix of type %s; a reference could not be split", a, b))
+			}
+		}
+	}
 	return r, errors.Join(errs...)
 }
 
@@ -316,13 +330,13 @@ func parseSchema(name string, b []byte) (*Schema, error) {
 	}
 	for n, a := range s.Actions {
 		a.name, a.provider = n, s.Provider
+		// An action id is the provider, a dot, then the event's name in the provider's catalog. The service
+		// family is the segment after the provider when there is one (aws.s3.GetObject: s3).
 		parts := strings.SplitN(n, ".", 3)
-		if len(parts) >= 2 {
-			a.family = parts[1]
+		if len(parts) < 2 || parts[0] != s.Provider {
+			return nil, fmt.Errorf("schema %s: action %q must be %s.<name>", name, n, s.Provider)
 		}
-		if len(parts) < 3 || parts[0] != s.Provider {
-			return nil, fmt.Errorf("schema %s: action %q must be %s.<service>.<name>", name, n, s.Provider)
-		}
+		a.family = parts[1]
 	}
 	return &s, nil
 }
@@ -342,6 +356,30 @@ func (r *Registry) Providers() []string {
 // Schema returns one provider schema, or nil.
 func (r *Registry) Schema(provider string, version int) *Schema {
 	return r.schemas[provider][version]
+}
+
+// allTypes lists every entity type of every loaded schema, core included, for splitting references.
+func (r *Registry) allTypes() map[string]*EntityType {
+	if r.types == nil {
+		r.types = map[string]*EntityType{}
+		for n, t := range r.core.EntityTypes {
+			r.types[n] = t
+		}
+		for _, vs := range r.schemas {
+			for _, s := range vs {
+				for n, t := range s.EntityTypes {
+					r.types[n] = t
+				}
+			}
+		}
+	}
+	return r.types
+}
+
+// anyType finds an entity type in any loaded schema.
+func (r *Registry) anyType(name string) (*EntityType, bool) {
+	t, ok := r.allTypes()[name]
+	return t, ok
 }
 
 // hasProvider reports whether any version of the provider is loaded.

@@ -35,6 +35,9 @@ type program struct {
 	atomOpts map[int][]int
 
 	pendingAsserts []pendingAssert
+	facts          []evFacts
+	variantsSeen   []*variantFacts
+	assumed        []assumedUse
 	variants       int
 	localPasses    int
 }
@@ -220,11 +223,13 @@ func (c *checker) sizeVars(f *File) []*symbol {
 	}
 	for _, sc := range c.allScopes() {
 		for _, s := range sc.syms {
-			switch s.kind {
-			case symEntity:
-				add(sc, s.ent.Set)
-			case symRepeat:
+			if s.kind == symRepeat {
 				add(sc, s.it.Count)
+			}
+		}
+		for _, s := range sc.ents {
+			if s.kind == symEntity {
+				add(sc, s.ent.Set)
 			}
 		}
 	}
@@ -373,21 +378,23 @@ func (p *program) declareFrame(fr *frame, vars []*VarDecl, ents []*EntityDecl) {
 		fr.vars[s] = xv
 	}
 	for _, e := range ents {
-		s := fr.sc.syms[e.Name]
-		if s == nil {
+		s := fr.sc.ents[e.key()]
+		if s == nil || e.Pick != 0 {
 			continue
 		}
 		p.instEntity(fr, s)
 	}
 	// picks need their set's members
-	for _, v := range vars {
-		s := fr.sc.syms[v.Name]
-		if s == nil || v.Pick == 0 && v.From == "" {
+	for _, e := range ents {
+		s := fr.sc.ents[e.key()]
+		if s == nil || e.Pick == 0 {
 			continue
 		}
-		if ref := p.c.erefs[v.node]; ref != nil {
-			fr.vars[s].pick = p.setMembers(fr, ref)
+		xv := &xVar{sym: s, atom: -1, size: -1, group: fr.group}
+		if ref := p.c.erefs[e.node]; ref != nil {
+			xv.pick = p.setMembers(fr, ref)
 		}
+		fr.vars[s] = xv
 	}
 }
 
@@ -409,10 +416,10 @@ func (p *program) instEntity(fr *frame, s *symbol) {
 	for i := 1; i <= n; i++ {
 		x := &xEnt{id: len(p.ents), sym: s, typ: t, bound: e.HasBind, declared: t.Declared, created: !e.HasBind && !t.Declared,
 			group: fr.group, parent: -1, attrs: map[string]string{}, attrAtom: map[string]int{}, mintEv: -1, expires: -1, frame: fr}
-		x.name = s.name
+		x.name = s.full()
 		if e.Set != nil {
 			x.member = i
-			x.name = fmt.Sprintf("%s[%d]", s.name, i)
+			x.name = fmt.Sprintf("%s[%d]", s.full(), i)
 		}
 		if fr.desc != "" {
 			x.name += " (" + fr.desc + ")"
@@ -436,9 +443,9 @@ func (p *program) setMembers(fr *frame, ref *entRef) []int {
 		}
 		return r.formed[ref.sym]
 	}
-	if ref.sym.kind == symVar {
+	if ref.sym.kind == symEntity && ref.sym.ent.Pick > 0 {
 		h := p.find(fr, ref.sym)
-		if h == nil {
+		if h == nil || h.vars[ref.sym] == nil {
 			return nil
 		}
 		return h.vars[ref.sym].pick
@@ -543,6 +550,9 @@ func (p *program) expandRepeat(fr *frame, it *Item) {
 		ifr.each = -1 // filled by buildTimes
 		if it.As != "" {
 			ifr.item = s.body.syms[it.As]
+			if ifr.item == nil {
+				ifr.item = s.body.ents[p.c.typeOfRefText(it.ForEach.Value)+"."+it.As]
+			}
 			if members != nil {
 				ifr.itemEnt = members[i-1]
 				p.ents[members[i-1]].items = append(p.ents[members[i-1]].items, g.id)
@@ -553,7 +563,7 @@ func (p *program) expandRepeat(fr *frame, it *Item) {
 		r.frames = append(r.frames, ifr)
 		p.declareFrame(ifr, it.Vars, it.Entities)
 		for _, e := range it.Entities {
-			if es := s.body.syms[e.Name]; es != nil {
+			if es := s.body.ents[e.key()]; es != nil && e.Pick == 0 {
 				r.formed[es] = append(r.formed[es], ifr.ents[es]...)
 			}
 		}
@@ -574,7 +584,7 @@ func (p *program) expandUse(fr *frame, it *Item) {
 	fr.useFrames = append(fr.useFrames, ufr)
 	// inputs: an entity input stands for the caller's instance
 	for _, in := range u.frag.Inputs {
-		is := u.sc.syms[in.Name]
+		is := u.sc.ents[in.Type+"."+in.Name]
 		a := u.args[in.Name]
 		if is == nil || a == nil {
 			continue
@@ -611,8 +621,10 @@ func (p *program) entOf(fr *frame, ref *entRef) int {
 			return ids[0]
 		}
 		return -1
-	case symVar:
-		return -1
+	case symEntity:
+		if s.ent.Pick > 0 {
+			return -1
+		}
 	}
 	var ids []int
 	if ref.formed != nil {
@@ -701,7 +713,7 @@ func (p *program) resolveEntity(x *xEnt) {
 		}
 		if x.state == "" {
 			x.state = t.Live[0]
-			p.preconds = append(p.preconds, fmt.Sprintf("%s is %s when the incident starts (no state is pinned in its bind)", x.name, x.state))
+			p.preconds = append(p.preconds, fmt.Sprintf("%s is in state %s when the incident starts (its bind pins no state)", x.name, x.state))
 		}
 	}
 	if t.Limit != nil && t.Limit.InitialKey != "" && x.parent >= 0 {
@@ -741,7 +753,7 @@ func (p *program) resolveEvent(ev *xEvent) {
 			c.errf(ResolveUnknown, ev.file, at(n), "%s %q: position %d is above the smallest possible size of the set", what, n.Value, ref.member)
 			return -1
 		}
-		if id == -1 && ref.sym.kind == symVar {
+		if id == -1 && ref.sym.kind == symEntity && ref.sym.ent.Pick == 1 {
 			// an entity drawn from a set: a choice decided per variant
 			return p.choiceAtom(fr, ref.sym, n)
 		}
@@ -1002,7 +1014,7 @@ func (p *program) choiceAtom(fr *frame, s *symbol, n *yaml.Node) int {
 		for i := range dom {
 			dom[i] = strconv.Itoa(i)
 		}
-		xv.atom = p.newAtom(fmt.Sprintf("%s (a draw from %s)", s.name, s.v.From), dom, p.localGroup(h))
+		xv.atom = p.newAtom(fmt.Sprintf("%s (a draw from %s)", s.full(), s.ent.From), dom, p.localGroup(h))
 		if p.atomOpts == nil {
 			p.atomOpts = map[int][]int{}
 		}
@@ -1068,8 +1080,10 @@ func (p *program) cond(fr *frame, cd *Cond) *cexpr {
 		}
 		return &cexpr{op: 'a', atom: p.varAtom(h, xv), val: want}
 	case condAttr:
-		s := fr.sc.lookup(cd.Entity)
-		ref := &entRef{sym: s}
+		ref := c.crefs[cd]
+		if ref == nil {
+			return &cexpr{op: 'k', k: false}
+		}
 		id := p.entOf(fr, ref)
 		if id < 0 {
 			return &cexpr{op: 'k', k: false}
@@ -1088,19 +1102,26 @@ func (p *program) cond(fr *frame, cd *Cond) *cexpr {
 		}
 		return &cexpr{op: 'r', ent: id, attr: cd.Attr, val: cd.Is.Value}
 	case condItem:
-		item, pick := fr.sc.lookup(cd.Item), fr.sc.lookup(cd.In)
+		ref, pref := c.crefs[cd], c.inRefs[cd]
+		if ref == nil || pref == nil {
+			return &cexpr{op: 'k', k: false}
+		}
+		item, pick := ref.sym, pref.sym
 		ih, ph := p.find(fr, item), p.find(fr, pick)
 		if ih == nil || ph == nil {
 			return &cexpr{op: 'k', k: false}
 		}
 		xv := ph.vars[pick]
+		if xv == nil {
+			return &cexpr{op: 'k', k: false}
+		}
 		m := ih.itemEnt
 		if xv.pickA == nil {
 			xv.pickA = map[int]int{}
 		}
 		a, ok := xv.pickA[m]
 		if !ok {
-			name := fmt.Sprintf("%s in %s", p.ents[max(m, 0)].name, pick.name)
+			name := fmt.Sprintf("%s in %s", p.ents[max(m, 0)].name, pick.full())
 			a = p.newAtom(name, []string{"true", "false"}, p.localGroup(ih))
 			xv.pickA[m] = a
 		}

@@ -5,6 +5,9 @@ event_kind: gcp.audit
 precision: 1us
 identity: {type: gcp.iam.service_account, person_key: owner}
 
+# The result a call gets when an attribute rule denies it.
+denied_result: permission_denied
+
 entity_types:
   gcp.iam.service_account:
     doc: A service account. An actor that signs with one of its keys through credential.

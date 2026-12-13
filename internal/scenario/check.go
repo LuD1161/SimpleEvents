@@ -88,7 +88,9 @@ type checker struct {
 	opts Options
 	main *File
 
-	frags         map[string]*File
+	fragSrc       map[string]*fileInfo
+	crefs         map[*Cond]*entRef
+	inRefs        map[*Cond]*entRef
 	files         []fileInfo
 	readFragment  func(name string) (string, []byte, error)
 	top           *scope
@@ -126,7 +128,7 @@ func CheckFile(reg *Registry, path string, opts Options) (*Result, error) {
 
 // Check runs the static checker over one scenario (or fragment) file.
 func Check(reg *Registry, path string, src []byte, opts Options) *Result {
-	c := &checker{reg: reg, ds: &diags{}, opts: opts, frags: map[string]*File{}, formedOutside: map[*symbol]bool{}, prevUsers: map[*symbol]bool{},
+	c := &checker{reg: reg, ds: &diags{}, opts: opts, fragSrc: map[string]*fileInfo{}, crefs: map[*Cond]*entRef{}, inRefs: map[*Cond]*entRef{}, formedOutside: map[*symbol]bool{}, prevUsers: map[*symbol]bool{},
 		trefs: map[*TimeExpr][]*timeTarget{}, erefs: map[*yaml.Node]*entRef{}, actions: map[*Item]*Action{},
 		timeDeps: map[*symbol][]*symbol{}}
 	c.readFragment = opts.ReadFragment
@@ -296,8 +298,8 @@ func (c *checker) resolve(f *File) {
 	}
 	if l := f.Labels; l != nil {
 		for _, p := range l.Person {
-			if s := c.resolveName(c.top, p.Name, p.pos, "person"); s != nil && !c.isPersonSym(s) {
-				c.errf(TypeValue, f.Path, p.pos, "labels.person names %q, a %s that is not a person", p.Name, symKindName[s.kind])
+			if ref := c.resolveEntityText(c.top, p.Name, p.pos); ref != nil && c.refType(ref) != "person" {
+				c.errf(TypeValue, f.Path, p.pos, "labels.person names %q, which is not a person", p.Name)
 			}
 		}
 	}
@@ -363,16 +365,14 @@ func (c *checker) resolveScope(sc *scope, vars []*VarDecl, ents []*EntityDecl, t
 	c.resolveItems(sc, items)
 }
 
-func (c *checker) resolveVar(sc *scope, v *VarDecl) {
-	if v.From != "" {
-		ref := c.resolveEntityText(sc, v.From, v.pos)
-		if ref != nil {
-			c.erefs[v.node] = ref
-		}
-	}
-}
+func (c *checker) resolveVar(sc *scope, v *VarDecl) {}
 
 func (c *checker) resolveEntity(sc *scope, e *EntityDecl) {
+	if e.From != "" {
+		if ref := c.resolveEntityText(sc, e.From, e.PickPos); ref != nil {
+			c.erefs[e.node] = ref
+		}
+	}
 	t := c.v.types[e.Type]
 	for _, b := range e.Bind {
 		if t == nil {
@@ -438,10 +438,12 @@ func (c *checker) resolveDurVar(sc *scope, name string, p pos) *symbol {
 func describeSym(s *symbol) string {
 	switch s.kind {
 	case symVar:
-		if s.v.Pick != 0 {
+		return s.v.Type + " variable"
+	case symEntity:
+		if s.ent.Pick != 0 {
 			return "pick"
 		}
-		return s.v.Type + " variable"
+		return s.ent.Type
 	case symInput:
 		return s.in.Type + " input"
 	}
@@ -503,10 +505,16 @@ func (c *checker) resolveCond(sc *scope, cd *Cond) {
 	case condVar, condIs:
 		c.resolveName(sc, cd.Var, cd.pos, "variable")
 	case condAttr:
-		c.resolveName(sc, cd.Entity, cd.pos, "entity")
+		if ref := c.resolveEntityText(sc, cd.Entity, cd.pos); ref != nil {
+			c.crefs[cd] = ref
+		}
 	case condItem:
-		c.resolveName(sc, cd.Item, cd.pos, "item")
-		c.resolveName(sc, cd.In, cd.pos, "pick")
+		if ref := c.resolveEntityText(sc, cd.Item, cd.pos); ref != nil {
+			c.crefs[cd] = ref
+		}
+		if ref := c.resolveEntityText(sc, cd.In, cd.pos); ref != nil {
+			c.inRefs[cd] = ref
+		}
 	case condNot, condAll, condAny:
 		for _, s := range cd.Sub {
 			c.resolveCond(sc, s)

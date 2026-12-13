@@ -110,49 +110,6 @@ func (c *checker) checkSpan(sc *scope, sp Span, p pos) {
 
 func (c *checker) typecheckVar(sc *scope, v *VarDecl) {
 	bad := func(format string, a ...any) { c.errf(TypeCond, sc.file, v.pos, "variable %q: "+format, append([]any{v.Name}, a...)...) }
-	if v.Pick != 0 {
-		if v.Type != "" || v.Range != "" || v.Chance != nil || v.OneOf != nil {
-			bad("a pick takes only pick and from")
-			return
-		}
-		if v.Pick < 1 {
-			bad("pick needs a whole number of 1 or more")
-			return
-		}
-		ref := c.erefs[v.node]
-		if v.From == "" || ref == nil {
-			if v.From == "" {
-				bad("a pick needs from: the set to pick from")
-			}
-			return
-		}
-		if !ref.isSet {
-			bad("from names %q, which is not a set", v.From)
-			return
-		}
-		if lo, _ := c.setSize(ref); v.Pick > lo && lo > 0 {
-			bad("picks %d members from a set that may have only %d", v.Pick, lo)
-		}
-		return
-	}
-	if v.From != "" {
-		if _, ok := c.v.types[v.Type]; !ok {
-			bad("from needs type: the entity type of the set's members")
-			return
-		}
-		ref := c.erefs[v.node]
-		if ref == nil {
-			return
-		}
-		if !ref.isSet {
-			bad("from names %q, which is not a set", v.From)
-			return
-		}
-		if t := c.refType(ref); t != v.Type {
-			bad("the set %q holds %s, not %s", v.From, t, v.Type)
-		}
-		return
-	}
 	switch v.Type {
 	case "int":
 		if v.Range == "" && v.OneOf == nil {
@@ -203,13 +160,8 @@ func (c *checker) typecheckVar(sc *scope, v *VarDecl) {
 	case "":
 		bad("type: missing; use int, bool, duration or string, or pick: K with from:")
 	default:
-		if _, ok := c.v.types[v.Type]; ok && len(v.OneOf) > 0 {
-			for _, o := range v.OneOf {
-				ref := c.resolveEntityText(sc, o.Value, at(o))
-				if ref != nil && c.refType(ref) != v.Type {
-					c.errf(TypeValue, sc.file, at(o), "variable %q: %q is not a %s", v.Name, o.Value, v.Type)
-				}
-			}
+		if _, ok := c.v.types[v.Type]; ok {
+			bad("an entity is not a variable: declare it under entities: %s:, and a draw from a set as a pick there", v.Type)
 			return
 		}
 		bad("unknown type %q; use int, bool, duration or string", v.Type)
@@ -269,13 +221,14 @@ func (c *checker) setSize(ref *entRef) (int, int) {
 	s := ref.sym
 	switch s.kind {
 	case symEntity:
+		if s.ent.Pick > 0 {
+			return s.ent.Pick, s.ent.Pick
+		}
 		if s.ent.Set == nil {
 			return 1, 1
 		}
 		lo, hi, _, _ := c.sizeOf(s.sc, s.ent.Set)
 		return lo, hi
-	case symVar:
-		return s.v.Pick, s.v.Pick
 	}
 	return 1, 1
 }
@@ -314,6 +267,9 @@ func (c *checker) symType(s *symbol) string {
 	case symEntity:
 		return s.ent.Type
 	case symItem:
+		if s.etype != "" {
+			return s.etype
+		}
 		fe := s.rep.ForEach
 		if fe == nil {
 			return "int"
@@ -325,12 +281,6 @@ func (c *checker) symType(s *symbol) string {
 			return c.refType(ref)
 		}
 	case symVar:
-		if s.v.Pick != 0 {
-			if ref := c.erefs[s.v.node]; ref != nil {
-				return c.refType(ref)
-			}
-			return ""
-		}
 		return s.v.Type
 	case symInput:
 		return s.in.Type
@@ -348,6 +298,10 @@ func (c *checker) typecheckEntity(sc *scope, e *EntityDecl) {
 	t := c.v.types[e.Type]
 	if t == nil {
 		c.unknownType(sc, e.Type, e.TypePos)
+		return
+	}
+	if e.Pick != 0 || e.From != "" {
+		c.typecheckPick(sc, e)
 		return
 	}
 	switch {
@@ -415,6 +369,35 @@ func (c *checker) typecheckEntity(sc *scope, e *EntityDecl) {
 			}
 			c.checkScalar(tctx{sc: sc}, f, n, k)
 		}
+	}
+}
+
+// typecheckPick checks a pick: a keyed draw of K different members of a set of the same type.
+func (c *checker) typecheckPick(sc *scope, e *EntityDecl) {
+	bad := func(format string, a ...any) {
+		c.errf(TypeCond, sc.file, e.pos, "pick %s: "+format, append([]any{e.key()}, a...)...)
+	}
+	switch {
+	case e.Pick < 1:
+		bad("pick needs a whole number of 1 or more")
+		return
+	case e.From == "":
+		bad("a pick needs from: the set to pick from")
+		return
+	case e.HasBind || e.Set != nil || e.NameT != "" || len(e.Keys) > 0:
+		bad("a pick takes only pick and from")
+		return
+	}
+	ref := c.erefs[e.node]
+	if ref == nil {
+		return
+	}
+	if !ref.isSet {
+		bad("from names %s, which is not a set", e.From)
+		return
+	}
+	if lo, _ := c.setSize(ref); e.Pick > lo {
+		bad("picks %d members from a set that may have only %d", e.Pick, lo)
 	}
 }
 
@@ -569,7 +552,7 @@ func (c *checker) typecheckRepeat(sc *scope, it *Item) {
 			if ref == nil {
 				return
 			}
-			if !ref.isSet || (ref.sym.kind == symVar && ref.sym.v.Pick > 0) {
+			if !ref.isSet || (ref.sym.kind == symEntity && ref.sym.ent.Pick > 0) {
 				c.errf(TypeValue, file, at(it.ForEach), "repeat %q: for_each takes a literal list, a bound set or a formed set; %q is not one", it.Name, it.ForEach.Value)
 				return
 			}
@@ -629,7 +612,7 @@ func (c *checker) typecheckCond(sc *scope, cd *Cond, attrs bool) {
 		if s == nil {
 			return
 		}
-		if s.kind != symVar || s.v.Pick != 0 || s.v.From != "" {
+		if s.kind != symVar {
 			c.errf(TypeCond, file, cd.pos, "when {var: %s}: %q is a %s, not a variable", cd.Var, cd.Var, describeSym(s))
 			return
 		}
@@ -641,8 +624,13 @@ func (c *checker) typecheckCond(sc *scope, cd *Cond, attrs bool) {
 			c.errf(TypeCond, file, cd.pos, "when on a repeat or a fragment use reads variables and pick membership only; an attribute can change during it")
 			return
 		}
-		s := sc.lookup(cd.Entity)
-		if s == nil {
+		ref := c.crefs[cd]
+		if ref == nil {
+			return
+		}
+		s := ref.sym
+		if ref.isSet {
+			c.errf(TypeCond, file, cd.pos, "when {entity: %s}: a set has no single attribute value; name a member", cd.Entity)
 			return
 		}
 		t := c.v.types[c.symType(s)]
@@ -659,21 +647,26 @@ func (c *checker) typecheckCond(sc *scope, cd *Cond, attrs bool) {
 			c.errf(TypeCond, file, at(cd.Is), "when attribute %s takes %v, not %q", cd.Attr, a.Values, cd.Is.Value)
 		}
 	case condItem:
-		item, pick := sc.lookup(cd.Item), sc.lookup(cd.In)
-		if item == nil || pick == nil {
+		ref, pref := c.crefs[cd], c.inRefs[cd]
+		if ref == nil || pref == nil {
+			return
+		}
+		pick := pref.sym
+		item := ref.sym
+		if item == nil {
 			return
 		}
 		if item.kind != symItem {
 			c.errf(TypeCond, file, cd.pos, "when {item: %s}: %q is not a repeat item", cd.Item, cd.Item)
 			return
 		}
-		if pick.kind != symVar || pick.v.Pick == 0 {
-			c.errf(TypeCond, file, cd.pos, "when {in: %s}: %q is not a pick", cd.In, cd.In)
+		if pick.kind != symEntity || pick.ent.Pick == 0 {
+			c.errf(TypeCond, file, cd.pos, "when {in: %s}: %s is not a pick", cd.In, cd.In)
 			return
 		}
-		pref, iref := c.erefs[pick.v.node], c.erefs[item.rep.ForEach]
-		if pref != nil && iref != nil && (pref.sym != iref.sym || pref.formed != iref.formed) {
-			c.errf(TypeCond, file, cd.pos, "when {item: %s, in: %s}: the pick is from %q, but the repeat walks %q", cd.Item, cd.In, pick.v.From, item.rep.ForEach.Value)
+		fref, iref := c.erefs[pick.ent.node], c.erefs[item.rep.ForEach]
+		if fref != nil && iref != nil && (fref.sym != iref.sym || fref.formed != iref.formed) {
+			c.errf(TypeCond, file, cd.pos, "when {item: %s, in: %s}: the pick is from %s, but the repeat walks %s", cd.Item, cd.In, pick.ent.From, item.rep.ForEach.Value)
 		}
 	case condIndex:
 		if sc.enclosingRepeat() == nil {
@@ -919,8 +912,8 @@ func (c *checker) typecheckActor(ctx tctx, a *Action, n *yaml.Node) {
 func (c *checker) credentialsOf(actor *symbol) []string {
 	var out []string
 	for _, sc := range c.allScopes() {
-		for _, s := range sc.syms {
-			if s.kind != symEntity {
+		for _, s := range sc.ents {
+			if s.kind != symEntity || s.ent.Pick != 0 {
 				continue
 			}
 			t := c.v.types[s.ent.Type]

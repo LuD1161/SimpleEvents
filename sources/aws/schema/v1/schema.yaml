@@ -12,6 +12,9 @@ person_fields:
   permission_set: {template: permission_set}
   via: {values: [cli, console]}
 
+# The result a call gets when an attribute rule denies it.
+denied_result: access_denied
+
 entity_types:
   aws.iam.root:
     doc: The root user of an account. An actor only.
