@@ -247,7 +247,8 @@ The perf harness for every milestone: 1M events, `--scenarios all`, `/dev/null` 
   - 50 seeds show zero violations with every scenario;
   - the "no event moved after Gen" assert passes;
   - every Outcome row in use cites evidence;
-  - the M1 perf gates still hold.
+  - the M1 perf gates still hold;
+  - the memory gate is on anonymous memory, within 2 MiB of `main`: the highest `RssAnon` in `/proc/<pid>/status` during a 1M-event run of all scenarios, the two builds interleaved. Peak RSS is still reported.
 
 **M3: other providers, then parallel rendering.**
 - Builds: Okta, GitHub, GCP and Workspace codecs, with one offboard time per person across all sources; `Source.Retime` deleted; time-chunk shards.
