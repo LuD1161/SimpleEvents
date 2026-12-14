@@ -59,8 +59,9 @@ the incident can be squeezed before a schema floor breaks) and the shortest wind
 
 Some outcomes rest on rows that no capture has confirmed yet (`Assumed`), such as an expired session on SSM. A file
 that relies on one passes the static checker with an `S-STATE-011` note and fails the plan-time check unless
-unverified outcomes are allowed (`--allow-unverified-outcomes`, which stands in for the configuration key
-`identities.lifecycle.allow_unverified_outcomes` until that key ships).
+unverified outcomes are allowed. The configuration key `identities.lifecycle.allow_unverified_outcomes` decides
+(`scenarios check --config FILE`, else the built-in default, which is false), and `--allow-unverified-outcomes`
+allows them for one check whatever the configuration says.
 
 `--telemetry FILE` writes what the checker recorded, once, at the end: counts, the time per phase, diagnostics by id
 and the SHA-256 of every file it read.

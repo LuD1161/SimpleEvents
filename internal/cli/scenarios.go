@@ -17,13 +17,16 @@ type scenarioOpts struct {
 	list       bool
 	telemetry  string
 	unverified bool
+	config     string
+	allowReal  bool
 	out        string
 }
 
 var scenarioSpecs = []Spec{
 	{"list", "", "", "", "with check: print what a scenario file may name, per provider schema: entity types and bind keys, actions and their fields, and every named value (templates, settings, networks)"},
 	{"telemetry", "", "FILE", "", "with check: write the checker's telemetry (counts, time per phase, diagnostics by id, derived MaxSpan and MinScale, SHA-256 of every file read) as JSON to FILE, once, at the end"},
-	{"allow-unverified-outcomes", "", "", "", "with check: let events rely on Assumed outcome rows. Stands in for identities.lifecycle.allow_unverified_outcomes until that configuration key ships; without it such a file fails the plan-time evidence check"},
+	{"allow-unverified-outcomes", "", "", "", "with check: let events rely on Assumed outcome rows, whatever the configuration says. Without it, the configuration's identities.lifecycle.allow_unverified_outcomes decides (--config, else the built-in default, which is false), and a file that relies on such a row fails the plan-time evidence check"},
+	configSpec, allowRealSpec,
 	{"out", "o", "FILE", "", "with schema: write the JSON Schema to FILE instead of standard output"},
 }
 
@@ -31,6 +34,8 @@ func (so *scenarioOpts) bind(fs *pflag.FlagSet) {
 	fs.BoolVar(&so.list, "list", false, "")
 	fs.StringVar(&so.telemetry, "telemetry", "", "")
 	fs.BoolVar(&so.unverified, "allow-unverified-outcomes", false, "")
+	fs.StringVar(&so.config, "config", "", "")
+	fs.BoolVar(&so.allowReal, "allow-real-values", false, "")
 	fs.StringVar(&so.out, "out", "", "")
 }
 
@@ -86,6 +91,15 @@ func runScenarioCommand(env *Env, pos []string, so scenarioOpts) error {
 func scenarioCheck(env *Env, reg *scenario.Registry, files []string, so scenarioOpts) error {
 	bad := 0
 	var tele []scenario.Telemetry
+	// The configuration governs unverified outcomes; the flag overrides it for this check.
+	unverified := so.unverified
+	if !unverified {
+		w, _, err := loadWorld(so.config, so.allowReal)
+		if err != nil {
+			return err
+		}
+		unverified = w.Identities.LifecycleSettings().AllowUnverifiedOutcomes
+	}
 	for _, f := range files {
 		r, err := scenario.CheckFile(reg, f, scenario.Options{})
 		if err != nil {
@@ -96,7 +110,7 @@ func scenarioCheck(env *Env, reg *scenario.Registry, files []string, so scenario
 		}
 		ok := r.OK()
 		if ok && !r.Fragment {
-			pr := r.Plan(nil, scenario.PlanOptions{AllowUnverifiedOutcomes: so.unverified})
+			pr := r.Plan(nil, scenario.PlanOptions{AllowUnverifiedOutcomes: unverified})
 			for _, d := range pr.Diagnostics {
 				say(env.Stdout, "plan: "+d.String())
 			}

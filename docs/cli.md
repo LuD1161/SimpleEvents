@@ -115,14 +115,16 @@ Sending to a SIEM or collector over HTTP (only when --out is an http(s):// URL):
 Show every attack scenario: its class, source and the detection ids it should trigger; check, plan or describe scenario files.
 
 ```
-simple-events scenarios | scenarios check FILE... [--telemetry FILE] [--allow-unverified-outcomes] | scenarios check --list | scenarios plan FILE | scenarios schema
+simple-events scenarios | scenarios check FILE... [--telemetry FILE] [--config FILE] [--allow-unverified-outcomes] | scenarios check --list | scenarios plan FILE | scenarios schema
 ```
 
 | Flag | Default | Description |
 |---|---|---|
 | `--list` | none | with check: print what a scenario file may name, per provider schema: entity types and bind keys, actions and their fields, and every named value (templates, settings, networks) |
 | `--telemetry FILE` | none | with check: write the checker's telemetry (counts, time per phase, diagnostics by id, derived MaxSpan and MinScale, SHA-256 of every file read) as JSON to FILE, once, at the end |
-| `--allow-unverified-outcomes` | none | with check: let events rely on Assumed outcome rows. Stands in for identities.lifecycle.allow_unverified_outcomes until that configuration key ships; without it such a file fails the plan-time evidence check |
+| `--allow-unverified-outcomes` | none | with check: let events rely on Assumed outcome rows, whatever the configuration says. Without it, the configuration's identities.lifecycle.allow_unverified_outcomes decides (--config, else the built-in default, which is false), and a file that relies on such a row fails the plan-time evidence check |
+| `--config FILE` | none | configuration file describing the fictional company; replaces the built-in default entirely (nothing is merged). Without it the built-in default is used: see `simple-events config default` and docs/config.md |
+| `--allow-real-values` | none | by default a configuration may hold only dummy values, so no real company, person or address can end up in the output: domains reserved for examples (example.com, .example, .test), IP addresses in the RFC 5737 documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), account ids of one repeated digit (111111111111). This flag accepts values that look real |
 | `-o, --out FILE` | none | with schema: write the JSON Schema to FILE instead of standard output |
 
 ## world

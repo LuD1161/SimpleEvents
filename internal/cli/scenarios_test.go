@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/LuD1161/SimpleEvents/internal/config"
 )
 
 const scenarioTestdata = "../scenario/testdata"
@@ -46,6 +48,18 @@ func TestScenariosCheckUnverified(t *testing.T) {
 	}
 	if r := run(t, "scenarios", "check", "--allow-unverified-outcomes", f); r.code != 0 {
 		t.Fatalf("with the switch: %+v", r)
+	}
+	// the configuration key decides when the flag is not given
+	cfg := filepath.Join(t.TempDir(), "allow.yaml")
+	src := strings.Replace(string(config.DefaultYAML()), "allow_unverified_outcomes: false", "allow_unverified_outcomes: true", 1)
+	if err := os.WriteFile(cfg, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := run(t, "scenarios", "check", "--config", cfg, f); r.code != 0 {
+		t.Fatalf("with the configuration key: %+v", r)
+	}
+	if r := run(t, "scenarios", "check", "--config", filepath.Join(t.TempDir(), "missing.yaml"), f); r.code == 0 {
+		t.Fatalf("a missing configuration: %+v", r)
 	}
 }
 
