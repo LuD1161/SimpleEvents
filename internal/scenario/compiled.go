@@ -1,12 +1,25 @@
 package scenario
 
 import (
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
 	yaml "go.yaml.in/yaml/v3"
 )
 
 // Compiled is a checked file in the form a renderer reads: its entities, its time network and its events, after
 // expansion. It holds no seed: the renderer draws every time and choice. Only a file that passed the checker
 // compiles.
+//
+// Compile gives one expansion as the checker saw it: every event, guarded or not, and the first option of every
+// choice. Resolve gives one incident: sizes, variables, picks, inline draws and attribute starts drawn from the
+// renderer's random stream, and only the events whose when holds. Times stay as ranges in both; the renderer
+// draws them.
 type Compiled struct {
 	Name, Summary string
 	Class         string
@@ -19,6 +32,7 @@ type Compiled struct {
 	Entities      []CEntity
 	Times         []CTime
 	Events        []CEvent
+	res           *Result
 }
 
 // CEntity is one entity instance.
@@ -54,6 +68,8 @@ type CEvent struct {
 	Fields     []CField
 	Detections []string
 	Result     string // "" or success; otherwise the declared failure
+	// Conditional is true when a when guards the event (Compile only; Resolve keeps the events that occur).
+	Conditional bool
 }
 
 // CField is one field of an event: an entity (Ent >= 0) or a value.
@@ -61,6 +77,8 @@ type CField struct {
 	Key   string
 	Ent   int
 	Value string
+	// Choice is true when the field is a draw (one_of, a pick of one); Compile shows the first option.
+	Choice bool
 }
 
 // Compile returns the renderable form of a checked file, nil when the file did not pass.
@@ -68,7 +86,184 @@ func (r *Result) Compile() *Compiled {
 	if r == nil || !r.OK() || r.prog == nil {
 		return nil
 	}
-	p := r.prog
+	out := r.build(r.prog, nil)
+	out.res = r
+	return out
+}
+
+// Resolve draws one incident of the file from rnd: a value for every size variable (a count or a set size), every
+// other variable, every pick (exactly K different members of its set), every inline one_of, and every attribute
+// start value a when reads that no bind pins. It then walks the events in time order, as the checker does, keeps
+// those whose when holds, and gives their fields' drawn values. The same rnd state gives the same result.
+//
+// An attribute that the bind leaves open is drawn uniformly over its values here; the planner may later learn
+// the bound subject's real value.
+func (cp *Compiled) Resolve(rnd *rand.Rand) (*Compiled, error) {
+	if cp == nil || cp.res == nil || cp.res.resolver == nil {
+		return nil, errors.New("scenario: Resolve needs a Compiled from Result.Compile")
+	}
+	if rnd == nil {
+		return nil, errors.New("scenario: Resolve needs a random source")
+	}
+	p, err := cp.res.resolver.program(rnd)
+	if err != nil {
+		return nil, err
+	}
+	assign, free := p.drawAtoms(rnd)
+	ps := p.simulate(assign)
+	ps.free = free
+	out := cp.res.build(p, ps)
+	out.res = cp.res
+	return out, nil
+}
+
+// resolver re-expands a checked file at drawn sizes. The checker expands only at the bounds of each size range;
+// an incident may need any size in between.
+type resolver struct {
+	mu    sync.Mutex
+	c     *checker
+	progs map[string]*program
+}
+
+const maxCachedExpansions = 64
+
+func (rs *resolver) program(rnd *rand.Rand) (*program, error) {
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	c := rs.c
+	sizes := map[*symbol]int{}
+	var key []string
+	for _, v := range c.sizeVars() {
+		lo, hi, _ := c.varIntRange(v)
+		n := lo
+		if hi > lo {
+			n += rnd.IntN(hi - lo + 1)
+		}
+		sizes[v] = n
+		key = append(key, fmt.Sprintf("%s:%d:%s=%d", v.file, v.pos.line, v.name, n))
+	}
+	k := strings.Join(key, ",")
+	if p := rs.progs[k]; p != nil {
+		return p, nil
+	}
+	if c.ds.errors() > 0 {
+		return nil, errors.New("scenario: an earlier expansion failed; the file cannot be resolved")
+	}
+	p := c.expand(c.main, sizes)
+	if p != nil {
+		c.timeCheck(p)
+	}
+	if p == nil || c.ds.errors() > 0 {
+		var msgs []string
+		for _, d := range c.ds.list {
+			if d.Severity == Error {
+				msgs = append(msgs, d.String())
+			}
+		}
+		return nil, fmt.Errorf("scenario: expansion at %s failed: %s", k, strings.Join(msgs, "; "))
+	}
+	if len(rs.progs) >= maxCachedExpansions {
+		clear(rs.progs)
+	}
+	rs.progs[k] = p
+	return p, nil
+}
+
+// drawAtoms fixes every decision of one expansion, and draws the inline one_of fields that nothing reads (the
+// checker fixes those at their first option, as they add no variant). Draws happen in a fixed order, so one rnd
+// state gives one assignment.
+func (p *program) drawAtoms(rnd *rand.Rand) ([]int, map[[2]int]int) {
+	assign := make([]int, len(p.atoms))
+	for i, a := range p.atoms {
+		if len(a.domain) == 0 {
+			continue
+		}
+		if a.v != nil && a.v.Type == "bool" {
+			chance := 0.5
+			if a.v.Chance != nil {
+				chance = *a.v.Chance
+			}
+			assign[i] = max(slices.Index(a.domain, strconv.FormatBool(rnd.Float64() < chance)), 0)
+			continue
+		}
+		assign[i] = rnd.IntN(len(a.domain))
+	}
+	// A pick takes exactly K different members, so its membership atoms and its choice atom are drawn together.
+	for _, xv := range p.picks {
+		n := len(xv.pick)
+		if n == 0 {
+			continue
+		}
+		k := 1
+		if xv.sym.ent != nil && xv.sym.ent.Pick > 0 {
+			k = min(xv.sym.ent.Pick, n)
+		}
+		perm := rnd.Perm(n)
+		chosen := map[int]bool{}
+		for _, j := range perm[:k] {
+			chosen[xv.pick[j]] = true
+		}
+		if xv.atom >= 0 {
+			assign[xv.atom] = perm[0]
+		}
+		for m, a := range xv.pickA {
+			assign[a] = max(slices.Index(p.atoms[a].domain, strconv.FormatBool(chosen[m])), 0)
+		}
+	}
+	free := map[[2]int]int{}
+	for _, ev := range p.evs {
+		for i, xf := range ev.fields {
+			if n := max(len(xf.eopts), len(xf.vopts)); xf.atom < 0 && n > 1 {
+				free[[2]int{ev.id, i}] = rnd.IntN(n)
+			}
+		}
+	}
+	return assign, free
+}
+
+// simulate walks the events in time order under one assignment, the way the checker's state pass does, and marks
+// the events whose guards hold. Attributes change as the events that occur set them.
+func (p *program) simulate(assign []int) *pass {
+	ps := &pass{p: p, assign: assign, attrs: make([]map[string]string, len(p.ents))}
+	for _, x := range p.ents {
+		ps.attrs[x.id] = map[string]string{}
+		for a, v := range x.attrs {
+			ps.attrs[x.id][a] = v
+		}
+		for a, id := range x.attrAtom {
+			ps.attrs[x.id][a] = p.atoms[id].domain[assign[id]]
+		}
+	}
+	order := p.order
+	if order == nil {
+		for i := range p.evs {
+			order = append(order, i)
+		}
+	}
+	ps.fires = make([]bool, len(p.evs))
+	for _, id := range order {
+		ev := p.evs[id]
+		ok := true
+		for _, g := range ev.guard {
+			if !ps.eval(g) {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			continue
+		}
+		ps.fires[id] = true
+		if ev.act != nil {
+			ps.applySets(ev)
+		}
+	}
+	return ps
+}
+
+// build renders one expansion. With ps nil it shows every event and the first option of every choice; with a
+// resolved pass it keeps the events that occur and their drawn field values.
+func (r *Result) build(p *program, ps *pass) *Compiled {
 	f := p.c.main
 	out := &Compiled{Name: f.Name, Summary: f.Summary, MaxSpan: r.MaxSpan.Seconds(), MinScale: r.MinScale}
 	if l := f.Labels; l != nil {
@@ -131,7 +326,11 @@ func (r *Result) Compile() *Compiled {
 		out.Times = append(out.Times, t)
 	}
 	for _, ev := range p.evs {
-		e := CEvent{ID: ev.it.ID, Action: ev.it.Do, At: ev.at, Actor: ev.actor, Credential: ev.cred, Caller: ev.caller}
+		if ps != nil && !ps.fires[ev.id] {
+			continue
+		}
+		e := CEvent{ID: ev.it.ID, Action: ev.it.Do, At: ev.at, Actor: ev.actor, Credential: ev.cred, Caller: ev.caller,
+			Conditional: ps == nil && len(ev.guard) > 0}
 		if ev.act != nil {
 			e.Catalog = ev.act.Catalog
 		}
@@ -141,9 +340,16 @@ func (r *Result) Compile() *Compiled {
 		if ev.it.Expect != nil {
 			e.Result = ev.it.Expect.Result
 		}
-		for _, xf := range ev.fields {
-			cf := CField{Key: xf.key, Ent: xf.ent, Value: xf.val}
+		for i, xf := range ev.fields {
+			cf := CField{Key: xf.key, Ent: xf.ent, Value: xf.val, Choice: len(xf.eopts) > 1 || len(xf.vopts) > 1}
+			k, free := ps.freeChoice(ev.id, i)
 			switch {
+			case free && len(xf.eopts) > 0:
+				cf.Ent, cf.Choice = xf.eopts[k], false
+			case free:
+				cf.Value, cf.Choice = xf.vopts[k], false
+			case ps != nil:
+				cf.Ent, cf.Value, cf.Choice = ps.fieldEnt(&xf), ps.fieldVal(&xf), false
 			case cf.Ent < 0 && cf.Value == "" && len(xf.eopts) > 0:
 				cf.Ent = xf.eopts[0]
 			case cf.Ent < 0 && cf.Value == "" && len(xf.vopts) > 0:
@@ -154,4 +360,13 @@ func (r *Result) Compile() *Compiled {
 		out.Events = append(out.Events, e)
 	}
 	return out
+}
+
+// freeChoice gives the drawn option of a field that no rule reads; ok is false outside Resolve or for other fields.
+func (ps *pass) freeChoice(ev, field int) (k int, ok bool) {
+	if ps == nil {
+		return 0, false
+	}
+	k, ok = ps.free[[2]int{ev, field}]
+	return k, ok
 }

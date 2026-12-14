@@ -53,6 +53,8 @@ type Result struct {
 	Preconditions []string
 	Telemetry     Telemetry
 	prog          *program
+	progs         []*program // one per size assignment the checker expanded
+	resolver      *resolver  // re-expands the file at drawn sizes for Compiled.Resolve
 }
 
 // Errors counts the diagnostics that refuse the file.
@@ -275,6 +277,8 @@ func (c *checker) summarize(progs []*program, res *Result) {
 	if len(progs) > 0 {
 		res.prog = progs[len(progs)-1]
 	}
+	res.progs = progs
+	res.resolver = &resolver{c: c, progs: map[string]*program{}}
 }
 
 // ---- the resolve phase ----
