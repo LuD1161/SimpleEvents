@@ -1,6 +1,10 @@
 //go:build !race
 
-// The speed gate measures the checker itself. Under the race detector the CI runner is several times slower, so the gate and its benchmarks run only in the no-race shard; the race detector still covers the checker through its other tests.
+// The speed gate measures the checker itself. Under the race detector the CI
+// runner is several times slower, so this file builds only without -race.
+// CI does not run the gate: it runs in the full test suite locally, like the
+// lifecycle speed gates. The race detector still covers the checker through
+// its other tests.
 
 package scenario
 
