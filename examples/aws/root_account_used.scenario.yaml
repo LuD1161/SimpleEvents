@@ -1,0 +1,22 @@
+# Mirrors the Go scenario root_account_used (sources/aws/scenarios.go, scRoot).
+# Gap: the Go scenario follows the sign-in with CreateAccessKey for the root user itself (no userName). In language 1,
+# aws.iam.CreateAccessKey requires user (an aws.iam.user) and the root user is not one, so this file stops at the
+# sign-in. The root key mint returns when the action accepts a root actor without a user.
+language: 1
+scenario: root_account_used
+summary: The root user signs in to the console of the production or staging account.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1078.004}
+  detections: [root_activity]
+entities:
+  aws.iam.root:
+    root: {bind: {account: {one_of: [prod, staging]}}}
+  aws.sts.session:
+    console: {}
+times:
+  login: start
+events:
+  - {id: sign_in, do: aws.signin.ConsoleLogin, at: login, actor: aws.iam.root.root, session: aws.sts.session.console,
+     detections: [root_activity]}

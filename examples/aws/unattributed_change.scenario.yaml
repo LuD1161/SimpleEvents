@@ -1,0 +1,18 @@
+# Mirrors the Go scenario unattributed_change (sources/aws/scenarios.go, scUnattributed).
+language: 1
+scenario: unattributed_change
+summary: A service user with no owner tag changes an SSM parameter. There is nobody to attribute the change to.
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  aws.iam.user:
+    svc: {bind: {account: prod, owner_tag: absent}}
+  aws.iam.access_key:
+    key: {bind: {user: aws.iam.user.svc, state: active}}
+  aws.ssm.parameter:
+    param: {bind: {account: prod}}
+times:
+  t0: start
+events:
+  - {id: change, do: aws.ssm.PutParameter, at: t0, actor: aws.iam.user.svc, credential: aws.iam.access_key.key,
+     parameter: aws.ssm.parameter.param}

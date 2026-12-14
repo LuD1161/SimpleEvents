@@ -1,0 +1,28 @@
+# Mirrors the Go scenario federation_token (sources/aws/scenarios.go, scFederationToken).
+language: 1
+scenario: federation_token
+summary: An owner-tagged IAM user calls GetFederationToken, then the federated session changes a production Lambda function.
+  The federated name is free text, so the only evidence of who acted is the issuing user's owner tag (attribution low).
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  person:
+    owner: {bind: {active: true}}
+  aws.iam.user:
+    issuer: {bind: {account: prod, owner: person.owner, owner_tag: present}}
+  aws.iam.access_key:
+    key: {bind: {user: aws.iam.user.issuer, state: active}}
+  aws.sts.session:
+    fed: {}
+  aws.lambda.function:
+    fn: {bind: {account: prod}}
+  caller:
+    app: {network: servers, kind: sdk}
+times:
+  mint:  start
+  write: mint + 10s..90s
+events:
+  - {id: federate, do: aws.sts.GetFederationToken, at: mint, actor: aws.iam.user.issuer, credential: aws.iam.access_key.key,
+     caller: caller.app, name: "portal-{hex:6}", duration: 1h, session: aws.sts.session.fed}
+  - {id: change, do: aws.lambda.UpdateFunctionConfiguration, at: write, actor: aws.sts.session.fed, caller: caller.app,
+     function: aws.lambda.function.fn}

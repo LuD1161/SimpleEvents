@@ -1,0 +1,26 @@
+# Mirrors the Go scenario saml_federation (sources/aws/scenarios.go, scSAML).
+language: 1
+scenario: saml_federation
+summary: A person assumes a role through the corporate SAML identity provider (the asserted email becomes the session name),
+  then changes a production Lambda function. Attribution is the person, high.
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  person:
+    eng: {bind: {active: true}}
+  aws.iam.role:
+    federated: {bind: {account: prod}}
+  aws.sts.session:
+    saml: {}
+  aws.lambda.function:
+    fn: {bind: {account: prod}}
+  caller:
+    laptop: {network: people, kind: console}
+times:
+  assume: start
+  write:  assume + 10s..90s
+events:
+  - {id: federate, do: aws.sts.AssumeRoleWithSAML, at: assume, actor: person.eng, caller: caller.laptop,
+     role: aws.iam.role.federated, duration: 1h, session: aws.sts.session.saml}
+  - {id: change, do: aws.lambda.UpdateFunctionConfiguration, at: write, actor: aws.sts.session.saml,
+     function: aws.lambda.function.fn}
