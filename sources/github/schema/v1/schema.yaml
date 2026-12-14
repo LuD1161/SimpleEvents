@@ -95,7 +95,7 @@ entity_types:
 default_results: [success, auth_rejected, expired]
 results:
   success: {logged: true}
-  auth_rejected: {dead: true, doc: Any organization call with a revoked token or by a removed member. Decided by the outcome rows.}
+  auth_rejected: {dead: true, doc: "Any organization write, or any repository call, with a revoked token or by a removed member. Two reads still answer 200 with a dead token: /user and the organization member list. Decided by the outcome rows."}
   expired: {dead: true, doc: Any call with an expired token. Decided by the outcome rows.}
 
 # Outcome rows: what a dead credential gets. Observed rows are from dataset
@@ -134,9 +134,11 @@ named_values:
   workflow_conclusion: {values: [success, failure], source: From code}
   workflow_event: {values: [push, pull_request], source: From code}
   http_method: {values: [GET, POST, PUT, PATCH, DELETE], source: "Capture (api.request)"}
+  http_status: {values: [200, 201, 204, 403, 404], source: "Capture (api.request status codes seen in the stream)"}
+  review_count: {values: [0, 1, 2, 3, 4, 5, 6], source: "GitHub branch protection (0 to 6 approving reviews)"}
 
 actions:
-  # Repositories (6)
+  # Repositories (7)
   github.repo.create:
     {catalog: repo.create, group: A, write: true,
      fields: {visibility: {values: [private, internal, public]}},
@@ -190,7 +192,7 @@ actions:
   # Each update action needs a protected rule. One API call that changes several settings is several events.
   github.protected_branch.update_required_approving_review_count:
     {catalog: protected_branch.update_required_approving_review_count, group: A, write: true,
-     fields: {rule: {type: github.protected_branch.rule, required: true}, count: {type: int, required: true, min: 0}},
+     fields: {rule: {type: github.protected_branch.rule, required: true}, count: {template: review_count, required: true}},
      sets: [{entity: rule, attr: required_approving_review_count, value: $count}]}
   github.protected_branch.update_admin_enforced:
     {catalog: protected_branch.update_admin_enforced, group: A, write: true,
@@ -236,7 +238,7 @@ actions:
   github.team.add_member:
     {catalog: team.add_member, group: A, write: true,
      fields: {team: {type: github.team.team, required: true}, user: {type: github.org.user, required: true}},
-     transitions: [{entity: user, from: [invited, member], to: member}]}
+     transitions: [{entity: user, from: [member], to: member}]}  # adding to a team does not accept an org invitation
   github.team.remove_member:
     {catalog: team.remove_member, group: A, write: true,
      fields: {team: {type: github.team.team, required: true}, user: {type: github.org.user, required: true}}}
@@ -256,7 +258,7 @@ actions:
   # An offboarded person's dead token shows here only, as an api.request with status_code 403 or 404.
   github.api.request:
     {catalog: api.request, group: A,
-     fields: {repo: {type: github.repo.repository}, method: {template: http_method}, status_code: {type: int, min: 100}}}
+     fields: {repo: {type: github.repo.repository}, method: {template: http_method}, status_code: {template: http_status}}}
   github.git.clone:
     {catalog: git.clone, group: A,
      fields: {repo: {type: github.repo.repository, required: true}}}
