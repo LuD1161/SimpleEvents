@@ -1,0 +1,36 @@
+# Mirrors the Go scenario iam_privilege_escalation (sources/aws/scenarios.go, scPrivEsc and escalation).
+language: 1
+scenario: iam_privilege_escalation
+summary: A long-lived, owner-tagged IAM user key creates a user, attaches AdministratorAccess to it and mints its key. The new
+  key is then used from the same address to list roles (attribution low, via the owner tag).
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1136.003, stratus: aws.persistence.iam-create-admin-user}
+  detections: [iam_privilege_escalation]
+  anchors: {iam_privilege_escalation: [aws.iam.CreateAccessKey]}
+entities:
+  person:
+    owner: {bind: {active: true}}
+  aws.iam.user:
+    keyed: {bind: {account: prod, owner: person.owner, owner_tag: present}}
+    temp:  {name: "temp-{hex:6}", account: prod}
+  aws.iam.access_key:
+    key:    {bind: {user: aws.iam.user.keyed, state: active}}
+    minted: {}
+  caller:
+    box: {network: servers, kind: cli}
+times:
+  create: start
+  attach: create + 1s..10s
+  mint:   create + 10s..30s
+  use:    mint + 1m..2m        # Go draws 10s..120s; the schema needs 1m for a new key to propagate
+events:
+  - {id: make_user, do: aws.iam.CreateUser, at: create, actor: aws.iam.user.keyed, credential: aws.iam.access_key.key,
+     caller: caller.box, user: aws.iam.user.temp}
+  - {id: grant_admin, do: aws.iam.AttachUserPolicy, at: attach, actor: aws.iam.user.keyed, credential: aws.iam.access_key.key,
+     caller: caller.box, user: aws.iam.user.temp, policy_arn: AdministratorAccess, detections: [iam_privilege_escalation]}
+  - {id: mint_key, do: aws.iam.CreateAccessKey, at: mint, actor: aws.iam.user.keyed, credential: aws.iam.access_key.key,
+     caller: caller.box, user: aws.iam.user.temp, key: aws.iam.access_key.minted}
+  - {id: try_key, do: aws.iam.ListRoles, at: use, actor: aws.iam.user.temp, credential: aws.iam.access_key.minted,
+     caller: caller.box}

@@ -1,0 +1,30 @@
+# Mirrors the Go scenario platform_remediation (sources/aws/scenarios.go, scPlatform).
+# The Go scenario emits only the write, made by a session of the remediation role named remediation-bot. A file must mint
+# every session it uses, so the tool's service user assumes the role first (one extra AssumeRole record).
+language: 1
+scenario: platform_remediation
+summary: The remediation tool's own role blocks public access on a bucket. The write must be tagged actor_is_platform and
+  never alerted on.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  aws.iam.user:
+    tool: {bind: {account: prod, owner_tag: absent}}
+  aws.iam.access_key:
+    tool_key: {bind: {user: aws.iam.user.tool, state: active}}
+  aws.iam.role:
+    remediation: {bind: {account: prod}}
+  aws.sts.session:
+    bot: {}
+  aws.s3.bucket:
+    bucket: {bind: {account: prod, managed: false}}
+  caller:
+    tool: {network: platform, kind: service}
+times:
+  t0:     start
+  fix:    t0 + 1s..10s
+events:
+  - {id: assume, do: aws.sts.AssumeRole, at: t0, actor: aws.iam.user.tool, credential: aws.iam.access_key.tool_key,
+     caller: caller.tool, role: aws.iam.role.remediation, session_name: remediation-bot, duration: 1h, session: aws.sts.session.bot}
+  - {id: block, do: aws.s3.PutBucketPublicAccessBlock, at: fix, actor: aws.sts.session.bot, caller: caller.tool,
+     bucket: aws.s3.bucket.bucket}

@@ -1,0 +1,30 @@
+# Mirrors the Go scenario role_chaining (sources/aws/scenarios.go, scRoleChaining).
+language: 1
+scenario: role_chaining
+summary: A person signed in through single sign-on assumes role A, then role B from role A's session, then changes a production
+  Lambda function twice. Only role B is in sessionIssuer, so attribution walks the chain back to the person (medium).
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  person:
+    eng: {bind: {active: true}}
+  aws.iam.role:
+    entry:  {bind: {account: prod}}
+    deploy: {bind: {account: prod}}
+  aws.sts.session:
+    a: {}
+    b: {}
+  aws.lambda.function:
+    fn: {bind: {account: prod}}
+times:
+  hop1:   start
+  hop2:   hop1 + 2s..20s
+  write1: hop2 + 5s..60s
+  write2: write1 + 5s..60s
+events:
+  - {id: assume_entry, do: aws.sts.AssumeRole, at: hop1, actor: person.eng, role: aws.iam.role.entry, duration: 1h,
+     session: aws.sts.session.a}
+  - {id: assume_deploy, do: aws.sts.AssumeRole, at: hop2, actor: aws.sts.session.a, role: aws.iam.role.deploy,
+     session_name: chained-deploy, duration: 1h, session: aws.sts.session.b}
+  - {id: change1, do: aws.lambda.UpdateFunctionConfiguration, at: write1, actor: aws.sts.session.b, function: aws.lambda.function.fn}
+  - {id: change2, do: aws.lambda.UpdateFunctionConfiguration, at: write2, actor: aws.sts.session.b, function: aws.lambda.function.fn}

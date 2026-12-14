@@ -1,0 +1,41 @@
+# Mirrors the Go story story_okta_admin_then_aws_admin (sources/stories/stories.go, adminEscalationStory; halves in
+# sources/okta/story.go and sources/aws/scenarios.go, escalation).
+language: 1
+scenario: story_okta_admin_then_aws_admin
+summary: A person is granted Super Administrator in Okta, then uses a long-lived IAM user key to create an admin user in AWS.
+  The identity-provider privilege became cloud persistence.
+schema: {aws: 1, okta: 1}
+labels:
+  class: attack
+  technique: {attack: T1136.003, stratus: aws.persistence.iam-create-admin-user}
+  detections: [okta_admin_role_granted, iam_privilege_escalation]
+  anchors: {iam_privilege_escalation: [aws.iam.CreateAccessKey]}
+  person: person.subject
+entities:
+  person:
+    subject: {bind: {active: true}}
+    granter: {bind: {team: security, active: true}}
+  okta.user:
+    login: {bind: {person: person.subject, state: active}}
+  aws.iam.user:
+    keyed: {bind: {account: prod, owner: person.subject}}
+    temp:  {name: "temp-{hex:6}", account: prod}
+  aws.iam.access_key:
+    key:    {bind: {user: aws.iam.user.keyed, state: active}}
+    minted: {}
+times:
+  grant:  start
+  create: grant + 1m..15m
+  attach: create + 1s..10s
+  mint:   create + 10s..30s
+  use:    mint + 1m..2m        # Go draws 10s..120s; the schema needs 1m for a new key to propagate
+events:
+  - {id: grant_admin_okta, do: okta.user.account.privilege.grant, at: grant, actor: person.granter, user: okta.user.login,
+     role: SUPER_ADMIN, detections: [okta_admin_role_granted]}
+  - {id: make_user, do: aws.iam.CreateUser, at: create, actor: aws.iam.user.keyed, credential: aws.iam.access_key.key,
+     user: aws.iam.user.temp}
+  - {id: grant_admin_aws, do: aws.iam.AttachUserPolicy, at: attach, actor: aws.iam.user.keyed, credential: aws.iam.access_key.key,
+     user: aws.iam.user.temp, policy_arn: AdministratorAccess, detections: [iam_privilege_escalation]}
+  - {id: mint_key, do: aws.iam.CreateAccessKey, at: mint, actor: aws.iam.user.keyed, credential: aws.iam.access_key.key,
+     user: aws.iam.user.temp, key: aws.iam.access_key.minted}
+  - {id: try_key, do: aws.iam.ListRoles, at: use, actor: aws.iam.user.temp, credential: aws.iam.access_key.minted}

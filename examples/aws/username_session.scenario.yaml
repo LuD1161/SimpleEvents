@@ -1,0 +1,33 @@
+# Mirrors the Go scenario username_session (sources/aws/scenarios.go, scUsernameSession).
+# The Go scenario emits only the two writes; the AssumeRole that named the session is not in the log. A file must mint
+# every session it uses, so this file includes that AssumeRole, made by the platform's service user.
+language: 1
+scenario: username_session
+summary: An assumed-role session of the support role is named by a username, not an email, and changes a production Lambda
+  function twice. A name that matches a person's handle is a coincidence, not evidence, and no mapping exists, so attribution is none.
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  aws.iam.user:
+    tool: {bind: {account: prod, owner_tag: absent}}
+  aws.iam.access_key:
+    tool_key: {bind: {user: aws.iam.user.tool, state: active}}
+  aws.iam.role:
+    support: {bind: {account: prod}}
+  aws.sts.session:
+    s: {}
+  aws.lambda.function:
+    fn: {bind: {account: prod}}
+  caller:
+    host: {network: platform, kind: sdk}
+times:
+  t0:     start
+  write1: t0 + 10s..90s
+  write2: write1 + 30s..60s
+events:
+  - {id: assume, do: aws.sts.AssumeRole, at: t0, actor: aws.iam.user.tool, credential: aws.iam.access_key.tool_key,
+     caller: caller.host, role: aws.iam.role.support, session_name: "user{hex:4}", duration: 1h, session: aws.sts.session.s}
+  - {id: change1, do: aws.lambda.UpdateFunctionConfiguration, at: write1, actor: aws.sts.session.s, caller: caller.host,
+     function: aws.lambda.function.fn}
+  - {id: change2, do: aws.lambda.UpdateFunctionConfiguration, at: write2, actor: aws.sts.session.s, caller: caller.host,
+     function: aws.lambda.function.fn}
