@@ -1,0 +1,20 @@
+# Port of the Go scenario change.same_second_policy (sources/aws/change.go).
+# CloudTrail records eventTime to the second, so the two policy writes tie and either order is accepted.
+language: 1
+scenario: change_same_second_policy
+summary: Two people write the policy of one new bucket in the same CloudTrail second. The log cannot order them.
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  person:
+    first:  {bind: {active: true}}
+    second: {bind: {active: true}}
+  aws.s3.bucket:
+    bkt: {name: 'example-change-{hex:8}', account: prod}
+times:
+  t0:   start
+  tie:  t0 + 30s..10m
+events:
+  - {id: create, do: aws.s3.CreateBucket, at: t0, actor: person.first, bucket: aws.s3.bucket.bkt}
+  - {id: policy_a, do: aws.s3.PutBucketPolicy, at: tie, actor: person.first, bucket: aws.s3.bucket.bkt, policy: role_access}
+  - {id: policy_b, do: aws.s3.PutBucketPolicy, at: tie, actor: person.second, bucket: aws.s3.bucket.bkt, policy: role_access}

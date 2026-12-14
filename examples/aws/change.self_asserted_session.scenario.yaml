@@ -1,0 +1,27 @@
+# Port of the Go scenario change.self_asserted_session (sources/aws/change.go).
+# The session name is self-asserted: the actor must never be linked to the employee it names.
+language: 1
+scenario: change_self_asserted_session
+summary: An IAM user key assumes a role with --role-session-name set to another employee's email, then changes a bucket.
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  person:
+    owner: {bind: {active: true}}
+  aws.iam.user:
+    svc: {bind: {account: prod, owner: person.owner}}
+  aws.iam.access_key:
+    key: {bind: {user: aws.iam.user.svc, state: active}}
+  aws.iam.role:
+    support: {bind: {account: prod}}
+  aws.sts.session:
+    sess: {}
+  aws.s3.bucket:
+    bkt: {bind: {account: prod}}
+times:
+  t0:  start
+  t_tag: t0 + 30s..10m
+events:
+  - {id: assume, do: aws.sts.AssumeRole, at: t0, actor: aws.iam.user.svc, credential: aws.iam.access_key.key,
+     role: aws.iam.role.support, session: aws.sts.session.sess, session_name: someone.else@example.com, duration: 1h}
+  - {id: tag, do: aws.s3.PutBucketTagging, at: t_tag, actor: aws.sts.session.sess, bucket: aws.s3.bucket.bkt, tags: cost-center}

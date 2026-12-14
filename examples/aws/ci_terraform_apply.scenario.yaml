@@ -1,0 +1,33 @@
+# Port of the Go scenario ci_terraform_apply (sources/aws/scenarios.go).
+# Language gap: the checker has no actor for a GitHub Actions OIDC token (a caller cannot act, and a github identity
+# cannot make an AWS call), so the person whose merge started the run stands in as the actor, called from the CI network.
+language: 1
+scenario: ci_terraform_apply
+summary: GitHub Actions assumes the CI role via OIDC and applies Terraform changes to managed resources (planned in code, attribution high).
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  person:
+    merger: {bind: {active: true}}
+  caller:
+    runner: {network: ci}
+  aws.iam.role:
+    ci:  {bind: {account: prod, managed: true}}
+    app: {bind: {account: prod, managed: true}}
+  aws.sts.session:
+    sess: {}
+  aws.lambda.function:
+    fn_a: {bind: {account: prod, managed: true}}
+    fn_b: {bind: {account: prod, managed: true}}
+times:
+  t0:  start
+  c1:  t0 + 2s..20s
+  c2:  c1 + 2s..20s
+  c3:  c2 + 2s..20s
+events:
+  - {id: oidc, do: aws.sts.AssumeRoleWithWebIdentity, at: t0, actor: person.merger, caller: caller.runner, role: aws.iam.role.ci,
+     session: aws.sts.session.sess, repo: example-org/infra, duration: 1h}
+  - {id: apply_code, do: aws.lambda.UpdateFunctionCode, at: c1, actor: aws.sts.session.sess, function: aws.lambda.function.fn_a}
+  - {id: apply_role, do: aws.iam.AttachRolePolicy, at: c2, actor: aws.sts.session.sess, role: aws.iam.role.app,
+     policy_arn: AmazonS3ReadOnlyAccess}
+  - {id: apply_config, do: aws.lambda.UpdateFunctionConfiguration, at: c3, actor: aws.sts.session.sess, function: aws.lambda.function.fn_b}

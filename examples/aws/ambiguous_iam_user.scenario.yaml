@@ -1,0 +1,21 @@
+# Port of the Go scenario ambiguous_iam_user (sources/aws/scenarios.go).
+# The Go world gives two untagged IAM users display-name tags that fit the same person. A scenario file cannot
+# set display-name tags yet, so this file keeps the shape of the story: an IAM user with no owner tag changes a
+# production Lambda function with its own long-lived key, and nothing in the record names a person.
+language: 1
+scenario: ambiguous_iam_user
+summary: An untagged IAM user, one of two whose display names fit the same person, changes a Lambda function. Attribution is none, never guessed.
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  aws.iam.user:
+    twin: {bind: {account: prod}}
+  aws.iam.access_key:
+    key: {bind: {user: aws.iam.user.twin, state: active}}
+  aws.lambda.function:
+    fn: {bind: {account: prod}}
+times:
+  t0: start
+events:
+  - {id: change, do: aws.lambda.UpdateFunctionConfiguration, at: t0, actor: aws.iam.user.twin,
+     credential: aws.iam.access_key.key, function: aws.lambda.function.fn}
