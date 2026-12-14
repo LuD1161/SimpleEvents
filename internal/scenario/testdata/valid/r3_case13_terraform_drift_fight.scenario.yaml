@@ -1,0 +1,59 @@
+# Round-3 stress case 13: Terraform drift fight (benign, AWS). Written by a tester from the design text alone, converted to the typed syntax.
+language: 1
+scenario: terraform_drift_fight
+summary: CI applies Terraform every hour for 24 hours. A person opens a security group by hand, and the next CI run closes it again.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  aws.iam.user: {ci: {bind: {account: prod}}}
+  aws.iam.access_key: {ckey: {bind: {user: aws.iam.user.ci, state: active}}}
+  aws.iam.role: {deploy: {bind: {account: prod, managed: !!bool 'true'}}}
+  caller: {runner: {network: ci, kind: terraform}}
+  person: {eng: {bind: {active: !!bool 'true'}}}
+  aws.ec2.security_group: {sg: {bind: {account: prod, managed: !!bool 'true'}}}
+times: {drift_at: runs.first + 10h + 5m..40m, revert_at: runs.first + 11h + 1m..3m}
+events:
+- repeat: runs
+  count: 24
+  first: start
+  gap: 1h
+  vars: {calls: {type: int, range: 3..6}}
+  entities: {aws.sts.session: {sess: {}}}
+  events:
+  - id: assume
+    do: aws.sts.AssumeRole
+    at: each
+    actor: aws.iam.user.ci
+    credential: aws.iam.access_key.ckey
+    caller: caller.runner
+    role: aws.iam.role.deploy
+    session: aws.sts.session.sess
+    duration: 1h
+  - repeat: plan_calls
+    count: calls
+    first: each + 1s..5s
+    gap: 2s..20s
+    events:
+    - id: read
+      do: aws.ec2.DescribeInstances
+      at: each
+      actor: aws.sts.session.sess
+      caller: caller.runner
+- id: drift
+  do: aws.ec2.AuthorizeSecurityGroupIngress
+  at: drift_at
+  actor: person.eng
+  group: aws.ec2.security_group.sg
+  port: 22
+  cidr: 0.0.0.0/0
+- id: revert
+  do: aws.ec2.RevokeSecurityGroupIngress
+  at: revert_at
+  actor: aws.iam.user.ci
+  credential: aws.iam.access_key.ckey
+  caller: caller.runner
+  group: aws.ec2.security_group.sg
+  port: 22
+  cidr: 0.0.0.0/0
+assert:
+- {from: drift, to: revert, max: 1h}

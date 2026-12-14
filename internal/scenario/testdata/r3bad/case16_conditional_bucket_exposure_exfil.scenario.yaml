@@ -1,0 +1,65 @@
+# want: S-PARSE-001
+# Round-3 stress case 16: Conditional attacker behaviour (AWS). Written by a tester from the design text alone, converted to the typed syntax.
+# As written it is invalid: n is reserved (YAML 1.1 reads it as a boolean).
+language: 1
+scenario: conditional_bucket_exposure_exfil
+summary: An attacker with a stolen key reads a bucket's policy. If the bucket blocks public access, the attacker removes the block first. The
+  attacker then makes the bucket public and reads 3 to 10 existing objects.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1530}
+  detections:
+  - public_bucket_policy
+  anchors: {public_bucket_policy: [aws.s3.PutBucketPolicy]}
+vars: {n: {type: int, range: 3..10}}
+entities:
+  aws.iam.user: {svc: {bind: {account: prod}}}
+  aws.iam.access_key: {key: {bind: {user: aws.iam.user.svc, state: active}}}
+  caller: {thief: {network: attackers.sign_in_networks}}
+  aws.s3.bucket: {target: {bind: {account: prod, managed: !!bool 'true'}}}
+  aws.s3.object: {objs: {bind: {bucket: aws.s3.bucket.target}, set: n}}
+times: {t0: start, look: t0 + 1m..10m, pol: look + 30s..3m, exfil: pol + 10s..2m}
+events:
+- id: read_policy
+  do: aws.s3.GetBucketPolicy
+  at: look
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.key
+  caller: caller.thief
+  bucket: aws.s3.bucket.target
+- id: unblock
+  when: {entity: aws.s3.bucket.target, attr: public_access_block, is: !!bool 'true'}
+  do: aws.s3.DeleteBucketPublicAccessBlock
+  at: look + 10s..25s
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.key
+  caller: caller.thief
+  bucket: aws.s3.bucket.target
+- id: expose
+  do: aws.s3.PutBucketPolicy
+  at: pol
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.key
+  caller: caller.thief
+  bucket: aws.s3.bucket.target
+  policy: public_read
+  detections:
+  - public_bucket_policy
+- repeat: pull
+  for_each: aws.s3.object.objs
+  as: o
+  first: exfil
+  gap: 2s..30s
+  events:
+  - id: get
+    do: aws.s3.GetObject
+    at: each
+    actor: aws.iam.user.svc
+    credential: aws.iam.access_key.key
+    caller: caller.thief
+    bucket: aws.s3.bucket.target
+    object: aws.s3.object.o
+    visible: !!bool 'false'
+assert:
+- {from: read_policy, to: expose, max: 10m}

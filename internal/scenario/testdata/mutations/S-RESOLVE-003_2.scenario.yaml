@@ -1,0 +1,15 @@
+# want: S-RESOLVE-003
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  aws.iam.role:
+    ops: {bind: {account: prod, managed: true}}
+times:
+  t0: start
+events:
+  - {use: assume_role, as: hop, with: {who: person.eng, role: aws.iam.role.ops, at: t0}}  # <-

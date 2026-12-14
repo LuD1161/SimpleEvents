@@ -1,0 +1,19 @@
+# want: S-STATE-011
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  aws.iam.role:
+    ops: {bind: {account: prod, managed: true}}
+  aws.sts.session:
+    sess: {}
+times:
+  t0: start
+events:
+  - {id: assume, do: aws.sts.AssumeRole, at: t0, actor: person.eng, role: aws.iam.role.ops, session: aws.sts.session.sess, duration: 1h}
+  - {id: late, do: aws.ssm.GetParameter, at: t0 + 70m, actor: aws.sts.session.sess,  # <-
+     expect: {result: expired}}

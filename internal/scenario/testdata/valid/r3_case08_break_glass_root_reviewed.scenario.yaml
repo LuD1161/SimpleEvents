@@ -1,0 +1,39 @@
+# Round-3 stress case 08: Break-glass done right (benign, AWS). Written by a tester from the design text alone, converted to the typed syntax.
+language: 1
+scenario: break_glass_root_reviewed
+summary: On-call uses the root user during an incident. Console login with MFA, a few reads, one security-group change. A second admin then reviews
+  it with an extra read.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  aws.iam.root: {root: {bind: {account: prod}}}
+  aws.sts.session: {sess: {}}
+  aws.ec2.security_group: {sg: {bind: {account: prod}}}
+  person: {second: {bind: {team: security, active: !!bool 'true'}}}
+times:
+  t0: start
+  read1: t0 + 1m..5m
+  read2: read1 + 30s..5m
+  change: read2 + 2m..10m
+  review: change + 5m..20m
+events:
+- id: login
+  do: aws.signin.ConsoleLogin
+  at: t0
+  actor: aws.iam.root.root
+  mfa: !!bool 'true'
+  session: aws.sts.session.sess
+  duration: 1h
+- {id: look1, do: aws.ec2.DescribeInstances, at: read1, actor: aws.sts.session.sess}
+- {id: look2, do: aws.ec2.DescribeSecurityGroups, at: read2, actor: aws.sts.session.sess}
+- id: sgchg
+  do: aws.ec2.AuthorizeSecurityGroupIngress
+  at: change
+  actor: aws.sts.session.sess
+  group: aws.ec2.security_group.sg
+  port: 22
+  cidr: 10.0.0.0/8
+- {id: audit, do: aws.ec2.DescribeSecurityGroups, at: review, actor: person.second}
+assert:
+- {from: login, to: audit, max: 1h}
+- {from: sgchg, to: aws.sts.session.sess.expires, min: 0s}

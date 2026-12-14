@@ -1,0 +1,16 @@
+# Design 3.6: a fragment with typed inputs; its entities and times are exported separately.
+fragment: assume_role
+inputs:
+  who:  person                                  # an entity input: its type, used inside as person.who
+  role: aws.iam.role                            # used inside as aws.iam.role.role
+  at:   time
+  life: {type: duration, range: 15m..12h}
+entities:
+  aws.sts.session:
+    s: {}
+events:
+  - {id: assume, do: aws.sts.AssumeRole, at: at, actor: person.who, role: aws.iam.role.role,
+     session: aws.sts.session.s, duration: life}
+outputs:
+  entities: [aws.sts.session.s]
+  times: {done: assume}

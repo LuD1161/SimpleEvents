@@ -1,0 +1,446 @@
+# AWS schema 1 of the scenario language. Data only: the checker core reads it and holds no AWS knowledge.
+# Group A actions are rendered by today's record builders and name their catalog row (docs/events.md).
+# Group B actions are new; each needs a record shape and a cited catalog row before it can render.
+provider: aws
+version: 1
+event_kind: aws.cloudtrail
+precision: 1s
+# A person acts in AWS through a single sign-on session, not as their IAM user, so person_acts_as is false.
+identity: {type: aws.iam.user, person_key: owner, person_acts_as: false}
+# Fields a person actor may add in this provider: a person acts through one single sign-on session per
+# incident, account and permission set.
+person_fields:
+  permission_set: {template: permission_set}
+  via: {values: [cli, console]}
+
+# The result a call gets when an attribute rule denies it.
+denied_result: access_denied
+
+entity_types:
+  aws.iam.root:
+    doc: The root user of an account. An actor only.
+    states: [exists]
+    live: [exists]
+    actor: true
+    bind_keys: {account: account}
+  aws.iam.user:
+    doc: An IAM user. At most two access keys. May be deleted when bound.
+    states: [absent, active, deleted]
+    live: [active]
+    terminal: [deleted]
+    actor: true
+    named: true
+    deletable_when_bound: true
+    bind_keys:
+      account: account
+      name: string
+      owner: person
+      owner_tag: [present, absent]
+      owner_left: bool
+      cleanup_missed: bool
+  aws.iam.access_key:
+    doc: An access key of an IAM user. Its id comes from AWS, so it takes no name.
+    parent: aws.iam.user
+    parent_key: user
+    states: [absent, active, disabled, deleted]
+    live: [active]
+    terminal: [deleted]
+    credential: true
+    deletable_when_bound: true
+    limit: {in: [active, disabled], max: 2, result: limit_exceeded}
+    bind_keys: {user: aws.iam.user, state: [active, disabled]}
+    state_binds: {state: {"*": "*"}}
+  aws.iam.role:
+    doc: An IAM role. A session's parent.
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys:
+      account: account
+      name: string
+      managed: bool
+      break_glass: bool
+      sso_of: person
+      permission_set: {template: permission_set}
+  aws.iam.policy:
+    doc: A customer managed policy. Holds up to five versions; versions is how many it holds at the start.
+    states: [absent, exists]
+    live: [exists]
+    named: true
+    bind_keys: {account: account, name: string, versions: int_range}
+  aws.iam.policy_version:
+    doc: One version of a managed policy. At most five per policy.
+    parent: aws.iam.policy
+    parent_key: policy
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    deletable_when_bound: true
+    limit: {in: [exists], max: 5, result: limit_exceeded, initial_key: versions, initial_default: 1}
+    bind_keys: {policy: aws.iam.policy}
+  aws.sts.session:
+    doc: A session minted by an event in the file. Never bound.
+    states: [absent, active, expired]
+    live: [active]
+    actor: true
+    never_bound: true
+    lifetime: {field: duration, default: 3600s, min: 900s, chain_max: 3600s, dead_state: expired}
+  aws.cloudtrail.trail:
+    doc: A CloudTrail trail. Decides whether the events of its account are delivered.
+    states: [absent, logging, stopped, deleted]
+    live: [logging, stopped]
+    terminal: [deleted]
+    bound_state: logging
+    named: true
+    deletable_when_bound: true
+    bind_keys: {account: account, name: string}
+  aws.s3.bucket:
+    doc: An S3 bucket. Not deletable when bound. A bucket created in a file starts blocked.
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys:
+      account: account
+      name: string
+      managed: bool
+      public_access_block: bool
+      versioning: [Enabled, Suspended, Off]
+    attributes:
+      public_access_block: {values: ["true", "false"], when_created: "true"}
+      versioning: {values: [Enabled, Suspended, Off], when_created: "Off"}
+  aws.s3.object:
+    doc: An S3 object. A bound object's name is derived from the seed, the bucket and an index. Every object action is unlogged.
+    parent: aws.s3.bucket
+    parent_key: bucket
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    deletable_when_bound: true
+    bind_keys: {bucket: aws.s3.bucket, name: string, prefix: string}
+  aws.ec2.security_group:
+    states: [exists]
+    live: [exists]
+    bind_keys: {account: account, region: string, name: string, managed: bool}
+  aws.ec2.instance:
+    doc: An EC2 instance. Its id comes from AWS, so a created one takes no name.
+    states: [absent, exists]
+    live: [exists]
+    bind_keys: {account: account, region: string, name: string, managed: bool}
+  aws.ssm.parameter:
+    states: [exists]
+    live: [exists]
+    bind_keys: {account: account, region: string, name: string, managed: bool}
+  aws.kms.key:
+    doc: Needs a world kind before it can be bound.
+    states: [exists]
+    live: [exists]
+    bind_keys: {account: account, region: string, name: string, managed: bool}
+  aws.secretsmanager.secret:
+    doc: Needs a world kind before it can be bound.
+    states: [exists]
+    live: [exists]
+    bind_keys: {account: account, region: string, name: string, managed: bool}
+  aws.lambda.function:
+    states: [absent, exists]
+    live: [exists]
+    named: true
+    bind_keys: {account: account, region: string, name: string, managed: bool}
+
+# Results every action offers, and what each one means.
+default_results: [success, access_denied, auth_rejected, expired]
+results:
+  success: {logged: true}
+  access_denied: {logged: true, error: AccessDenied, evidence: rendered, doc: "Rendered today (sources/aws/change.go:196-202)."}
+  auth_rejected: {dead: true, doc: Any call signed by a dead credential. Decided by the outcome rows.}
+  expired: {dead: true, doc: Any call signed by an expired session. Decided by the outcome rows.}
+  failure: {logged: true, evidence: rendered, doc: ConsoleLogin only.}
+  limit_exceeded: {logged: true, error: LimitExceeded, evidence: assumed, doc: Not captured.}
+
+# Outcome rows: what a dead credential gets, per service family. Observed rows are from
+# dataset AWS/simpleevents-deadcreds-2026-12-12; every other row is Assumed until a capture runs.
+outcomes:
+  - {credential: aws.iam.access_key, state: [disabled, deleted, absent, orphaned], family: [sts, iam], result: auth_rejected, error: InvalidClientTokenId, logged: false, evidence: observed, source: "dataset: AWS/simpleevents-deadcreds-2026-12-12"}
+  - {credential: aws.iam.access_key, state: [disabled, deleted, absent, orphaned], family: [s3], result: auth_rejected, error: InvalidAccessKeyId, logged: false, evidence: observed, source: "dataset: AWS/simpleevents-deadcreds-2026-12-12"}
+  - {credential: aws.iam.access_key, state: [disabled, deleted, absent, orphaned], family: [ec2], result: auth_rejected, error: AuthFailure, logged: false, evidence: observed, source: "dataset: AWS/simpleevents-deadcreds-2026-12-12"}
+  - {credential: aws.iam.access_key, state: [disabled, deleted, absent, orphaned], family: ["*"], result: auth_rejected, error: InvalidClientTokenId, logged: false, evidence: assumed, source: "capture task 4"}
+  - {credential: aws.iam.user, state: [deleted], family: [sts, iam], result: auth_rejected, error: InvalidClientTokenId, logged: false, evidence: observed, source: "dataset: AWS/simpleevents-deadcreds-2026-12-12"}
+  - {credential: aws.iam.user, state: [deleted], family: [s3], result: auth_rejected, error: InvalidAccessKeyId, logged: false, evidence: observed, source: "dataset: AWS/simpleevents-deadcreds-2026-12-12"}
+  - {credential: aws.iam.user, state: [deleted], family: [ec2], result: auth_rejected, error: AuthFailure, logged: false, evidence: observed, source: "dataset: AWS/simpleevents-deadcreds-2026-12-12"}
+  - {credential: aws.iam.user, state: [deleted], family: ["*"], result: auth_rejected, error: InvalidClientTokenId, logged: false, evidence: assumed, source: "capture task 4"}
+  - {credential: aws.sts.session, state: [orphaned], family: [sts, iam], result: auth_rejected, error: InvalidClientTokenId, logged: false, evidence: observed, source: "dataset: AWS/simpleevents-deadcreds-2026-12-12"}
+  - {credential: aws.sts.session, state: [orphaned], family: [s3], result: auth_rejected, error: InvalidAccessKeyId, logged: false, evidence: observed, source: "dataset: AWS/simpleevents-deadcreds-2026-12-12"}
+  - {credential: aws.sts.session, state: [orphaned], family: [ec2], result: auth_rejected, error: AuthFailure, logged: false, evidence: observed, source: "dataset: AWS/simpleevents-deadcreds-2026-12-12"}
+  - {credential: aws.sts.session, state: [orphaned], family: ["*"], result: auth_rejected, error: InvalidClientTokenId, logged: false, evidence: assumed, source: "capture task 4"}
+  - {credential: aws.sts.session, state: [expired], family: [sts, iam, s3], result: expired, error: ExpiredToken, logged: false, evidence: observed, source: "dataset: AWS/simpleevents-deadcreds-2026-12-12"}
+  - {credential: aws.sts.session, state: [expired], family: [ec2], result: expired, error: RequestExpired, logged: false, evidence: observed, source: "dataset: AWS/simpleevents-deadcreds-2026-12-12"}
+  - {credential: aws.sts.session, state: [expired], family: ["*"], result: expired, error: ExpiredToken, logged: false, evidence: assumed, source: "capture task 4"}
+  # A GetSessionToken session is always rejected by IAM, whatever its key does.
+  - {credential: aws.sts.session, kind: session_token, state: [active], family: [iam], result: auth_rejected, error: InvalidClientTokenId, logged: false, evidence: observed, source: "dataset: AWS/simpleevents-deadcreds-2026-12-12"}
+
+# Floors a squeeze must not shrink. Propagation gaps are checked as S-STATE-010; the others as S-TIME-001/002.
+gaps:
+  - {entity: aws.iam.access_key, after: [disabled], before: use, seconds: 60, evidence: observed, propagation: true, note: "IAM accepted a just-disabled key about 9 s later in one sample."}
+  - {entity: aws.iam.access_key, after: [deleted], before: use, seconds: 60, evidence: assumed, propagation: true}
+  - {entity: aws.iam.access_key, after: [created], before: use, seconds: 60, evidence: assumed, propagation: true}
+  - {entity: aws.iam.access_key, after: [reenabled], before: use, seconds: 60, evidence: assumed, propagation: true}
+  - {entity: aws.cloudtrail.trail, after: [stopped, logging], before: covered, seconds: 60, evidence: assumed}
+
+# Which entity states hide the events they cover.
+visibility:
+  - {entity: aws.cloudtrail.trail, hidden_in: [stopped, deleted], reason: delivery_gap, covers: account}
+
+named_values:
+  region: {values: [us-east-1, us-east-2, us-west-1, us-west-2, af-south-1, ap-east-1, ap-east-2, ap-south-1, ap-south-2, ap-southeast-1, ap-southeast-2, ap-southeast-3, ap-southeast-4, ap-southeast-5, ap-southeast-7, ap-northeast-1, ap-northeast-2, ap-northeast-3, ca-central-1, ca-west-1, eu-central-1, eu-central-2, eu-west-1, eu-west-2, eu-west-3, eu-south-1, eu-south-2, eu-north-1, il-central-1, me-south-1, me-central-1, mx-central-1, sa-east-1], source: "AWS commercial regions (docs.aws.amazon.com/global-infrastructure/latest/regions)"}
+  service: {values: [cloudformation, config, lambda], source: "From code (sources/aws/baseline.go:493-495); lambda is new"}
+  policy_arn: {values: [AdministratorAccess, ReadOnlyAccess, AmazonS3ReadOnlyAccess, AmazonSSMReadOnlyAccess, AWSBillingReadOnlyAccess, AWSXRayDaemonWriteAccess, CloudWatchLambdaInsightsExecutionRolePolicy, CloudWatchReadOnlyAccess], source: "From code; written as the short name"}
+  permission_set: {values: [AdministratorAccess, PowerUserAccess, ReadOnlyAccess], read_only: [ReadOnlyAccess], source: "From config (internal/config/default.yaml); a custom config may list others"}
+  acl: {values: [public_read, log_delivery_write, private], public: [public_read], source: "The first two from code; private proposed"}
+  bucket_policy: {values: [public_read, role_access], public: [public_read], source: From code}
+  iam_policy: {values: [read_one_bucket, read_all_s3, read_write_s3, read_all, pass_role, admin], source: "Proposed; narrow to broad"}
+  trust: {values: [account_root, lambda_service, ec2_service, github_oidc, saml_idp], source: Proposed}
+  cidr_examples: {values: [0.0.0.0/0, 10.0.0.0/8, 172.16.0.0/12], source: "From code; any IPv4 range in CIDR form is accepted"}
+
+actions:
+  # STS (6)
+  aws.sts.AssumeRole:
+    {catalog: AwsApiCall/AssumeRole, group: A, write: true,
+     fields: {role: {type: aws.iam.role, required: true}, duration: {type: duration}, session_name: {type: string}},
+     creates: {session: {type: aws.sts.session, state: active}},
+     mints: {session: session, parent: role, kind: assumed_role}}
+  aws.sts.AssumeRoleWithSAML:
+    {catalog: AwsApiCall/AssumeRoleWithSAML, group: A, write: true,
+     fields: {role: {type: aws.iam.role, required: true}, duration: {type: duration}, session_name: {type: string}},
+     creates: {session: {type: aws.sts.session, state: active}},
+     mints: {session: session, parent: role, kind: assumed_role}}
+  aws.sts.AssumeRoleWithWebIdentity:
+    {catalog: AwsApiCall/AssumeRoleWithWebIdentity, group: A, write: true,
+     fields: {role: {type: aws.iam.role, required: true}, repo: {type: string, required: true}, duration: {type: duration}, session_name: {type: string}},
+     creates: {session: {type: aws.sts.session, state: active}},
+     mints: {session: session, parent: role, kind: assumed_role}}
+  aws.sts.GetSessionToken:
+    {catalog: AwsApiCall/GetSessionToken, group: A, write: true,
+     fields: {duration: {type: duration}, mfa: {type: bool}},
+     creates: {session: {type: aws.sts.session, state: active}},
+     mints: {session: session, parent: actor, kind: session_token}}
+  aws.sts.GetFederationToken:
+    {catalog: AwsApiCall/GetFederationToken, group: A, write: true,
+     fields: {duration: {type: duration}, name: {type: string}},
+     creates: {session: {type: aws.sts.session, state: active}},
+     mints: {session: session, parent: actor, kind: federation}}
+  aws.sts.GetCallerIdentity: {catalog: AwsApiCall/GetCallerIdentity, group: A}
+
+  # Sign-in (1)
+  aws.signin.ConsoleLogin:
+    {catalog: AwsConsoleSignIn/ConsoleLogin, group: A, results: [failure],
+     fields: {mfa: {type: bool}, duration: {type: duration}},
+     creates: {session: {type: aws.sts.session, state: active}},
+     mints: {session: session, parent: actor, kind: console}}
+
+  # IAM (10 rendered today)
+  aws.iam.CreateUser:
+    {catalog: AwsApiCall/CreateUser, group: A, write: true,
+     fields: {owner_tag: {type: person}},
+     creates: {user: {type: aws.iam.user, state: active, required: true}}}
+  aws.iam.CreateAccessKey:
+    {catalog: AwsApiCall/CreateAccessKey, group: A, write: true, results: [limit_exceeded],
+     fields: {user: {type: aws.iam.user, required: true}},
+     creates: {key: {type: aws.iam.access_key, state: active, required: true, parent: user}}}
+  aws.iam.AttachUserPolicy:
+    {catalog: AwsApiCall/AttachUserPolicy, group: A, write: true,
+     fields: {user: {type: aws.iam.user, required: true}, policy_arn: {template: policy_arn, required: true}}}
+  aws.iam.AttachRolePolicy:
+    {catalog: AwsApiCall/AttachRolePolicy, group: A, write: true,
+     fields: {role: {type: aws.iam.role, required: true}, policy_arn: {template: policy_arn}, iam_policy: {type: aws.iam.policy}, policy: {template: iam_policy}}}
+  aws.iam.DetachRolePolicy:
+    {catalog: AwsApiCall/DetachRolePolicy, group: A, write: true,
+     fields: {role: {type: aws.iam.role, required: true}, policy_arn: {template: policy_arn}, iam_policy: {type: aws.iam.policy}, policy: {template: iam_policy}}}
+  aws.iam.PutRolePolicy:
+    {catalog: AwsApiCall/PutRolePolicy, group: A, write: true,
+     fields: {role: {type: aws.iam.role, required: true}, policy_arn: {template: policy_arn}, iam_policy: {type: aws.iam.policy}, policy: {template: iam_policy}}}
+  aws.iam.GetRole: {catalog: AwsApiCall/GetRole, group: A, fields: {role: {type: aws.iam.role}}}
+  aws.iam.GetRolePolicy: {catalog: AwsApiCall/GetRolePolicy, group: A, fields: {role: {type: aws.iam.role}}}
+  aws.iam.ListRoles: {catalog: AwsApiCall/ListRoles, group: A}
+  aws.iam.ListAttachedRolePolicies: {catalog: AwsApiCall/ListAttachedRolePolicies, group: A, fields: {role: {type: aws.iam.role}}}
+
+  # S3 (17 rendered today)
+  aws.s3.CreateBucket:
+    {catalog: AwsApiCall/CreateBucket, group: A, write: true,
+     creates: {bucket: {type: aws.s3.bucket, state: exists, required: true}}}
+  aws.s3.DeleteBucket:
+    {catalog: AwsApiCall/DeleteBucket, group: A, write: true,
+     fields: {bucket: {type: aws.s3.bucket, required: true}},
+     transitions: [{entity: bucket, from: [exists], to: deleted}]}
+  aws.s3.ListBuckets: {catalog: AwsApiCall/ListBuckets, group: A}
+  aws.s3.PutBucketAcl:
+    {catalog: AwsApiCall/PutBucketAcl, group: A, write: true,
+     fields: {bucket: {type: aws.s3.bucket, required: true}, acl: {template: acl, required: true}},
+     denied_when: [{attr: {bucket: {public_access_block: "true"}}, field: {acl: [public_read]}}]}
+  aws.s3.PutBucketPolicy:
+    {catalog: AwsApiCall/PutBucketPolicy, group: A, write: true,
+     fields: {bucket: {type: aws.s3.bucket, required: true}, policy: {template: bucket_policy, required: true}},
+     denied_when: [{attr: {bucket: {public_access_block: "true"}}, field: {policy: [public_read]}}]}
+  aws.s3.PutBucketPublicAccessBlock:
+    {catalog: AwsApiCall/PutBucketPublicAccessBlock, group: A, write: true,
+     fields: {bucket: {type: aws.s3.bucket, required: true}},
+     sets: [{entity: bucket, attr: public_access_block, value: "true"}]}
+  aws.s3.DeleteBucketPublicAccessBlock:
+    {catalog: AwsApiCall/DeleteBucketPublicAccessBlock, group: A, write: true,
+     fields: {bucket: {type: aws.s3.bucket, required: true}},
+     sets: [{entity: bucket, attr: public_access_block, value: "false"}]}
+  aws.s3.PutBucketVersioning:
+    {catalog: AwsApiCall/PutBucketVersioning, group: A, write: true,
+     fields: {bucket: {type: aws.s3.bucket, required: true}, status: {values: [Enabled, Suspended], required: true}},
+     sets: [{entity: bucket, attr: versioning, value: $status}]}
+  aws.s3.PutBucketLifecycle:
+    {catalog: AwsApiCall/PutBucketLifecycle, group: A, write: true,
+     fields: {bucket: {type: aws.s3.bucket, required: true}, expire_days: {type: int, required: true, min: 1}}}
+  aws.s3.PutBucketTagging:
+    {catalog: AwsApiCall/PutBucketTagging, group: A, write: true,
+     fields: {bucket: {type: aws.s3.bucket, required: true}, tags: {type: string}}}
+  aws.s3.GetBucketAcl: {catalog: AwsApiCall/GetBucketAcl, group: A, fields: {bucket: {type: aws.s3.bucket}}}
+  aws.s3.GetBucketEncryption: {catalog: AwsApiCall/GetBucketEncryption, group: A, fields: {bucket: {type: aws.s3.bucket}}}
+  aws.s3.GetBucketLifecycle: {catalog: AwsApiCall/GetBucketLifecycle, group: A, fields: {bucket: {type: aws.s3.bucket}}}
+  aws.s3.GetBucketLocation: {catalog: AwsApiCall/GetBucketLocation, group: A, fields: {bucket: {type: aws.s3.bucket}}}
+  aws.s3.GetBucketLogging: {catalog: AwsApiCall/GetBucketLogging, group: A, fields: {bucket: {type: aws.s3.bucket}}}
+  aws.s3.GetBucketPolicy: {catalog: AwsApiCall/GetBucketPolicy, group: A, fields: {bucket: {type: aws.s3.bucket}}}
+  aws.s3.GetBucketVersioning: {catalog: AwsApiCall/GetBucketVersioning, group: A, fields: {bucket: {type: aws.s3.bucket}}}
+
+  # EC2 (23 rendered today)
+  aws.ec2.RunInstances:
+    {catalog: AwsApiCall/RunInstances, group: A, write: true,
+     fields: {instance_type: {type: string}},
+     creates: {instance: {type: aws.ec2.instance, state: exists}}}
+  aws.ec2.ModifyInstanceAttribute:
+    {catalog: AwsApiCall/ModifyInstanceAttribute, group: A, write: true,
+     fields: {instance: {type: aws.ec2.instance, required: true}, instance_type: {type: string}}}
+  aws.ec2.AuthorizeSecurityGroupIngress:
+    {catalog: AwsApiCall/AuthorizeSecurityGroupIngress, group: A, write: true,
+     fields: {group: {type: aws.ec2.security_group, required: true}, port: {type: port}, cidr: {type: cidr}}}
+  aws.ec2.RevokeSecurityGroupIngress:
+    {catalog: AwsApiCall/RevokeSecurityGroupIngress, group: A, write: true,
+     fields: {group: {type: aws.ec2.security_group, required: true}, port: {type: port}, cidr: {type: cidr}}}
+  aws.ec2.CreateTags:
+    {catalog: AwsApiCall/CreateTags, group: A, write: true,
+     fields: {instance: {type: aws.ec2.instance}, group: {type: aws.ec2.security_group}, tags: {type: string}}}
+  aws.ec2.DescribeAddresses: {catalog: AwsApiCall/DescribeAddresses, group: A}
+  aws.ec2.DescribeDhcpOptions: {catalog: AwsApiCall/DescribeDhcpOptions, group: A}
+  aws.ec2.DescribeImages: {catalog: AwsApiCall/DescribeImages, group: A}
+  aws.ec2.DescribeInstanceStatus: {catalog: AwsApiCall/DescribeInstanceStatus, group: A, fields: {instance: {type: aws.ec2.instance}}}
+  aws.ec2.DescribeInstances: {catalog: AwsApiCall/DescribeInstances, group: A, fields: {instance: {type: aws.ec2.instance}}}
+  aws.ec2.DescribeInternetGateways: {catalog: AwsApiCall/DescribeInternetGateways, group: A}
+  aws.ec2.DescribeKeyPairs: {catalog: AwsApiCall/DescribeKeyPairs, group: A}
+  aws.ec2.DescribeNetworkAcls: {catalog: AwsApiCall/DescribeNetworkAcls, group: A}
+  aws.ec2.DescribeNetworkInterfaces: {catalog: AwsApiCall/DescribeNetworkInterfaces, group: A}
+  aws.ec2.DescribeRegions: {catalog: AwsApiCall/DescribeRegions, group: A}
+  aws.ec2.DescribeRouteTables: {catalog: AwsApiCall/DescribeRouteTables, group: A}
+  aws.ec2.DescribeSecurityGroups: {catalog: AwsApiCall/DescribeSecurityGroups, group: A, fields: {group: {type: aws.ec2.security_group}}}
+  aws.ec2.DescribeSnapshots: {catalog: AwsApiCall/DescribeSnapshots, group: A}
+  aws.ec2.DescribeSubnets: {catalog: AwsApiCall/DescribeSubnets, group: A}
+  aws.ec2.DescribeVolumes: {catalog: AwsApiCall/DescribeVolumes, group: A}
+  aws.ec2.DescribeVpcPeeringConnections: {catalog: AwsApiCall/DescribeVpcPeeringConnections, group: A}
+  aws.ec2.DescribeVpcs: {catalog: AwsApiCall/DescribeVpcs, group: A}
+  aws.ec2.DescribeVpnGateways: {catalog: AwsApiCall/DescribeVpnGateways, group: A}
+
+  # SSM (5)
+  aws.ssm.GetParameter: {catalog: AwsApiCall/GetParameter, group: A, fields: {parameter: {type: aws.ssm.parameter}}}
+  aws.ssm.GetParameters: {catalog: AwsApiCall/GetParameters, group: A, fields: {parameter: {type: aws.ssm.parameter}}}
+  aws.ssm.PutParameter: {catalog: AwsApiCall/PutParameter, group: A, write: true, fields: {parameter: {type: aws.ssm.parameter, required: true}}}
+  aws.ssm.DescribeParameters: {catalog: AwsApiCall/DescribeParameters, group: A}
+  aws.ssm.DescribeInstanceInformation: {catalog: AwsApiCall/DescribeInstanceInformation, group: A}
+
+  # KMS (8)
+  aws.kms.Decrypt: {catalog: AwsApiCall/Decrypt, group: A, fields: {kms_key: {type: aws.kms.key}}}
+  aws.kms.GenerateDataKey: {catalog: AwsApiCall/GenerateDataKey, group: A, fields: {kms_key: {type: aws.kms.key}}}
+  aws.kms.DescribeKey: {catalog: AwsApiCall/DescribeKey, group: A, fields: {kms_key: {type: aws.kms.key}}}
+  aws.kms.GetKeyPolicy: {catalog: AwsApiCall/GetKeyPolicy, group: A, fields: {kms_key: {type: aws.kms.key}}}
+  aws.kms.GetKeyRotationStatus: {catalog: AwsApiCall/GetKeyRotationStatus, group: A, fields: {kms_key: {type: aws.kms.key}}}
+  aws.kms.ListKeys: {catalog: AwsApiCall/ListKeys, group: A}
+  aws.kms.ListAliases: {catalog: AwsApiCall/ListAliases, group: A}
+  aws.kms.ListResourceTags: {catalog: AwsApiCall/ListResourceTags, group: A, fields: {kms_key: {type: aws.kms.key}}}
+
+  # Secrets Manager (2)
+  aws.secretsmanager.GetSecretValue: {catalog: AwsApiCall/GetSecretValue, group: A, fields: {secret: {type: aws.secretsmanager.secret}}}
+  aws.secretsmanager.ListSecrets: {catalog: AwsApiCall/ListSecrets, group: A}
+
+  # CloudTrail (6)
+  aws.cloudtrail.CreateTrail:
+    {catalog: AwsApiCall/CreateTrail, group: A, write: true,
+     creates: {trail: {type: aws.cloudtrail.trail, state: logging, required: true}}}
+  aws.cloudtrail.DeleteTrail:
+    {catalog: AwsApiCall/DeleteTrail, group: A, write: true,
+     fields: {trail: {type: aws.cloudtrail.trail, required: true}},
+     transitions: [{entity: trail, from: [logging, stopped], to: deleted}]}
+  aws.cloudtrail.StartLogging:
+    {catalog: AwsApiCall/StartLogging, group: A, write: true,
+     fields: {trail: {type: aws.cloudtrail.trail, required: true}},
+     transitions: [{entity: trail, from: [logging, stopped], to: logging}]}
+  aws.cloudtrail.StopLogging:
+    {catalog: AwsApiCall/StopLogging, group: A, write: true,
+     fields: {trail: {type: aws.cloudtrail.trail, required: true}},
+     transitions: [{entity: trail, from: [logging, stopped], to: stopped}]}
+  aws.cloudtrail.DescribeTrails: {catalog: AwsApiCall/DescribeTrails, group: A, fields: {trail: {type: aws.cloudtrail.trail}}}
+  aws.cloudtrail.GetTrailStatus: {catalog: AwsApiCall/GetTrailStatus, group: A, fields: {trail: {type: aws.cloudtrail.trail}}}
+
+  # Lambda (5); the catalog ids carry an API date suffix
+  aws.lambda.UpdateFunctionCode: {catalog: AwsApiCall/UpdateFunctionCode20150331v2, group: A, write: true, fields: {function: {type: aws.lambda.function, required: true}}}
+  aws.lambda.UpdateFunctionConfiguration: {catalog: AwsApiCall/UpdateFunctionConfiguration20150331v2, group: A, write: true, fields: {function: {type: aws.lambda.function, required: true}}}
+  aws.lambda.GetFunction: {catalog: AwsApiCall/GetFunction20150331v2, group: A, fields: {function: {type: aws.lambda.function}}}
+  aws.lambda.GetFunctionConfiguration: {catalog: AwsApiCall/GetFunctionConfiguration20150331v2, group: A, fields: {function: {type: aws.lambda.function}}}
+  aws.lambda.ListFunctions: {catalog: AwsApiCall/ListFunctions20150331, group: A}
+
+  # CloudWatch Logs (3)
+  aws.logs.DescribeLogGroups: {catalog: AwsApiCall/DescribeLogGroups, group: A}
+  aws.logs.DescribeLogStreams: {catalog: AwsApiCall/DescribeLogStreams, group: A}
+  aws.logs.FilterLogEvents: {catalog: AwsApiCall/FilterLogEvents, group: A}
+
+  # Group B: new actions (13). UpdateAccessKey and DeleteAccessKey have catalog rows since lifecycle M1.
+  aws.iam.UpdateAccessKey:
+    {catalog: AwsApiCall/UpdateAccessKey, group: B, write: true,
+     fields: {key: {type: aws.iam.access_key, required: true}, user: {type: aws.iam.user}, status: {values: [Active, Inactive], required: true}},
+     transitions: [{entity: key, from: [active, disabled], to: disabled, when: {status: [Inactive]}},
+                   {entity: key, from: [active, disabled], to: active, when: {status: [Active]}}]}
+  aws.iam.DeleteAccessKey:
+    {catalog: AwsApiCall/DeleteAccessKey, group: B, write: true,
+     fields: {key: {type: aws.iam.access_key, required: true}, user: {type: aws.iam.user}},
+     transitions: [{entity: key, from: [active, disabled], to: deleted}]}
+  aws.iam.DeleteUser:
+    {group: B, write: true,
+     fields: {user: {type: aws.iam.user, required: true}},
+     transitions: [{entity: user, from: [active], to: deleted}]}
+  aws.iam.ListUsers: {group: B}
+  aws.iam.CreateRole:
+    {group: B, write: true,
+     fields: {trust: {template: trust, required: true}},
+     creates: {role: {type: aws.iam.role, state: exists, required: true}}}
+  aws.iam.CreatePolicyVersion:
+    {group: B, write: true, results: [limit_exceeded],
+     fields: {iam_policy: {type: aws.iam.policy, required: true}, policy: {template: iam_policy, required: true}, set_default: {type: bool}},
+     creates: {version: {type: aws.iam.policy_version, state: exists, required: true, parent: iam_policy}}}
+  aws.iam.SetDefaultPolicyVersion:
+    {group: B, write: true,
+     fields: {iam_policy: {type: aws.iam.policy, required: true}, version: {type: aws.iam.policy_version, required: true}}}
+  aws.iam.DeletePolicyVersion:
+    {group: B, write: true,
+     fields: {version: {type: aws.iam.policy_version, required: true}, iam_policy: {type: aws.iam.policy}},
+     transitions: [{entity: version, from: [exists], to: deleted}]}
+  aws.lambda.CreateFunction:
+    {group: B, write: true,
+     fields: {role: {type: aws.iam.role, required: true}},
+     creates: {function: {type: aws.lambda.function, state: exists, required: true}}}
+  # S3 object actions are data events, which a trail does not log by default: always a NoEvent label.
+  aws.s3.ListObjects:
+    {group: B, logged: {never: not_logged_by_default}, fields: {bucket: {type: aws.s3.bucket}}}
+  aws.s3.GetObject:
+    {group: B, logged: {never: not_logged_by_default},
+     fields: {bucket: {type: aws.s3.bucket, required: true}, object: {type: aws.s3.object, required: true}}}
+  aws.s3.PutObject:
+    {group: B, write: true, logged: {never: not_logged_by_default},
+     fields: {bucket: {type: aws.s3.bucket, required: true}},
+     creates: {object: {type: aws.s3.object, state: exists, required: true, parent: bucket}}}
+  aws.s3.DeleteObject:
+    {group: B, write: true, logged: {never: not_logged_by_default},
+     fields: {bucket: {type: aws.s3.bucket, required: true}, object: {type: aws.s3.object, required: true}},
+     transitions: [{entity: object, from: [exists], to: deleted}]}

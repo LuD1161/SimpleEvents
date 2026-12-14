@@ -1,0 +1,85 @@
+# Round-3 stress case 05: Session survives key deletion (AWS). Written by a tester from the design text alone, converted to the typed syntax.
+language: 1
+scenario: session_survives_key_deletion
+summary: A caller turns a user's key into a one-hour session token. An admin deletes the key. The session still works for S3 and EC2, IAM rejects
+  it, and after it expires every call fails.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1078.004}
+  detections:
+  - session_after_key_deletion
+  anchors: {session_after_key_deletion: [aws.s3.ListBuckets]}
+vars:
+  n_ok: {type: int, range: 4..5}
+  n_iam: {type: int, range: 2..3}
+  n_dead: {type: int, range: 2..3}
+entities:
+  person: {admin: {bind: {team: security, active: !!bool 'true'}}}
+  aws.iam.user: {svc: {bind: {account: prod}}}
+  aws.iam.access_key: {key: {bind: {user: aws.iam.user.svc, state: active}}}
+  caller: {thief: {network: attackers.sign_in_networks}}
+  aws.sts.session: {sess: {}}
+times: {t0: start, delete: t0 + 5m..8m}
+events:
+- id: mint
+  do: aws.sts.GetSessionToken
+  at: t0
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.key
+  caller: caller.thief
+  session: aws.sts.session.sess
+  duration: 1h
+- id: drop_key
+  do: aws.iam.DeleteAccessKey
+  at: delete
+  actor: person.admin
+  key: aws.iam.access_key.key
+- repeat: okuse
+  count: n_ok
+  first: delete + 1m..3m
+  gap: 5m..9m
+  events:
+  - id: s3_ok
+    do: aws.s3.ListBuckets
+    at: each
+    actor: aws.sts.session.sess
+    caller: caller.thief
+    detections:
+    - session_after_key_deletion
+  - id: ec2_ok
+    do: aws.ec2.DescribeInstances
+    at: each + 10s..60s
+    actor: aws.sts.session.sess
+    caller: caller.thief
+- repeat: iamtry
+  count: n_iam
+  first: okuse.end + 1m..2m
+  gap: 20s..2m
+  events:
+  - id: iam_no
+    do: aws.iam.ListUsers
+    at: each
+    actor: aws.sts.session.sess
+    caller: caller.thief
+    expect: {result: auth_rejected, logged: !!bool 'false'}
+- repeat: dead
+  count: n_dead
+  first: aws.sts.session.sess.expires + 10s..2m
+  gap: 30s..2m
+  events:
+  - id: s3_dead
+    do: aws.s3.ListBuckets
+    at: each
+    actor: aws.sts.session.sess
+    caller: caller.thief
+    expect: {result: expired, logged: !!bool 'false'}
+  - id: ec2_dead
+    do: aws.ec2.DescribeInstances
+    at: each + 10s..30s
+    actor: aws.sts.session.sess
+    caller: caller.thief
+    expect: {result: expired, logged: !!bool 'false'}
+assert:
+- {from: iamtry.end, to: aws.sts.session.sess.expires, min: 0s}
+- {from: okuse.end, to: aws.sts.session.sess.expires, min: 0s}

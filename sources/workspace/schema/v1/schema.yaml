@@ -1,0 +1,57 @@
+# Google Workspace schema 1 of the scenario language. Data only. The dead-account rows are Assumed until capture
+# task 3 runs.
+provider: workspace
+version: 1
+event_kind: google.workspace
+precision: 1ms
+identity: {type: workspace.user, person_key: person, person_acts_as: true}
+
+entity_types:
+  workspace.user:
+    states: [absent, active, suspended, deleted]
+    live: [active]
+    terminal: [deleted]
+    actor: true
+    named: true
+    bind_keys: {person: person, state: [active, suspended], admin: bool}
+    state_binds: {state: {"*": "*"}}
+  workspace.group:
+    doc: A group, created in the file.
+    states: [absent, exists]
+    live: [exists]
+    named: true
+    never_bound: true
+
+default_results: [success, auth_rejected]
+results:
+  success: {logged: true}
+  auth_rejected: {dead: true, doc: Decided by the outcome rows.}
+
+outcomes:
+  - {credential: workspace.user, state: [suspended, deleted, absent], family: ["*"], result: auth_rejected, logged: false, evidence: assumed, source: "capture task 3"}
+
+named_values:
+  application: {values: [Drive and Docs, Calendar, Gmail], source: "From code (sources/workspace/workspace.go)"}
+  setting: {values: [Allow users to publish files on the web, External sharing options for primary calendars, Enable automatic forwarding], source: "From code (sources/workspace/workspace.go)"}
+
+actions:
+  workspace.login.login_success: {catalog: login/login_success, group: A, fields: {user: {type: workspace.user, required: true}}}
+  workspace.login.login_failure: {catalog: login/login_failure, group: A, fields: {user: {type: workspace.user, required: true}}}
+  workspace.admin.CREATE_USER:
+    {catalog: admin/CREATE_USER, group: A, write: true, creates: {user: {type: workspace.user, state: active, required: true}}}
+  workspace.admin.DELETE_USER:
+    {catalog: admin/DELETE_USER, group: A, write: true, fields: {user: {type: workspace.user, required: true}},
+     transitions: [{entity: user, from: [active, suspended], to: deleted}]}
+  workspace.admin.SUSPEND_USER:
+    {catalog: admin/SUSPEND_USER, group: A, write: true, fields: {user: {type: workspace.user, required: true}},
+     transitions: [{entity: user, from: [active], to: suspended}]}
+  workspace.admin.UNSUSPEND_USER:
+    {catalog: admin/UNSUSPEND_USER, group: A, write: true, fields: {user: {type: workspace.user, required: true}},
+     transitions: [{entity: user, from: [suspended], to: active}]}
+  workspace.admin.RENAME_USER:
+    {catalog: admin/RENAME_USER, group: A, write: true, fields: {user: {type: workspace.user, required: true}}}
+  workspace.admin.CREATE_GROUP:
+    {catalog: admin/CREATE_GROUP, group: A, write: true, creates: {group: {type: workspace.group, state: exists, required: true}}}
+  workspace.admin.CHANGE_APPLICATION_SETTING:
+    {catalog: admin/CHANGE_APPLICATION_SETTING, group: A, write: true,
+     fields: {application: {template: application, required: true}, setting: {template: setting, required: true}}}

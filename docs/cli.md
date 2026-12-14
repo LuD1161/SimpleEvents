@@ -11,7 +11,7 @@ simple-events --version
 |---|---|
 | [`generate`](#generate) | generate events (backfill by default, live with --rate) |
 | [`replay`](#replay) | re-emit a JSONL(.gz) file byte for byte (poison lines included) |
-| [`scenarios`](#scenarios) | show every attack scenario: its class, source and the detection ids it should trigger |
+| [`scenarios`](#scenarios) | show every attack scenario: its class, source and the detection ids it should trigger; check, plan or describe scenario files |
 | [`world`](#world) | write the fictional company every event is about (people, accounts, repositories) and its Terraform state, to inspect or to feed a scanner |
 | [`config`](#config) | print, show or check the configuration (the fictional company) |
 | [`score`](#score) | score predictions against a ground-truth labels file |
@@ -111,11 +111,18 @@ Sending to a SIEM or collector over HTTP (only when --out is an http(s):// URL):
 
 ## scenarios
 
-Show every attack scenario: its class, source and the detection ids it should trigger.
+Show every attack scenario: its class, source and the detection ids it should trigger; check, plan or describe scenario files.
 
 ```
-simple-events scenarios
+simple-events scenarios | scenarios check FILE... [--telemetry FILE] [--allow-unverified-outcomes] | scenarios check --list | scenarios plan FILE | scenarios schema
 ```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--list` | none | with check: print what a scenario file may name, per provider schema: entity types and bind keys, actions and their fields, and every named value (templates, settings, networks) |
+| `--telemetry FILE` | none | with check: write the checker's telemetry (counts, time per phase, diagnostics by id, derived MaxSpan and MinScale, SHA-256 of every file read) as JSON to FILE, once, at the end |
+| `--allow-unverified-outcomes` | none | with check: let events rely on Assumed outcome rows. Stands in for identities.lifecycle.allow_unverified_outcomes until that configuration key ships; without it such a file fails the plan-time evidence check |
+| `-o, --out FILE` | none | with schema: write the JSON Schema to FILE instead of standard output |
 
 ## world
 

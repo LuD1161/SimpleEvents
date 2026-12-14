@@ -1,0 +1,21 @@
+# want: S-TYPE-002
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  aws.iam.user:
+    svc: {bind: {account: prod}}
+  aws.iam.access_key:
+    old: {bind: {user: aws.iam.user.svc, state: active}}
+    new: {}
+  aws.s3.bucket:
+    b: {bind: {account: prod}}
+times:
+  t0: start
+events:
+  - {id: look, do: aws.s3.GetBucketAcl, at: t0, actor: person.eng,
+     bucekt: aws.s3.bucket.b}  # <-

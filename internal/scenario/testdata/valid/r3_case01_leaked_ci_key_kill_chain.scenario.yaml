@@ -1,0 +1,116 @@
+# Round-3 stress case 01: Leaked CI key, full kill chain (AWS). Written by a tester from the design text alone, converted to the typed syntax.
+# Fixed: policy_arn takes the short name (appendix A6).
+language: 1
+scenario: leaked_ci_key_kill_chain
+summary: A CI deployer's access key is used from an attacker network. The attacker enumerates, creates a backdoor admin user with its own key,
+  reads objects for two hours, then deletes the trail.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1078.004}
+  detections:
+  - leaked_ci_key_abuse
+  anchors: {leaked_ci_key_abuse: [aws.iam.CreateAccessKey]}
+entities:
+  aws.iam.user:
+    svc: {bind: {name: ci-deployer, account: prod}}
+    backdoor: {name: 'backup-svc-{hex:6}', account: prod}
+  aws.iam.access_key: {k1: {bind: {user: aws.iam.user.svc, state: active}}, k2: {}}
+  aws.s3.bucket: {bkt: {bind: {account: prod, managed: !!bool 'true'}}}
+  aws.s3.object: {objects: {bind: {bucket: aws.s3.bucket.bkt}, set: 8}}
+  aws.cloudtrail.trail: {trail: {bind: {account: prod}}}
+  caller: {thief: {network: attackers.sign_in_networks}}
+times:
+  t0: start
+  t_buckets: t0 + 30s..3m
+  t_users: t_buckets + 30s..3m
+  t_roles: t_users + 10s..1m
+  t_mkuser: t_roles + 1m..5m
+  t_attach: t_mkuser + 10s..2m
+  t_mkkey: t_attach + 10s..2m
+  t_listobj: t_mkkey + 2m..10m
+  t_trail: reads.end + 1m..10m
+events:
+- id: whoami
+  do: aws.sts.GetCallerIdentity
+  at: t0
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.k1
+  caller: caller.thief
+- id: lsb
+  do: aws.s3.ListBuckets
+  at: t_buckets
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.k1
+  caller: caller.thief
+- id: lsu
+  do: aws.iam.ListUsers
+  at: t_users
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.k1
+  caller: caller.thief
+- id: lsr
+  do: aws.iam.ListRoles
+  at: t_roles
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.k1
+  caller: caller.thief
+- id: mkuser
+  do: aws.iam.CreateUser
+  at: t_mkuser
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.k1
+  caller: caller.thief
+  user: aws.iam.user.backdoor
+  detections:
+  - leaked_ci_key_abuse
+- id: attach
+  do: aws.iam.AttachUserPolicy
+  at: t_attach
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.k1
+  caller: caller.thief
+  user: aws.iam.user.backdoor
+  policy_arn: AdministratorAccess
+- id: mkkey
+  do: aws.iam.CreateAccessKey
+  at: t_mkkey
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.k1
+  caller: caller.thief
+  user: aws.iam.user.backdoor
+  key: aws.iam.access_key.k2
+  detections:
+  - leaked_ci_key_abuse
+- id: lsobj
+  do: aws.s3.ListObjects
+  at: t_listobj
+  actor: aws.iam.user.backdoor
+  credential: aws.iam.access_key.k2
+  caller: caller.thief
+  bucket: aws.s3.bucket.bkt
+- repeat: reads
+  for_each: aws.s3.object.objects
+  as: o
+  first: t_listobj + 30s..3m
+  spread: 0s..2h
+  events:
+  - id: getobj
+    do: aws.s3.GetObject
+    at: each
+    actor: aws.iam.user.backdoor
+    credential: aws.iam.access_key.k2
+    caller: caller.thief
+    bucket: aws.s3.bucket.bkt
+    object: aws.s3.object.o
+- id: deltrail
+  do: aws.cloudtrail.DeleteTrail
+  at: t_trail
+  actor: aws.iam.user.backdoor
+  credential: aws.iam.access_key.k2
+  caller: caller.thief
+  trail: aws.cloudtrail.trail.trail
+  detections:
+  - leaked_ci_key_abuse
+assert:
+- {from: whoami, to: deltrail, max: 3h}

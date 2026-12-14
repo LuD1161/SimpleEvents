@@ -1,0 +1,16 @@
+# want: S-STATE-001
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  aws.s3.bucket:
+    b: {name: "scratch-{hex:6}"}
+times:
+  t0: start
+events:
+  - {id: drop, do: aws.s3.DeleteBucket, at: t0, actor: person.eng,
+     bucket: aws.s3.bucket.b}  # <-

@@ -1,0 +1,28 @@
+# Round-3 stress case 12: Workspace mailbox takeover (Workspace). Written by a tester from the design text alone, converted to the typed syntax.
+language: 1
+scenario: workspace_admin_takeover_login
+summary: A Workspace admin account is signed into from an unfamiliar network. Only the sign-in is modelled; the mail forwarding rule, the domain-wide
+  delegation grant and the Drive downloads are not expressible.
+schema: {workspace: 1}
+labels: {class: attack, technique: {attack: T1078.004}, detections: [admin_unusual_login]}
+entities:
+  person: {victim: {bind: {active: !!bool 'true'}}}
+  workspace.user:
+    acct:
+      bind: {person: person.victim, state: active, admin: !!bool 'true'}
+times: {t0: start, t1: t0 + 1m..10m}
+events:
+- id: sign_in
+  do: workspace.login.login_success
+  at: t0
+  actor: person.victim
+  user: workspace.user.acct
+  network: unfamiliar
+  detections:
+  - admin_unusual_login
+- id: sign_in_again
+  do: workspace.login.login_success
+  at: t1
+  actor: person.victim
+  user: workspace.user.acct
+  network: unfamiliar

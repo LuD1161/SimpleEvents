@@ -1,0 +1,16 @@
+# want: S-TIME-003
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  aws.s3.bucket:
+    b: {bind: {account: prod}}
+times:
+  t0: start
+events:
+  - {id: version, do: aws.s3.PutBucketVersioning, at: t0 + 1m..5m, actor: person.eng, bucket: aws.s3.bucket.b, status: Suspended}
+  - {id: unblock, do: aws.s3.DeleteBucketPublicAccessBlock, at: t0 + 1m..5m, actor: person.eng, bucket: aws.s3.bucket.b}  # <-

@@ -1,0 +1,15 @@
+# want: S-STATE-012
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {gcp: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  gcp.logging.sink:
+    s: {bind: {project: example-prod}}
+times:
+  t0: start
+events:
+  - {id: drop, do: gcp.logging.DeleteSink, at: t0, actor: person.eng, sink: gcp.logging.sink.s}  # <-

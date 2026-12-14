@@ -1,0 +1,119 @@
+# Okta schema 1 of the scenario language. Data only. Lifecycle `from` states follow the Okta management API
+# reference (developer.okta.com, User Lifecycle): activate only from STAGED or DEPROVISIONED; deactivate from any
+# status but DEPROVISIONED; delete only from DEPROVISIONED (on any other status the call deactivates instead, a
+# different event). Every dead-credential row is Assumed until capture task 1
+# runs, so it is usable only when the configuration sets identities.lifecycle.allow_unverified_outcomes.
+provider: okta
+version: 1
+event_kind: okta.system_log
+precision: 1ms
+identity: {type: okta.user, person_key: person, person_acts_as: true}
+
+entity_types:
+  okta.user:
+    doc: An Okta user.
+    states: [absent, staged, active, suspended, deactivated, deleted]
+    live: [active]
+    terminal: [deleted]
+    actor: true
+    named: true
+    bind_keys: {person: person, state: [staged, active, suspended, deactivated], admin: bool}
+    state_binds: {state: {"*": "*"}}
+    attributes:
+      admin: {values: ["true", "false"], when_created: "false"}
+      mfa_enrolled: {values: ["true", "false"], when_created: "false"}
+  okta.session:
+    doc: A sign-in session, minted by user.session.start. Never bound.
+    states: [absent, active, ended]
+    live: [active]
+    never_bound: true
+  okta.api_token:
+    doc: An API token of a user. Bound only, since today's source renders no token events.
+    parent: okta.user
+    parent_key: user
+    states: [active, revoked]
+    live: [active]
+    credential: true
+    bound_only: true
+    deletable_when_bound: true
+    bind_keys: {user: okta.user, state: [active, revoked]}
+    state_binds: {state: {"*": "*"}}
+  okta.group:
+    states: [exists]
+    live: [exists]
+    bind_keys: {name: string}
+  okta.app:
+    states: [exists]
+    live: [exists]
+    bind_keys: {name: {template: app}}
+
+default_results: [success, auth_rejected]
+results:
+  success: {logged: true}
+  auth_rejected: {dead: true, doc: Decided by the outcome rows.}
+  failure: {logged: true, evidence: rendered, doc: "A failed sign-in, as the baseline renders mistyped passwords today."}
+
+outcomes:
+  - {credential: okta.user, state: [deactivated, suspended, deleted, staged, absent], family: ["*"], result: auth_rejected, logged: false, evidence: assumed, source: "capture task 1"}
+  - {credential: okta.session, state: [ended, absent], family: ["*"], result: auth_rejected, logged: false, evidence: assumed, source: "capture task 1"}
+  - {credential: okta.api_token, state: [revoked], family: ["*"], result: auth_rejected, logged: false, evidence: assumed, source: "capture task 1"}
+
+named_values:
+  app: {values: [AWS IAM Identity Center, Google Cloud Console, GitHub Enterprise, Slack, Datadog, qa-e2e-cleanup], source: "From code (sources/okta/okta.go) and the default config"}
+
+actions:
+  okta.user.session.start:
+    {catalog: user.session.start, group: A, results: [failure],
+     fields: {user: {type: okta.user, required: true}},
+     creates: {session: {type: okta.session, state: active}},
+     mints: {session: session, parent: user, kind: sign_in}}
+  okta.user.session.end:
+    {catalog: user.session.end, group: A,
+     fields: {session: {type: okta.session, required: true}},
+     transitions: [{entity: session, from: [active], to: ended}]}
+  okta.user.authentication.sso:
+    {catalog: user.authentication.sso, group: A,
+     fields: {user: {type: okta.user, required: true}, app: {type: okta.app}}}
+  okta.policy.evaluate_sign_on:
+    {catalog: policy.evaluate_sign_on, group: A, fields: {user: {type: okta.user, required: true}}}
+  okta.user.mfa.factor.reset_all:
+    {catalog: user.mfa.factor.reset_all, group: A, write: true,
+     fields: {user: {type: okta.user, required: true}},
+     sets: [{entity: user, attr: mfa_enrolled, value: "false"}]}
+  okta.user.mfa.factor.activate:
+    {catalog: user.mfa.factor.activate, group: A, write: true,
+     fields: {user: {type: okta.user, required: true}},
+     sets: [{entity: user, attr: mfa_enrolled, value: "true"}]}
+  okta.user.lifecycle.create:
+    {catalog: user.lifecycle.create, group: A, write: true,
+     creates: {user: {type: okta.user, state: staged, required: true}}}
+  okta.user.lifecycle.activate:
+    {catalog: user.lifecycle.activate, group: A, write: true,
+     fields: {user: {type: okta.user, required: true}},
+     transitions: [{entity: user, from: [staged, deactivated], to: active}]}
+  okta.user.lifecycle.deactivate:
+    {catalog: user.lifecycle.deactivate, group: A, write: true,
+     fields: {user: {type: okta.user, required: true}},
+     transitions: [{entity: user, from: [staged, active, suspended], to: deactivated}]}
+  okta.user.lifecycle.delete.initiated:
+    {catalog: user.lifecycle.delete.initiated, group: A, write: true,
+     fields: {user: {type: okta.user, required: true}},
+     transitions: [{entity: user, from: [deactivated], to: deleted}]}
+  okta.user.account.privilege.grant:
+    {catalog: user.account.privilege.grant, group: A, write: true,
+     fields: {user: {type: okta.user, required: true}, role: {type: string, required: true}},
+     sets: [{entity: user, attr: admin, value: "true"}]}
+  okta.user.account.privilege.revoke:
+    {catalog: user.account.privilege.revoke, group: A, write: true,
+     fields: {user: {type: okta.user, required: true}, role: {type: string, required: true}},
+     sets: [{entity: user, attr: admin, value: "false"}]}
+  okta.group.user_membership.add:
+    {catalog: group.user_membership.add, group: A, write: true,
+     fields: {user: {type: okta.user, required: true}, group: {type: okta.group, required: true}}}
+  okta.application.user_membership.remove:
+    {catalog: application.user_membership.remove, group: A, write: true,
+     fields: {user: {type: okta.user, required: true}, app: {type: okta.app, required: true}}}
+  okta.app.oauth2.token.grant.access_token:
+    {catalog: app.oauth2.token.grant.access_token, group: A, fields: {app: {type: okta.app, required: true}}}
+  okta.app.oauth2.token.grant.refresh_token:
+    {catalog: app.oauth2.token.grant.refresh_token, group: A, fields: {app: {type: okta.app, required: true}}}

@@ -1,0 +1,15 @@
+# want: S-STATE-013
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  aws.s3.bucket:
+    b: {bind: {account: prod, public_access_block: true}}
+times:
+  t0: start
+events:
+  - {id: open, do: aws.s3.PutBucketAcl, at: t0, actor: person.eng, bucket: aws.s3.bucket.b, acl: public_read}  # <-

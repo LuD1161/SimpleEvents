@@ -1,0 +1,124 @@
+# GCP schema 1 of the scenario language. Data only. The dead-key rows are Assumed until capture task 2 runs.
+provider: gcp
+version: 1
+event_kind: gcp.audit
+precision: 1us
+# A person acts in GCP as their own Google user, not as a service account: the generator renders a person's
+# calls under the user's address (sources/gcp/gcp.go, personActor). So person_acts_as is false here; a service
+# account acts only as an actor in its own right.
+identity: {type: gcp.iam.service_account, person_key: owner, person_acts_as: false}
+
+# The result a call gets when an attribute rule denies it.
+denied_result: permission_denied
+
+entity_types:
+  gcp.iam.service_account:
+    doc: A service account. An actor that signs with one of its keys through credential.
+    states: [exists]
+    live: [exists]
+    actor: true
+    bind_keys: {project: string, name: string, owner: person}
+  gcp.iam.service_account_key:
+    doc: A service-account key.
+    parent: gcp.iam.service_account
+    parent_key: service_account
+    states: [absent, active, disabled, deleted]
+    live: [active]
+    terminal: [deleted]
+    credential: true
+    deletable_when_bound: true
+    bind_keys: {service_account: gcp.iam.service_account, state: [active, disabled]}
+    state_binds: {state: {"*": "*"}}
+  gcp.storage.bucket:
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys: {project: string, name: string, managed: bool}
+    attributes:
+      public: {values: ["true", "false"], when_created: "false"}
+  gcp.compute.firewall:
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys: {project: string, name: string, managed: bool}
+  gcp.compute.instance:
+    states: [absent, exists]
+    live: [exists]
+    bind_keys: {project: string, name: string, managed: bool}
+  gcp.logging.sink:
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bound_state: exists
+    bind_keys: {project: string, name: string, managed: bool}
+
+default_results: [success, permission_denied, auth_rejected]
+results:
+  success: {logged: true}
+  permission_denied: {logged: true, error: PERMISSION_DENIED, evidence: rendered, doc: "Rendered today (sources/gcp/gcp.go)."}
+  auth_rejected: {dead: true, doc: Decided by the outcome rows.}
+
+outcomes:
+  - {credential: gcp.iam.service_account_key, state: [disabled, deleted, absent, orphaned], family: ["*"], result: auth_rejected, logged: false, evidence: assumed, source: "capture task 2"}
+
+visibility:
+  - {entity: gcp.logging.sink, hidden_in: [deleted], reason: delivery_gap, covers: provider}
+
+named_values:
+  gcs_policy: {values: [all_users_read, project_private], public: [all_users_read], source: "all_users_read from the design; project_private proposed"}
+
+actions:
+  gcp.iam.CreateServiceAccountKey:
+    {catalog: google.iam.admin.v1.CreateServiceAccountKey, group: A, write: true,
+     fields: {service_account: {type: gcp.iam.service_account, required: true}},
+     creates: {key: {type: gcp.iam.service_account_key, state: active, required: true, parent: service_account}}}
+  gcp.iam.DeleteServiceAccountKey:
+    {catalog: google.iam.admin.v1.DeleteServiceAccountKey, group: A, write: true,
+     fields: {service_account: {type: gcp.iam.service_account}, key: {type: gcp.iam.service_account_key, required: true}},
+     transitions: [{entity: key, from: [active, disabled], to: deleted}]}
+  gcp.iam.GetServiceAccount:
+    {catalog: google.iam.admin.v1.GetServiceAccount, group: A, fields: {service_account: {type: gcp.iam.service_account}}}
+  gcp.iam.PatchServiceAccount:
+    {catalog: google.iam.admin.v1.PatchServiceAccount, group: A, write: true, fields: {service_account: {type: gcp.iam.service_account, required: true}}}
+  gcp.GetIamPolicy:
+    {catalog: GetIamPolicy, group: A, fields: {service_account: {type: gcp.iam.service_account}, bucket: {type: gcp.storage.bucket}}}
+  gcp.storage.setIamPermissions:
+    {catalog: storage.setIamPermissions, group: A, write: true,
+     fields: {bucket: {type: gcp.storage.bucket, required: true}, policy: {template: gcs_policy, required: true}},
+     sets: [{entity: bucket, attr: public, value: "true", when: {policy: [all_users_read]}},
+            {entity: bucket, attr: public, value: "false", when: {policy: [project_private]}}]}
+  gcp.storage.buckets.update:
+    {catalog: storage.buckets.update, group: A, write: true,
+     fields: {bucket: {type: gcp.storage.bucket, required: true}, policy: {template: gcs_policy}},
+     sets: [{entity: bucket, attr: public, value: "true", when: {policy: [all_users_read]}},
+            {entity: bucket, attr: public, value: "false", when: {policy: [project_private]}}]}
+  gcp.storage.objects.get: {catalog: storage.objects.get, group: A, fields: {bucket: {type: gcp.storage.bucket}}}
+  gcp.storage.objects.list: {catalog: storage.objects.list, group: A, fields: {bucket: {type: gcp.storage.bucket}}}
+  gcp.compute.firewalls.insert:
+    {catalog: v1.compute.firewalls.insert, group: A, write: true,
+     fields: {port: {type: port}, cidr: {type: cidr}},
+     creates: {firewall: {type: gcp.compute.firewall, state: exists, required: true}}}
+  gcp.compute.firewalls.patch:
+    {catalog: v1.compute.firewalls.patch, group: A, write: true,
+     fields: {firewall: {type: gcp.compute.firewall, required: true}, port: {type: port}, cidr: {type: cidr}}}
+  gcp.compute.instances.list: {catalog: v1.compute.instances.list, group: A}
+  gcp.compute.instances.setLabels:
+    {catalog: v1.compute.instances.setLabels, group: A, write: true, fields: {instance: {type: gcp.compute.instance, required: true}}}
+  gcp.logging.CreateSink:
+    {catalog: google.logging.v2.ConfigServiceV2.CreateSink, group: A, write: true,
+     creates: {sink: {type: gcp.logging.sink, state: exists, required: true}}}
+  gcp.logging.UpdateSink:
+    {catalog: google.logging.v2.ConfigServiceV2.UpdateSink, group: A, write: true,
+     fields: {sink: {type: gcp.logging.sink, required: true}}}
+  gcp.logging.DeleteSink:
+    {catalog: google.logging.v2.ConfigServiceV2.DeleteSink, group: A, write: true,
+     fields: {sink: {type: gcp.logging.sink, required: true}},
+     transitions: [{entity: sink, from: [exists], to: deleted}]}
+  # Group B: needs a record shape and a cited catalog row before it ships.
+  gcp.iam.DisableServiceAccountKey:
+    {group: B, write: true,
+     fields: {key: {type: gcp.iam.service_account_key, required: true}},
+     transitions: [{entity: key, from: [active, disabled], to: disabled}]}

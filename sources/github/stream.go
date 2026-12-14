@@ -14,8 +14,8 @@ package github
 //   - git.clone and git.push carry no created_at and no actor_is_bot, a padded 24-character _document_id,
 //     repository/repository_id/repository_public next to repo, an empty user and request_access_security_header,
 //     and the stream-only actor_id, repository_id, request_id, token_scopes and request_access_security_header.
-//   - The merge route's api.request names the pull request (pull_request_id, pull_request_url); the reviews route
-//     does not.
+//   - A call that edits one pull request names it (pull_request_id, pull_request_url): the merge route here, and
+//     PATCH .../pulls/:pull_number in the capture. A review does not.
 //   - Dead credentials (a removed member's token, a revoked fine-grained token) show only as api.request refused
 //     with 403 (creating a repository in the organization) or 404 (reading or deleting a repository). No /user call appears, and a made-up token (401) appears nowhere.
 

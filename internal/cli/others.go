@@ -32,37 +32,47 @@ import (
 )
 
 func newScenarios() *Command {
-	return &Command{Name: "scenarios", Summary: "show every attack scenario: its class, source and the detection ids it should trigger",
-		Usage: "scenarios",
-		bind:  func(*pflag.FlagSet) {},
-		run: func(env *Env, _ []string) error {
-			// One row per scenario with the fields to grep for, then its description wrapped and indented below it.
-			st := ui.For(env.Stdout, flagFromArgs(env.rawArgs, colorSpec.Long))
-			width := st.Width
-			wName, wClass, wSource := len("SCENARIO"), len("CLASS"), len("SOURCE")
-			for _, s := range env.Registry.Scenarios() {
-				wName, wClass, wSource = max(wName, len(s.Name)), max(wClass, len(s.Class)), max(wSource, len(s.Source))
+	var so scenarioOpts
+	return &Command{Name: "scenarios", Summary: "show every attack scenario: its class, source and the detection ids it should trigger; check, plan or describe scenario files",
+		Usage:      "scenarios | scenarios check FILE... [--telemetry FILE] [--allow-unverified-outcomes] | scenarios check --list | scenarios plan FILE | scenarios schema",
+		Positional: []string{"check|plan|schema", "FILE"}, Specs: scenarioSpecs,
+		bind: so.bind,
+		run: func(env *Env, pos []string) error {
+			if len(pos) > 0 {
+				return runScenarioCommand(env, pos, so)
 			}
-			row := func(name, class, source, det string) string {
-				return strings.TrimRight(ui.PadRight(name, wName)+"  "+ui.PadRight(class, wClass)+"  "+ui.PadRight(source, wSource)+"  "+det, " ")
-			}
-			say(env.Stdout, st.Dim(row("SCENARIO", "CLASS", "SOURCE", "DETECTION IDS")))
-			for _, s := range env.Registry.Scenarios() {
-				det := strings.Join(s.Detections, ", ")
-				if det == "" {
-					det = "-"
-				}
-				class := s.Class
-				if class == "" {
-					class = "-"
-				}
-				say(env.Stdout, row(st.Bold(s.Name), class, s.Source, det))
-				for _, ln := range ui.Wrap(s.Summary, width-4) {
-					say(env.Stdout, "    "+ln)
-				}
-			}
+			listScenarios(env)
 			return nil
 		}}
+}
+
+// listScenarios prints one row per registered scenario with the fields to grep for, then its description wrapped
+// and indented below it.
+func listScenarios(env *Env) {
+	st := ui.For(env.Stdout, flagFromArgs(env.rawArgs, colorSpec.Long))
+	width := st.Width
+	wName, wClass, wSource := len("SCENARIO"), len("CLASS"), len("SOURCE")
+	for _, s := range env.Registry.Scenarios() {
+		wName, wClass, wSource = max(wName, len(s.Name)), max(wClass, len(s.Class)), max(wSource, len(s.Source))
+	}
+	row := func(name, class, source, det string) string {
+		return strings.TrimRight(ui.PadRight(name, wName)+"  "+ui.PadRight(class, wClass)+"  "+ui.PadRight(source, wSource)+"  "+det, " ")
+	}
+	say(env.Stdout, st.Dim(row("SCENARIO", "CLASS", "SOURCE", "DETECTION IDS")))
+	for _, s := range env.Registry.Scenarios() {
+		det := strings.Join(s.Detections, ", ")
+		if det == "" {
+			det = "-"
+		}
+		class := s.Class
+		if class == "" {
+			class = "-"
+		}
+		say(env.Stdout, row(st.Bold(s.Name), class, s.Source, det))
+		for _, ln := range ui.Wrap(s.Summary, width-4) {
+			say(env.Stdout, "    "+ln)
+		}
+	}
 }
 
 func newWorld() *Command {

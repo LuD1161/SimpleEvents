@@ -1,0 +1,24 @@
+# want: S-STATE-006
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  aws.iam.policy:
+    pol: {bind: {account: prod, versions: 1}}
+times:
+  t0: start
+events:
+  - repeat: creep
+    count: 5
+    first: t0
+    gap: 2d
+    entities:
+      aws.iam.policy_version:
+        v: {}
+    events:
+      - {id: widen, do: aws.iam.CreatePolicyVersion, at: each, actor: person.eng, iam_policy: aws.iam.policy.pol,  # <-
+         version: aws.iam.policy_version.v, policy: admin}

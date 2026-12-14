@@ -1,0 +1,75 @@
+# Round-3 stress case 06: Ransomware-style S3 (AWS). Written by a tester from the design text alone, converted to the typed syntax.
+language: 1
+scenario: s3_ransomware_per_bucket
+summary: An attacker with a stolen key lists buckets, then for each of three buckets suspends versioning, sets an expiry rule, deletes 20 objects
+  and leaves a ransom note.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1485}
+  detections:
+  - s3_ransom_pattern
+  anchors: {s3_ransom_pattern: [aws.s3.PutBucketLifecycle]}
+entities:
+  aws.iam.user: {svc: {bind: {account: prod}}}
+  aws.iam.access_key: {key: {bind: {user: aws.iam.user.svc, state: active}}}
+  caller: {thief: {network: attackers.sign_in_networks}}
+  aws.s3.bucket: {targets: {bind: {account: prod}, set: 3}}
+times: {t0: start}
+events:
+- id: enumerate
+  do: aws.s3.ListBuckets
+  at: t0
+  actor: aws.iam.user.svc
+  credential: aws.iam.access_key.key
+  caller: caller.thief
+- repeat: per_bucket
+  for_each: aws.s3.bucket.targets
+  as: b
+  first: t0 + 1m..5m
+  gap: 10m..30m
+  entities:
+    aws.s3.object: {objs: {bind: {bucket: aws.s3.bucket.b}, set: 20}, note: {name: 'README_RESTORE_{hex:6}'}}
+  events:
+  - id: no_versioning
+    do: aws.s3.PutBucketVersioning
+    at: each
+    actor: aws.iam.user.svc
+    credential: aws.iam.access_key.key
+    caller: caller.thief
+    bucket: aws.s3.bucket.b
+    status: Suspended
+  - id: expire_rule
+    do: aws.s3.PutBucketLifecycle
+    at: each + 20s..2m
+    actor: aws.iam.user.svc
+    credential: aws.iam.access_key.key
+    caller: caller.thief
+    bucket: aws.s3.bucket.b
+    expire_days: 1
+    detections:
+    - s3_ransom_pattern
+  - repeat: wipe
+    for_each: aws.s3.object.objs
+    as: o
+    first: each + 3m..8m
+    gap: 1s..6s
+    events:
+    - id: del
+      do: aws.s3.DeleteObject
+      at: each
+      actor: aws.iam.user.svc
+      credential: aws.iam.access_key.key
+      caller: caller.thief
+      bucket: aws.s3.bucket.b
+      object: aws.s3.object.o
+      visible: !!bool 'false'
+  - id: ransom_note
+    do: aws.s3.PutObject
+    at: wipe.end + 5s..30s
+    actor: aws.iam.user.svc
+    credential: aws.iam.access_key.key
+    caller: caller.thief
+    bucket: aws.s3.bucket.b
+    object: aws.s3.object.note
+    visible: !!bool 'false'

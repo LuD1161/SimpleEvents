@@ -1,0 +1,30 @@
+# Design 3.4: the iteration index (by_index, an index condition) and the previous iteration ({prev, back}).
+language: 1
+scenario: slow_policy_creep
+summary: An insider widens a managed policy every few days for three weeks, each version broader than the last, deleting the oldest to stay under five.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1098}
+  detections: [policy_creep]
+  anchors: {policy_creep: [aws.iam.CreatePolicyVersion]}
+entities:
+  person:
+    insider: {bind: {active: true}}
+  aws.iam.policy:
+    pol: {bind: {account: prod, versions: 1}}
+events:
+- repeat: creep
+  count: 8
+  first: start
+  gap: 2d..3d
+  entities:
+    aws.iam.policy_version:
+      v: {}
+  events:      # the original version plus v1..v4 make five, so from the fifth run on, one must go first
+    - {id: trim, when: {index: {min: 5}}, do: aws.iam.DeletePolicyVersion, at: each, actor: person.insider,
+       version: {prev: aws.iam.policy_version.v, back: 4}}
+    - {id: widen, do: aws.iam.CreatePolicyVersion, at: each + 1m..5m, actor: person.insider,
+       iam_policy: aws.iam.policy.pol, version: aws.iam.policy_version.v, set_default: true,
+       policy: {by_index: [read_one_bucket, read_all_s3, read_all_s3, read_write_s3, read_write_s3, read_all, pass_role, admin]},
+       detections: [policy_creep]}

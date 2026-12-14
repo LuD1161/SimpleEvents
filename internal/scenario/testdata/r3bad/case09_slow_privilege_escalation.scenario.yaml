@@ -1,0 +1,57 @@
+# want: S-TYPE-003
+# Round-3 stress case 09: Slow privilege escalation over 3 weeks (AWS). Written by a tester from the design text alone, converted to the typed syntax.
+# As written it is invalid: IAM policy templates come from the named list (appendix A6).
+language: 1
+scenario: slow_privilege_escalation
+summary: An insider makes one small IAM change every few days for about three weeks. Three new policy versions are each made the default, then
+  a policy is attached to their own role and a second inline policy is put on it.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1098}
+  detections:
+  - slow_iam_escalation
+  anchors: {slow_iam_escalation: [aws.iam.SetDefaultPolicyVersion]}
+  person: person.insider
+entities:
+  person: {insider: {bind: {active: !!bool 'true'}}}
+  aws.iam.role:
+    mine:
+      bind: {account: prod, sso_of: person.insider, permission_set: AdministratorAccess}
+  aws.iam.policy: {pol: {bind: {account: prod}}}
+times: {attach_at: esc.end + 3d..5d, put_at: attach + 1d..1.5d}
+events:
+- repeat: esc
+  count: 3
+  first: start
+  gap: 5d..7d
+  entities: {aws.iam.policy_version: {ver: {}}}
+  events:
+  - id: new_version
+    do: aws.iam.CreatePolicyVersion
+    at: each
+    actor: person.insider
+    iam_policy: aws.iam.policy.pol
+    version: aws.iam.policy_version.ver
+    policy: {one_of: [broader_read, broader_write]}
+    set_default: !!bool 'false'
+  - id: make_default
+    do: aws.iam.SetDefaultPolicyVersion
+    at: each + 1h..6h
+    actor: person.insider
+    iam_policy: aws.iam.policy.pol
+    version: aws.iam.policy_version.ver
+    detections:
+    - slow_iam_escalation
+- id: attach
+  do: aws.iam.AttachRolePolicy
+  at: attach_at
+  actor: person.insider
+  role: aws.iam.role.mine
+  policy: broader_write
+- id: put_inline
+  do: aws.iam.PutRolePolicy
+  at: put_at
+  actor: person.insider
+  role: aws.iam.role.mine
+  policy: broader_admin

@@ -1,0 +1,30 @@
+# Design example 5 (3.12): two providers, one person.
+language: 1
+scenario: story_offboarded_still_active
+summary: Okta deactivates a person who has left. Their AWS key was never cleaned up, and it is used minutes later.
+schema: {aws: 1, okta: 1}
+labels:
+  class: attack
+  technique: {attack: T1078.004}
+  detections: [offboarded_still_active]
+  person: person.leaver
+entities:
+  person:
+    leaver: {bind: {left_ago: 1d..3d}}
+    admin:  {bind: {team: security, active: true}}
+  okta.user:
+    login: {bind: {person: person.leaver, state: active}}
+  aws.iam.user:
+    svc: {bind: {owner: person.leaver}}
+  aws.iam.access_key:
+    key: {bind: {user: aws.iam.user.svc, state: active}}
+  aws.s3.bucket:
+    bucket: {bind: {managed: true, public_access_block: false}}
+times:
+  deact: start
+  use:   deact + 1m..15m
+events:
+  - {id: deactivate, do: okta.user.lifecycle.deactivate, at: deact, actor: person.admin, user: okta.user.login}
+  - {id: look,  do: aws.s3.ListBuckets,  at: use, actor: aws.iam.user.svc, credential: aws.iam.access_key.key}
+  - {id: write, do: aws.s3.PutBucketAcl, at: use + 5s..2m, actor: aws.iam.user.svc, credential: aws.iam.access_key.key,
+     bucket: aws.s3.bucket.bucket, acl: public_read, detections: [offboarded_still_active]}

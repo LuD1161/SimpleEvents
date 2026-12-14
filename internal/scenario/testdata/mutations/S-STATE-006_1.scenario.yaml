@@ -1,0 +1,19 @@
+# want: S-STATE-006
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  aws.iam.user:
+    svc: {bind: {account: prod}}
+  aws.iam.access_key:
+    old: {bind: {user: aws.iam.user.svc, state: active}}
+    other: {bind: {user: aws.iam.user.svc, state: active}}
+    new: {}
+times:
+  t0: start
+events:
+  - {id: mint, do: aws.iam.CreateAccessKey, at: t0, actor: person.eng, user: aws.iam.user.svc, key: aws.iam.access_key.new}  # <-

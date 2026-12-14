@@ -1,0 +1,41 @@
+# The built-in core schema of the scenario language: types and facts that belong to no provider. Every file
+# has it. Core actions are facts, not acts: they take no actor, have no catalog row and write no record.
+provider: core
+version: 1
+
+entity_types:
+  person:
+    doc: A person in the world. Links one identity per provider. After core.person.leave the person is not a valid actor.
+    states: [active, left]
+    live: [active]
+    actor: true
+    bind_keys: {active: bool, left: bool, left_ago: duration_range, team: string, handle: string}
+    state_binds:
+      active: {"true": active, "false": left}
+      left: {"true": left, "false": active}
+      left_ago: {"*": left}
+  caller:
+    doc: A host, job or attacker machine that uses a credential. Declared, neither bound nor created; exists for the incident only.
+    states: [exists]
+    live: [exists]
+    declared: true
+    keys:
+      network: {template: network}
+      kind: {values: [cli, sdk, console, terraform, cron, service]}
+
+named_values:
+  network: {values: [people, vpn, carrier, hotels, servers, ci, platform, far_away, unfamiliar, attackers.sign_in_networks, attackers.mfa_enrol_networks], source: "From config (internal/world/world.go, internal/config/default.yaml)"}
+  account: {values: [prod, staging], source: From config}
+
+results:
+  success: {logged: true}
+default_results: [success]
+
+actions:
+  core.person.leave:
+    {fact: true, logged: {never: fact},
+     fields: {person: {type: person, required: true}},
+     transitions: [{entity: person, from: [active], to: left}]}
+  core.cleanup.missed:
+    {fact: true, logged: {never: fact},
+     fields: {entity: {type: any, kinds: [credential, identity], required: true}}}

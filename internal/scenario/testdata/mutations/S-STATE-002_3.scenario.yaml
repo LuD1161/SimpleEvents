@@ -1,0 +1,18 @@
+# want: S-STATE-002
+# A transition from a state its action does not leave: Okta deletes a user only once deactivated.
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {okta: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  okta.user:
+    x: {name: "svc-{hex:6}"}
+times:
+  t0: start
+events:
+  - {id: make, do: okta.user.lifecycle.create, at: t0, actor: person.eng, user: okta.user.x}
+  - {id: drop, do: okta.user.lifecycle.delete.initiated, at: t0 + 1h, actor: person.eng,
+     user: okta.user.x}  # <-

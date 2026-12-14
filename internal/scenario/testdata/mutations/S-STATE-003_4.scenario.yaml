@@ -1,0 +1,17 @@
+# want: S-STATE-003
+# A person acts as their GitHub user (person_acts_as), and that user has been removed from the organization.
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {github: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    gonep: {bind: {active: true}}
+  github.org.user:
+    gone: {bind: {person: person.gonep, state: removed}}
+  github.repo.repository:
+    r: {bind: {name: platform-api}}
+events:
+  - {id: use, do: github.repo.add_topic, at: start, actor: person.gonep,  # <-
+     repo: github.repo.repository.r, topic: archived}
