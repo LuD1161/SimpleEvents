@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -258,4 +259,17 @@ func (r *Registry) Selectable(names map[string]bool) []string {
 type Weighted struct {
 	Name   string
 	Weight float64
+}
+
+// With returns a copy of r that also holds the scenarios sc, as stories are held: a scenario file compiled for
+// one run. It fails when a name is already taken.
+func (r *Registry) With(sc ...Scenario) (*Registry, error) {
+	out := &Registry{sources: slices.Clone(r.sources), stories: slices.Clone(r.stories)}
+	for _, s := range sc {
+		if _, ok := out.Scenario(s.Name); ok {
+			return nil, fmt.Errorf("scenario %q is already defined; a scenario file may not reuse a built-in name", s.Name)
+		}
+		out.stories = append(out.stories, s)
+	}
+	return out, nil
 }
