@@ -68,7 +68,7 @@ func FileRecord(c *sdk.Ctx, ts float64, f sdk.FileCall) (sdk.Ev, error) {
 		e.Changes[0].ActorEntity = actorKey
 		return e
 	}
-	admin := func(message, legacy, uri string, targets []map[string]any) sdk.Ev {
+	admin := func(message, legacy, uri string, targets []logTarget) sdk.Ev {
 		o.write, o.deviceless, o.uri, o.provider = true, true, uri, "OKTA_AUTHENTICATION_PROVIDER"
 		return ev(c, ts, f.Actor, f.Action, message, legacy, targets, o)
 	}
@@ -87,7 +87,7 @@ func FileRecord(c *sdk.Ctx, ts float64, f sdk.FileCall) (sdk.Ev, error) {
 		return signOnPolicy(c, ts, *f.User, o, false), nil
 	case "user.mfa.factor.activate":
 		o.write, o.provider = true, "OKTA_AUTHENTICATION_PROVIDER"
-		return ev(c, ts, f.User, f.Action, "User set up factor", "core.user.factor.activate", []map[string]any{a.target()}, o), nil
+		return ev(c, ts, f.User, f.Action, "User set up factor", "core.user.factor.activate", []logTarget{a.target()}, o), nil
 	case "app.oauth2.token.grant.access_token", "app.oauth2.token.grant.refresh_token":
 		p := f.User
 		if p == nil {
@@ -100,19 +100,19 @@ func FileRecord(c *sdk.Ctx, ts float64, f sdk.FileCall) (sdk.Ev, error) {
 		return oauthToken(c, ts, *p, appOf(app), kind, o), nil
 	case "user.mfa.factor.reset_all":
 		return change(admin("Reset all factors for user", "core.user.factor.reset_all", "/api/v1/users/"+a.ID+"/lifecycle/reset_factors",
-			[]map[string]any{a.target()}), "update", sdk.ChangePath{Path: "factors", Known: true}), nil
+			[]logTarget{a.target()}), "update", sdk.ChangePath{Path: "factors", Known: true}), nil
 	case "user.lifecycle.create":
 		return change(admin("Create Okta user", "core.user.config.user_creation.success", "/api/v1/users",
-			[]map[string]any{a.target()}), "create", status), nil
+			[]logTarget{a.target()}), "create", status), nil
 	case "user.lifecycle.activate":
 		return change(admin("Activate Okta user", "core.user.config.user_activated", "/api/v1/users/"+a.ID+"/lifecycle/activate",
-			[]map[string]any{a.target()}), "enable", status), nil
+			[]logTarget{a.target()}), "enable", status), nil
 	case "user.lifecycle.deactivate":
 		o.provider = "OKTA_AUTHENTICATION_PROVIDER"
 		return change(deactivate(c, ts, f.Actor, a.target(), o), "disable", status), nil
 	case "user.lifecycle.delete.initiated":
 		return change(admin("Delete Okta user", "core.user.config.user_deleted", "/api/v1/users/"+a.ID,
-			[]map[string]any{a.target()}), "delete", status), nil
+			[]logTarget{a.target()}), "delete", status), nil
 	case "user.account.privilege.grant", "user.account.privilege.revoke":
 		role := role
 		if role == "" {
@@ -121,22 +121,22 @@ func FileRecord(c *sdk.Ctx, ts float64, f sdk.FileCall) (sdk.Ev, error) {
 		if f.Action == "user.account.privilege.grant" && role == "SUPER_ADMIN" && f.Actor != nil && !f.Created {
 			return change(grantAdmin(c, ts, *f.User, *f.Actor, o), "grant", sdk.ChangePath{Path: "roles/" + role, Known: true, Op: "add"}), nil
 		}
-		t := map[string]any{"id": role, "type": "ROLE", "alternateId": "unknown", "displayName": role, "detailEntry": nil}
+		t := logTarget{ID: role, Type: "ROLE", AlternateID: "unknown", DisplayName: role}
 		msg, legacy, op, action := "Grant user privilege", "core.user.admin_privilege.granted", "add", "grant"
 		if f.Action == "user.account.privilege.revoke" {
 			msg, legacy, op, action = "Revoke user privilege", "core.user.admin_privilege.revoked", "remove", "revoke"
 		}
-		return change(admin(msg, legacy, "/api/v1/users/"+a.ID+"/roles", []map[string]any{a.target(), t}), action,
+		return change(admin(msg, legacy, "/api/v1/users/"+a.ID+"/roles", []logTarget{a.target(), t}), action,
 			sdk.ChangePath{Path: "roles/" + role, Known: true, Op: op}), nil
 	case "group.user_membership.add":
 		g := groupTarget(group)
-		id := g["id"].(string)
+		id := g.ID
 		return change(admin("Add user to group membership", "core.user_group_member.user_add", "/api/v1/groups/"+id+"/users/"+a.ID,
-			[]map[string]any{a.target(), g}), "add_member", sdk.ChangePath{Path: "groups/" + id, Known: true, Op: "add"}), nil
+			[]logTarget{a.target(), g}), "add_member", sdk.ChangePath{Path: "groups/" + id, Known: true, Op: "add"}), nil
 	}
 	// application.user_membership.remove
 	inst := appOf(app)
 	o.write, o.provider, o.uri = true, "OKTA_AUTHENTICATION_PROVIDER", "/api/v1/apps/"+inst[0]+"/users/"+a.ID
 	return change(ev(c, ts, f.Actor, f.Action, "Remove user from application membership", "app.user_management.deactivate_user",
-		[]map[string]any{appTarget(inst), a.target()}, o), "remove_member", sdk.ChangePath{Path: "apps/" + inst[0], Known: true, Op: "remove"}), nil
+		[]logTarget{appTarget(inst), a.target()}, o), "remove_member", sdk.ChangePath{Path: "apps/" + inst[0], Known: true, Op: "remove"}), nil
 }

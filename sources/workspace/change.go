@@ -1,8 +1,6 @@
 package workspace
 
 import (
-	reports "google.golang.org/api/admin/reports/v1"
-
 	"github.com/LuD1161/SimpleEvents/sdk"
 )
 
@@ -26,8 +24,8 @@ func UserChange(c *sdk.Ctx, ts float64, email, key, action, incident, story stri
 	}
 	admin := sdk.PickFree(c, admins, ts, 0)
 	a := person(c, admin)
-	e := ev(c, ts, a, "admin", []*reports.ActivityEvents{{Type: "USER_SETTINGS", Name: name,
-		Parameters: []*reports.ActivityEventsParameters{param("USER_EMAIL", email)}}},
+	e := ev(c, ts, a, "admin", []activityEvent{{Type: "USER_SETTINGS", Name: name,
+		Parameters: []eventParam{param("USER_EMAIL", email)}}},
 		opts{write: true, scenario: story, incident: incident})
 	e.Label.Story, e.Label.Person = &story, email
 	e.Changes = []sdk.Change{{Subject: email, Entity: key, Action: action, SourceAction: name,

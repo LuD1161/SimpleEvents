@@ -116,7 +116,7 @@ func scDeactivated(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 		deactivate(c, ts, &admin, userTarget(m), withDets(kw, []string{"okta_user_deactivated"})),
 		ev(c, ts+c.Uniform(1, deactivationSpan)*sl.Scale, &admin, "application.user_membership.remove",
 			"Remove user from application membership", "app.user_management.deactivate_user",
-			[]map[string]any{appTarget(awsApp), userTarget(m)}, withURI(kw, "/api/v1/apps/"+awsApp[0]+"/users/"+m.OktaID())),
+			[]logTarget{appTarget(awsApp), userTarget(m)}, withURI(kw, "/api/v1/apps/"+awsApp[0]+"/users/"+m.OktaID())),
 	}
 }
 
@@ -124,16 +124,16 @@ func scMFAReset(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	p := pickNonAdmin(c)
 	admin := sdk.Pick(c, admins(c.World))
 	sess := away(c, p, attackNetwork(c, c.World.Attackers.MFAEnrolNetworks))
-	factor := map[string]any{"id": sdk.OktaID("pfd", "factor:"+p.Handle), "type": "AuthenticatorEnrollment",
-		"alternateId": "unknown", "displayName": "Okta Verify", "detailEntry": nil}
+	factor := logTarget{ID: sdk.OktaID("pfd", "factor:"+p.Handle), Type: "AuthenticatorEnrollment",
+		AlternateID: "unknown", DisplayName: "Okta Verify"}
 	return []sdk.Ev{
 		ev(c, ts, &admin, "user.mfa.factor.reset_all", "Reset all factors for user", "core.user.factor.reset_all",
-			[]map[string]any{userTarget(p)},
+			[]logTarget{userTarget(p)},
 			withDets(opts{scenario: "okta_mfa_factor_reset", incident: inc, write: true,
 				provider: "OKTA_AUTHENTICATION_PROVIDER", uri: "/api/v1/users/" + p.OktaID() + "/factors"},
 				[]string{"okta_mfa_factor_reset"})),
 		ev(c, ts+c.Uniform(60, 600), &p, "user.mfa.factor.activate", "Activate factor", "core.user.factor.activate",
-			[]map[string]any{userTarget(p), factor},
+			[]logTarget{userTarget(p), factor},
 			withDets(opts{scenario: "okta_mfa_factor_reset", incident: inc, sess: &sess, write: true,
 				provider: "FACTOR_PROVIDER", credential: "OTP",
 				uri: "/api/v1/users/" + p.OktaID() + "/factors"}, nil)),
@@ -159,12 +159,9 @@ func scSuspicious(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	// facts and the same proxy the sign-in does, and it allows rather than challenges: there is no MFA-verify
 	// event between them to answer a challenge.
 	out = append(out, signOnPolicy(c, t2, p, opts{scenario: kw.scenario, incident: inc, sess: &far}, false))
-	s := sessionStart(c, t2+5, p, opts{scenario: kw.scenario, incident: inc, sess: &far,
-		detections: []string{"okta_impossible_travel", "okta_new_country_login"}})
-	s.Record.(map[string]any)["debugContext"].(map[string]any)["debugData"].(map[string]any)["behaviors"] =
-		"{New Geo-Location=POSITIVE, New Device=POSITIVE}"
-	out = append(out, s)
-	return out
+	return append(out, sessionStart(c, t2+5, p, opts{scenario: kw.scenario, incident: inc, sess: &far,
+		detections: []string{"okta_impossible_travel", "okta_new_country_login"},
+		extraDebug: map[string]any{"behaviors": "{New Geo-Location=POSITIVE, New Device=POSITIVE}"}}))
 }
 
 func pickNonAdmin(c *sdk.Ctx) sdk.Person { return sdk.Pick(c, nonAdmins(c.World)) }

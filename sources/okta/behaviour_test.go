@@ -640,8 +640,8 @@ func TestHelpers(t *testing.T) {
 	if len(m) != 3 || m["a"] != 1 || m["b"] != 3 || m["c"] != 4 {
 		t.Fatalf("merge %v", m)
 	}
-	if len(targetsAny(nil)) != 0 {
-		t.Fatal("targetsAny(nil)")
+	if len(new(logEvent).record()["target"].([]any)) != 0 {
+		t.Fatal("no targets must be an empty target list")
 	}
 	c := sdktest.Ctx(1)
 	for i := 0; i < 20; i++ {
@@ -653,7 +653,7 @@ func TestHelpers(t *testing.T) {
 	// securityContext with no session falls back to the people network's owner.
 	sc := securityContext(c.World, nil)
 	_, o := c.World.ByName("people")
-	if sc["asOrg"] != o.Org || sc["asNumber"] != int64(o.ASN) {
+	if *sc.AsOrg != o.Org || *sc.AsNumber != int64(o.ASN) {
 		t.Fatalf("no-session securityContext %v", sc)
 	}
 }

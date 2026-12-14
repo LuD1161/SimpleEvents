@@ -8,20 +8,20 @@
 // (see corpus/SOURCES.md); records will be checked against real test-account captures when those exist.
 // The org comes from the configuration (example.okta.com by default) and every id is derived from the fictional company, never real.
 //
-// Why plain maps and not okta-sdk-golang's LogEvent: the SDK type has the right JSON names for most fields
-// (the spec conformance test in this package checks every emitted name, at every path, against it, and
-// decodes every record into it), but it cannot produce the wire form. Every LogEvent field carries
-// omitempty, so the explicit nulls real records carry (client.id, device, authenticationContext.
-// credentialProvider, authenticationContext.issuer, target detailEntry) cannot be emitted, Published is
-// *time.Time (RFC 3339 with nanosecond precision, not Okta's millisecond form), and the SDK does not model
-// the top-level `device` object at all. Two more gaps are the SDK lagging the current spec rather than our
-// records being wrong: the spec's LogActor carries `detailEntry` where the SDK still has `detail`, and the
-// spec's ListLogs example carries `authenticationContext.rootSessionId`, absent from the SDK type. The
-// `device` object is example-and-schema backed (the ListLogs example plus the spec's LogDevice schema), not
-// part of the LogEvent schema itself. So records are plain maps, and the SDK (github.com/okta/okta-sdk-
-// golang/v2, in go.mod for this test only; nothing imports it at run time) is the vendor reference for
-// names and types. Real captures are still pending ; until then conformance is documentation-
-// based, and the fields we could not confirm from the spec are marked unverified where they appear.
+// Why this package's own structs and not okta-sdk-golang's LogEvent (ADR-0003): the SDK type has the right JSON
+// names for most fields, but it cannot produce the wire form. Every LogEvent field carries omitempty, so the
+// explicit nulls real records carry (client.id, device, authenticationContext.credentialProvider,
+// authenticationContext.issuer, target detailEntry) cannot be emitted, Published is *time.Time (RFC 3339 with
+// nanosecond precision, not Okta's millisecond form), and the SDK does not model the top-level `device` object at
+// all. Two more gaps are the SDK lagging the current spec rather than our records being wrong: the spec's LogActor
+// carries `detailEntry` where the SDK still has `detail`, and the spec's ListLogs example carries
+// `authenticationContext.rootSessionId`, absent from the SDK type. The `device` object is example-and-schema backed
+// (the ListLogs example plus the spec's LogDevice schema), not part of the LogEvent schema itself. So records are
+// built as structs that mirror LogEvent (record.go) and lowered to plain maps, and the SDK
+// (github.com/okta/okta-sdk-golang/v2, in go.mod for tests only; nothing imports it at run time) is the vendor
+// reference: record_test.go compares the structs' JSON tags with it and decodes every emitted record into it with
+// unknown fields rejected. Evidence level: shape from the vendor SDK model, not yet checked against a real tenant;
+// the fields we could not confirm from the spec are marked unverified where they appear.
 package okta
 
 import (
@@ -135,7 +135,7 @@ func home(c *sdk.Ctx, p sdk.Person, ts float64) session {
 // several AS numbers (asns), picked from the address so one address always reports the same one. Corporate VPN
 // egress and some mobile carrier ranges are flagged as proxies in real orgs too, and planted attacks also come
 // from those networks (attackers), so neither the proxy flag nor the owner alone tells an attack apart.
-func securityContext(w *sdk.World, sess *session) map[string]any {
+func securityContext(w *sdk.World, sess *session) logSecurityContext {
 	name := "people"
 	if sess != nil && sess.owner != "" {
 		name = sess.owner
@@ -145,14 +145,14 @@ func securityContext(w *sdk.World, sess *session) map[string]any {
 	if sess != nil && o.ASNs > 1 {
 		asn += int64(countBytes(sess.ip, '1') % o.ASNs)
 	}
-	return map[string]any{"asNumber": asn, "asOrg": o.Org, "isp": o.Org, "domain": o.Domain, "isProxy": o.Proxy}
+	return logSecurityContext{AsNumber: &asn, AsOrg: &o.Org, ISP: &o.Org, Domain: &o.Domain, IsProxy: &o.Proxy}
 }
 
 // securityContextOf is securityContext for a session, and all nulls for an event no client made (Okta itself
 // acting, for example a group rule run): there is no address for IP intelligence to describe.
-func securityContextOf(w *sdk.World, sess *session) map[string]any {
+func securityContextOf(w *sdk.World, sess *session) logSecurityContext {
 	if sess == nil {
-		return map[string]any{"asNumber": nil, "asOrg": nil, "isp": nil, "domain": nil, "isProxy": nil}
+		return logSecurityContext{}
 	}
 	return securityContext(w, sess)
 }
@@ -175,21 +175,21 @@ func attackNetwork(c *sdk.Ctx, w cfg.NetworkWeights) string {
 	return cfg.NetworkNames[cfg.ChooseWeighted(c.Float(), w.List()...)]
 }
 
-func userActor(p sdk.Person) map[string]any {
-	return map[string]any{"id": p.OktaID(), "type": "User", "alternateId": p.Email(), "displayName": p.DisplayName(),
-		"detailEntry": nil}
+func userActor(p sdk.Person) logActor {
+	return logActor{ID: p.OktaID(), Type: "User", AlternateID: p.Email(), DisplayName: p.DisplayName()}
 }
 
-func userTarget(p sdk.Person) map[string]any {
-	return map[string]any{"id": p.OktaID(), "type": "User", "alternateId": p.Email(), "displayName": p.DisplayName(),
-		"detailEntry": nil}
+func userTarget(p sdk.Person) logTarget {
+	return logTarget{ID: p.OktaID(), Type: "User", AlternateID: p.Email(), DisplayName: p.DisplayName()}
 }
 
-func appTarget(app [2]string) map[string]any {
+func appTarget(app [2]string) logTarget {
 	// alternateId carries the app label per the spec's ListLogs AppInstance example.
-	return map[string]any{"id": app[0], "type": "AppInstance", "alternateId": app[1], "displayName": app[1],
-		"detailEntry": nil}
+	return logTarget{ID: app[0], Type: "AppInstance", AlternateID: app[1], DisplayName: app[1]}
 }
+
+// password is the credentialType of a person's sign-in session.
+var password = "PASSWORD"
 
 // opts are the optional inputs of ev; the zero values give an everyday successful event.
 type opts struct {
@@ -197,16 +197,17 @@ type opts struct {
 	deviceless  bool // no device object although a session is known (see deactivate)
 	severity    string
 	result      string
-	reason      any
+	reason      string // "" means null
 	write       bool
 	provider    string // "" means null: the spec enum has no empty value and its example carries null
-	credential  any
+	credential  string // "" means PASSWORD when a person acts, null when Okta itself does
 	step        int
 	scenario    string
 	incident    string
 	detections  []string
 	extraDebug  map[string]any
-	issuer      map[string]any // unverified against the spec (token-grant detailEntry.issuer); real captures pending
+	issuer      *logIssuer // unverified against the spec (token-grant detailEntry.issuer); real captures pending
+	actor       *logActor  // an actor that is no configured person (an API service app); nil: the person, or Okta
 	attribution *sdk.Attribution
 	noise       string // hostile background activity (Label.Noise)
 	story       string
@@ -215,92 +216,85 @@ type opts struct {
 	// are plausible paths, not verified captures
 }
 
-// ev builds one LogEvent and its label. actor is the person who acted, or nil for the Okta system itself.
-func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy string, targets []map[string]any, o opts) sdk.Ev {
+// ev builds one LogEvent and its label. actor is the person who acted, or nil for the Okta system itself (or the
+// app in o.actor). Random draws happen in a fixed order (request id, the session, the system actor's id, the
+// session id, the uuid), so a seed gives the same event every time.
+func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy string, targets []logTarget, o opts) sdk.Ev {
 	req := c.B32(24)
 	sess := o.sess
 	if sess == nil && actor != nil {
 		s := home(c, *actor, ts)
 		sess = &s
 	}
-	var client, device any
-	var chain []any
+	e := logEvent{DisplayMessage: message, EventType: eventType, Published: sdk.ISOMillis(ts),
+		Outcome: logOutcome{Result: resultOr(o.result)}, Severity: sevOr(o.severity), LegacyEventType: legacy,
+		Transaction: logTransaction{Type: "WEB", ID: req, Detail: map[string]any{}}, Version: "0", Target: targets}
 	if sess != nil {
 		ct := sess.city
-		geo := map[string]any{"city": ct.Name, "state": ct.Region, "country": ct.Country, "postalCode": ct.Postal,
-			"geolocation": map[string]any{"lat": ct.Lat, "lon": ct.Lon}}
-		client = map[string]any{"userAgent": map[string]any{"rawUserAgent": sess.browser.raw, "os": sess.browser.os,
-			"browser": sess.browser.browser}, "zone": "null", "device": "Computer", "id": nil, "ipAddress": sess.ip,
-			"geographicalContext": geo}
-		chain = []any{map[string]any{"ip": sess.ip, "geographicalContext": geo, "version": "V4", "source": nil}}
+		geo := logGeo{City: ct.Name, State: ct.Region, Country: ct.Country, PostalCode: ct.Postal,
+			Geolocation: logGeolocation{Lat: ct.Lat, Lon: ct.Lon}}
+		e.Client = logClient{UserAgent: logUserAgent{RawUserAgent: &sess.browser.raw, OS: sess.browser.os,
+			Browser: sess.browser.browser}, Zone: "null", Device: "Computer", IPAddress: &sess.ip, GeographicalContext: &geo}
+		e.Request.IPChain = []logIPAddress{{IP: sess.ip, GeographicalContext: geo, Version: "V4"}}
 		// The device object: shape and values from the spec's ListLogs example and its LogDevice schema.
-		// os_platform OSX is the example's value; disk_encryption_type ALL_INTERNAL_VOLUMES is example-backed
-		// too, though the spec enum says ALL_INTERNAL_VALUES; the spec is internally inconsistent there.
-		dev := map[string]any{"name": nil, "os_platform": sess.browser.osPlatform, "os_version": sess.browser.osVersion,
-			"managed": sess.managed, "registered": sess.managed, "device_integrator": nil,
-			"disk_encryption_type": "NONE", "screen_lock_type": "NONE", "jailbreak": false,
-			"secure_hardware_present": sess.managed, "id": nil}
+		// The example's os_platform is OSX, while this source sends macOS and Windows: unverified until a real
+		// capture. disk_encryption_type ALL_INTERNAL_VOLUMES is example-backed, though the spec enum says
+		// ALL_INTERNAL_VALUES; the spec is internally inconsistent there.
+		dev := logDevice{OSPlatform: sess.browser.osPlatform, OSVersion: sess.browser.osVersion,
+			Managed: sess.managed, Registered: sess.managed, DiskEncryptionType: "NONE", ScreenLockType: "NONE",
+			SecureHardwarePresent: sess.managed}
 		if actor != nil {
-			dev["name"] = actor.Handle + "-laptop"
-			dev["id"] = sdk.OktaID("guo", "device:"+actor.Handle)
+			dev.Name = ptr(actor.Handle + "-laptop")
+			dev.ID = ptr(sdk.OktaID("guo", "device:"+actor.Handle))
 		}
 		if sess.managed {
-			dev["disk_encryption_type"] = "ALL_INTERNAL_VOLUMES"
-			dev["screen_lock_type"] = "BIOMETRIC"
+			dev.DiskEncryptionType = "ALL_INTERNAL_VOLUMES"
+			dev.ScreenLockType = "BIOMETRIC"
 		}
-		device = dev
-		if sess.foreign || o.deviceless {
-			device = nil
+		if !sess.foreign && !o.deviceless {
+			e.Device = &dev
 		}
 	} else {
-		client = map[string]any{"userAgent": map[string]any{"rawUserAgent": nil, "os": "Unknown", "browser": "UNKNOWN"},
-			"zone": "null", "device": "Unknown", "id": nil, "ipAddress": nil, "geographicalContext": nil}
-		chain, device = []any{}, nil
+		e.Client = logClient{UserAgent: logUserAgent{OS: "Unknown", Browser: "UNKNOWN"}, Zone: "null", Device: "Unknown"}
 	}
-	var act any
 	if actor != nil {
-		act = userActor(*actor)
+		e.Actor = userActor(*actor)
 	} else {
-		act = map[string]any{"id": "pfd" + lowerB32(c, 17), "type": "SystemPrincipal", "alternateId": "system@okta.com",
-			"displayName": "Okta System", "detailEntry": nil}
+		// Drawn even when o.actor replaces it, so the draws after it do not move.
+		e.Actor = logActor{ID: "pfd" + lowerB32(c, 17), Type: "SystemPrincipal", AlternateID: "system@okta.com",
+			DisplayName: "Okta System"}
 	}
-	cred := o.credential
-	if cred == nil && actor != nil {
-		cred = "PASSWORD"
+	if o.actor != nil {
+		e.Actor = *o.actor
 	}
-	var provider any
+	ac := logAuthContext{AuthenticationStep: o.step, Issuer: o.issuer}
+	switch {
+	case o.credential != "":
+		ac.CredentialType = ptr(o.credential)
+	case actor != nil:
+		ac.CredentialType = &password
+	}
 	if o.provider != "" {
-		provider = o.provider
+		ac.AuthenticationProvider = ptr(o.provider)
+	}
+	if o.reason != "" {
+		e.Outcome.Reason = ptr(o.reason)
 	}
 	// One session id per sign-in session, doubling as rootSessionId (the spec's example carries the same value
 	// in both). A system event belongs to no user session; it carries a fresh request id and null roots.
-	extSession := "idx" + lowerB32(c, 21)
-	var rootSession any
+	ac.ExternalSessionID = "idx" + lowerB32(c, 21)
 	if sess != nil {
-		extSession, rootSession = sess.sessionID, sess.sessionID
+		ac.ExternalSessionID, ac.RootSessionID = sess.sessionID, &sess.sessionID
 	}
+	e.AuthenticationContext = ac
+	e.SecurityContext = securityContextOf(c.World, sess)
 	uri := o.uri
 	if uri == "" {
 		uri = "/api/v1/authn"
 	}
-	rec := map[string]any{
-		"actor": act, "client": client, "device": device,
-		"authenticationContext": map[string]any{"authenticationProvider": provider, "authenticationStep": o.step,
-			"credentialProvider": nil, "credentialType": cred,
-			"externalSessionId": extSession, "rootSessionId": rootSession, "interface": nil, "issuer": o.issuer},
-		"displayMessage": message, "eventType": eventType,
-		"outcome":         map[string]any{"result": resultOr(o.result), "reason": o.reason},
-		"published":       sdk.ISOMillis(ts),
-		"securityContext": securityContextOf(c.World, sess),
-		"severity":        sevOr(o.severity),
-		"debugContext": map[string]any{"debugData": merge(map[string]any{"requestId": req, "requestUri": uri,
-			"threatSuspected": "false", "url": uri}, o.extraDebug)},
-		"legacyEventType": legacy,
-		"transaction":     map[string]any{"type": "WEB", "id": req, "detail": map[string]any{}},
-		"uuid":            c.UUID(), "version": "0",
-		"request": map[string]any{"ipChain": chain},
-		"target":  targetsAny(targets),
-	}
+	e.DebugContext.DebugData = merge(map[string]any{"requestId": req, "requestUri": uri, "threatSuspected": "false", "url": uri},
+		o.extraDebug)
+	e.UUID = c.UUID()
 	attr := o.attribution
 	if attr == nil {
 		if actor != nil {
@@ -309,10 +303,10 @@ func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy st
 			attr = &sdk.Attribution{Kind: "okta_system", Value: "okta", Confidence: "high"}
 		}
 	}
-	lab := sdk.NewLabel(rec["uuid"].(string), Kind, sdk.LabelOpts{
+	lab := sdk.NewLabel(e.UUID, Kind, sdk.LabelOpts{
 		Scenario: o.scenario, Incident: o.incident, Write: o.write, Attribution: *attr,
 		Detections: o.detections, Story: o.story, Person: o.person, Noise: o.noise})
-	return sdk.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: c.World.OktaOrg, Region: "global"}
+	return sdk.Ev{TS: ts, Source: Kind, Record: e.record(), Label: lab, Account: c.World.OktaOrg, Region: "global"}
 }
 
 // Baseline returns one everyday Okta event for an active person.
@@ -374,14 +368,6 @@ func merge(base, extra map[string]any) map[string]any {
 	}
 	for k, v := range extra {
 		out[k] = v
-	}
-	return out
-}
-
-func targetsAny(ts []map[string]any) []any {
-	out := make([]any, len(ts))
-	for i, t := range ts {
-		out[i] = t
 	}
 	return out
 }

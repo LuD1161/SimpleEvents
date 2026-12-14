@@ -12,8 +12,8 @@ import (
 // Rates and gaps are configuration; the records are built here.
 
 // readOnlyAdmin is the role the temporary grant gives: Okta's standard Read-only Administrator.
-var readOnlyAdmin = map[string]any{"id": "READ_ONLY_ADMIN", "type": "ROLE", "alternateId": "unknown",
-	"displayName": "Read-only Administrator", "detailEntry": nil}
+var readOnlyAdmin = logTarget{ID: "READ_ONLY_ADMIN", Type: "ROLE", AlternateID: "unknown",
+	DisplayName: "Read-only Administrator"}
 
 // temporaryAdminGrant is the lookalike of okta_admin_role_granted: an admin gives a person the Read-only
 // Administrator role for an audit or a support task and revokes it hours later. The attack grants Super
@@ -28,12 +28,12 @@ func temporaryAdminGrant() cadence.Next {
 		if step == 1 {
 			p, admin = nonAdminFree(c, ts, 0), sdk.PickFree(c, admins(c.World), ts, 0)
 			return ev(c, ts, &admin, "user.account.privilege.grant", "Grant user privilege", "core.user.admin_privilege.granted",
-				[]map[string]any{userTarget(p), readOnlyAdmin}, opts{write: true, provider: "OKTA_AUTHENTICATION_PROVIDER", uri: uri(),
+				[]logTarget{userTarget(p), readOnlyAdmin}, opts{write: true, provider: "OKTA_AUTHENTICATION_PROVIDER", uri: uri(),
 					extraDebug: map[string]any{"privilegeGranted": "Read only admin"}}), 3600 * c.Uniform(h.Min, h.Max), false
 		}
 		admin = sdk.PickFree(c, admins(c.World), ts, 0) // hours later: whichever admin is around
 		return ev(c, ts, &admin, "user.account.privilege.revoke", "Revoke user privilege", "core.user.admin_privilege.revoked",
-			[]map[string]any{userTarget(p), readOnlyAdmin}, opts{write: true, provider: "OKTA_AUTHENTICATION_PROVIDER", uri: uri(),
+			[]logTarget{userTarget(p), readOnlyAdmin}, opts{write: true, provider: "OKTA_AUTHENTICATION_PROVIDER", uri: uri(),
 				extraDebug: map[string]any{"privilegeRevoked": "Read only admin"}}), 0, true
 	}
 }
@@ -52,11 +52,11 @@ func testAccountID(login string) string { return sdk.OktaID("00u", "test-account
 // no device object: LogDevice describes "a device enrolled with passwordless authentication using Okta Verify",
 // and the spec's only example with one is a sign-in (user.session.start), while a deactivation is an
 // administrative API call. target is the deactivated user's LogTarget.
-func deactivate(c *sdk.Ctx, ts float64, actor *sdk.Person, target map[string]any, o opts) sdk.Ev {
+func deactivate(c *sdk.Ctx, ts float64, actor *sdk.Person, target logTarget, o opts) sdk.Ev {
 	o.write, o.deviceless = true, true
-	o.uri = "/api/v1/users/" + target["id"].(string) + "/lifecycle/deactivate"
+	o.uri = "/api/v1/users/" + target.ID + "/lifecycle/deactivate"
 	return ev(c, ts, actor, "user.lifecycle.deactivate", "Deactivate Okta user", "core.user.config.user_deactivated",
-		[]map[string]any{target}, o)
+		[]logTarget{target}, o)
 }
 
 // testAccountCleanup is the lookalike of okta_user_deactivated: the end-to-end test suite's API service app
@@ -68,17 +68,15 @@ func testAccountCleanup() cadence.Next {
 		hex := c.Hex(6)
 		login := t.LoginPrefix + hex + "@e2e." + c.World.Domain // test accounts live on their own subdomain
 		id := testAccountID(login)
-		target := map[string]any{"id": id, "type": "User", "alternateId": login, "displayName": "QA E2E " + hex, "detailEntry": nil}
+		target := logTarget{ID: id, Type: "User", AlternateID: login, DisplayName: "QA E2E " + hex}
 		// The suite runs on the company's own runners, which reach Okta through the corporate VPN; a script has no
 		// device object.
 		block, _ := c.World.ByName("vpn")
 		sess := session{ip: c.IPIn(block), city: c.World.ActivePeople[0].Home, browser: scriptUA, sessionID: "idx" + lowerB32(c, 21),
 			owner: "vpn", network: sdk.KindVPN, foreign: true}
-		e := deactivate(c, ts, nil, target, opts{write: true, provider: "OKTA_AUTHENTICATION_PROVIDER", sess: &sess, credential: nil,
-			attribution: &sdk.Attribution{Kind: "service", Value: t.App, Confidence: "high"}})
 		appID := sdk.OktaID("0oa", "app:"+t.App)
-		e.Record.(map[string]any)["actor"] = map[string]any{"id": appID, "type": "PublicClientApp", "alternateId": appID,
-			"displayName": t.App, "detailEntry": nil}
-		return e, 0, true
+		app := logActor{ID: appID, Type: "PublicClientApp", AlternateID: appID, DisplayName: t.App}
+		return deactivate(c, ts, nil, target, opts{write: true, provider: "OKTA_AUTHENTICATION_PROVIDER", sess: &sess, actor: &app,
+			attribution: &sdk.Attribution{Kind: "service", Value: t.App, Confidence: "high"}}), 0, true
 	}
 }

@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	reports "google.golang.org/api/admin/reports/v1"
-
 	"github.com/LuD1161/SimpleEvents/sdk"
 )
 
@@ -63,27 +61,27 @@ func FileRecord(c *sdk.Ctx, ts float64, f sdk.FileCall) (sdk.Ev, error) {
 	}
 	o.write = true
 	var etype string
-	var ps []*reports.ActivityEventsParameters
+	var ps []eventParam
 	action, isUser := fileUserActions[name]
 	switch {
 	case isUser:
 		if f.User == nil {
 			return sdk.Ev{}, fmt.Errorf("workspace: %s names no user", name)
 		}
-		etype, ps = "USER_SETTINGS", []*reports.ActivityEventsParameters{param("USER_EMAIL", f.User.Email())}
+		etype, ps = "USER_SETTINGS", []eventParam{param("USER_EMAIL", f.User.Email())}
 		if name == "RENAME_USER" {
 			ps = append(ps, param("NEW_VALUE", renamedHandle(f.User.Handle)+"@"+f.User.Domain))
 		}
 	case name == "CREATE_GROUP":
-		etype, ps = "GROUP_SETTINGS", []*reports.ActivityEventsParameters{param("GROUP_EMAIL", f.Names["group"]+"@"+c.World.Domain)}
+		etype, ps = "GROUP_SETTINGS", []eventParam{param("GROUP_EMAIL", f.Names["group"]+"@"+c.World.Domain)}
 	default:
 		v := sdk.Pick(c, [][2]string{{"true", "false"}, {"false", "true"}}) // turned off or on, as adminChange draws it
 		old, nv := v[0], v[1]
 		etype = "APPLICATION_SETTINGS"
-		ps = []*reports.ActivityEventsParameters{param("APPLICATION_NAME", f.Values["application"]), param("SETTING_NAME", f.Values["setting"]),
+		ps = []eventParam{param("APPLICATION_NAME", f.Values["application"]), param("SETTING_NAME", f.Values["setting"]),
 			param("OLD_VALUE", old), param("NEW_VALUE", nv), param("ORG_UNIT_NAME", c.World.Domain)}
 	}
-	e := ev(c, ts, person(c, admin), "admin", []*reports.ActivityEvents{{Type: etype, Name: name, Parameters: ps}}, o)
+	e := ev(c, ts, person(c, admin), "admin", []activityEvent{{Type: etype, Name: name, Parameters: ps}}, o)
 	if isUser {
 		key := sdk.PersonKey(f.User.Email())
 		path := "status"

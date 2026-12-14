@@ -54,7 +54,7 @@ func TestRehireAccount(t *testing.T) {
 	if a.ID == b.ID || a.Key == b.Key || b.ID != c.ID || !rehired(p, b.ID) || rehired(p, a.ID) {
 		t.Fatalf("%+v %+v %+v", a, b, c)
 	}
-	if a.target()["alternateId"] != b.target()["alternateId"] || b.target()["id"] != b.ID {
+	if a.target().AlternateID != b.target().AlternateID || b.target().ID != b.ID {
 		t.Fatal("the rehire must keep the address and take the new id")
 	}
 }

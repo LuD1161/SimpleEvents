@@ -6,21 +6,19 @@
 // `events` list with typed `name`s. Two applications are used: `login` (sign-in events) and `admin` (directory
 // and settings changes made in the admin console).
 //
-// Records are built with the vendor type google.golang.org/api/admin/reports/v1 Activity (and its nested types),
-// then marshalled with the type's own JSON marshalling and decoded into a plain map, so field names and wire
-// forms (uniqueQualifier is an int64 sent as a string) come from Google's definitions, not from this package.
+// Records are this package's own structs (record.go), which mirror the vendor model
+// google.golang.org/api/admin/reports/v1 Activity and its nested types, lowered to plain maps for core.Ev.Record.
+// The vendor package is used in tests only: the shape test decodes every emitted record into its Activity with
+// unknown fields rejected, so a field name, nesting or wire form (uniqueQualifier is an int64 sent as a string)
+// that drifts from Google's definitions fails the build. ADR-0003 records the choice.
 package workspace
 
 import (
 	"crypto/md5" //nolint:gosec // not security relevant: derives a stable synthetic profile id from an email.
 	"encoding/hex"
-	"encoding/json"
-	"fmt"
 	"math/rand/v2"
 	"strconv"
 	"strings"
-
-	reports "google.golang.org/api/admin/reports/v1"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
 	"github.com/LuD1161/SimpleEvents/sdk/cadence"
@@ -67,10 +65,6 @@ func personAt(p sdk.Person, ip string) actor {
 	return actor{email: p.Email(), ip: ip, attr: sdk.Attribution{Kind: "person", Value: p.Email(), Confidence: "high"}}
 }
 
-func param(name, value string) *reports.ActivityEventsParameters {
-	return &reports.ActivityEventsParameters{Name: name, Value: value}
-}
-
 type opts struct {
 	suspicious bool // login_success only: Google flagged the sign-in as suspicious
 	attack     bool // a planted attack's sign-in: a password sign-in
@@ -81,34 +75,20 @@ type opts struct {
 	detections []string
 }
 
-// plain marshals the vendor type with its own marshaller and decodes it into plain JSON values.
-func plain(a *reports.Activity) map[string]any {
-	b, err := json.Marshal(a)
-	if err != nil {
-		panic(fmt.Sprintf("workspace: marshal Activity: %v", err)) // cannot happen: the type holds only plain values
-	}
-	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil {
-		panic(fmt.Sprintf("workspace: decode Activity: %v", err))
-	}
-	return m
-}
-
-func ev(c *sdk.Ctx, ts float64, a actor, app string, events []*reports.ActivityEvents, o opts) sdk.Ev {
+func ev(c *sdk.Ctx, ts float64, a actor, app string, events []activityEvent, o opts) sdk.Ev {
 	customerID := c.World.WorkspaceCustomerID
 	uq := c.RNG.Int64N(1 << 62)
-	act := &reports.Activity{
-		Kind: "admin#reports#activity",
-		Id: &reports.ActivityId{Time: sdk.ISOMillis(ts), UniqueQualifier: uq, ApplicationName: app,
-			CustomerId: customerID},
-		Actor:     &reports.ActivityActor{Email: a.email, ProfileId: a.profileID()},
-		IpAddress: a.ip, Etag: c.Hex(32), Events: events,
+	act := activity{
+		Kind:      "admin#reports#activity",
+		ID:        activityID{Time: sdk.ISOMillis(ts), UniqueQualifier: uq, ApplicationName: app, CustomerID: customerID},
+		Actor:     activityActor{Email: a.email, ProfileID: a.profileID()},
+		IPAddress: a.ip, Etag: c.Hex(32), Events: events,
 	}
 	lo := sdk.LabelOpts{Scenario: o.scenario, Incident: o.incident, Write: o.write, Attribution: a.attr}
 	if o.write {
 		lo.Detections = o.detections
 	}
-	return sdk.Ev{TS: ts, Source: Kind, Record: plain(act), Account: customerID,
+	return sdk.Ev{TS: ts, Source: Kind, Record: act.record(), Account: customerID,
 		Label: sdk.NewLabel(customerID+"/"+strconv.FormatInt(uq, 10), Kind, lo)}
 }
 
@@ -134,18 +114,16 @@ func loginEvent(c *sdk.Ctx, ts float64, a actor, name string, o opts) sdk.Ev {
 			methods = append(methods, m)
 		}
 	}
-	ps := []*reports.ActivityEventsParameters{
+	ps := []eventParam{
 		param("login_type", lt),
 		{Name: "login_challenge_method", MultiValue: methods},
 	}
 	if name == "login_success" {
 		// is_suspicious always carries its boolValue, false included, as the login activity reference's sample
-		// response shows ({"name": "is_suspicious", "boolValue": false}). The vendor type omits a false bool
-		// unless it is forced.
-		ps = append(ps, &reports.ActivityEventsParameters{Name: "is_suspicious", BoolValue: o.suspicious,
-			ForceSendFields: []string{"BoolValue"}})
+		// response shows ({"name": "is_suspicious", "boolValue": false}).
+		ps = append(ps, eventParam{Name: "is_suspicious", BoolValue: &o.suspicious})
 	}
-	evts := []*reports.ActivityEvents{{Type: "login", Name: name, Parameters: ps}}
+	evts := []activityEvent{{Type: "login", Name: name, Parameters: ps}}
 	return ev(c, ts, a, "login", evts, o)
 }
 
@@ -217,26 +195,26 @@ func adminChange(name string) cadence.Next {
 		pool := w.TeamMembers(w.Workspace.AdminTeams)
 		admin := baselinePerson(c, ts, sdk.PickFree(c, pool, ts, 0))
 		var etype string
-		var ps []*reports.ActivityEventsParameters
+		var ps []eventParam
 		switch name {
 		case "CHANGE_APPLICATION_SETTING":
 			s := sdk.Pick(c, appSettings)
 			v := sdk.Pick(c, [][2]string{{"true", "false"}, {"false", "true"}}) // turned off or on
 			old, nv := v[0], v[1]
 			etype = "APPLICATION_SETTINGS"
-			ps = []*reports.ActivityEventsParameters{param("APPLICATION_NAME", s.app), param("SETTING_NAME", s.setting),
+			ps = []eventParam{param("APPLICATION_NAME", s.app), param("SETTING_NAME", s.setting),
 				param("OLD_VALUE", old), param("NEW_VALUE", nv), param("ORG_UNIT_NAME", w.Domain)}
 		case "RENAME_USER":
 			p := sdk.PickPresent(c, w.ActivePeople, ts)
 			etype = "USER_SETTINGS"
-			ps = []*reports.ActivityEventsParameters{param("USER_EMAIL", p.Email()),
+			ps = []eventParam{param("USER_EMAIL", p.Email()),
 				param("NEW_VALUE", renamedHandle(p.Handle)+"@"+p.Domain)}
 		default:
 			etype = "GROUP_SETTINGS"
-			ps = []*reports.ActivityEventsParameters{param("GROUP_EMAIL",
+			ps = []eventParam{param("GROUP_EMAIL",
 				"team-"+sdk.Pick(c, []string{"alerts", "oncall", "reviews"})+"@"+w.Domain)}
 		}
-		return ev(c, ts, admin, "admin", []*reports.ActivityEvents{{Type: etype, Name: name, Parameters: ps}},
+		return ev(c, ts, admin, "admin", []activityEvent{{Type: etype, Name: name, Parameters: ps}},
 			opts{write: true}), 0, true
 	}
 }

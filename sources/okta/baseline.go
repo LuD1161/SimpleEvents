@@ -21,30 +21,30 @@ func sso(c *sdk.Ctx, ts float64, p sdk.Person, app [2]string, o opts) sdk.Ev {
 	o.provider = "OKTA_AUTHENTICATION_PROVIDER"
 	o.uri = "/app/" + sdk.OktaID("0oa", "sso:"+app[1]) + "/sso" // placeholder instance id; debugData is not a data contract
 	return ev(c, ts, &p, "user.authentication.sso", "User single sign on to app", "app.auth.sso",
-		[]map[string]any{userTarget(p), appTarget(app)}, o)
+		[]logTarget{userTarget(p), appTarget(app)}, o)
 }
 
 // oauthToken is an OAuth 2 token grant against the org's default authorization server. The grant is an API
 // call, not an Okta-provider authentication, so authenticationProvider is null and the request hits the
-// token endpoint.
+// token endpoint. credentialType is PASSWORD, as on every event a person makes; the spec's LogCredentialType also
+// has "OAuth 2.0", and which one a token grant carries is unverified until a real capture.
 func oauthToken(c *sdk.Ctx, ts float64, p sdk.Person, app [2]string, kind string, o opts) sdk.Ev {
-	o.issuer = map[string]any{"id": sdk.OktaID("aus", "authz:default"), "type": "AUTHORIZATION_SERVER"}
-	o.credential = nil
+	o.issuer = &logIssuer{ID: sdk.OktaID("aus", "authz:default"), Type: "AUTHORIZATION_SERVER"}
 	o.uri = "/oauth2/default/v1/token"
 	t := appTarget(app)
-	t["detailEntry"] = map[string]any{"issuer": "https://" + c.World.OktaOrg + "/oauth2/default"} // unverified against the spec
+	t.DetailEntry = map[string]any{"issuer": "https://" + c.World.OktaOrg + "/oauth2/default"} // unverified against the spec
 	return ev(c, ts, &p, "app.oauth2.token.grant."+kind, "OAuth2 token granted: "+kind,
-		"app.oauth2.token.grant."+kind, []map[string]any{t, userTarget(p)}, o)
+		"app.oauth2.token.grant."+kind, []logTarget{t, userTarget(p)}, o)
 }
 
 // signOnPolicy is the org's session policy evaluating a sign-in; challenge asks for a second factor. The
 // behaviors report whether the session's place and device are new: NEGATIVE from home on the person's managed
 // device, POSITIVE from a far-away session.
 func signOnPolicy(c *sdk.Ctx, ts float64, p sdk.Person, o opts, challenge bool) sdk.Ev {
-	policy := map[string]any{"id": sdk.OktaID("00p", "policy:global-session"), "type": "PolicyEntity",
-		"alternateId": "unknown", "displayName": "Default Policy", "detailEntry": nil}
-	rule := map[string]any{"id": sdk.OktaID("0pr", "rule:default"), "type": "PolicyRule",
-		"alternateId": "unknown", "displayName": "Default Rule", "detailEntry": nil}
+	policy := logTarget{ID: sdk.OktaID("00p", "policy:global-session"), Type: "PolicyEntity",
+		AlternateID: "unknown", DisplayName: "Default Policy"}
+	rule := logTarget{ID: sdk.OktaID("0pr", "rule:default"), Type: "PolicyRule",
+		AlternateID: "unknown", DisplayName: "Default Rule"}
 	o.result = "ALLOW"
 	if challenge {
 		o.result = "CHALLENGE"
@@ -62,7 +62,7 @@ func signOnPolicy(c *sdk.Ctx, ts float64, p sdk.Person, o opts, challenge bool) 
 	}
 	o.extraDebug = map[string]any{"behaviors": behaviors, "risk": "{level=LOW}", "dtHash": dtHash(c, p, *o.sess)}
 	return ev(c, ts, &p, "policy.evaluate_sign_on", "Evaluation of sign-on policy", "app.auth.policy",
-		[]map[string]any{policy, rule}, o)
+		[]logTarget{policy, rule}, o)
 }
 
 // dtHash is the debugData dtHash of a sign-on policy evaluation: 64 lowercase hex digits, the form of a real
@@ -127,14 +127,13 @@ const NoiseCredentialStuffing = "credential_stuffing"
 // grantAdmin hands a person the Super Administrator role. The ROLE target id "SUPER_ADMIN" could not be
 // confirmed from the spec's LogTarget schema (no target id catalog); unverified until real captures.
 func grantAdmin(c *sdk.Ctx, ts float64, target, admin sdk.Person, o opts) sdk.Ev {
-	role := map[string]any{"id": "SUPER_ADMIN", "type": "ROLE", "alternateId": "unknown",
-		"displayName": "Super Administrator", "detailEntry": nil}
+	role := logTarget{ID: "SUPER_ADMIN", Type: "ROLE", AlternateID: "unknown", DisplayName: "Super Administrator"}
 	o.provider = "OKTA_AUTHENTICATION_PROVIDER"
 	o.write = true
 	o.uri = "/api/v1/users/" + target.OktaID() + "/roles"
 	o.extraDebug = map[string]any{"privilegeGranted": "Super administrator"}
 	return ev(c, ts, &admin, "user.account.privilege.grant", "Grant user privilege", "core.user.admin_privilege.granted",
-		[]map[string]any{userTarget(target), role}, o)
+		[]logTarget{userTarget(target), role}, o)
 }
 
 // ---------------------------------------------------------------- lookalikes
@@ -180,13 +179,13 @@ func helpdeskReset() cadence.Next {
 		case 1:
 			p, admin = nonAdminFree(c, ts, horizon), sdk.PickFree(c, admins(c.World), ts, horizon)
 			return ev(c, ts, &admin, "user.mfa.factor.reset_all", "Reset all factors for user", "core.user.factor.reset_all",
-				[]map[string]any{userTarget(p)}, opts{write: true, provider: "OKTA_AUTHENTICATION_PROVIDER",
+				[]logTarget{userTarget(p)}, opts{write: true, provider: "OKTA_AUTHENTICATION_PROVIDER",
 					uri: "/api/v1/users/" + p.OktaID() + "/factors"}), cadence.Gap(c, h.EnrolAfterSeconds), false
 		case 2:
-			factor := map[string]any{"id": sdk.OktaID("pfd", "factor:"+p.Handle), "type": "AuthenticatorEnrollment",
-				"alternateId": "unknown", "displayName": "Okta Verify", "detailEntry": nil}
+			factor := logTarget{ID: sdk.OktaID("pfd", "factor:"+p.Handle), Type: "AuthenticatorEnrollment",
+				AlternateID: "unknown", DisplayName: "Okta Verify"}
 			return ev(c, ts, &p, "user.mfa.factor.activate", "Activate factor", "core.user.factor.activate",
-				[]map[string]any{userTarget(p), factor}, opts{write: true, provider: "FACTOR_PROVIDER", credential: "OTP",
+				[]logTarget{userTarget(p), factor}, opts{write: true, provider: "FACTOR_PROVIDER", credential: "OTP",
 					uri: "/api/v1/users/" + p.OktaID() + "/factors"}), cadence.Gap(c, h.SignInAfterSeconds), false
 		}
 		return sessionStart(c, ts, p, opts{}), 0, true

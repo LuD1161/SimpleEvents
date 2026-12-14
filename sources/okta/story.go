@@ -19,7 +19,7 @@ func OffboardedStoryHalf(c *sdk.Ctx, ts, scale float64, m sdk.Person, incident, 
 		deactivate(c, ts, &admin, userTarget(m), withDets(kw, dets)),
 		ev(c, ts+c.Uniform(1, 5)*scale, &admin, "application.user_membership.remove",
 			"Remove user from application membership", "app.user_management.deactivate_user",
-			[]map[string]any{appTarget(awsApp), userTarget(m)}, withURI(kw, "/api/v1/apps/"+awsApp[0]+"/users/"+m.OktaID())),
+			[]logTarget{appTarget(awsApp), userTarget(m)}, withURI(kw, "/api/v1/apps/"+awsApp[0]+"/users/"+m.OktaID())),
 	}
 }
 

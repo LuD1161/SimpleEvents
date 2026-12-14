@@ -9,3 +9,4 @@ Choices that are hard to reverse, or that other contributors build on, get a rec
 |---|---|---|
 | [0001](0001-credential-lifecycles.md) | Credential and identity lifecycles | accepted |
 | [0002](0002-credential-lifecycles-design.md) | Credential and identity lifecycles, design note | accepted |
+| [0003](0003-okta-workspace-typed-records.md) | Okta and Google Workspace records as typed structs, checked against the vendor SDK models | proposed |
