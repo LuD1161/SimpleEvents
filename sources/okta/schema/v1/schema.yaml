@@ -7,7 +7,7 @@ provider: okta
 version: 1
 event_kind: okta.system_log
 precision: 1ms
-identity: {type: okta.user, person_key: person}
+identity: {type: okta.user, person_key: person, person_acts_as: true}
 
 entity_types:
   okta.user:

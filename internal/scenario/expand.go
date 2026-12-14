@@ -105,6 +105,7 @@ type xEvent struct {
 	service string
 	cred    int
 	credKey string // the field the credential came from: credential, or a person field such as token
+	ident   int    // a person actor's identity in the provider, where the person acts as it; -1 otherwise
 	caller  int
 	fields  []xField
 	guard   []*cexpr
@@ -476,7 +477,7 @@ func (p *program) addEvent(fr *frame, it *Item) {
 		}
 	}
 	a := p.c.actions[it]
-	ev := &xEvent{id: len(p.evs), it: it, act: a, fr: fr, file: fr.sc.file, at: -1, actor: -1, cred: -1, caller: -1, local: fr.localDep}
+	ev := &xEvent{id: len(p.evs), it: it, act: a, fr: fr, file: fr.sc.file, at: -1, actor: -1, cred: -1, caller: -1, ident: -1, local: fr.localDep}
 	ev.desc = fmt.Sprintf("event %q", it.ID)
 	if fr.desc != "" {
 		ev.desc += " (" + fr.desc + ")"
@@ -859,6 +860,21 @@ func (p *program) resolveEvent(ev *xEvent) {
 				if pf := s.PersonFields[xf.key]; pf != nil && xf.ent >= 0 && p.ents[xf.ent].typ.Credential {
 					ev.cred, ev.credKey = xf.ent, xf.key
 				}
+			}
+		}
+	}
+	// Where a person acts as their identity (person_acts_as), that identity must be live: it signs too. With
+	// none declared, a live one is a derived precondition for the binder.
+	if ev.actor >= 0 && p.ents[ev.actor].typ.name == "person" {
+		if s := c.v.schemas[ev.act.provider]; s != nil && s.Identity != nil && s.Identity.PersonActsAs {
+			for _, x := range p.ents {
+				if x.typ.name == s.Identity.Type && x.person == ev.actor {
+					ev.ident = x.id
+					break
+				}
+			}
+			if ev.ident < 0 {
+				p.preconds = append(p.preconds, fmt.Sprintf("%s has a live %s when %s happens (the person acts as it)", p.ents[ev.actor].name, s.Identity.Type, ev.desc))
 			}
 		}
 	}

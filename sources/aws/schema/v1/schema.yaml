@@ -5,7 +5,8 @@ provider: aws
 version: 1
 event_kind: aws.cloudtrail
 precision: 1s
-identity: {type: aws.iam.user, person_key: owner}
+# A person acts in AWS through a single sign-on session, not as their IAM user, so person_acts_as is false.
+identity: {type: aws.iam.user, person_key: owner, person_acts_as: false}
 # Fields a person actor may add in this provider: a person acts through one single sign-on session per
 # incident, account and permission set.
 person_fields:

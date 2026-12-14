@@ -3,7 +3,7 @@ provider: gcp
 version: 1
 event_kind: gcp.audit
 precision: 1us
-identity: {type: gcp.iam.service_account, person_key: owner}
+identity: {type: gcp.iam.service_account, person_key: owner, person_acts_as: true}
 
 # The result a call gets when an attribute rule denies it.
 denied_result: permission_denied

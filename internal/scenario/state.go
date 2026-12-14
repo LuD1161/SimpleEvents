@@ -291,7 +291,7 @@ func (ps *pass) step(ev *xEvent) {
 	for _, s := range []struct {
 		id   int
 		role string
-	}{{ev.actor, "actor"}, {ev.cred, ev.credKey}} {
+	}{{ev.actor, "actor"}, {ev.ident, "identity"}, {ev.cred, ev.credKey}} {
 		if s.id < 0 || p.ents[s.id].declared {
 			continue
 		}

@@ -39,6 +39,9 @@ type Schema struct {
 type Identity struct {
 	Type      string `yaml:"type"`
 	PersonKey string `yaml:"person_key"`
+	// PersonActsAs says a person actor acts as this identity: an event with actor person.X in the provider needs
+	// X's identity there to be live. False where a person acts through something else (AWS single sign-on).
+	PersonActsAs bool `yaml:"person_acts_as"`
 }
 
 // EntityType describes one kind of entity: its states, parent, limits, bind keys and attributes.

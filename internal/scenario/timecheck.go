@@ -93,6 +93,7 @@ func (p *program) touchedBy(ev *xEvent) []int {
 		}
 	}
 	add(ev.actor)
+	add(ev.ident)
 	add(ev.cred)
 	for _, xf := range ev.fields {
 		add(xf.ent)
