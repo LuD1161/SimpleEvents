@@ -4276,12 +4276,20 @@
       "items": {
         "additionalProperties": false,
         "properties": {
+          "deactivated_at": {
+            "description": "When the IdP deactivated the person, RFC 3339, at or after left_at (which it needs). Left out: left_at plus identities.lifecycle.offboarding.deactivation_lag_hours.",
+            "type": "string"
+          },
           "handle": {
             "description": "Email local part, and the key other entries refer to.",
             "type": "string"
           },
           "home": {
             "description": "Name of the location the person lives and works in; sets their time zone and usual sign-in place.",
+            "type": "string"
+          },
+          "left_at": {
+            "description": "When the person left the company, RFC 3339. Routine traffic for the person stops then. With offboarded: true and no left_at, a time before the window is drawn from the seed.",
             "type": "string"
           },
           "name": {

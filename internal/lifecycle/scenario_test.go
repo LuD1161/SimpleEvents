@@ -1,6 +1,7 @@
 package lifecycle_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/LuD1161/SimpleEvents/internal/lifecycle"
@@ -201,5 +202,47 @@ func TestClaimRefusesAnotherIncidentsBind(t *testing.T) {
 	}
 	if s, e := b.Window(); s != start || e != start+30*day {
 		t.Fatal("window")
+	}
+}
+
+// OwnLeaveThen gives the leave back when the incident cannot use the person: the frozen plan is the one built
+// without the incident, and a successful use keeps the owned leave.
+func TestOwnLeaveThenRollsBack(t *testing.T) {
+	mk := func() (*lifecycle.Builder, lifecycle.PersonID) {
+		b := lifecycle.NewBuilder(9, start, start+30*day, offPolicy())
+		var who lifecycle.PersonID
+		for i := range 6 {
+			id := b.AddPerson(lifecycle.PersonSpec{Key: fmt.Sprintf("person/p%d", i), Offboarded: i%2 == 0})
+			if i == 2 {
+				who = id
+			}
+		}
+		for i := range 6 {
+			b.AddOwnedPrincipal(fmt.Sprintf("aws/111111111111/p%d-cli", i), "111111111111", fmt.Sprintf("p%d-cli", i), lifecycle.PersonID(i))
+		}
+		return b, who
+	}
+	plain, _ := mk()
+	want := project(plain.Freeze())
+	b, who := mk()
+	err := b.OwnLeaveThen(lifecycle.Leave{Person: who, LeftAt: start - day, DeactivatedAt: start + day, Incident: "x-1"}, func() bool { return false })
+	if err == nil {
+		t.Fatal("a refused use kept the leave")
+	}
+	if b.Person(who).Incident != "" {
+		t.Fatal("the person's facts were not given back")
+	}
+	if got := project(b.Freeze()); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("plan after a rolled-back leave differs:\n%v\n---\n%v", got, want)
+	}
+	b2, who2 := mk()
+	if err := b2.OwnLeaveThen(lifecycle.Leave{Person: who2, LeftAt: start - day, DeactivatedAt: start + day, Incident: "x-1"}, func() bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if b2.Person(who2).Incident != "x-1" {
+		t.Fatal("a used leave was not kept")
+	}
+	if err := b2.OwnLeaveThen(lifecycle.Leave{Person: 99, Incident: "x-2"}, func() bool { return true }); err == nil {
+		t.Fatal("unknown person accepted")
 	}
 }

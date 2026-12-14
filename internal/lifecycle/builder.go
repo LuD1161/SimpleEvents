@@ -59,8 +59,10 @@ type Builder struct {
 	claimP []PrincipalID
 	claimV []claim
 	sstats ScenarioStats
-	// replanned are the principals already planned again for an owned leave (replanOwned).
+	// replanned are the principals already planned again for an owned leave (replanOwned); force are principals
+	// to plan again whatever their owner's facts (a leave given back, scenario.go).
 	replanned map[PrincipalID]bool
+	force     map[PrincipalID]bool
 }
 
 // NewBuilder returns a builder for a run seeded with seed whose window is [start, end] (epoch microseconds). The
@@ -394,7 +396,7 @@ func (b *Builder) growTrans() { b.trans = slices.Grow(b.trans, cap(b.trans)+1024
 func (b *Builder) replanOwned() {
 	needs := func(i int) bool {
 		pr := b.principals[i]
-		return pr.Owner != NoPerson && b.people[pr.Owner].Incident != "" && !b.replanned[PrincipalID(i)]
+		return pr.Owner != NoPerson && b.people[pr.Owner].Incident != "" && !b.replanned[PrincipalID(i)] || b.force[PrincipalID(i)]
 	}
 	hit := false
 	for i := range b.principals {

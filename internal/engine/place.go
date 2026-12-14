@@ -160,6 +160,9 @@ func generate(reg *core.Registry, c *core.Ctx, p Plan, span float64, in *inciden
 		at[j] = e.TS
 		stamp(e)
 	}
+	// The "no event moved after Gen" assert: every time is recorded right after Gen, and only labels were stamped
+	// since. Nothing in placement may move an incident on Gen (late delivery changes the delivery time, never
+	// TS), so a difference here is an engine bug, reported instead of shipped.
 	for j := range evs {
 		if evs[j].TS != at[j] {
 			return nil, fmt.Errorf("scenario %s: event %d of %s moved after Gen", sc.Name, j, in.slot.Incident)

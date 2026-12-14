@@ -125,6 +125,20 @@ func (p *Planner) OwnLeave(handle string, leftAt, deactivatedAt float64) error {
 	return p.b.OwnLeaveNow(l)
 }
 
+// OwnLeaveThen is OwnLeave followed by use (which binds or claims what the incident needs from the person); when
+// use reports false the leave is given back and the plan is as it was, and the result is an error.
+func (p *Planner) OwnLeaveThen(handle string, leftAt, deactivatedAt float64, use func() bool) error {
+	id, ok := p.b.LookupPerson(PersonKeyPrefix + handle)
+	if !ok {
+		return lifecycle.ErrUnknownPerson
+	}
+	l := lifecycle.Leave{Person: id, LeftAt: us(leftAt), Incident: p.Incident}
+	if deactivatedAt != 0 {
+		l.DeactivatedAt = us(deactivatedAt)
+	}
+	return p.b.OwnLeaveThen(l, use)
+}
+
 // LifecyclePolicy copies the lifecycle settings into the plan's policy. The plan bakes in no numbers of its own.
 func LifecyclePolicy(lc *config.Lifecycle) lifecycle.Policy {
 	k := lc.Credentials.LongLivedKey

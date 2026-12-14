@@ -333,3 +333,31 @@ func TestLeaverActs(t *testing.T) {
 		t.Fatalf("leaver violations %v, want o-2 only", got)
 	}
 }
+
+// L4: an auth_rejected label follows the Outcome table: a probed family with its observed error, or, only when
+// unverified outcomes are allowed, an unprobed family marked as assumed.
+func TestL4OutcomeTable(t *testing.T) {
+	label := func(change string) core.Label {
+		return core.NewNoEventLabel("aws.cloudtrail", float64(t0), core.NoEvent{Reason: core.ReasonAuthRejected, Change: change}, core.LabelOpts{})
+	}
+	good := label("sts:GetCallerIdentity signed with access key " + oldKey + ", which is disabled: rejected at authentication with InvalidClientTokenId (HTTP 403)")
+	wrong := label("s3:ListBuckets signed with access key " + oldKey + ", which is disabled: rejected at authentication with InvalidClientTokenId (HTTP 403)")
+	assumed := label("kms:Decrypt signed with access key " + oldKey + ", which is disabled: rejected at authentication (outcome assumed: this service was not probed, so the error code is unknown)")
+	count := func(allow bool, ls ...core.Label) int {
+		c := sanity.NewLifecycleChecker()
+		c.AllowUnverifiedOutcomes = allow
+		for _, l := range ls {
+			c.AddLabel(l)
+		}
+		n := 0
+		for _, v := range c.Finish().Violations {
+			if v.Rule == sanity.RuleL4Outcome {
+				n++
+			}
+		}
+		return n
+	}
+	if count(false, good) != 0 || count(false, wrong) != 1 || count(false, assumed) != 1 || count(true, assumed) != 0 || count(true, wrong) != 1 {
+		t.Fatal("L4 verdicts")
+	}
+}

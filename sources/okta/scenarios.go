@@ -88,10 +88,7 @@ func OwnDeactivation(p *sdk.Planner, pool []sdk.Person, at float64, accept func(
 			continue
 		}
 		left := min(float64(f.LeftAt)/usPerSecond, at)
-		if p.OwnLeave(m.Handle, left, at) != nil {
-			continue
-		}
-		if accept == nil || accept(m) {
+		if p.OwnLeaveThen(m.Handle, left, at, func() bool { return accept == nil || accept(m) }) == nil {
 			return m, nil
 		}
 	}

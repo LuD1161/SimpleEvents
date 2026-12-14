@@ -73,6 +73,12 @@ func familyOf(eventSource string) apiFamily {
 	return famOther
 }
 
+// probedCall is the call a dead caller makes when its own call's outcome is only assumed (see rejected).
+const (
+	probedCallSource = "sts.amazonaws.com"
+	probedCall       = "sts:GetCallerIdentity"
+)
+
 const captureSource = "dataset AWS/simpleevents-deadcreds-2026-12-12 (results/summary.md); docs/decisions.md"
 
 // rejectedKeyCode is the error a dead long-lived key, or a session of a deleted user, gets in each family.
@@ -108,15 +114,27 @@ func outcomeOf(kind credKind, state deadState, family apiFamily) (Outcome, bool)
 // rejected renders a call signed with a dead credential: no record (every Outcome row is unlogged), and a NoEvent
 // auth_rejected label naming the call, the key, why it is dead and the error the caller got. inc is the incident
 // that owns the call ("" for baseline traffic), noise the Label.Noise of a benign lookalike ("" for none).
+//
+// A call to a service whose row is only Assumed (not probed) is used only when
+// identities.lifecycle.allow_unverified_outcomes is on, and its label says so. Off (the default), the dead caller's
+// call is its first call of the day instead, sts:GetCallerIdentity, a probed family: scripts check their identity
+// before they work, and the rejection is then exactly what the capture observed.
 func rejected(c *sdk.Ctx, ts float64, a *Actor, account, eventSource, call string, state deadState, why, inc, noise string) sdk.Ev {
 	o, _ := outcomeOf(longLivedKey, state, familyOf(eventSource))
+	if o.Evidence == Assumed && !c.World.Identities.LifecycleSettings().AllowUnverifiedOutcomes {
+		eventSource, call = probedCallSource, probedCall
+		o, _ = outcomeOf(longLivedKey, state, famSTS)
+	}
 	if l := c.Lifecycle; l != nil {
 		l.DeadUses++
 	}
 	user, _ := a.Identity["userName"].(string)
 	change := call + " signed with access key " + a.AccessKey + ", which " + why + ": rejected at authentication"
-	if o.ErrorCode != "" {
+	switch {
+	case o.ErrorCode != "":
 		change += " with " + o.ErrorCode + " (HTTP 403)"
+	case o.Evidence == Assumed:
+		change += " (outcome assumed: this service was not probed, so the error code is unknown)"
 	}
 	l := sdk.NewNoEventLabel(Kind, ts, sdk.NoEvent{Reason: sdk.ReasonAuthRejected, Change: change,
 		Resource:          userARN(account, user),

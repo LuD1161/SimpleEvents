@@ -159,10 +159,12 @@ func planOffboarded(p *sdk.Planner, sl sdk.Slot) (sdk.Handles, error) {
 		if f.DeactivatedAt < sdk.LifecycleNever {
 			deact = float64(f.DeactivatedAt) / usPerSecond
 		}
-		if p.OwnLeave(handle, float64(f.LeftAt)/usPerSecond, deact) != nil {
-			continue
-		}
-		if k, ok := bindUser(p, u, prod(p.C), sl.At, sl.Until); ok {
+		var k BoundKey
+		if p.OwnLeaveThen(handle, float64(f.LeftAt)/usPerSecond, deact, func() bool {
+			var ok bool
+			k, ok = bindUser(p, u, prod(p.C), sl.At, sl.Until)
+			return ok
+		}) == nil {
 			return k, nil
 		}
 	}

@@ -41,6 +41,8 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `people[].team` | string | yes | none | Team. The security team administers Okta and Workspace. |
 | `people[].home` | string | yes | none | Name of the location the person lives and works in; sets their time zone and usual sign-in place. |
 | `people[].offboarded` | boolean | no | none | The person has left the company; scenarios use offboarded people whose credentials still work. |
+| `people[].left_at` | string | no | none | When the person left the company, RFC 3339. Routine traffic for the person stops then. With offboarded: true and no left_at, a time before the window is drawn from the seed. |
+| `people[].deactivated_at` | string | no | none | When the IdP deactivated the person, RFC 3339, at or after left_at (which it needs). Left out: left_at plus identities.lifecycle.offboarding.deactivation_lag_hours. |
 | `networks` | mapping | yes | none | Address ranges events come from (IPv4 CIDR, /30 or larger). |
 | `networks.people` | string | yes | `203.0.113.0/25` | Employees' home and office broadband. |
 | `networks.vpn` | string | yes | `203.0.113.224/28` | The corporate VPN's egress addresses. |

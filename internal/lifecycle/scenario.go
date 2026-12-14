@@ -259,6 +259,38 @@ func (b *Builder) OwnLeaveNow(l Leave) error {
 	return nil
 }
 
+// OwnLeaveThen owns l as OwnLeaveNow does, then calls use, which binds or claims what the incident needs. When use
+// reports false, the leave is given back: the person's facts are what they were and their principals are planned
+// again from them, so a refused incident leaves no trace on the plan. It returns ErrClaimed for a refused use.
+func (b *Builder) OwnLeaveThen(l Leave, use func() bool) error {
+	if int(l.Person) >= len(b.people) {
+		b.sstats.Refusals++
+		return ErrUnknownPerson
+	}
+	prev := b.people[l.Person]
+	if err := b.OwnLeaveNow(l); err != nil {
+		return err
+	}
+	if use() {
+		return nil
+	}
+	b.people[l.Person] = prev
+	if b.force == nil {
+		b.force = map[PrincipalID]bool{}
+	}
+	for i, pr := range b.principals {
+		if pr.Owner == l.Person {
+			delete(b.replanned, PrincipalID(i))
+			b.force[PrincipalID(i)] = true
+		}
+	}
+	b.owned = true
+	b.settle()
+	clear(b.force)
+	b.sstats.Refusals++
+	return ErrClaimed
+}
+
 // KeyState returns key r's state at at while building, as the frozen view will report it.
 func (b *Builder) KeyState(r KeyRef, at int64) State {
 	b.settle()

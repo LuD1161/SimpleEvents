@@ -34,6 +34,7 @@ const (
 	RuleL3OneRecord     = "lifecycle.l3_one_record_per_transition"
 	RuleL5TwoKeys       = "lifecycle.l5_two_keys_per_user"
 	RuleLeaverActs      = "lifecycle.leaver_acts"
+	RuleL4Outcome       = "lifecycle.l4_outcome_table"
 )
 
 const cloudTrail = "aws.cloudtrail"
@@ -169,6 +170,10 @@ type LifecycleChecker struct {
 	rep      LifecycleReport
 	out      []Violation
 
+	// AllowUnverifiedOutcomes accepts auth_rejected labels for services the capture did not probe (the run's
+	// identities.lifecycle.allow_unverified_outcomes).
+	AllowUnverifiedOutcomes bool
+
 	leftAt    map[string]int64 // person email -> left_at second, from the truth's fact rows
 	offboardI map[string]bool  // incidents planted as an offboarded account still in use (detection offboarded_still_active)
 }
@@ -235,13 +240,45 @@ func (c *LifecycleChecker) AddTruth(r LifecycleTruthRow) {
 	}
 }
 
-// AddLabel takes one label. Only NoEvent labels are kept.
+// probedCodes are the errors the 2026-12-12 capture observed per API family for a rejected credential: a dead
+// key, and an expired session (the Outcome table in sources/aws/outcome.go). Every rejection was HTTP 403.
+var probedCodes = map[string][]string{
+	"sts": {"InvalidClientTokenId", "ExpiredToken"}, "iam": {"InvalidClientTokenId", "ExpiredToken"},
+	"s3": {"InvalidAccessKeyId", "ExpiredToken"}, "ec2": {"AuthFailure", "RequestExpired"},
+}
+
+// AddLabel takes one label. Only NoEvent labels are kept. L4 runs here: an auth_rejected label names a call of a
+// probed API family and the error the capture observed for it, unless unverified outcomes are allowed, when an
+// unprobed family must say its outcome is assumed.
 func (c *LifecycleChecker) AddLabel(l core.Label) {
 	if l.NoEvent == nil || (l.Source != "" && l.Source != cloudTrail) {
 		return
 	}
+	if l.NoEvent.Reason == core.ReasonAuthRejected {
+		c.checkOutcome(l)
+	}
 	t, _ := parseSecond(l.TS)
 	c.noEvents = append(c.noEvents, noEventRef{at: t, resource: l.NoEvent.Resource})
+}
+
+// checkOutcome is L4 on one auth_rejected label.
+func (c *LifecycleChecker) checkOutcome(l core.Label) {
+	call, _, _ := strings.Cut(l.NoEvent.Change, " ")
+	family, _, _ := strings.Cut(call, ":")
+	codes, probed := probedCodes[family]
+	ok := false
+	switch {
+	case probed:
+		for _, code := range codes {
+			ok = ok || strings.Contains(l.NoEvent.Change, " with "+code+" (HTTP 403)")
+		}
+	default:
+		ok = c.AllowUnverifiedOutcomes && strings.Contains(l.NoEvent.Change, "outcome assumed")
+	}
+	if !ok {
+		c.out = append(c.out, Violation{Rule: RuleL4Outcome, Source: cloudTrail,
+			Message: fmt.Sprintf("auth_rejected at %s does not follow the Outcome table: %s", l.TS, l.NoEvent.Change)})
+	}
 }
 
 func skip(e *core.Ev) bool { return e.NoEvent || e.Label.Poison != "" || e.Source != cloudTrail }

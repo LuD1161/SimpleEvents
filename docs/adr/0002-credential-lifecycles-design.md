@@ -131,7 +131,7 @@ type Outcome struct {
 }
 ```
 
-- **Observed in the capture (`dataset: AWS/simpleevents-deadcreds-2026-12-12`).** CloudTrail recorded every successful call, and none of the 29 calls rejected for a dead credential (disabled, deleted, never-existing, deleted-user key, or deleted user's session). So the AWS rows are `Logged: false`, and dead use renders as a NoEvent `auth_rejected` label. The one exception is the propagation window: IAM accepted the just-disabled key, and that success is logged like any other call.
+- **Observed in the capture (`dataset: AWS/simpleevents-deadcreds-2026-12-12`).** CloudTrail recorded every successful call (29 of 29), and none of the 39 calls rejected for a dead credential (disabled, deleted, never-existing, deleted-user key, or deleted user's session). So the AWS rows are `Logged: false`, and dead use renders as a NoEvent `auth_rejected` label. The one exception is the propagation window: IAM accepted the just-disabled key, and that success is logged like any other call.
   - A disabled, deleted, never-existing or deleted-user key fails with `InvalidClientTokenId` (STS and IAM), `InvalidAccessKeyId` (S3) and `AuthFailure` (EC2), all as HTTP 403.
   - Disabling a key took effect in about 7 s on STS, but IAM still accepted the key about 9 s after it was disabled. That's a short real window where a "dead" key works.
   - A GetSessionToken session survives its key being disabled or deleted. It dies when the user is deleted, and IAM always rejects it.
