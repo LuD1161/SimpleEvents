@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/LuD1161/SimpleEvents/internal/config"
 )
 
 const rotationFile = "testdata/scenariofiles/key_rotation_clean.scenario.yaml"
@@ -107,5 +109,31 @@ func TestScenarioFileReport(t *testing.T) {
 		"-o", filepath.Join(dir, "p.jsonl"))
 	if r.code == 0 || !strings.Contains(r.err, "two scenario files are named") {
 		t.Fatalf("duplicate files: code %d, %s", r.code, r.err)
+	}
+}
+
+// generate keeps the checker's evidence rule: a file that relies on an Assumed outcome row stops the run, naming
+// the event, unless the configuration allows unverified outcomes; then it renders.
+func TestScenarioFileUnverifiedOutcome(t *testing.T) {
+	dir := t.TempDir()
+	f := "../../sources/stories/testdata/files/okta_admin_then_leaver.scenario.yaml"
+	r := runDefault(t, t.Context(), nil, "generate", "--end", fixed, "--days", "30", "-n", "500", "-q", "--per-scenario", "1",
+		"--scenario-file", f, "-o", filepath.Join(dir, "a.jsonl"))
+	if r.code == 0 || !strings.Contains(r.err, "unverified outcome") || !strings.Contains(r.err, `event "retry"`) {
+		t.Fatalf("with the default configuration: code %d, %s", r.code, r.err)
+	}
+	cfg := filepath.Join(dir, "allow.yaml")
+	src := strings.Replace(string(config.DefaultYAML()), "allow_unverified_outcomes: false", "allow_unverified_outcomes: true", 1)
+	if err := os.WriteFile(cfg, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	labels := filepath.Join(dir, "b.labels.jsonl")
+	r = runDefault(t, t.Context(), nil, "generate", "--end", fixed, "--days", "30", "-n", "500", "-q", "--per-scenario", "1", "--config", cfg,
+		"--scenario-file", f, "-o", filepath.Join(dir, "b.jsonl"), "--labels", labels)
+	if r.code != 0 {
+		t.Fatalf("with the key set: code %d, %s", r.code, r.err)
+	}
+	if b, _ := os.ReadFile(labels); !strings.Contains(string(b), "outcome assumed") {
+		t.Error("no NoEvent label says the outcome is assumed")
 	}
 }

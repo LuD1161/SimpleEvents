@@ -352,7 +352,7 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	cenv.Registry = env.Registry.For(w)
 	var files []loadedFile
 	if len(o.scenarioFiles) > 0 {
-		reg, names, loaded, err := loadScenarioFiles(&cenv, o.scenarioFiles)
+		reg, names, loaded, err := loadScenarioFiles(&cenv, o.scenarioFiles, w.Identities.LifecycleSettings().AllowUnverifiedOutcomes)
 		if err != nil {
 			return err
 		}

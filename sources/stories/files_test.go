@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
+	"github.com/LuD1161/SimpleEvents/sdk/cfg"
 	"github.com/LuD1161/SimpleEvents/sdk/sdktest"
 	"github.com/LuD1161/SimpleEvents/sources/aws"
 	awsschema "github.com/LuD1161/SimpleEvents/sources/aws/schema"
@@ -28,9 +29,29 @@ var fileSchemas = map[string]fs.FS{"aws": awsschema.FS, "okta": oktaschema.FS, "
 
 func rec(e sdk.Ev) map[string]any { return e.Record.(map[string]any) }
 
+// unverifiedCtx is a context whose configuration sets identities.lifecycle.allow_unverified_outcomes to allow.
+func unverifiedCtx(t *testing.T, allow bool) *sdk.Ctx {
+	t.Helper()
+	w, err := sdktest.NewWorld(func(cf *cfg.Config) {
+		lc := *cf.Identities.LifecycleSettings()
+		lc.AllowUnverifiedOutcomes = allow
+		cf.Identities.Lifecycle = &lc
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sdk.NewCtx(3, w)
+}
+
 // renderFile checks, compiles and renders one incident of the scenario file at path, twice: one seed gives one
-// output, and the file's counters add up.
+// output, and the file's counters add up. Unverified outcomes are allowed, so dead uses that rest on Assumed
+// outcome rows render.
 func renderFile(t *testing.T, path string) (sdk.Scenario, []sdk.Ev) {
+	t.Helper()
+	return renderFileIn(t, path, true)
+}
+
+func renderFileIn(t *testing.T, path string, allow bool) (sdk.Scenario, []sdk.Ev) {
 	t.Helper()
 	cp, err := sdk.CompileScenarioFile(path, fileSchemas)
 	if err != nil {
@@ -41,7 +62,7 @@ func renderFile(t *testing.T, path string) (sdk.Scenario, []sdk.Ev) {
 		t.Fatal(err)
 	}
 	gen := func() ([]sdk.Ev, string) {
-		evs := sdk.GenerateIncident(sdktest.Ctx(3), sc, fileEnd-30*86400, sc.Name+"-1")
+		evs := sdk.GenerateIncident(unverifiedCtx(t, allow), sc, fileEnd-30*86400, sc.Name+"-1")
 		b, _ := json.Marshal(evs)
 		return evs, string(b)
 	}
@@ -207,6 +228,44 @@ func TestFileCrossProvider(t *testing.T) {
 			if recs[len(recs)-1].Label.Attribution.Value != person {
 				t.Errorf("first AWS row by %v, story person %s", recs[len(recs)-1].Label.Attribution, person)
 			}
+		}
+	}
+}
+
+// The evidence rule: Okta's and Workspace's dead-account outcome rows are Assumed, so with
+// allow_unverified_outcomes off (the default) a file that relies on one plants nothing, and with it on the NoEvent
+// label says the outcome is assumed. GitHub's row is Observed and renders with the switch off.
+func TestFileUnverifiedOutcomes(t *testing.T) {
+	for _, path := range []string{"testdata/files/okta_admin_then_leaver.scenario.yaml", "testdata/files/workspace_suspended_login.scenario.yaml"} {
+		cp, err := sdk.CompileScenarioFile(path, fileSchemas)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sc, _, err := aws.FileScenario(cp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if evs := sdk.GenerateIncident(unverifiedCtx(t, false), sc, fileEnd-30*86400, "u-1"); len(evs) != 0 {
+			t.Errorf("%s: rendered %d events with unverified outcomes off", path, len(evs))
+		}
+		_, evs := renderFileIn(t, path, true)
+		found := false
+		for _, e := range evs {
+			if e.NoEvent {
+				found = true
+				if !strings.Contains(e.Label.NoEvent.Change, "outcome assumed") {
+					t.Errorf("%s: the label does not say the outcome is assumed: %q", path, e.Label.NoEvent.Change)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: no NoEvent label", path)
+		}
+	}
+	_, evs := renderFileIn(t, "testdata/files/github_removed_member.scenario.yaml", false)
+	for _, e := range evs {
+		if e.NoEvent && strings.Contains(e.Label.NoEvent.Change, "outcome assumed") {
+			t.Errorf("an Observed GitHub outcome is labelled assumed: %q", e.Label.NoEvent.Change)
 		}
 	}
 }

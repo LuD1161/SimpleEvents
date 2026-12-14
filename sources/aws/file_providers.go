@@ -308,6 +308,9 @@ func (g *fileGen) deadOther(e sdk.FileEvent, ts float64) sdk.Ev {
 	if e.Error != "" {
 		change += " with " + e.Error
 	}
+	if e.Assumed {
+		change += " (outcome assumed: no capture has confirmed this outcome row, rendered because the configuration allows unverified outcomes)"
+	}
 	if l := g.c.Lifecycle; l != nil {
 		l.DeadUses++
 	}

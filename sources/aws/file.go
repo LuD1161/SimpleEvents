@@ -198,6 +198,14 @@ func planFile(file *sdk.ScenarioFile, p *sdk.Planner, sl sdk.Slot) (*filePlan, e
 	if err != nil {
 		return nil, fmt.Errorf("scenario file %s: %w", file.Name, err)
 	}
+	// The evidence rule: an outcome no capture confirms renders only when the configuration allows it.
+	if !c.World.Identities.LifecycleSettings().AllowUnverifiedOutcomes {
+		for _, e := range cp.Events {
+			if e.Assumed {
+				return nil, fmt.Errorf("scenario file %s: event %q relies on an unverified (Assumed) outcome; set identities.lifecycle.allow_unverified_outcomes to render it", file.Name, e.ID)
+			}
+		}
+	}
 	h := &filePlan{inc: cp, times: make([]float64, len(cp.Times)), ents: make([]fileEnt, len(cp.Entities)), owned: map[int]bool{}}
 	for i, t := range cp.Times {
 		base := sl.At

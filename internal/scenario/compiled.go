@@ -75,6 +75,9 @@ type CEvent struct {
 	Visible    *bool  // the file's assertion that the event is (or is not) delivered
 	// Conditional is true when a when guards the event (Compile only; Resolve keeps the events that occur).
 	Conditional bool
+	// Assumed is true when the event's outcome rests on an outcome row no capture has confirmed (evidence
+	// Assumed). It renders only when the configuration allows unverified outcomes.
+	Assumed bool
 }
 
 // CField is one field of an event: an entity (Ent >= 0) or a value.
@@ -342,7 +345,7 @@ func (r *Result) build(p *program, ps *pass) *Compiled {
 		if ps != nil && !ps.fires[ev.id] {
 			continue
 		}
-		e := CEvent{ID: ev.it.ID, Action: ev.it.Do, At: ev.at, Actor: ev.actor, Credential: ev.cred, Caller: ev.caller,
+		e := CEvent{Assumed: r.assumedItem(ev.it), ID: ev.it.ID, Action: ev.it.Do, At: ev.at, Actor: ev.actor, Credential: ev.cred, Caller: ev.caller,
 			Conditional: ps == nil && len(ev.guard) > 0}
 		if ev.act != nil {
 			e.Catalog = ev.act.Catalog
@@ -383,4 +386,18 @@ func (ps *pass) freeChoice(ev, field int) (k int, ok bool) {
 	}
 	k, ok = ps.free[[2]int{ev, field}]
 	return k, ok
+}
+
+// assumedItem reports whether the checker found that an event of the file's item it relies on an Assumed
+// outcome row (the same list the plan-time evidence check reads).
+func (r *Result) assumedItem(it *Item) bool {
+	if r.prog == nil {
+		return false
+	}
+	for _, u := range r.prog.assumed {
+		if u.ev.it == it {
+			return true
+		}
+	}
+	return false
 }

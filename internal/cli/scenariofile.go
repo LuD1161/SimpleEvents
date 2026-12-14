@@ -29,7 +29,10 @@ func (f loadedFile) doc() telemetry.ScenarioFileDoc {
 // loadScenarioFiles checks and compiles each scenario file given with --scenario-file and returns a registry that
 // also holds them, with their names in the order given. A file that fails the checker stops the run with the
 // checker's own diagnostics. A file named like a built-in scenario replaces it for the run (an info line says so).
-func loadScenarioFiles(env *Env, paths []string) (*core.Registry, []string, []loadedFile, error) {
+//
+// The configuration governs evidence, as in `scenarios check`: an event that relies on an Assumed outcome row
+// stops the run unless allowUnverified (identities.lifecycle.allow_unverified_outcomes) is set.
+func loadScenarioFiles(env *Env, paths []string, allowUnverified bool) (*core.Registry, []string, []loadedFile, error) {
 	sreg, err := schemas.Registry()
 	if err != nil {
 		return nil, nil, nil, fail("scenario schemas: %v", err)
@@ -51,6 +54,19 @@ func loadScenarioFiles(env *Env, paths []string) (*core.Registry, []string, []lo
 				}
 			}
 			return nil, nil, nil, fail("--scenario-file %s does not pass the checker:\n%s", path, strings.Join(msgs, "\n"))
+		}
+		if !res.Fragment {
+			pr := res.Plan(nil, scenario.PlanOptions{AllowUnverifiedOutcomes: allowUnverified})
+			if !pr.OK() {
+				var msgs []string
+				for _, d := range pr.Diagnostics {
+					if d.Severity == scenario.Error {
+						msgs = append(msgs, d.String())
+					}
+				}
+				return nil, nil, nil, fail("--scenario-file %s relies on an unverified outcome; set identities.lifecycle.allow_unverified_outcomes in the configuration to render it:\n%s",
+					path, strings.Join(msgs, "\n"))
+			}
 		}
 		if res.Fragment {
 			return nil, nil, nil, fail("--scenario-file %s is a fragment; name the scenario file that uses it", path)
