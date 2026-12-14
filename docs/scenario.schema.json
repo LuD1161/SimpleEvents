@@ -57,6 +57,9 @@
         }
       ]
     },
+    "common:as": {
+      "$ref": "#/$defs/refs:identity"
+    },
     "common:at": {
       "$ref": "#/$defs/time"
     },
@@ -16135,6 +16138,9 @@
             },
             "actor": {
               "$ref": "#/$defs/common:actor"
+            },
+            "as": {
+              "$ref": "#/$defs/common:as"
             },
             "at": {
               "$ref": "#/$defs/common:at"

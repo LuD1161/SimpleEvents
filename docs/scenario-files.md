@@ -114,12 +114,15 @@ identity: {type: github.org.user, person_key: person, person_acts_as: true}
 
 - `type` is the entity type of that identity, and `person_key` the bind key that ties it to a `person`
   (`github.org.user` binds with `person: person.eve`).
-- `person_acts_as: true` (GitHub, Okta, Google Workspace, GCP): an event with `actor: person.eve` acts as Eve's
+- `person_acts_as: true` (GitHub, Okta, Google Workspace): an event with `actor: person.eve` acts as Eve's
   identity in that provider, so the identity must be live at the event. If the file declares it and it is removed,
   deleted or suspended by then, the call cannot succeed: `S-STATE-003`, unless the event declares the failure.
   If the file does not declare it, a live identity becomes a derived precondition the planner must meet.
-- `person_acts_as: false` (AWS): a person acts through a single sign-on session, not as their IAM user, so the IAM
-  user's state does not decide a person's calls.
+- `person_acts_as: false` (AWS, GCP): in AWS a person acts through a single sign-on session, not as their IAM user;
+  in GCP as their own Google user, not as a service account. The identity's state does not decide a person's calls.
+- A person with two identities in one provider (an invited and a member account, say) must say which one acts:
+  `as: github.org.user.acct` on the event. Without it the event is `S-TYPE-001`; the order of declarations never
+  decides.
 
 A credential a person passes in a person field, such as GitHub's `token:`, is checked like any other credential,
 and it must belong to that person's identity (`S-STATE-009`).

@@ -1,0 +1,18 @@
+# want: S-TYPE-001
+# A person with two GitHub identities acts without naming which one (as:); the first declared must not decide.
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {github: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eve: {bind: {active: true}}
+  github.org.user:
+    inv: {bind: {person: person.eve, state: invited}}
+    acct: {bind: {person: person.eve, state: member}}
+  github.repo.repository:
+    r: {bind: {name: platform-api}}
+events:
+  - {id: use, do: github.repo.add_topic, at: start, actor: person.eve,  # <-
+     repo: github.repo.repository.r, topic: archived}

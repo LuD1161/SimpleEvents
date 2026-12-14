@@ -407,6 +407,7 @@ func (g *jsGen) commonInline() obj {
 		"actor":      obj{"anyOf": []any{g.anyRef([]string{"identity"}), g.refDef("person"), obj{"type": "object", "additionalProperties": false, "required": []string{"service"}, "properties": obj{"service": obj{"enum": g.named("service")}, "resource": obj{"type": "string"}}}}},
 		"account":    obj{"enum": g.named("account")},
 		"credential": g.anyRef([]string{"credential"}),
+		"as":         g.anyRef([]string{"identity"}),
 		"caller":     g.refDef("caller"),
 		"network":    obj{"enum": g.named("network")},
 		"expect": obj{"type": "object", "additionalProperties": false, "required": []string{"result"}, "properties": obj{

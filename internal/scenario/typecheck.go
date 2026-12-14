@@ -788,6 +788,9 @@ func (c *checker) typecheckEvent(sc *scope, it *Item) {
 	if n := it.Common["network"]; n != nil {
 		c.checkNamedValue(sc, "network", n)
 	}
+	if n := it.Common["as"]; n != nil {
+		c.typecheckAs(sc, a, it, n)
+	}
 	if n := it.Common["account"]; n != nil {
 		c.checkNamedValue(sc, "account", n)
 	}
@@ -852,6 +855,22 @@ func (c *checker) typecheckEvent(sc *scope, it *Item) {
 		}
 	}
 	c.typecheckDuration(ctx, a, it)
+}
+
+// typecheckAs checks `as:`, which names the identity a person acts as where the provider's person_acts_as is true.
+func (c *checker) typecheckAs(sc *scope, a *Action, it *Item, n *yaml.Node) {
+	s := c.v.schemas[a.provider]
+	if s == nil || s.Identity == nil || !s.Identity.PersonActsAs {
+		c.errf(TypeUnknown, sc.file, it.keys["as"], "event %s: as names the identity a person acts as; in %s a person does not act as an identity", it.ID, a.provider)
+		return
+	}
+	if ref := c.erefs[it.Actor]; ref == nil || c.refType(ref) != "person" {
+		c.errf(TypeValue, sc.file, it.keys["as"], "event %s: as is only for a person actor", it.ID)
+		return
+	}
+	if ref := c.erefs[n]; ref != nil && c.refType(ref) != s.Identity.Type {
+		c.errf(TypeValue, sc.file, at(n), "event %s: as: %s is a %s; a person acts in %s as a %s", it.ID, n.Value, c.refType(ref), a.provider, s.Identity.Type)
+	}
 }
 
 func describeField(f *Field) string {

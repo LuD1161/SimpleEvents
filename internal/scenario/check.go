@@ -538,6 +538,7 @@ func (c *checker) resolveEventRefs(sc *scope, it *Item) {
 		}
 	}
 	res(it.Actor)
+	res(it.Common["as"])
 	res(it.Common["credential"])
 	res(it.Common["caller"])
 	if a == nil {
