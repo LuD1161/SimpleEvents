@@ -630,7 +630,8 @@ simple-events generate --scenario-file stale_key_exfil.scenario.yaml --labels la
 ```
 
 `--scenario-file` is repeatable. Each file is checked first, and any error stops the run with the checker's
-message. Each file is then planted `--per-scenario` times (default 3) like a named scenario:
+message. Each file is then planted `--per-scenario` times (default 3) next to whatever `--scenarios` selects
+(`--scenarios all` plants every built-in scenario and the files):
 
 - the incident's variables, picks, counts, conditions and times are drawn from its own stream, so one seed
   gives one output;
@@ -640,6 +641,9 @@ message. Each file is then planted `--per-scenario` times (default 3) like a nam
   file's scenario name and class;
 - a call signed by a dead credential, or made while the file has stopped the account's trail, writes no record.
   It becomes a NoEvent label with the reason `auth_rejected` or `delivery_gap`.
+
+When an incident of a file finds no free subject (every IAM user it could bind is busy with another incident at
+that time), it is left out and a warning names it, as under `--scenarios all`; the run goes on with the rest.
 
 A file whose `scenario` name is a built-in scenario's replaces it for that run, and an info line says so.
 AWS, Okta, Google Workspace and GitHub actions render, each through its own source's record builders. A file

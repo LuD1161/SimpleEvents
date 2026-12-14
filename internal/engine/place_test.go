@@ -140,6 +140,11 @@ func TestLeftOutIncidents(t *testing.T) {
 		if _, err := Generate(r, core.NewCtx(4), p); !errors.As(err, &lo) || len(lo.LeftOut) != 2 || !strings.Contains(err.Error(), "cannot plant p_inc-1") {
 			t.Fatalf("%s named: %v", tc.name, err)
 		}
+		// a lenient scenario (a scenario file) is left out with the report even when named
+		p.Lenient, rep = map[string]bool{"p_inc": true}, Placement{}
+		if _, err := Generate(r, core.NewCtx(4), p); err != nil || len(rep.LeftOut) != 2 {
+			t.Fatalf("%s lenient: %v, placement %+v", tc.name, err, rep)
+		}
 	}
 	if *none.plans == 0 || *short.plans != 0 {
 		t.Fatalf("Plan runs: refusing %d, below the floor %d (a floor never runs Plan)", *none.plans, *short.plans)

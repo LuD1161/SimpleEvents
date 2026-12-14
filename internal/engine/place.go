@@ -100,8 +100,14 @@ func leaveOut(p Plan, incs []incident) error {
 	if p.Report != nil {
 		*p.Report = Placement{Placed: len(incs) - len(left), LeftOut: left}
 	}
-	if len(left) > 0 && p.Named {
-		return &LeftOutError{LeftOut: left}
+	var strict []LeftOut
+	for _, l := range left {
+		if !p.Lenient[l.Scenario] {
+			strict = append(strict, l)
+		}
+	}
+	if len(strict) > 0 && p.Named {
+		return &LeftOutError{LeftOut: strict}
 	}
 	return nil
 }

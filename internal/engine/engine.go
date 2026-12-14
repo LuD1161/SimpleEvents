@@ -38,6 +38,9 @@ type Plan struct {
 	// Named says the scenarios were named on the command line: an incident that cannot be planted (a window too
 	// short for its MinScale, or no free subject) then fails the run instead of being left out with a warning.
 	Named bool
+	// Lenient names scenarios whose incidents are left out with a warning even when Named is set (scenario files:
+	// a file's binds may find fewer free subjects than --per-scenario asks for).
+	Lenient map[string]bool
 	// Report, when set, receives what placement did: incidents planted and left out.
 	Report *Placement
 }

@@ -45,6 +45,7 @@ type genOpts struct {
 	labels                   string
 	timelineTruth            string
 	scenarioFiles            []string
+	fileScenarios            []string // the scenario names --scenario-file loaded, planted next to --scenarios
 	seed                     int64
 	telemetry, cpuprofile    string
 	config                   string
@@ -104,7 +105,7 @@ func newGenerate(env *Env) *Command {
 		{"http-header", "", "NAME=VALUE", "", "extra header on every POST, e.g. Authorization=Splunk <token> (repeatable; Content-Type comes from --http-format)"},
 		httpFormatSpec, httpRPSSpec, httpMaxBytesSpec, httpTimeoutSpec, httpFlushIntervalSpec,
 		{"labels", "", "PATH", "", "write ground-truth labels (JSONL) here, one per emitted event, same order"},
-		{"scenario-file", "", "PATH", "", "plant the scenario written in this scenario file (repeatable). The file is checked first, as `scenarios check` does, and any error stops the run. Its incidents are planted --per-scenario times, like a named scenario. See docs/scenario-files.md"},
+		{"scenario-file", "", "PATH", "", "plant the scenario written in this scenario file (repeatable). The file is checked first, as `scenarios check` does, and any error stops the run. Its incidents are planted --per-scenario times next to the --scenarios selection; one that finds no free subject is left out with a warning. See docs/scenario-files.md"},
 		{"timeline-truth", "", "PATH", "", "write the change-timeline ground truth of the planted change stories (scenarios named change.*) here: one JSONL row per entity each of their events changes, for `simple-events score-timeline`. See docs/timeline-truth.md"},
 		{"seed", "", "N", "1", "same seed and same arguments give byte-identical output; pin --end (--start with --rate); both default to now"},
 		{"telemetry", "", "PATH", "", "write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit"},
@@ -261,6 +262,19 @@ func parseTime(s string, now time.Time) (float64, error) {
 	return 0, fmt.Errorf("cannot parse time %q (use 2026-11-01T00:00:00Z, 2026-11-01 or now)", s)
 }
 
+// lenient is the set of scenario files' names: an incident of a file that finds no free subject, or no room in a
+// short window, is left out with a warning instead of failing the run, as under --scenarios all.
+func lenient(names []string) map[string]bool {
+	if len(names) == 0 {
+		return nil
+	}
+	m := map[string]bool{}
+	for _, n := range names {
+		m[n] = true
+	}
+	return m
+}
+
 // BuildPlan turns the validated flags into a Plan. Exported through tests only.
 func buildPlan(env *Env, o *genOpts, now time.Time) (engine.Plan, []core.Weighted, int, error) {
 	var zero engine.Plan
@@ -279,6 +293,12 @@ func buildPlan(env *Env, o *genOpts, now time.Time) (engine.Plan, []core.Weighte
 	case "none":
 	default:
 		names = strings.Split(o.scenarios, ",")
+	}
+	// A scenario file is planted next to whatever --scenarios selects ("all" included), once.
+	for _, n := range o.fileScenarios {
+		if !slices.Contains(names, n) {
+			names = append(names, n)
+		}
 	}
 	var unknown []string
 	for _, n := range names {
@@ -338,7 +358,7 @@ func buildPlan(env *Env, o *genOpts, now time.Time) (engine.Plan, []core.Weighte
 	if o.poison > 0 && (o.layout == "bucket" || o.format != "raw") {
 		return zero, nil, 0, fmt.Errorf("--poison needs --format raw and the jsonl layout: bucket files and envelopes can't carry invalid lines")
 	}
-	return engine.Plan{Count: o.count, Start: start, End: end, Mix: mix, Scenarios: names, PerScenario: o.perScenario, Named: o.scenarios != "all",
+	return engine.Plan{Count: o.count, Start: start, End: end, Mix: mix, Scenarios: names, PerScenario: o.perScenario, Named: o.scenarios != "all", Lenient: lenient(o.fileScenarios),
 		DuplicateRate: o.duplicates, LateRate: o.late, Rate: o.rate, Profile: o.profile, OutageMinutes: o.outageMinutes, NoEventRate: o.noEvents}, mix, len(names), nil
 }
 
@@ -357,18 +377,8 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 			return err
 		}
 		cenv.Registry, files = reg, loaded
-		if o.scenarios == "none" || o.scenarios == "" {
-			o.scenarios = strings.Join(names, ",")
-		} else {
-			o.scenarios += "," + strings.Join(names, ",")
-		}
-		if o.set != nil {
-			given := o.set
-			o.set = func(name string) bool { return name == "scenarios" || given(name) }
-		} else {
-			o.set = func(name string) bool { return name == "scenarios" }
-		}
-		args["scenarios"] = o.scenarios
+		o.fileScenarios = names
+		args["scenario-files"] = names
 	}
 	given := func(name string) bool { return o.set != nil && o.set(name) }
 	// Delivery flags that were not given take their values from the configuration in effect.
