@@ -1,7 +1,10 @@
 package scenario
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -55,6 +58,7 @@ type File struct {
 	Inputs      []*Input
 	Outputs     []*Output
 	top         pos
+	eventsPos   pos
 }
 
 // SchemaRef pins one provider schema version.
@@ -267,7 +271,21 @@ func parseFile(path string, src []byte, ds *diags) *File {
 	p := &parser{file: path, ds: ds}
 	f := &File{Path: path, Size: len(src)}
 	var root yaml.Node
-	if err := yaml.Unmarshal(src, &root); err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(src))
+	err := dec.Decode(&root)
+	if errors.Is(err, io.EOF) {
+		err = nil
+	}
+	if err == nil {
+		var next yaml.Node
+		if derr := dec.Decode(&next); derr == nil {
+			p.errf(ParseSyntax, pos{max(next.Line, 1), 1}, "a second YAML document (after ---); a file holds one scenario or one fragment")
+			return nil
+		} else if !errors.Is(derr, io.EOF) {
+			err = derr
+		}
+	}
+	if err != nil {
 		line := 1
 		if m := yamlLineRe.FindStringSubmatch(err.Error()); m != nil {
 			line, _ = strconv.Atoi(m[1])
@@ -546,6 +564,7 @@ func (p *parser) parseBodyKey(e kv, f *File) {
 			}
 		}
 	case "events":
+		f.eventsPos = at(e.k)
 		f.Events = p.parseItems(e.v)
 	case "assert":
 		for _, a := range p.list(e.v, "assert") {
@@ -565,6 +584,10 @@ func (p *parser) parseLabels(n *yaml.Node) *Labels {
 			l.ClassPos = at(e.v)
 		case "technique":
 			for _, t := range p.mapping(e.v, "labels.technique", []string{"attack", "stratus"}) {
+				if t.v.Kind != yaml.ScalarNode || t.v.Value == "" {
+					p.errf(MetaClass, at(t.v), "technique.%s: expected one id, got %s", t.key, kindOf(t.v))
+					continue
+				}
 				if t.key == "attack" {
 					l.Attack, l.AttackPos = t.v.Value, at(t.v)
 				} else {

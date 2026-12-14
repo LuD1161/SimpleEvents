@@ -154,12 +154,8 @@ func (p *program) durBounds(fr *frame, d Dur) (int64, int64) {
 		return 0, 0
 	}
 	if s.kind == symInput {
-		lo, hi, _ := p.c.durationValue(s.sc, s.arg.node, "0s")
-		if s.in.Range != "" {
-			if a, b, err := durRange(s.in.Range); err == nil {
-				lo, hi = max(lo, a), min(hi, b)
-			}
-		}
+		// the value passed at the use, evaluated in the caller's scope
+		lo, hi, _ := p.c.durationValue(s.arg.sc, s.arg.node, "0s")
 		return lo, hi
 	}
 	h := p.find(fr, s)

@@ -237,7 +237,7 @@ events:
 		{"bound session", TypeValue, head + ents + "  aws.sts.session:\n    s: {bind: {}}\nevents: []\n"},
 		{"unbound api token", TypeValue, headAll + ents + "  okta.api_token:\n    tok: {}\nevents: []\n"},
 		{"bad matcher", TypeValue, head + "entities:\n  person:\n    eng: {bind: {team: {near: platform}}}\nevents: []\n"},
-		{"matchers", "", head + "entities:\n  person:\n    eng: {bind: {team: {not_in: [platform, security]}, active: true}}\n    two: {bind: {team: {in: [sales]}, handle: {not: x}}}\n    three: {bind: {team: {one_of: [sales, finance]}, left_ago: 1d..2d}}\nevents: []\n"},
+		{"matchers", "", head + "entities:\n  person:\n    eng: {bind: {team: {not_in: [platform, security]}, active: true}}\n    two: {bind: {team: {in: [sales]}, handle: {not: x}}}\n    three: {bind: {team: {one_of: [sales, finance]}, left_ago: 1d..2d}}\nevents:\n  - {id: one, do: aws.iam.ListRoles, at: start, actor: person.eng}\n"},
 		{"bad left_ago", TypeValue, head + "entities:\n  person:\n    eng: {bind: {left_ago: soon}}\nevents: []\n"},
 		{"bad versions", TypeValue, head + "entities:\n  aws.iam.policy:\n    p: {bind: {versions: many}}\nevents: []\n"},
 		{"name on an unnamed type", TypeUnknown, head + "entities:\n  aws.iam.access_key:\n    k: {name: \"k-{hex:6}\"}\nevents: []\n"},
@@ -442,6 +442,19 @@ events:
 		{"expires of a session never minted", StateCreate, head + ents + "  aws.sts.session:\n    s: {}\ntimes:\n  late: aws.sts.session.s.expires + 1m\nevents:\n  - {id: x, do: aws.iam.ListRoles, at: late, actor: person.eng}\n"},
 		{"a bound entity created", TypeValue, head + ents + "events:\n  - {id: mint, do: aws.iam.CreateAccessKey, at: start, actor: person.eng, user: aws.iam.user.svc, key: aws.iam.access_key.old}\n"},
 	}
+	cases = append(cases, []struct{ name, want, src string }{
+		{"unknown region", TypeValue, head + ents + "events:\n  - {id: one, do: aws.iam.ListRoles, at: start, actor: person.eng, region: mars-1}\n"},
+		{"unknown region on an entity", TypeValue, head + ents + "  aws.ec2.instance:\n    i: {bind: {account: prod}, region: mars-1}\nevents:\n  - {id: one, do: aws.iam.ListRoles, at: start, actor: person.eng}\n"},
+		{"no events", TypeMissing, head + ents + "events: []\n"},
+		{"empty repeat", TypeMissing, head + ents + "events:\n  - repeat: r\n    count: 1\n    events: []\n"},
+		{"technique as a list", MetaClass, "language: 1\nscenario: x\nsummary: x.\nschema: {aws: 1}\nlabels: {class: attack, detections: [d], technique: {attack: []}}\nentities:\n  person:\n    eng: {bind: {active: true}}\nevents:\n  - {id: one, do: aws.iam.ListRoles, at: start, actor: person.eng, detections: [d]}\n"},
+		{"two documents", ParseSyntax, head + ents + "events:\n  - {id: one, do: aws.iam.ListRoles, at: start, actor: person.eng}\n---\nlanguage: 1\n"},
+		{"times cannot subtract", ParseSyntax, head + ents + "events:\n  - {id: one, do: aws.iam.ListRoles, at: start, actor: person.eng}\n  - {id: two, do: aws.iam.ListRoles, at: one - 1m, actor: person.eng}\n"},
+		{"a person leaves twice", StateDeleted, head + ents + "events:\n  - {id: one, do: core.person.leave, at: start, person: person.eng}\n  - {id: two, do: core.person.leave, at: one + 1d, person: person.eng}\n"},
+		{"a session ends twice", StateDeleted, headAll + ents + "  okta.user:\n    login: {bind: {person: person.eng, state: active}}\n  okta.session:\n    os: {}\nevents:\n  - {id: sign_in, do: okta.user.session.start, at: start, actor: okta.user.login, user: okta.user.login, session: okta.session.os}\n  - {id: end1, do: okta.user.session.end, at: sign_in + 1m, actor: okta.user.login, session: okta.session.os}\n  - {id: end2, do: okta.user.session.end, at: end1 + 1m, actor: okta.user.login, session: okta.session.os}\n"},
+		{"fragment duration is the value passed", StateExpiry, head + ents + "  aws.iam.role:\n    ops: {bind: {account: prod}}\nevents:\n  - {use: assume_role, as: hop, with: {who: person.eng, role: aws.iam.role.ops, at: start, life: 30m}}\n  - {id: late, do: aws.iam.ListRoles, at: hop.done + 40m, actor: hop.aws.sts.session.s}\n"},
+		{"fragment duration 1h, use at 50m", "", head + ents + "  aws.iam.role:\n    ops: {bind: {account: prod}}\nevents:\n  - {use: assume_role, as: hop, with: {who: person.eng, role: aws.iam.role.ops, at: start, life: 1h}}\n  - {id: late, do: aws.iam.ListRoles, at: hop.done + 50m, actor: hop.aws.sts.session.s}\n"},
+	}...)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := checkSrc(t, tc.src)
@@ -453,8 +466,10 @@ events:
 				return
 			}
 			for _, id := range ids {
-				if id == tc.want {
-					return
+				for _, w := range strings.Split(tc.want, "|") {
+					if id == w {
+						return
+					}
 				}
 			}
 			t.Fatalf("want %s, got:\n%s", tc.want, render(r))

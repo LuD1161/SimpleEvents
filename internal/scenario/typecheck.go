@@ -61,6 +61,13 @@ func (c *checker) typecheck(f *File) {
 	if f.Name == "" && f.NamePos.line == 0 {
 		c.errf(TypeMissing, f.Path, f.top, "scenario: missing; give the file a NAME")
 	}
+	if len(f.Events) == 0 {
+		p := f.eventsPos
+		if p.line == 0 {
+			p = f.top
+		}
+		c.errf(TypeMissing, f.Path, p, "events: a scenario needs at least one event")
+	}
 	c.typecheckScope(c.top, f.Vars, f.Entities, f.Times, f.Events, f.Asserts)
 	for _, u := range c.uses {
 		if u.frag == nil {
@@ -363,6 +370,7 @@ func (c *checker) typecheckEntity(sc *scope, e *EntityDecl) {
 		case "account":
 			c.checkNamedValue(sc, "account", n)
 		case "region":
+			c.checkRegion(sc, t.provider, n)
 		default:
 			f := t.Keys[k]
 			if f == nil {
@@ -508,6 +516,9 @@ func (c *checker) typecheckRepeat(sc *scope, it *Item) {
 	file := sc.file
 	if it.Name == "" {
 		c.errf(TypeMissing, file, it.pos, "a repeat needs a name: repeat: <name>")
+	}
+	if len(it.Body) == 0 {
+		c.errf(TypeMissing, file, it.pos, "repeat %q has no events; a repeat repeats at least one event", it.Name)
 	}
 	switch {
 	case it.Count != nil && it.ForEach != nil:
@@ -779,6 +790,9 @@ func (c *checker) typecheckEvent(sc *scope, it *Item) {
 	}
 	if n := it.Common["account"]; n != nil {
 		c.checkNamedValue(sc, "account", n)
+	}
+	if n := it.Common["region"]; n != nil {
+		c.checkRegion(sc, a.provider, n)
 	}
 	if it.Expect != nil && it.Expect.Result == "" {
 		c.errf(TypeMissing, file, it.Expect.pos, "event %s: expect needs result", it.ID)
@@ -1221,6 +1235,21 @@ func (c *checker) checkVarAsValue(ctx tctx, f *Field, s *symbol, n *yaml.Node, k
 	}
 }
 
+// checkRegion checks a region against the provider's region list, when it has one. A plain name may stand for a
+// string variable or a literal-list item.
+func (c *checker) checkRegion(sc *scope, provider string, n *yaml.Node) {
+	s := c.v.schemas[provider]
+	if s == nil || s.Named["region"] == nil || n.Kind != yaml.ScalarNode {
+		return
+	}
+	if nameRe.MatchString(n.Value) {
+		if sym := sc.lookup(n.Value); sym != nil {
+			return
+		}
+	}
+	c.checkNamedValueIn(sc, "region", n, "region")
+}
+
 func (c *checker) checkNamedValue(sc *scope, list string, n *yaml.Node) {
 	c.checkNamedValueIn(sc, list, n, list)
 }
@@ -1311,12 +1340,7 @@ func (c *checker) durationValue(sc *scope, n *yaml.Node, def string) (int64, int
 		return lo, hi, err == nil
 	case symInput:
 		if s.arg != nil {
-			if s.in.Range != "" {
-				lo, hi, err := durRange(s.in.Range)
-				if err == nil {
-					return lo, hi, true
-				}
-			}
+			// the value passed at the use, never the declared range: a fragment adds no semantics
 			return c.durationValue(s.arg.sc, s.arg.node, def)
 		}
 	}

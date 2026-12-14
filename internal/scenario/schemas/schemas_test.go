@@ -61,3 +61,44 @@ func TestActionsNameCatalogRows(t *testing.T) {
 		t.Errorf("checked %d catalog rows, want at least 127", checked)
 	}
 }
+
+// catalogGaps are catalog rows no scenario action names yet, each with the reason. A new row must get an action or
+// a line here.
+var catalogGaps = map[string]string{
+	"aws.cloudtrail/AwsServiceEvent/AutomatedDefaultVpcCreation": "an AWS service event, not a call a scenario actor makes",
+	"aws.cloudtrail/AwsServiceEvent/SharedSnapshotVolumeCreated": "an AWS service event, not a call a scenario actor makes",
+}
+
+// TestCatalogRowsHaveActions is the reverse of TestActionsNameCatalogRows: every row the AWS, Okta, GCP and
+// Workspace sources register has an action, or is a known gap with its reason.
+func TestCatalogRowsHaveActions(t *testing.T) {
+	r, err := Registry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := map[string]bool{}
+	kinds := map[string]bool{}
+	for _, p := range []string{"aws", "okta", "gcp", "workspace"} {
+		s := r.Schema(p, 1)
+		kinds[s.EventKind] = true
+		for _, a := range s.Actions {
+			if a.Catalog != "" {
+				named[s.EventKind+"/"+a.Catalog] = true
+			}
+		}
+	}
+	for _, c := range sdk.EventCatalogs() {
+		if !kinds[c.Kind] {
+			continue
+		}
+		for _, row := range c.Rows {
+			k := c.Kind + "/" + row.ID
+			if !named[k] && catalogGaps[k] == "" {
+				t.Errorf("catalog row %s has no scenario action and is not a known gap", k)
+			}
+			if named[k] && catalogGaps[k] != "" {
+				t.Errorf("catalog row %s has an action now; drop it from catalogGaps", k)
+			}
+		}
+	}
+}

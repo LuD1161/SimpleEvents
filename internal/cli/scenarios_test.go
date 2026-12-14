@@ -51,7 +51,7 @@ func TestScenariosCheckUnverified(t *testing.T) {
 
 func TestScenariosListSchemaPlan(t *testing.T) {
 	r := run(t, "scenarios", "check", "--list")
-	for _, want := range []string{"aws schema 1", "aws.s3.bucket", "public_read", "AWS IAM Identity Center", "github schema 1", "(reserved"} {
+	for _, want := range []string{"aws schema 1", "aws.s3.bucket", "public_read", "AWS IAM Identity Center", "github schema 1", "(reserved", "aws.iam.ListUsers", "[no generator renders it yet]"} {
 		if !strings.Contains(r.out, want) {
 			t.Fatalf("check --list lacks %q", want)
 		}

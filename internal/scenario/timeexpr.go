@@ -83,6 +83,9 @@ func (p *parser) spanExpr(s string, ps pos) *SpanExpr {
 
 func parseTime(s string) (*TimeExpr, error) {
 	src := s
+	if strings.Contains(s, "-") {
+		return nil, errors.New("times cannot subtract: anchor the earlier time on the later one instead (write a: b + 1m, not b: a - 1m)")
+	}
 	s = strings.TrimSpace(s)
 	te := &TimeExpr{Src: src}
 	var anchor string

@@ -52,7 +52,11 @@ func (r *Registry) WriteList(w io.Writer) {
 			for _, k := range sortedKeys(a.Creates) {
 				fields = append(fields, describeFieldShort(k, a.Creates[k], true))
 			}
-			_, _ = fmt.Fprintf(w, "    %-48s %s\n", n, orNone(fields))
+			mark := ""
+			if a.Catalog == "" && !a.Fact {
+				mark = "  [no generator renders it yet]"
+			}
+			_, _ = fmt.Fprintf(w, "    %-48s %s%s\n", n, orNone(fields), mark)
 		}
 		_, _ = fmt.Fprintln(w)
 	}

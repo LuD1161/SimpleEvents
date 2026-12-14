@@ -53,7 +53,8 @@ func failures(t *testing.T, path string) []Diagnostic {
 	return out
 }
 
-// TestMutationSuite: two seeded bugs per check id, 68 files. Each must fail with exactly its id, at its line.
+// TestMutationSuite: at least two seeded bugs per check id (68 files, plus two added for the transition-from check
+// after review). Each must fail with exactly its id, at its line.
 func TestMutationSuite(t *testing.T) {
 	files := globScenarios(t, filepath.Join("testdata", "mutations"))
 	perID := map[string]int{}
@@ -83,12 +84,12 @@ func TestMutationSuite(t *testing.T) {
 		})
 	}
 	for _, id := range CheckIDs {
-		if perID[id] != 2 {
-			t.Errorf("check %s has %d seeded bugs, want 2", id, perID[id])
+		if perID[id] < 2 {
+			t.Errorf("check %s has %d seeded bugs, want at least 2", id, perID[id])
 		}
 	}
-	if len(files) != 2*len(CheckIDs) {
-		t.Errorf("%d seeded files, want %d", len(files), 2*len(CheckIDs))
+	if len(files) < 2*len(CheckIDs) {
+		t.Errorf("%d seeded files, want at least %d", len(files), 2*len(CheckIDs))
 	}
 	t.Logf("mutation suite: %d of %d caught with the expected id and line", caught, len(files))
 }

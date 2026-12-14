@@ -1,0 +1,15 @@
+# want: S-STATE-002
+# A transition from a state its action does not leave: a person bound as already gone cannot leave again.
+language: 1
+scenario: mutant
+summary: A seeded bug for the mutation suite.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, left: true}}
+times:
+  t0: start
+events:
+  - {id: leave, do: core.person.leave, at: t0,
+     person: person.eng}  # <-

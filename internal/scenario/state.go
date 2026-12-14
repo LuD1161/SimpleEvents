@@ -362,6 +362,7 @@ func (ps *pass) step(ev *xEvent) {
 	success := declared == "success"
 	if ok && success {
 		ps.existence(ev, signers)
+		ps.transitionsAllowed(ev)
 	}
 	if ok {
 		for _, s := range signers {
@@ -407,8 +408,8 @@ func (ps *pass) effective(ev *xEvent, id int) string {
 		case lo >= 0:
 			return lt.DeadState
 		case hi >= 0:
-			ps.errf(TimeSome, ev, ev.it.pos, "%s uses %s, which expires %s; for some draws the use falls after the expiry (the use minus the expiry lies in %s..%s). Move the use, or the expiry, so the order holds for every draw",
-				ev.desc, x.name, fmtDur(ev.durHi), fmtDur(lo), fmtDur(hi))
+			ps.errf(TimeSome, ev, ev.it.pos, "%s uses %s, minted with duration %s; for some draws the use falls after the expiry (the use minus the expiry lies in %s..%s). Move the use, or the expiry, so the order holds for every draw",
+				ev.desc, x.name, ps.mintDuration(x), fmtDur(lo), fmtDur(hi))
 		}
 	}
 	if slices.Contains(x.typ.Live, st) && x.parent >= 0 {
@@ -418,6 +419,18 @@ func (ps *pass) effective(ev *xEvent, id int) string {
 		}
 	}
 	return st
+}
+
+// mintDuration prints the duration a session was minted with.
+func (ps *pass) mintDuration(x *xEnt) string {
+	if x.mintEv < 0 {
+		return "unknown"
+	}
+	m := ps.p.evs[x.mintEv]
+	if m.durLo == m.durHi {
+		return fmtDur(m.durHi)
+	}
+	return fmtDur(m.durLo) + ".." + fmtDur(m.durHi)
 }
 
 func (ps *pass) deniedResult(a *Action) string {
@@ -525,7 +538,7 @@ func (ps *pass) compare(ev *xEvent, declared, required, why string, row *Outcome
 			case dead.state == absentState:
 				id, what = StateCreate, "does not exist yet: no earlier event creates it"
 			case x.typ.Lifetime != nil && dead.state == x.typ.Lifetime.DeadState:
-				id, what = StateExpiry, "has expired: it was minted with duration "+fmtDur(ev.durHi)
+				id, what = StateExpiry, "has expired: it was minted with duration "+ps.mintDuration(x)
 			case dead.state == "orphaned" && x.typ.Lifetime != nil:
 				id, what = StateParent, "has lost its parent "+p.ents[x.parent].name
 			case dead.state == "orphaned":
@@ -676,6 +689,33 @@ func (ps *pass) existence(ev *xEvent, signers []signer) {
 		case slices.Contains(x.typ.Terminal, st):
 			ps.errf(StateDeleted, ev, at(xf.n), "%s uses %s %s after it was deleted%s", ev.desc, xf.key, x.name, ps.lastChangeText(id))
 		}
+	}
+}
+
+// transitionsAllowed checks that a successful event moves each entity only from a state its action leaves: an
+// Okta user is deleted only once deactivated, a session ends once, a person leaves once. Absent and deleted
+// entities are reported by existence.
+func (ps *pass) transitionsAllowed(ev *xEvent) {
+	p := ps.p
+	for _, t := range ev.act.Transitions {
+		if !ps.matches(ev, t.When) {
+			continue
+		}
+		xf := ps.field(ev, t.Entity)
+		if xf == nil {
+			continue
+		}
+		id := ps.fieldEnt(xf)
+		if id < 0 {
+			continue
+		}
+		x := p.ents[id]
+		st := ps.st[id]
+		if st == absentState || slices.Contains(x.typ.Terminal, st) || slices.Contains(t.From, st) {
+			continue
+		}
+		ps.errf(StateDeleted, ev, at(xf.n), "%s: %s %s is %s%s, and %s moves it only from %s",
+			ev.desc, t.Entity, x.name, st, ps.lastChangeText(id), ev.act.name, strings.Join(t.From, " or "))
 	}
 }
 
