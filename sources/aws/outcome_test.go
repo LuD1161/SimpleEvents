@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
+	"github.com/LuD1161/SimpleEvents/sdk/cfg"
 	"github.com/LuD1161/SimpleEvents/sdk/sdktest"
 )
 
@@ -130,6 +131,43 @@ func TestRevokedKeyUsed(t *testing.T) {
 		stolen := ident(evs[0])["accessKeyId"]
 		if ident(last)["accessKeyId"] == stolen || ident(last)["userName"] != ident(evs[0])["userName"] {
 			t.Fatalf("seed %d: the pivot is not the same user's backup key", seed)
+		}
+	}
+}
+
+// rejected keeps a dead call to a probed service as it is. A call to a service the capture did not probe becomes
+// the probed sts:GetCallerIdentity, with its observed error, unless identities.lifecycle.allow_unverified_outcomes
+// is on; then the call is kept and its label says the outcome is assumed.
+func TestRejectedRewritesUnprobedCalls(t *testing.T) {
+	a := &Actor{Kind: "iam_user", Identity: map[string]any{"userName": "ci-deploy"}, AccessKey: "AKIAIOSFODNN7EXAMPLE",
+		Attribution: sdk.Attribution{Kind: "person", Value: "dev@example.com", Confidence: "high"}}
+	for _, allow := range []bool{false, true} {
+		w, err := sdktest.NewWorld(func(cf *cfg.Config) {
+			lc := *cf.Identities.LifecycleSettings()
+			lc.AllowUnverifiedOutcomes = allow
+			cf.Identities.Lifecycle = &lc
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := sdk.NewCtx(1, w)
+
+		probed := rejected(c, end, a, "111111111111", "s3.amazonaws.com", "s3:GetObject", keyDisabled, deadWhy(keyDisabled), "", "")
+		if ch := probed.Label.NoEvent.Change; !strings.HasPrefix(ch, "s3:GetObject ") || !strings.Contains(ch, "InvalidAccessKeyId (HTTP 403)") {
+			t.Errorf("allow=%v: a probed call must be kept with its observed code: %q", allow, ch)
+		}
+
+		ev := rejected(c, end, a, "111111111111", "kms.amazonaws.com", "kms:Decrypt", keyDisabled, deadWhy(keyDisabled), "i-1", "")
+		ch := ev.Label.NoEvent.Change
+		if !ev.NoEvent || ev.Label.NoEvent.Reason != sdk.ReasonAuthRejected || ev.Label.Incident == nil || *ev.Label.Incident != "i-1" {
+			t.Fatalf("allow=%v: not an auth_rejected NoEvent of the incident: %+v", allow, ev.Label)
+		}
+		switch {
+		case !allow && (!strings.HasPrefix(ch, probedCall+" ") || !strings.Contains(ch, "InvalidClientTokenId (HTTP 403)") ||
+			strings.Contains(ch, "kms:") || strings.Contains(ch, "assumed")):
+			t.Errorf("flag off: want %s with its observed code, got %q", probedCall, ch)
+		case allow && (!strings.HasPrefix(ch, "kms:Decrypt ") || !strings.Contains(ch, "outcome assumed") || strings.Contains(ch, "HTTP 403")):
+			t.Errorf("flag on: want the kms call kept with an assumed outcome, got %q", ch)
 		}
 	}
 }
