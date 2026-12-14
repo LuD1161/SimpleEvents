@@ -91,16 +91,17 @@ func tokenFor(login string, fine bool) token {
 	return t
 }
 
-// fields are the token fields of a stream entry; token_scopes only for a classic token, the name only for a
-// fine-grained one (api.request only).
-func (t token) fields(rec map[string]any, api bool) {
-	rec["programmatic_access_type"], rec["hashed_token"], rec["token_id"] = t.kind, t.hashed, t.id
+// fields are the token fields of an api.request; token_scopes only for a classic token, the name only for a
+// fine-grained one.
+func (t token) fields() tokenFields {
+	f := tokenFields{ProgrammaticAccessType: ptr(t.kind), HashedToken: ptr(t.hashed), TokenID: ptr(t.id)}
 	if t.scopes != "" {
-		rec["token_scopes"] = t.scopes
+		f.TokenScopes = ptr(t.scopes)
 	}
-	if api && t.name != "" {
-		rec["user_programmatic_access_name"] = t.name
+	if t.name != "" {
+		f.UserProgrammaticAccessName = ptr(t.name)
 	}
+	return f
 }
 
 // streamBaseline turns a share of routine entries into stream-only ones. With github.stream left out it returns
@@ -133,32 +134,29 @@ func apiRequest(c *sdk.Ctx, ts float64, a actor, rt apiRoute, fine bool) sdk.Ev 
 	if rt.repo {
 		repo = sdk.Pick(c, repos(c.World))
 	}
-	e := ev(c, ts, a, "api.request", opts{repo: repo, userLogin: a.login})
-	rec := e.Record.(map[string]any)
-	tokenFor(a.login, fine).fields(rec, true)
-	rec["operation_type"], rec["request_method"], rec["route"], rec["status_code"] = "access", rt.method, rt.route, rt.status
-	rec["request_id"], rec["query_string"], rec["request_body"] = requestID(c), "", ""
-	rec["application_name"], rec["integration"], rec["request_access_security_header"] = nil, nil, nil
-	rec["rate_limit_remaining"] = patRateLimit - 1 - c.Intn(patRateLimit)
+	o := opts{repo: repo, userLogin: a.login}
+	r := rest(c, ts, a, "api.request", o)
+	e := apiEntry{head: r.head, tokenFields: tokenFor(a.login, fine).fields(), CreatedAt: r.CreatedAt,
+		ActorIsBot: *r.ActorIsBot, OperationType: "access", RequestMethod: rt.method, Route: rt.route, StatusCode: rt.status}
+	e.RequestID = ptr(requestID(c))
+	e.RateLimitRemaining = patRateLimit - 1 - c.Intn(patRateLimit)
 	if rt.repo {
-		path := "/repositories/" + strconv.FormatInt(rec["repo_id"].(int64), 10) + rt.suffix
+		e.Repo, e.RepoID, e.PublicRepo = r.Repo, r.RepoID, r.PublicRepo
+		e.URLPath = "/repositories/" + strconv.FormatInt(*r.RepoID, 10) + rt.suffix
 		if rt.pull {
 			n := firstPull + c.Intn(pullSpan)
-			path = "/repositories/" + strconv.FormatInt(rec["repo_id"].(int64), 10) + "/pulls/" + strconv.Itoa(n) + rt.suffix
+			e.URLPath = "/repositories/" + strconv.FormatInt(*r.RepoID, 10) + "/pulls/" + strconv.Itoa(n) + rt.suffix
 			if rt.method == "PUT" { // the merge route names the pull request; the reviews route does not
 				pr := prData(repo, n)
-				rec["pull_request_id"], rec["pull_request_url"] = pr["pull_request_id"], pr["pull_request_url"]
+				e.PullRequestID, e.PullRequestURL = ptr(pr["pull_request_id"].(int64)), ptr(pr["pull_request_url"].(string))
 			}
 		}
-		rec["url_path"], rec["public_repo"] = path, false
 	} else {
 		// Org-scoped calls carry repo as null and no address, location, repo_id or public_repo.
-		rec["repo"] = nil
-		delete(rec, "actor_ip")
-		delete(rec, "actor_location")
-		rec["url_path"] = "/organizations/" + strconv.Itoa(orgID) + rt.suffix
+		e.ActorIP, e.ActorLocation = nil, nil
+		e.URLPath = "/organizations/" + strconv.Itoa(orgID) + rt.suffix
 	}
-	return e
+	return wrap(c, ts, a, o, r.DocumentID, e.record())
 }
 
 // DeadCredentialRequest is a dead credential at work: an offboarded person's token (classic, or fine-grained when
@@ -168,29 +166,21 @@ func DeadCredentialRequest(c *sdk.Ctx, ts float64, p sdk.Person, fine bool) sdk.
 	return apiRequest(c, ts, userActor(p), sdk.Pick(c, deadRoutes), fine)
 }
 
-// gitEvent is a token-authenticated git.clone or git.push over HTTPS, in its stream form.
+// gitEvent is a token-authenticated git.clone or git.push over HTTPS, in its stream form. Its label keeps the
+// event id the entry was drawn with (rest's document id), as before the record's own padded _document_id.
 func gitEvent(c *sdk.Ctx, ts float64, a actor, action string, fine bool) sdk.Ev {
 	a.ua = gitUA
 	repo := sdk.Pick(c, repos(c.World))
-	e := ev(c, ts, a, action, opts{repo: repo})
-	rec := e.Record.(map[string]any)
+	o := opts{repo: repo}
+	r := rest(c, ts, a, action, o)
+	t := tokenFor(a.login, fine) // a fine-grained token has no scopes; git entries still carry token_scopes, ""
+	e := gitEntry{head: r.head, ProgrammaticAccessType: t.kind, HashedToken: t.hashed, TokenID: t.id, TokenScopes: t.scopes,
+		Repo: repo, Repository: repo, RepositoryID: *r.RepoID, TransportProtocol: 1, TransportProtocolName: "http"}
 	b, _ := hex.DecodeString(c.Hex(32))
-	rec["_document_id"] = base64.StdEncoding.EncodeToString(b)
-	delete(rec, "created_at")
-	delete(rec, "actor_is_bot")
-	delete(rec, "operation_type") // ev() writes it for REST entries; streamed git entries carry none
-	id := rec["repo_id"].(int64)
-	delete(rec, "repo_id")
-	delete(rec, "public_repo") // streamed git entries name repository_public instead
-	tokenFor(a.login, fine).fields(rec, false)
-	if fine {
-		rec["token_scopes"] = "" // a fine-grained token has no scopes; git entries still carry the field
-	}
-	rec["repository"], rec["repository_id"], rec["repository_public"] = repo, id, false
-	rec["request_id"], rec["request_access_security_header"] = requestID(c), ""
-	rec["transport_protocol"], rec["transport_protocol_name"] = 1, "http"
-	rec["user"], rec["user_id"] = "", a.userID()
-	return e
+	e.DocumentID = base64.StdEncoding.EncodeToString(b)
+	e.RequestID = ptr(requestID(c))
+	e.User, e.UserID = ptr(""), ptr(a.userID())
+	return wrap(c, ts, a, o, r.DocumentID, e.record())
 }
 
 // streamRows document the stream-only actions in the github.audit section of docs/events.md. They are appended

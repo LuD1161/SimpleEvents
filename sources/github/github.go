@@ -11,11 +11,12 @@
 // top level, as the events reference lists them next to the common fields and the REST examples carry them
 // ("visibility", "team"). Audit logs carry no read traffic: every entry is an action someone took.
 //
-// Why a map and not go-github's AuditEntry: AuditEntry has the right JSON names for most fields (the spec
-// conformance test in this package checks every emitted name against it), but it cannot produce our wire form.
-// Its Timestamp type marshals as an RFC 3339 string for both created_at and @timestamp, while GitHub sends both
-// as numbers of epoch milliseconds (Timestamp decodes either form, so it still serves as the test reference). It also has no fields for repo, actor_ip or user_agent (they
-// would travel in AdditionalFields, which is just an untyped map again). So records are plain maps, and
+// Why not go-github's AuditEntry: AuditEntry has the right JSON names for most fields (the spec conformance test in
+// this package checks every emitted name against it), but it cannot produce our wire form. Its Timestamp type
+// marshals as an RFC 3339 string for both created_at and @timestamp, while GitHub sends both as numbers of epoch
+// milliseconds (Timestamp decodes either form, so it still serves as the test reference). It also has no fields
+// for repo, actor_ip or user_agent (they would travel in AdditionalFields, an untyped map). So entries are this
+// package's own structs, one per record shape (record.go), lowered to plain maps for core.Ev.Record, and
 // go-github is used in tests only, as the vendor reference for names and types.
 package github
 
@@ -107,38 +108,34 @@ type opts struct {
 }
 
 func ev(c *sdk.Ctx, ts float64, a actor, action string, o opts) sdk.Ev {
+	r := rest(c, ts, a, action, o)
+	return wrap(c, ts, a, o, r.DocumentID, r.record())
+}
+
+// rest builds the REST audit-log entry a took with action. Random draws happen in a fixed order (the document id,
+// then the request, then the actor's address), so a seed gives the same entry every time.
+func rest(c *sdk.Ctx, ts float64, a actor, action string, o opts) restEntry {
 	repo := o.repo
 	if repo == "" {
 		repo = a.repo
 	}
-	rec := map[string]any{
-		"_document_id": documentID(c), "action": action, "actor": a.login, "actor_id": a.userID(), "actor_is_bot": a.bot(),
-		"org": c.World.GithubOrg, "org_id": int64(orgID), "user_agent": a.ua,
-	}
+	r := restEntry{head: head{DocumentID: documentID(c), Action: action, Org: c.World.GithubOrg, OrgID: orgID},
+		OperationType: opType(action), Data: o.data}
 	if b := c.World.GitHub.Business; b != nil {
-		rec["business"], rec["business_id"] = b.Name, b.ID
-	}
-	// The action's own fields sit next to the common ones. They never share a name with a common field.
-	for k, v := range o.data {
-		if _, taken := rec[k]; taken {
-			panic("github: action field " + k + " collides with a common field")
-		}
-		rec[k] = v
+		r.Business, r.BusinessID = ptr(b.Name), ptr(b.ID)
 	}
 	cred := o.cred
 	if cred == "" {
 		cred = map[string]string{"user": credWeb, "ci": credSystem, "platform": credApp, "system": credSystem}[a.kind]
 	}
-	if cred == credSystem {
-		// GitHub's own entries carry no request: no user_agent, and with no actor (a follow-up entry), no actor fields.
-		delete(rec, "user_agent")
-		if a.login == "" {
-			delete(rec, "actor")
-			delete(rec, "actor_id")
-			delete(rec, "actor_is_bot")
-		}
+	// GitHub's own entries carry no request: no user_agent, and with no actor (a follow-up entry), no actor fields.
+	if cred != credSystem || a.login != "" {
+		r.Actor, r.ActorID, r.ActorIsBot = ptr(a.login), ptr(a.userID()), ptr(a.bot())
 	}
-	addRequest(c, rec, a, cred, action)
+	if cred != credSystem {
+		r.UserAgent = ptr(a.ua)
+	}
+	r.addRequest(c, a, cred)
 	// The actor's address is actor_ip, the field Elastic's GitHub integration declares and its audit pipeline
 	// reads. GitHub shows no address when a bot or automated system acts ("Displaying IP addresses in the audit
 	// log for your enterprise"), so bot and app actors carry none.
@@ -147,23 +144,28 @@ func ev(c *sdk.Ctx, ts float64, a actor, action string, o opts) sdk.Ev {
 		if ip == "" {
 			ip = c.IPIn(c.World.Net.People)
 		}
-		rec["actor_ip"] = ip
+		r.ActorIP = &ip
 		if a.cc != "" {
-			rec["actor_location"] = map[string]any{"country_code": a.cc}
+			r.ActorLocation = &location{CountryCode: a.cc}
 		}
 	}
-	stamp(rec, ts)
+	r.CreatedAt = millis(ts)
+	r.Timestamp = r.CreatedAt
 	if repo != "" {
-		rec["repo"], rec["repo_id"] = repo, stableID("repo:"+repo)
-		rec["public_repo"] = false // the organization's repositories are private or internal
+		// The organization's repositories are private or internal.
+		r.Repo, r.RepoID, r.PublicRepo = &repo, ptr(stableID("repo:"+repo)), ptr(false)
 	}
 	if o.userLogin != "" {
-		rec["user"], rec["user_id"] = o.userLogin, stableID(o.userLogin)
+		r.User, r.UserID = ptr(o.userLogin), ptr(stableID(o.userLogin))
 	}
+	return r
+}
+
+// wrap is the event of record rec, labelled with id.
+func wrap(c *sdk.Ctx, ts float64, a actor, o opts, id string, rec map[string]any) sdk.Ev {
 	lo := sdk.LabelOpts{Scenario: o.scenario, Incident: o.incident, Write: true, Attribution: a.attr,
 		Platform: a.kind == "platform", Detections: o.detections}
-	return sdk.Ev{TS: ts, Source: Kind, Record: rec, Account: c.World.GithubOrg,
-		Label: sdk.NewLabel(rec["_document_id"].(string), Kind, lo)}
+	return sdk.Ev{TS: ts, Source: Kind, Record: rec, Account: c.World.GithubOrg, Label: sdk.NewLabel(id, Kind, lo)}
 }
 
 // documentID is an audit-log _document_id: 16 random bytes in unpadded base64url, 22 characters, the form of every
@@ -211,9 +213,12 @@ func (source) Retime(e *sdk.Ev, ts, _ float64) {
 // shared by its API, Amazon S3 and Azure Event Hubs (audit-log streaming) inputs, and its sample event carries
 // both as integers. No delivery path with a string form is documented, so this is not a configuration choice.
 func stamp(rec map[string]any, ts float64) {
-	ms := sdk.FromEpoch(ts).UnixMilli()
+	ms := millis(ts)
 	rec["created_at"], rec["@timestamp"] = ms, ms
 }
+
+// millis is ts in integer epoch milliseconds, as created_at and @timestamp carry it (see stamp).
+func millis(ts float64) int64 { return sdk.FromEpoch(ts).UnixMilli() }
 
 func (source) Scenarios() []sdk.Scenario {
 	return []sdk.Scenario{
