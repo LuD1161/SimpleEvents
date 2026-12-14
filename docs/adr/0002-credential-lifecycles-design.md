@@ -165,17 +165,16 @@ These read output files only (events, labels and timeline truth), so they don't 
 - **L3 One record per logged transition, for users and keys only in M1.** Each logged row matches one `eventID`. Each unlogged row matches one NoEvent label. Sessions are left out on purpose: in a 20,000-event baseline run, 601 of 786 SSO sessions and all 3,105 Auto Scaling sessions have no record that minted their key, and fixing that is separate work.
 - **L4 Failures follow the table.** Each dead use matches its Outcome row, and no `Assumed` row is used without the opt-in.
 - **L5 At most two keys per user** at any time.
-- **L6 Determinism.** The same seed and config give the same bytes. With the flag off, output is identical to the bytes before each change, except at the two listed golden regenerations. The plan is the same for any `-n` or mix.
+- **L6 Determinism.** The same seed and config give the same bytes. Lifecycles are always on, so a change to output is allowed only at the two listed golden regenerations; every other change keeps the bytes identical to those before it. The plan is the same for any `-n` or mix.
 - **L7 The rules can fail.** A mutation test corrupts one segment and requires L1 or L2 to report it.
 
-These rules run as `sanity` rules in tests, and as a streaming `check` command for large runs, since `sanity.Check` holds every event in memory. They need the truth file, so they run only on runs that wrote `--timeline-truth`.
+These rules run as `sanity` rules in tests. A streaming `check` command for large runs (`sanity.Check` holds every event in memory) is not built in M2; it is a follow-up. They need the truth file, so they run only on runs that wrote `--timeline-truth`.
 
 ### 9. Config (mechanics in code, every number in config)
 
 ```yaml
 identities:
   lifecycle:
-    enabled: false
     lookback_days: 400
     allow_unverified_outcomes: false
     credentials:
@@ -190,9 +189,12 @@ identities:
       deactivation_lag_hours: {min: 0, max: 72}
       cleanup_delay_hours: {min: 1, max: 96}
       missed_share: {aws: 0.2, gcp: 0.1, github: 0.1, okta: 0.0}
-scenarios:
-  revoked_key_used: {attempts: {min: 2, max: 6}, pivot_share: 0.3}   # span comes from the scenario file
+aws:
+  scenarios:
+    revoked_key_used: {attempts: {min: 2, max: 6}}   # and its gaps; the full block is in internal/config/default.yaml
 ```
+
+This is the block as built: there is no `enabled` switch, because lifecycles are always on (see the notes from the M2 build), and `pivot_share` was dropped.
 
 `people[].left_at` and `people[].deactivated_at` are new optional times. `offboarded: true` still works and means "left before the window".
 
@@ -200,10 +202,10 @@ scenarios:
 
 - **`sdk.Scenario`** gains `MaxSpan` and an optional `Plan`. `Gen` takes a `Slot` (M2).
 - **`sdk.Source.Retime`** is deleted after all sources have moved over (M3).
-- **Outputs:** timeline truth gains `cause` and `pre_window` and holds baseline rows; labels gain an optional `credential` field; NoEvent gains the reason `auth_rejected`.
+- **Outputs:** timeline truth gains `cause` and `pre_window` and holds baseline rows; labels gain an optional `credential` field (not built in M2; a follow-up); NoEvent gains the reason `auth_rejected`.
 - **`world.json`:** `offboarded` (`internal/world/describe.go:29`) stays, and gains `left_at` and `deactivated_at`, since detectors read it.
 - **Placement:** an incident whose `MinScale` can't be met is left out with a warning, and exit stays 0 unless the scenario was named. Exit codes are stable (`docs/stability.md:16`).
-- **New command:** `check`, which streams L1 to L7 over output files.
+- **New command:** `check`, which streams L1 to L7 over output files. Not built in M2; a follow-up.
 - **Events catalog:** `UpdateAccessKey` and `DeleteAccessKey` are new rows in `docs/events.md`, each with a citation and a record shape.
 - **`auth_rejected`:** a constant in `core.NoEventReasons` (`internal/core/label.go:141`), a cited row in `docs/scoring.md`, and the regenerated text in `docs/label.schema.json:201`. No schema version bump is needed.
 - **Template sources:** `sources/_template/source.go:73` and `sources/example/example.go:42` drop `Retime` when it's deleted.
