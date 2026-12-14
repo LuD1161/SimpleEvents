@@ -84,7 +84,11 @@ func TestBaselineActions(t *testing.T) {
 		action := r["action"].(string)
 		seen[action]++
 		_, hasUser := r["user"]
-		wantUser := strings.Contains(action, "member") || action == "personal_access_token.access_granted"
+		// The capture: member and token actions name the user, and so do pull requests (the author), topic changes
+		// (the actor) and GitHub's follow-up to a deleted repository (whoever deleted it).
+		wantUser := strings.Contains(action, "member") || strings.HasPrefix(action, "personal_access_token.") ||
+			strings.HasPrefix(action, "pull_request.") || strings.HasSuffix(action, "_topic") ||
+			action == "repository_vulnerability_alerts.disable"
 		if hasUser != wantUser {
 			t.Fatalf("user field must accompany member and token-grant actions only: %v", r)
 		}
@@ -96,7 +100,7 @@ func TestBaselineActions(t *testing.T) {
 		}
 	}
 	for _, a := range []string{"pull_request.create", "pull_request.merge", "pull_request.close", "pull_request_review.submit",
-		"workflows.completed_workflow_run", "repo.add_topic", "protected_branch.update", "org.invite_member", "team.add_member",
+		"workflows.completed_workflow_run", "repo.add_topic", "repo.change_merge_setting", "org.invite_member", "team.add_member",
 		"repo.create", "personal_access_token.request_created", "personal_access_token.access_granted"} {
 		if seen[a] == 0 {
 			t.Errorf("baseline never produced %s: %v", a, seen)
@@ -147,7 +151,14 @@ func TestOffboardedScenario(t *testing.T) {
 				continue
 			}
 			found = true
-			if !reflect.DeepEqual(e.Label.Detections, []string{"offboarded_still_active"}) || e.Record.(map[string]any)["actor"] != "mateo-rossi" {
+			r := e.Record.(map[string]any)
+			if r["action"] == "repository_vulnerability_alerts.disable" { // GitHub's follow-up: in the incident, no detection
+				if len(e.Label.Detections) != 0 || e.Label.Scenario != sc.Name || r["user"] != "mateo-rossi" || r["actor"] != nil {
+					t.Fatalf("follow-up %+v", e)
+				}
+				continue
+			}
+			if !reflect.DeepEqual(e.Label.Detections, []string{"offboarded_still_active"}) || r["actor"] != "mateo-rossi" {
 				t.Fatalf("%+v", e)
 			}
 		}
@@ -164,8 +175,17 @@ func TestScenarioLabels(t *testing.T) {
 	c := sdktest.Ctx(3)
 	for _, sc := range (source{}).Scenarios() {
 		evs := sc.Gen(c, t0, sc.Name+"-1")
-		if len(evs) != 1 || evs[0].Label.Scenario != sc.Name || !reflect.DeepEqual(evs[0].Label.Detections, sc.Detections) {
+		want := 1
+		if sc.Name == "github_offboarded_repo_destroyed" {
+			want = 2 // the repo.destroy and GitHub's repository_vulnerability_alerts.disable follow-up
+		}
+		if len(evs) != want || evs[0].Label.Scenario != sc.Name || !reflect.DeepEqual(evs[0].Label.Detections, sc.Detections) {
 			t.Fatalf("%s: %+v", sc.Name, evs)
+		}
+		for _, e := range evs[1:] {
+			if e.Label.Scenario != sc.Name || len(e.Label.Detections) != 0 || e.TS <= evs[0].TS {
+				t.Fatalf("%s follow-up: %+v", sc.Name, e)
+			}
 		}
 	}
 	// the platform actor is labelled as such and never carries detections in baseline traffic

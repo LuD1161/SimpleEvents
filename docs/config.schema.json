@@ -2436,6 +2436,30 @@
               ],
               "type": "object"
             },
+            "credentials": {
+              "additionalProperties": false,
+              "description": "How a person's action reaches GitHub, which decides the request and token fields of the entry. Shares that must sum to 1. Applies to the everyday actions and the planned organization changes; registering an OAuth app and requesting or approving a fine-grained token are web-only.",
+              "properties": {
+                "classic_pat": {
+                  "description": "The REST API with a classic personal access token: hashed_token, token_id, token_scopes and programmatic_access_type.",
+                  "type": "number"
+                },
+                "fine_grained_pat": {
+                  "description": "The REST API with a fine-grained personal access token: hashed_token, token_id, user_programmatic_access_name and programmatic_access_type; no token_scopes.",
+                  "type": "number"
+                },
+                "web_ui": {
+                  "description": "The browser: a browser user_agent and no token fields.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "web_ui",
+                "classic_pat",
+                "fine_grained_pat"
+              ],
+              "type": "object"
+            },
             "workflow_failures": {
               "description": "Share of workflow runs that conclude in failure, in [0, 1].",
               "type": "number"
@@ -2449,7 +2473,8 @@
             "actors",
             "actions",
             "workflow_failures",
-            "workflow_pull_requests"
+            "workflow_pull_requests",
+            "credentials"
           ],
           "type": "object"
         },
@@ -2478,7 +2503,7 @@
           "properties": {
             "branch_protection_update": {
               "additionalProperties": false,
-              "description": "The remediation tool's GitHub app re-applying branch protection (protected_branch.update).",
+              "description": "The remediation tool's GitHub app re-applying branch protection: one call logs one protected_branch.update_<setting> entry per changed setting (GitHub logs no protected_branch.update).",
               "properties": {
                 "per_day": {
                   "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
@@ -2495,9 +2520,95 @@
                 "per_workday": {
                   "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
                   "type": "number"
+                },
+                "settings": {
+                  "additionalProperties": false,
+                  "description": "Settings one call changes, drawn uniformly in [min, max], 1 to 11. Each logs its own entry.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "integer"
+                    },
+                    "min": {
+                      "description": "Least value, >= 1.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "weights": {
+                  "additionalProperties": false,
+                  "description": "Which settings change, relative weights; a call draws its settings without repeats.",
+                  "properties": {
+                    "admin_enforced": {
+                      "description": "protected_branch.update_admin_enforced.",
+                      "type": "number"
+                    },
+                    "allow_force_pushes_enforcement_level": {
+                      "description": "protected_branch.update_allow_force_pushes_enforcement_level.",
+                      "type": "number"
+                    },
+                    "dismiss_stale_reviews": {
+                      "description": "protected_branch.dismiss_stale_reviews.",
+                      "type": "number"
+                    },
+                    "linear_history_requirement_enforcement_level": {
+                      "description": "protected_branch.update_linear_history_requirement_enforcement_level.",
+                      "type": "number"
+                    },
+                    "pull_request_reviews_enforcement_level": {
+                      "description": "protected_branch.update_pull_request_reviews_enforcement_level.",
+                      "type": "number"
+                    },
+                    "require_code_owner_review": {
+                      "description": "protected_branch.update_require_code_owner_review.",
+                      "type": "number"
+                    },
+                    "required_approving_review_count": {
+                      "description": "protected_branch.update_required_approving_review_count.",
+                      "type": "number"
+                    },
+                    "required_status_check_create": {
+                      "description": "required_status_check.create (a status check added to the rule).",
+                      "type": "number"
+                    },
+                    "required_status_checks_enforcement_level": {
+                      "description": "protected_branch.update_required_status_checks_enforcement_level.",
+                      "type": "number"
+                    },
+                    "signature_requirement_enforcement_level": {
+                      "description": "protected_branch.update_signature_requirement_enforcement_level.",
+                      "type": "number"
+                    },
+                    "strict_required_status_checks_policy": {
+                      "description": "protected_branch.update_strict_required_status_checks_policy.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "required_approving_review_count",
+                    "admin_enforced",
+                    "pull_request_reviews_enforcement_level",
+                    "require_code_owner_review",
+                    "allow_force_pushes_enforcement_level",
+                    "signature_requirement_enforcement_level",
+                    "strict_required_status_checks_policy",
+                    "required_status_checks_enforcement_level",
+                    "linear_history_requirement_enforcement_level",
+                    "dismiss_stale_reviews",
+                    "required_status_check_create"
+                  ],
+                  "type": "object"
                 }
               },
-              "required": [],
+              "required": [
+                "settings",
+                "weights"
+              ],
               "type": "object"
             },
             "org_invite_member": {
@@ -2748,6 +2859,45 @@
           ],
           "type": "object"
         },
+        "fan_out": {
+          "additionalProperties": false,
+          "description": "Entries one call logs besides its own (a captured organization: repo.create logs repository merge settings first, repo.destroy is followed by a vulnerability-alerts entry).",
+          "properties": {
+            "gap_seconds": {
+              "additionalProperties": false,
+              "description": "Seconds between the entries of one call.",
+              "properties": {
+                "max": {
+                  "description": "Greatest value, >= min.",
+                  "type": "number"
+                },
+                "min": {
+                  "description": "Least value, >= 0.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
+            },
+            "repo_create_merge_settings": {
+              "description": "repo.change_merge_setting entries logged just before each repo.create (the new repository's merge settings), 0 to 10.",
+              "type": "integer"
+            },
+            "repo_destroy_vulnerability_alerts": {
+              "description": "Log a repository_vulnerability_alerts.disable (no actor, reason repo_deleted) just after each repo.destroy.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "repo_create_merge_settings",
+            "repo_destroy_vulnerability_alerts",
+            "gap_seconds"
+          ],
+          "type": "object"
+        },
         "lookalikes": {
           "additionalProperties": false,
           "description": "Benign, unlabelled entries that resemble planted attacks; they follow the clock.",
@@ -2778,7 +2928,7 @@
             },
             "internal_oauth_app": {
               "additionalProperties": false,
-              "description": "An owner (github.owner_teams) registers an OAuth app for an internal tool's sign-in. The record has the planted github_oauth_app_created's shape (a registration names no scopes); the planted one is registered by a member outside the owner teams.",
+              "description": "An owner (github.owner_teams) registers an OAuth app for an internal tool's sign-in, from their usual address. The record has the planted github_oauth_app_created's shape (a registration names no scopes); the planted one is an owner session from an unfamiliar network (networks.unfamiliar).",
               "properties": {
                 "per_day": {
                   "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
@@ -2873,6 +3023,40 @@
             "counts"
           ],
           "type": "object"
+        },
+        "stream": {
+          "additionalProperties": false,
+          "description": "Entries only audit-log streaming delivers (api.request, git.clone, git.push), mixed into routine traffic. Left out (the default), the output has none of them.",
+          "properties": {
+            "api_requests": {
+              "description": "Share of routine entries that are api.request (one security-relevant REST call), in [0, 1].",
+              "type": "number"
+            },
+            "dead_credentials": {
+              "description": "Share of api.request entries made with an offboarded person's token after their removal, refused as captured: 403 creating a repository in the organization, 404 reading or deleting a repository. In [0, 1].",
+              "type": "number"
+            },
+            "fine_grained_tokens": {
+              "description": "Share of API calls made with a fine-grained personal access token (the rest use a classic token, which carries token_scopes), in [0, 1].",
+              "type": "number"
+            },
+            "git_clone": {
+              "description": "Share of routine entries that are git.clone with a token, in [0, 1].",
+              "type": "number"
+            },
+            "git_push": {
+              "description": "Share of routine entries that are git.push with a token, in [0, 1].",
+              "type": "number"
+            }
+          },
+          "required": [
+            "api_requests",
+            "git_clone",
+            "git_push",
+            "fine_grained_tokens",
+            "dead_credentials"
+          ],
+          "type": "object"
         }
       },
       "required": [
@@ -2882,7 +3066,8 @@
         "baseline",
         "schedule",
         "events",
-        "lookalikes"
+        "lookalikes",
+        "fan_out"
       ],
       "type": "object"
     },

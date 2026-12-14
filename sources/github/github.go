@@ -99,6 +99,7 @@ func platformActor(repo string) actor {
 
 type opts struct {
 	repo, userLogin string
+	cred            string // how the entry reached GitHub (request.go); "" is the actor's usual way
 	data            map[string]any
 	scenario        string
 	incident        string
@@ -124,10 +125,24 @@ func ev(c *sdk.Ctx, ts float64, a actor, action string, o opts) sdk.Ev {
 		}
 		rec[k] = v
 	}
+	cred := o.cred
+	if cred == "" {
+		cred = map[string]string{"user": credWeb, "ci": credSystem, "platform": credApp, "system": credSystem}[a.kind]
+	}
+	if cred == credSystem {
+		// GitHub's own entries carry no request: no user_agent, and with no actor (a follow-up entry), no actor fields.
+		delete(rec, "user_agent")
+		if a.login == "" {
+			delete(rec, "actor")
+			delete(rec, "actor_id")
+			delete(rec, "actor_is_bot")
+		}
+	}
+	addRequest(c, rec, a, cred, action)
 	// The actor's address is actor_ip, the field Elastic's GitHub integration declares and its audit pipeline
 	// reads. GitHub shows no address when a bot or automated system acts ("Displaying IP addresses in the audit
 	// log for your enterprise"), so bot and app actors carry none.
-	if !a.bot() {
+	if !a.bot() && a.login != "" {
 		ip := a.ip
 		if ip == "" {
 			ip = c.IPIn(c.World.Net.People)
@@ -140,6 +155,7 @@ func ev(c *sdk.Ctx, ts float64, a actor, action string, o opts) sdk.Ev {
 	stamp(rec, ts)
 	if repo != "" {
 		rec["repo"], rec["repo_id"] = repo, stableID("repo:"+repo)
+		rec["public_repo"] = false // the organization's repositories are private or internal
 	}
 	if o.userLogin != "" {
 		rec["user"], rec["user_id"] = o.userLogin, stableID(o.userLogin)
@@ -164,6 +180,9 @@ func (source) Baseline(c *sdk.Ctx, ts float64) sdk.Ev {
 	if e, ok := queue(c).Next(c, ts); ok {
 		return e
 	}
+	if e, ok := streamBaseline(c, ts); ok {
+		return e
+	}
 	b := c.World.GitHubBaseline
 	if sdk.Choose(c, b.Actors.People, b.Actors.CI) == 0 {
 		return personAction(c, ts)
@@ -173,7 +192,12 @@ func (source) Baseline(c *sdk.Ctx, ts float64) sdk.Ev {
 
 // Retime moves e to ts and keeps created_at and @timestamp consistent with it.
 func (source) Retime(e *sdk.Ev, ts, _ float64) {
-	stamp(e.Record.(map[string]any), ts)
+	rec := e.Record.(map[string]any)
+	_, had := rec["created_at"]
+	stamp(rec, ts)
+	if !had { // streamed git entries carry @timestamp only
+		delete(rec, "created_at")
+	}
 	e.TS = ts
 }
 
@@ -197,7 +221,7 @@ func (source) Scenarios() []sdk.Scenario {
 			Summary:    "Branch protection on `main` of a core repo is removed by an engineer.",
 			Detections: []string{"github_protected_branch_destroyed"}, Attack: "T1562.001", Gen: protectedBranchDestroyed, Class: sdk.ClassAttack},
 		{Name: "github_oauth_app_created", Source: Kind,
-			Summary:    "A member outside the owner teams registers an OAuth application in the organization, the setup step of consent phishing. The record names the app only: scopes are asked for later, when a user authorizes it.",
+			Summary:    "An organization owner's session from an unfamiliar network registers an OAuth application in the organization, the setup step of consent phishing (only owners can register an organization's OAuth apps). The record names the app only: scopes are asked for later, when a user authorizes it.",
 			Detections: []string{"github_oauth_app_created"}, Attack: "T1098", Gen: oauthAppCreated, Class: sdk.ClassAttack},
 		{Name: "github_offboarded_repo_destroyed", Source: Kind,
 			Summary:    "An offboarded person's account deletes a repository.",
@@ -208,12 +232,17 @@ func (source) Scenarios() []sdk.Scenario {
 func protectedBranchDestroyed(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	a := userActor(sdk.Pick(c, c.World.ActivePeople))
 	return []sdk.Ev{ev(c, ts, a, "protected_branch.destroy", opts{repo: c.World.GithubOrg + "/platform-api",
-		data: map[string]any{"name": "main"}, scenario: "github_protected_branch_destroyed", incident: inc,
+		data: branchRule("main"), scenario: "github_protected_branch_destroyed", incident: inc,
 		detections: []string{"github_protected_branch_destroyed"}})}
 }
 
+// oauthAppCreated: only organization owners can register an organization's OAuth apps (a member's own app is
+// registered under their account and never reaches the organization's audit log), so the actor is an owner. What
+// sets the attack apart from an owner's routine registration (github.lookalikes.internal_oauth_app) is the session:
+// it comes from an address in networks.unfamiliar, not the owner's usual one.
 func oauthAppCreated(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
-	a := userActor(sdk.Pick(c, nonOwners(c.World)))
+	a := userActor(sdk.Pick(c, owners(c.World)))
+	a.ip = c.IPIn(c.World.Net.Unfamiliar)
 	return []sdk.Ev{ev(c, ts, a, "oauth_application.create", opts{data: oauthApp(c, "ci-metrics-"+c.Hex(4)),
 		scenario: "github_oauth_app_created", incident: inc, detections: []string{"github_oauth_app_created"}})}
 }
@@ -225,28 +254,25 @@ func oauthApp(c *sdk.Ctx, name string) map[string]any {
 	return map[string]any{"oauth_application": name, "oauth_application_id": stableID("oauth-app:" + name + c.Hex(4))}
 }
 
-// nonOwners are the active people outside github.owner_teams; everyone when the teams name nobody else.
-func nonOwners(w *sdk.World) []sdk.Person {
-	owner := map[string]bool{}
-	for _, p := range w.TeamMembers(w.GitHub.OwnerTeams) {
-		owner[p.Email()] = true
+// owners are the active people on github.owner_teams; everyone when the teams name nobody.
+func owners(w *sdk.World) []sdk.Person {
+	if pool := w.TeamMembers(w.GitHub.OwnerTeams); len(pool) > 0 {
+		return pool
 	}
-	var out []sdk.Person
-	for _, p := range w.ActivePeople {
-		if !owner[p.Email()] {
-			out = append(out, p)
-		}
-	}
-	if len(out) == 0 {
-		return w.ActivePeople
-	}
-	return out
+	return w.ActivePeople
 }
 
 func offboardedDestroy(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	a := userActor(c.World.Offboarded[0])
-	return []sdk.Ev{ev(c, ts, a, "repo.destroy", opts{
-		repo: c.World.GithubOrg + "/" + sdk.Pick(c, []string{"scratch", "old-infra", "poc"}),
+	repo := c.World.GithubOrg + "/" + sdk.Pick(c, []string{"scratch", "old-infra", "poc"})
+	out := []sdk.Ev{ev(c, ts, a, "repo.destroy", opts{repo: repo,
 		data: map[string]any{"visibility": "private"}, scenario: "github_offboarded_repo_destroyed", incident: inc,
 		detections: []string{"offboarded_still_active"}})}
+	// GitHub's own follow-up entry, as after every repo.destroy (github.fan_out): part of the incident, but the
+	// detection fires on the deletion, so it carries none.
+	if f := c.World.GitHub.FanOut; f.RepoDestroyVulnerabilityAlerts {
+		out = append(out, repoDestroyed(c, ts+c.Uniform(f.GapSeconds.Min, f.GapSeconds.Max), a, repo,
+			opts{scenario: "github_offboarded_repo_destroyed", incident: inc}))
+	}
+	return out
 }

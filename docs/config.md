@@ -554,6 +554,10 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.baseline.actions.reviews` | number | yes | `0.46` | pull_request_review.submit. |
 | `github.baseline.workflow_failures` | number | yes | `0.08` | Share of workflow runs that conclude in failure, in [0, 1]. |
 | `github.baseline.workflow_pull_requests` | number | yes | `0.6` | Share of workflow runs triggered by a pull request (the rest by a push to main), in [0, 1]. |
+| `github.baseline.credentials` | mapping | yes | none | How a person's action reaches GitHub, which decides the request and token fields of the entry. Shares that must sum to 1. Applies to the everyday actions and the planned organization changes; registering an OAuth app and requesting or approving a fine-grained token are web-only. |
+| `github.baseline.credentials.web_ui` | number | yes | `0.6` | The browser: a browser user_agent and no token fields. |
+| `github.baseline.credentials.classic_pat` | number | yes | `0.25` | The REST API with a classic personal access token: hashed_token, token_id, token_scopes and programmatic_access_type. |
+| `github.baseline.credentials.fine_grained_pat` | number | yes | `0.15` | The REST API with a fine-grained personal access token: hashed_token, token_id, user_programmatic_access_name and programmatic_access_type; no token_scopes. |
 | `github.schedule` | mapping | yes | none | How planned GitHub objects fit into the event count. |
 | `github.schedule.max_share` | number | yes | `0.2` | Most of the source's slots planned events may take, in [0, 1]. 1 lets planned events take every slot; lower keeps routine traffic on a tiny -n. |
 | `github.schedule.max_wait_minutes` | number | yes | `120` | How long a planned sequence waits for a slot before it is dropped, in minutes, > 0. A sequence that has started always finishes. |
@@ -605,13 +609,28 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.events.token_request.approve_minutes` | mapping | yes | none | Minutes from the request to the owner's approval. |
 | `github.events.token_request.approve_minutes.min` | number | yes | `10` | Least value, >= 0. |
 | `github.events.token_request.approve_minutes.max` | number | yes | `240` | Greatest value, >= min. |
-| `github.events.branch_protection_update` | mapping | yes | none | The remediation tool's GitHub app re-applying branch protection (protected_branch.update). |
+| `github.events.branch_protection_update` | mapping | yes | none | The remediation tool's GitHub app re-applying branch protection: one call logs one protected_branch.update_<setting> entry per changed setting (GitHub logs no protected_branch.update). |
 | `github.events.branch_protection_update.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
 | `github.events.branch_protection_update.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.events.branch_protection_update.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `github.events.branch_protection_update.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `github.events.branch_protection_update.settings` | mapping | yes | none | Settings one call changes, drawn uniformly in [min, max], 1 to 11. Each logs its own entry. |
+| `github.events.branch_protection_update.settings.min` | integer | yes | `1` | Least value, >= 1. |
+| `github.events.branch_protection_update.settings.max` | integer | yes | `4` | Greatest value, >= min. |
+| `github.events.branch_protection_update.weights` | mapping | yes | none | Which settings change, relative weights; a call draws its settings without repeats. |
+| `github.events.branch_protection_update.weights.required_approving_review_count` | number | yes | `3` | protected_branch.update_required_approving_review_count. |
+| `github.events.branch_protection_update.weights.admin_enforced` | number | yes | `2` | protected_branch.update_admin_enforced. |
+| `github.events.branch_protection_update.weights.pull_request_reviews_enforcement_level` | number | yes | `2` | protected_branch.update_pull_request_reviews_enforcement_level. |
+| `github.events.branch_protection_update.weights.require_code_owner_review` | number | yes | `1` | protected_branch.update_require_code_owner_review. |
+| `github.events.branch_protection_update.weights.allow_force_pushes_enforcement_level` | number | yes | `2` | protected_branch.update_allow_force_pushes_enforcement_level. |
+| `github.events.branch_protection_update.weights.signature_requirement_enforcement_level` | number | yes | `1` | protected_branch.update_signature_requirement_enforcement_level. |
+| `github.events.branch_protection_update.weights.strict_required_status_checks_policy` | number | yes | `1` | protected_branch.update_strict_required_status_checks_policy. |
+| `github.events.branch_protection_update.weights.required_status_checks_enforcement_level` | number | yes | `2` | protected_branch.update_required_status_checks_enforcement_level. |
+| `github.events.branch_protection_update.weights.linear_history_requirement_enforcement_level` | number | yes | `1` | protected_branch.update_linear_history_requirement_enforcement_level. |
+| `github.events.branch_protection_update.weights.dismiss_stale_reviews` | number | yes | `1` | protected_branch.dismiss_stale_reviews. |
+| `github.events.branch_protection_update.weights.required_status_check_create` | number | yes | `1` | required_status_check.create (a status check added to the rule). |
 | `github.lookalikes` | mapping | yes | none | Benign, unlabelled entries that resemble planted attacks; they follow the clock. |
-| `github.lookalikes.internal_oauth_app` | mapping | yes | none | An owner (github.owner_teams) registers an OAuth app for an internal tool's sign-in. The record has the planted github_oauth_app_created's shape (a registration names no scopes); the planted one is registered by a member outside the owner teams. |
+| `github.lookalikes.internal_oauth_app` | mapping | yes | none | An owner (github.owner_teams) registers an OAuth app for an internal tool's sign-in, from their usual address. The record has the planted github_oauth_app_created's shape (a registration names no scopes); the planted one is an owner session from an unfamiliar network (networks.unfamiliar). |
 | `github.lookalikes.internal_oauth_app.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
 | `github.lookalikes.internal_oauth_app.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.lookalikes.internal_oauth_app.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
@@ -626,6 +645,18 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.lookalikes.archived_repo_delete.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.lookalikes.archived_repo_delete.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `github.lookalikes.archived_repo_delete.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `github.fan_out` | mapping | yes | none | Entries one call logs besides its own (a captured organization: repo.create logs repository merge settings first, repo.destroy is followed by a vulnerability-alerts entry). |
+| `github.fan_out.repo_create_merge_settings` | integer | yes | `2` | repo.change_merge_setting entries logged just before each repo.create (the new repository's merge settings), 0 to 10. |
+| `github.fan_out.repo_destroy_vulnerability_alerts` | boolean | yes | `true` | Log a repository_vulnerability_alerts.disable (no actor, reason repo_deleted) just after each repo.destroy. |
+| `github.fan_out.gap_seconds` | mapping | yes | none | Seconds between the entries of one call. |
+| `github.fan_out.gap_seconds.min` | number | yes | `0.5` | Least value, >= 0. |
+| `github.fan_out.gap_seconds.max` | number | yes | `3` | Greatest value, >= min. |
+| `github.stream` | mapping | no | none | Entries only audit-log streaming delivers (api.request, git.clone, git.push), mixed into routine traffic. Left out (the default), the output has none of them. |
+| `github.stream.api_requests` | number | yes | none | Share of routine entries that are api.request (one security-relevant REST call), in [0, 1]. |
+| `github.stream.git_clone` | number | yes | none | Share of routine entries that are git.clone with a token, in [0, 1]. |
+| `github.stream.git_push` | number | yes | none | Share of routine entries that are git.push with a token, in [0, 1]. |
+| `github.stream.fine_grained_tokens` | number | yes | none | Share of API calls made with a fine-grained personal access token (the rest use a classic token, which carries token_scopes), in [0, 1]. |
+| `github.stream.dead_credentials` | number | yes | none | Share of api.request entries made with an offboarded person's token after their removal, refused as captured: 403 creating a repository in the organization, 404 reading or deleting a repository. In [0, 1]. |
 | `workspace` | mapping | no | none | Google Workspace audit. Left out, the workspace source is unavailable. |
 | `workspace.customer_id` | string | yes | `C0a1b2c3d4e` | The Workspace customer id carried in every record. |
 | `workspace.admin_teams` | list of string | yes | `[security]` | Teams whose active people make admin console changes. |
@@ -1345,6 +1376,8 @@ github:
       reviews: 0.46                # pull_request_review.submit
     workflow_failures: 0.08        # share of workflow runs that fail
     workflow_pull_requests: 0.6    # share of workflow runs triggered by a pull request
+    # How a person's action reaches GitHub (sum to 1; our choice). Decides the request and token fields.
+    credentials: {web_ui: 0.6, classic_pat: 0.25, fine_grained_pat: 0.15}
   schedule: {max_share: 0.2, max_wait_minutes: 120, counts: exact}  # as for aws
   # Organization changes are rare in a small company; they follow the clock, not -n.
   events:
@@ -1356,11 +1389,30 @@ github:
     repo_add_topic: {per_month: 4}  # repo.add_topic
     repo_remove_topic: {per_month: 2}  # repo.remove_topic
     token_request: {per_month: 4, approve_minutes: {min: 10, max: 240}}  # then access_granted by an owner
-    branch_protection_update: {per_week: 2}  # the remediation tool's app re-applying protection
+    branch_protection_update:      # the remediation tool's app re-applying protection: one entry per changed setting
+      per_week: 2                  # occurrences per week
+      settings: {min: 1, max: 4}   # settings one call changes
+      weights:                     # which settings change (relative weights; our choice)
+        required_approving_review_count: 3  # protected_branch.update_required_approving_review_count
+        admin_enforced: 2          # protected_branch.update_admin_enforced
+        pull_request_reviews_enforcement_level: 2  # protected_branch.update_pull_request_reviews_enforcement_level
+        require_code_owner_review: 1  # protected_branch.update_require_code_owner_review
+        allow_force_pushes_enforcement_level: 2  # protected_branch.update_allow_force_pushes_enforcement_level
+        signature_requirement_enforcement_level: 1  # protected_branch.update_signature_requirement_enforcement_level
+        strict_required_status_checks_policy: 1  # protected_branch.update_strict_required_status_checks_policy
+        required_status_checks_enforcement_level: 2  # protected_branch.update_required_status_checks_enforcement_level
+        linear_history_requirement_enforcement_level: 1  # protected_branch.update_linear_history_requirement_enforcement_level
+        dismiss_stale_reviews: 1   # protected_branch.dismiss_stale_reviews
+        required_status_check_create: 1  # required_status_check.create
   lookalikes:                      # benign, unlabelled entries that resemble an attack (rates: our choice, as for aws)
     internal_oauth_app: {per_week: 3}  # an owner registers an internal tool's OAuth app
     release_branch_unprotect: {per_week: 3}  # an owner removes protection from a retired release branch
     archived_repo_delete: {per_week: 3}  # an owner deletes an archived repository
+  # Entries one call logs besides its own, as a captured organization logged them.
+  fan_out:
+    repo_create_merge_settings: 2  # repo.change_merge_setting entries just before each repo.create
+    repo_destroy_vulnerability_alerts: true  # repository_vulnerability_alerts.disable just after each repo.destroy
+    gap_seconds: {min: 0.5, max: 3}  # between the entries of one call
 
 # Google Workspace audit. Leave the section out to make the workspace source unavailable.
 workspace:

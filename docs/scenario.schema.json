@@ -485,6 +485,86 @@
           },
           "type": "object"
         },
+        "github.bot.app": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:github.bot.app"
+          },
+          "description": "A bot or GitHub App acting in the organization (github-actions[bot], the remediation tool's app). An actor only; GitHub shows no address for it.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "github.oauth_application.app": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:github.oauth_application.app"
+          },
+          "description": "An OAuth application owned by the organization. Only an organization owner can register one; a member's personal app never reaches the organization log.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "github.org.user": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:github.org.user"
+          },
+          "description": "A person's user account and its organization membership. The identity of a person in GitHub.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "github.personal_access_token.token": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:github.personal_access_token.token"
+          },
+          "description": "A fine-grained personal access token of a user, approved for the organization. Its id comes from GitHub.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "github.protected_branch.rule": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:github.protected_branch.rule"
+          },
+          "description": "A branch protection rule on one branch of a repository. Each changed setting logs its own update action.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "github.pull_request.pull_request": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:github.pull_request.pull_request"
+          },
+          "description": "A pull request in a repository. Its number comes from GitHub, so it takes no name.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "github.repo.repository": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:github.repo.repository"
+          },
+          "description": "A repository of the organization. A bound repository's name must be in the configuration (github.repos or ci_repos).",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "github.team.team": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:github.team.team"
+          },
+          "description": "A team of the organization. Bound by name.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
         "okta.api_token": {
           "additionalProperties": {
             "$ref": "#/$defs/entity:okta.api_token"
@@ -5073,6 +5153,1200 @@
         "null"
       ]
     },
+    "entity:github.bot.app": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "github-actions",
+                    "remediation-bot"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "enum": [
+                          "github-actions",
+                          "remediation-bot"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "enum": [
+                        "github-actions",
+                        "remediation-bot"
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "enum": [
+                          "github-actions",
+                          "remediation-bot"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "enum": [
+                          "github-actions",
+                          "remediation-bot"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:github.bot.app"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:github.oauth_application.app": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:github.oauth_application.app"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:github.org.user": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "owner": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "person": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ref:person"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:person"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "$ref": "#/$defs/ref:person"
+                    },
+                    "not_in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:person"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "$ref": "#/$defs/ref:person"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "invited",
+                    "member",
+                    "removed"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "enum": [
+                          "invited",
+                          "member",
+                          "removed"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "enum": [
+                        "invited",
+                        "member",
+                        "removed"
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "enum": [
+                          "invited",
+                          "member",
+                          "removed"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "enum": [
+                          "invited",
+                          "member",
+                          "removed"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "team": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ref:github.team.team"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:github.team.team"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "$ref": "#/$defs/ref:github.team.team"
+                    },
+                    "not_in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:github.team.team"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "$ref": "#/$defs/ref:github.team.team"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:github.org.user"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:github.personal_access_token.token": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "requested",
+                    "granted",
+                    "revoked",
+                    "expired"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "enum": [
+                          "requested",
+                          "granted",
+                          "revoked",
+                          "expired"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "enum": [
+                        "requested",
+                        "granted",
+                        "revoked",
+                        "expired"
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "enum": [
+                          "requested",
+                          "granted",
+                          "revoked",
+                          "expired"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "enum": [
+                          "requested",
+                          "granted",
+                          "revoked",
+                          "expired"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "user": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ref:github.org.user"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:github.org.user"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "$ref": "#/$defs/ref:github.org.user"
+                    },
+                    "not_in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:github.org.user"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "$ref": "#/$defs/ref:github.org.user"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:github.personal_access_token.token"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:github.protected_branch.rule": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "branch": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "repo": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ref:github.repo.repository"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:github.repo.repository"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "$ref": "#/$defs/ref:github.repo.repository"
+                    },
+                    "not_in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:github.repo.repository"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "$ref": "#/$defs/ref:github.repo.repository"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:github.protected_branch.rule"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:github.pull_request.pull_request": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "repo": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ref:github.repo.repository"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:github.repo.repository"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "$ref": "#/$defs/ref:github.repo.repository"
+                    },
+                    "not_in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:github.repo.repository"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "$ref": "#/$defs/ref:github.repo.repository"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "open"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "enum": [
+                          "open"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "enum": [
+                        "open"
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "enum": [
+                          "open"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "enum": [
+                          "open"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:github.pull_request.pull_request"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:github.repo.repository": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "ci": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "visibility": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "private",
+                    "internal",
+                    "public"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "enum": [
+                          "private",
+                          "internal",
+                          "public"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "enum": [
+                        "private",
+                        "internal",
+                        "public"
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "enum": [
+                          "private",
+                          "internal",
+                          "public"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "enum": [
+                          "private",
+                          "internal",
+                          "public"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:github.repo.repository"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:github.team.team": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "backend",
+                    "frontend",
+                    "data",
+                    "platform",
+                    "security"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "enum": [
+                          "backend",
+                          "frontend",
+                          "data",
+                          "platform",
+                          "security"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "enum": [
+                        "backend",
+                        "frontend",
+                        "data",
+                        "platform",
+                        "security"
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "enum": [
+                          "backend",
+                          "frontend",
+                          "data",
+                          "platform",
+                          "security"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "enum": [
+                          "backend",
+                          "frontend",
+                          "data",
+                          "platform",
+                          "security"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "owner": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:github.team.team"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
     "entity:okta.api_token": {
       "additionalProperties": false,
       "properties": {
@@ -6295,6 +7569,29 @@
           "enum": [
             "success",
             "auth_rejected",
+            "derived"
+          ]
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "type": "object"
+    },
+    "expect:success,auth_rejected,expired,derived": {
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "logged": {
+          "type": "boolean"
+        },
+        "result": {
+          "enum": [
+            "success",
+            "auth_rejected",
+            "expired",
             "derived"
           ]
         }
@@ -7698,6 +8995,430 @@
         }
       ]
     },
+    "field:github.oauth_application.app|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:github.oauth_application.app|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:github.oauth_application.app|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:github.oauth_application.app|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:github.oauth_application.app|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:github.org.user|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:github.org.user|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:github.org.user|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:github.org.user|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:github.org.user|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:github.personal_access_token.token|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:github.personal_access_token.token|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:github.personal_access_token.token|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:github.personal_access_token.token|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:github.personal_access_token.token|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:github.protected_branch.rule|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:github.protected_branch.rule|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:github.protected_branch.rule|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:github.protected_branch.rule|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:github.protected_branch.rule|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:github.pull_request.pull_request|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:github.pull_request.pull_request|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:github.pull_request.pull_request|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:github.pull_request.pull_request|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:github.pull_request.pull_request|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:github.repo.repository|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:github.repo.repository|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:github.repo.repository|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:github.repo.repository|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:github.repo.repository|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:github.team.team|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:github.team.team|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:github.team.team|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:github.team.team|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:github.team.team|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:int||||min0": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:int||||min0"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:int||||min0"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:int||||min0"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "field:int||||min1": {
       "anyOf": [
         {
@@ -7725,6 +9446,45 @@
             "by_index": {
               "items": {
                 "$ref": "#/$defs/value:int||||min1"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:int||||min100": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:int||||min100"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:int||||min100"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:int||||min100"
               },
               "minItems": 1,
               "type": "array"
@@ -8317,6 +10077,45 @@
         }
       ]
     },
+    "field:|enforcement_level||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:|enforcement_level||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:|enforcement_level||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:|enforcement_level||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "field:|gcs_policy||": {
       "anyOf": [
         {
@@ -8344,6 +10143,45 @@
             "by_index": {
               "items": {
                 "$ref": "#/$defs/value:|gcs_policy||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:|http_method||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:|http_method||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:|http_method||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:|http_method||"
               },
               "minItems": 1,
               "type": "array"
@@ -8434,6 +10272,45 @@
         }
       ]
     },
+    "field:|repo_permission||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:|repo_permission||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:|repo_permission||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:|repo_permission||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "field:|setting||": {
       "anyOf": [
         {
@@ -8512,6 +10389,84 @@
         }
       ]
     },
+    "field:|workflow_conclusion||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:|workflow_conclusion||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:|workflow_conclusion||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:|workflow_conclusion||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:|workflow_event||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:|workflow_event||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:|workflow_event||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:|workflow_event||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "field:||Active,Inactive|": {
       "anyOf": [
         {
@@ -8578,6 +10533,45 @@
             "by_index": {
               "items": {
                 "$ref": "#/$defs/value:||Enabled,Suspended|"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:||private,internal,public|": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:||private,internal,public|"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:||private,internal,public|"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:||private,internal,public|"
               },
               "minItems": 1,
               "type": "array"
@@ -12313,6 +14307,1155 @@
               "if": {
                 "properties": {
                   "do": {
+                    "const": "github.api.request"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "method": {
+                    "$ref": "#/$defs/field:|http_method||"
+                  },
+                  "repo": {
+                    "$ref": "#/$defs/field:github.repo.repository|||"
+                  },
+                  "status_code": {
+                    "$ref": "#/$defs/field:int||||min100"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.git.clone"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "repo": {
+                    "$ref": "#/$defs/field:github.repo.repository|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "repo"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.git.push"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "repo": {
+                    "$ref": "#/$defs/field:github.repo.repository|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "repo"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.oauth_application.create"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "app": {
+                    "$ref": "#/$defs/field:github.oauth_application.app|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "app"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.org.invite_member"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "user": {
+                    "$ref": "#/$defs/field:github.org.user|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "user"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.personal_access_token.access_granted"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "token"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.personal_access_token.request_created"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "user": {
+                    "$ref": "#/$defs/field:github.org.user|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "user",
+                  "token"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.protected_branch.destroy"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "rule": {
+                    "$ref": "#/$defs/field:github.protected_branch.rule|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "rule"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.protected_branch.dismiss_stale_reviews"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "on_push": {
+                    "$ref": "#/$defs/field:bool|||"
+                  },
+                  "rule": {
+                    "$ref": "#/$defs/field:github.protected_branch.rule|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "on_push",
+                  "rule"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.protected_branch.update_admin_enforced"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "enforced": {
+                    "$ref": "#/$defs/field:bool|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "rule": {
+                    "$ref": "#/$defs/field:github.protected_branch.rule|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "enforced",
+                  "rule"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.protected_branch.update_allow_force_pushes_enforcement_level"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "level": {
+                    "$ref": "#/$defs/field:|enforcement_level||"
+                  },
+                  "rule": {
+                    "$ref": "#/$defs/field:github.protected_branch.rule|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "level",
+                  "rule"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.protected_branch.update_linear_history_requirement_enforcement_level"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "level": {
+                    "$ref": "#/$defs/field:|enforcement_level||"
+                  },
+                  "rule": {
+                    "$ref": "#/$defs/field:github.protected_branch.rule|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "level",
+                  "rule"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.protected_branch.update_pull_request_reviews_enforcement_level"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "level": {
+                    "$ref": "#/$defs/field:|enforcement_level||"
+                  },
+                  "rule": {
+                    "$ref": "#/$defs/field:github.protected_branch.rule|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "level",
+                  "rule"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.protected_branch.update_require_code_owner_review"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "required": {
+                    "$ref": "#/$defs/field:bool|||"
+                  },
+                  "rule": {
+                    "$ref": "#/$defs/field:github.protected_branch.rule|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "required",
+                  "rule"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.protected_branch.update_required_approving_review_count"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "count": {
+                    "$ref": "#/$defs/field:int||||min0"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "rule": {
+                    "$ref": "#/$defs/field:github.protected_branch.rule|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "count",
+                  "rule"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.protected_branch.update_required_status_checks_enforcement_level"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "level": {
+                    "$ref": "#/$defs/field:|enforcement_level||"
+                  },
+                  "rule": {
+                    "$ref": "#/$defs/field:github.protected_branch.rule|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "level",
+                  "rule"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.protected_branch.update_signature_requirement_enforcement_level"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "level": {
+                    "$ref": "#/$defs/field:|enforcement_level||"
+                  },
+                  "rule": {
+                    "$ref": "#/$defs/field:github.protected_branch.rule|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "level",
+                  "rule"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.protected_branch.update_strict_required_status_checks_policy"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "rule": {
+                    "$ref": "#/$defs/field:github.protected_branch.rule|||"
+                  },
+                  "strict": {
+                    "$ref": "#/$defs/field:bool|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "rule",
+                  "strict"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.pull_request.close"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "pull_request": {
+                    "$ref": "#/$defs/field:github.pull_request.pull_request|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "pull_request"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.pull_request.create"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "pull_request": {
+                    "$ref": "#/$defs/field:github.pull_request.pull_request|||"
+                  },
+                  "repo": {
+                    "$ref": "#/$defs/field:github.repo.repository|||"
+                  },
+                  "title": {
+                    "$ref": "#/$defs/field:string|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "repo",
+                  "pull_request"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.pull_request.merge"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "pull_request": {
+                    "$ref": "#/$defs/field:github.pull_request.pull_request|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "pull_request"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.pull_request_review.submit"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "pull_request": {
+                    "$ref": "#/$defs/field:github.pull_request.pull_request|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "pull_request"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.repo.add_member"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "permission": {
+                    "$ref": "#/$defs/field:|repo_permission||"
+                  },
+                  "repo": {
+                    "$ref": "#/$defs/field:github.repo.repository|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "user": {
+                    "$ref": "#/$defs/field:github.org.user|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "permission",
+                  "repo",
+                  "user"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.repo.add_topic"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "repo": {
+                    "$ref": "#/$defs/field:github.repo.repository|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "topic": {
+                    "$ref": "#/$defs/field:string|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "repo",
+                  "topic"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.repo.change_merge_setting"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "repo": {
+                    "$ref": "#/$defs/field:github.repo.repository|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "repo"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.repo.create"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "repo": {
+                    "$ref": "#/$defs/field:github.repo.repository|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  },
+                  "visibility": {
+                    "$ref": "#/$defs/field:||private,internal,public|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "repo"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.repo.destroy"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "repo": {
+                    "$ref": "#/$defs/field:github.repo.repository|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "repo"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.repo.remove_topic"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "repo": {
+                    "$ref": "#/$defs/field:github.repo.repository|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "topic": {
+                    "$ref": "#/$defs/field:string|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "repo",
+                  "topic"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.repository_vulnerability_alerts.disable"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "repo": {
+                    "$ref": "#/$defs/field:github.repo.repository|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "repo"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.required_status_check.create"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "context": {
+                    "$ref": "#/$defs/field:string|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "rule": {
+                    "$ref": "#/$defs/field:github.protected_branch.rule|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "context",
+                  "rule"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.team.add_member"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "team": {
+                    "$ref": "#/$defs/field:github.team.team|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "user": {
+                    "$ref": "#/$defs/field:github.org.user|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "team",
+                  "user"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.team.remove_member"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "team": {
+                    "$ref": "#/$defs/field:github.team.team|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "user": {
+                    "$ref": "#/$defs/field:github.org.user|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "team",
+                  "user"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "github.workflows.completed_workflow_run"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "conclusion": {
+                    "$ref": "#/$defs/field:|workflow_conclusion||"
+                  },
+                  "event": {
+                    "$ref": "#/$defs/field:|workflow_event||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
+                  },
+                  "head_branch": {
+                    "$ref": "#/$defs/field:string|||"
+                  },
+                  "repo": {
+                    "$ref": "#/$defs/field:github.repo.repository|||"
+                  },
+                  "token": {
+                    "$ref": "#/$defs/value:github.personal_access_token.token|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||web,api|"
+                  },
+                  "workflow": {
+                    "$ref": "#/$defs/field:string|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "repo"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
                     "const": "okta.app.oauth2.token.grant.access_token"
                   }
                 },
@@ -13125,6 +16268,39 @@
                 "gcp.storage.objects.get",
                 "gcp.storage.objects.list",
                 "gcp.storage.setIamPermissions",
+                "github.api.request",
+                "github.git.clone",
+                "github.git.push",
+                "github.oauth_application.create",
+                "github.org.invite_member",
+                "github.personal_access_token.access_granted",
+                "github.personal_access_token.request_created",
+                "github.protected_branch.destroy",
+                "github.protected_branch.dismiss_stale_reviews",
+                "github.protected_branch.update_admin_enforced",
+                "github.protected_branch.update_allow_force_pushes_enforcement_level",
+                "github.protected_branch.update_linear_history_requirement_enforcement_level",
+                "github.protected_branch.update_pull_request_reviews_enforcement_level",
+                "github.protected_branch.update_require_code_owner_review",
+                "github.protected_branch.update_required_approving_review_count",
+                "github.protected_branch.update_required_status_checks_enforcement_level",
+                "github.protected_branch.update_signature_requirement_enforcement_level",
+                "github.protected_branch.update_strict_required_status_checks_policy",
+                "github.pull_request.close",
+                "github.pull_request.create",
+                "github.pull_request.merge",
+                "github.pull_request_review.submit",
+                "github.repo.add_member",
+                "github.repo.add_topic",
+                "github.repo.change_merge_setting",
+                "github.repo.create",
+                "github.repo.destroy",
+                "github.repo.remove_topic",
+                "github.repository_vulnerability_alerts.disable",
+                "github.required_status_check.create",
+                "github.team.add_member",
+                "github.team.remove_member",
+                "github.workflows.completed_workflow_run",
                 "okta.app.oauth2.token.grant.access_token",
                 "okta.app.oauth2.token.grant.refresh_token",
                 "okta.application.user_membership.remove",
@@ -13397,6 +16573,39 @@
                 "gcp.storage.objects.get",
                 "gcp.storage.objects.list",
                 "gcp.storage.setIamPermissions",
+                "github.api.request",
+                "github.git.clone",
+                "github.git.push",
+                "github.oauth_application.create",
+                "github.org.invite_member",
+                "github.personal_access_token.access_granted",
+                "github.personal_access_token.request_created",
+                "github.protected_branch.destroy",
+                "github.protected_branch.dismiss_stale_reviews",
+                "github.protected_branch.update_admin_enforced",
+                "github.protected_branch.update_allow_force_pushes_enforcement_level",
+                "github.protected_branch.update_linear_history_requirement_enforcement_level",
+                "github.protected_branch.update_pull_request_reviews_enforcement_level",
+                "github.protected_branch.update_require_code_owner_review",
+                "github.protected_branch.update_required_approving_review_count",
+                "github.protected_branch.update_required_status_checks_enforcement_level",
+                "github.protected_branch.update_signature_requirement_enforcement_level",
+                "github.protected_branch.update_strict_required_status_checks_policy",
+                "github.pull_request.close",
+                "github.pull_request.create",
+                "github.pull_request.merge",
+                "github.pull_request_review.submit",
+                "github.repo.add_member",
+                "github.repo.add_topic",
+                "github.repo.change_merge_setting",
+                "github.repo.create",
+                "github.repo.destroy",
+                "github.repo.remove_topic",
+                "github.repository_vulnerability_alerts.disable",
+                "github.required_status_check.create",
+                "github.team.add_member",
+                "github.team.remove_member",
+                "github.workflows.completed_workflow_run",
                 "okta.app.oauth2.token.grant.access_token",
                 "okta.app.oauth2.token.grant.refresh_token",
                 "okta.application.user_membership.remove",
@@ -13623,6 +16832,46 @@
       "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.storage\\.bucket\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
       "type": "string"
     },
+    "ref:github.bot.app": {
+      "description": "a full reference to a github.bot.app, such as github.bot.app.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?github\\.bot\\.app\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:github.oauth_application.app": {
+      "description": "a full reference to a github.oauth_application.app, such as github.oauth_application.app.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?github\\.oauth_application\\.app\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:github.org.user": {
+      "description": "a full reference to a github.org.user, such as github.org.user.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?github\\.org\\.user\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:github.personal_access_token.token": {
+      "description": "a full reference to a github.personal_access_token.token, such as github.personal_access_token.token.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?github\\.personal_access_token\\.token\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:github.protected_branch.rule": {
+      "description": "a full reference to a github.protected_branch.rule, such as github.protected_branch.rule.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?github\\.protected_branch\\.rule\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:github.pull_request.pull_request": {
+      "description": "a full reference to a github.pull_request.pull_request, such as github.pull_request.pull_request.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?github\\.pull_request\\.pull_request\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:github.repo.repository": {
+      "description": "a full reference to a github.repo.repository, such as github.repo.repository.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?github\\.repo\\.repository\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:github.team.team": {
+      "description": "a full reference to a github.team.team, such as github.team.team.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?github\\.team\\.team\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
     "ref:okta.api_token": {
       "description": "a full reference to a okta.api_token, such as okta.api_token.name",
       "pattern": "^([a-z][a-z0-9_]*\\.)?okta\\.api_token\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
@@ -13672,6 +16921,9 @@
           "$ref": "#/$defs/ref:gcp.iam.service_account_key"
         },
         {
+          "$ref": "#/$defs/ref:github.personal_access_token.token"
+        },
+        {
           "$ref": "#/$defs/ref:okta.api_token"
         }
       ]
@@ -13697,6 +16949,15 @@
           "$ref": "#/$defs/ref:gcp.iam.service_account_key"
         },
         {
+          "$ref": "#/$defs/ref:github.bot.app"
+        },
+        {
+          "$ref": "#/$defs/ref:github.org.user"
+        },
+        {
+          "$ref": "#/$defs/ref:github.personal_access_token.token"
+        },
+        {
           "$ref": "#/$defs/ref:okta.api_token"
         },
         {
@@ -13720,6 +16981,12 @@
         },
         {
           "$ref": "#/$defs/ref:gcp.iam.service_account"
+        },
+        {
+          "$ref": "#/$defs/ref:github.bot.app"
+        },
+        {
+          "$ref": "#/$defs/ref:github.org.user"
         },
         {
           "$ref": "#/$defs/ref:okta.user"
@@ -13831,10 +17098,53 @@
     "value:gcp.storage.bucket|||": {
       "$ref": "#/$defs/ref:gcp.storage.bucket"
     },
+    "value:github.oauth_application.app|||": {
+      "$ref": "#/$defs/ref:github.oauth_application.app"
+    },
+    "value:github.org.user|||": {
+      "$ref": "#/$defs/ref:github.org.user"
+    },
+    "value:github.personal_access_token.token|||": {
+      "$ref": "#/$defs/ref:github.personal_access_token.token"
+    },
+    "value:github.protected_branch.rule|||": {
+      "$ref": "#/$defs/ref:github.protected_branch.rule"
+    },
+    "value:github.pull_request.pull_request|||": {
+      "$ref": "#/$defs/ref:github.pull_request.pull_request"
+    },
+    "value:github.repo.repository|||": {
+      "$ref": "#/$defs/ref:github.repo.repository"
+    },
+    "value:github.team.team|||": {
+      "$ref": "#/$defs/ref:github.team.team"
+    },
+    "value:int||||min0": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "$ref": "#/$defs/plain_name"
+        }
+      ]
+    },
     "value:int||||min1": {
       "anyOf": [
         {
           "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "$ref": "#/$defs/plain_name"
+        }
+      ]
+    },
+    "value:int||||min100": {
+      "anyOf": [
+        {
+          "minimum": 100,
           "type": "integer"
         },
         {
@@ -13891,10 +17201,26 @@
         "role_access"
       ]
     },
+    "value:|enforcement_level||": {
+      "enum": [
+        "off",
+        "non_admins",
+        "everyone"
+      ]
+    },
     "value:|gcs_policy||": {
       "enum": [
         "all_users_read",
         "project_private"
+      ]
+    },
+    "value:|http_method||": {
+      "enum": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
       ]
     },
     "value:|iam_policy||": {
@@ -13926,6 +17252,13 @@
         "CloudWatchReadOnlyAccess"
       ]
     },
+    "value:|repo_permission||": {
+      "enum": [
+        "read",
+        "write",
+        "admin"
+      ]
+    },
     "value:|setting||": {
       "enum": [
         "Allow users to publish files on the web",
@@ -13940,6 +17273,18 @@
         "ec2_service",
         "github_oidc",
         "saml_idp"
+      ]
+    },
+    "value:|workflow_conclusion||": {
+      "enum": [
+        "success",
+        "failure"
+      ]
+    },
+    "value:|workflow_event||": {
+      "enum": [
+        "push",
+        "pull_request"
       ]
     },
     "value:||Active,Inactive|": {
@@ -13958,6 +17303,19 @@
       "enum": [
         "cli",
         "console"
+      ]
+    },
+    "value:||private,internal,public|": {
+      "enum": [
+        "private",
+        "internal",
+        "public"
+      ]
+    },
+    "value:||web,api|": {
+      "enum": [
+        "web",
+        "api"
       ]
     },
     "var": {
@@ -14148,6 +17506,14 @@
                 "gcp.iam.service_account_key",
                 "gcp.logging.sink",
                 "gcp.storage.bucket",
+                "github.bot.app",
+                "github.oauth_application.app",
+                "github.org.user",
+                "github.personal_access_token.token",
+                "github.protected_branch.rule",
+                "github.pull_request.pull_request",
+                "github.repo.repository",
+                "github.team.team",
                 "okta.api_token",
                 "okta.app",
                 "okta.group",

@@ -7,6 +7,8 @@ package all
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/netip"
 	"slices"
 	"sort"
 	"strings"
@@ -138,15 +140,6 @@ func offboardedLogins() map[string]bool {
 }
 
 // githubOwners are the GitHub logins of the default world's owner teams (github.owner_teams).
-func githubOwners() map[string]bool {
-	w := world.Default()
-	out := map[string]bool{}
-	for _, p := range w.TeamMembers(w.GitHub.OwnerTeams) {
-		out[strings.ReplaceAll(p.Handle, ".", "-")] = true
-	}
-	return out
-}
-
 func init() {
 	aws := []core.Weighted{{Name: "aws", Weight: 1}}
 	gcp := []core.Weighted{{Name: "gcp", Weight: 1}}
@@ -154,7 +147,7 @@ func init() {
 	okta := []core.Weighted{{Name: "okta", Weight: 1}}
 	trails, sinks := configured("aws_cloudtrail"), configured("google_logging_project_sink")
 	gone := offboardedLogins()
-	owners := githubOwners()
+	unfamiliar := world.Default().Net.Unfamiliar
 	people := map[string]bool{}
 	for _, p := range world.Default().People {
 		people[p.Email()] = true
@@ -209,9 +202,9 @@ func init() {
 			}, "storage.setIamPermissions")},
 		pair{name: "internal_oauth_app", scenario: "github_oauth_app_created", detection: "github_oauth_app_created", mix: github,
 			naive: named("github.audit", nil, "oauth_application.create"),
-			correct: named("github.audit", func(e core.Ev) bool { // registered by someone outside the owner teams
-				a, _ := rec(e)["actor"].(string)
-				return !owners[a]
+			correct: named("github.audit", func(e core.Ev) bool { // an owner session from an unfamiliar network
+				ip, err := netip.ParseAddr(fmt.Sprint(rec(e)["actor_ip"]))
+				return err == nil && unfamiliar.Contains(ip)
 			}, "oauth_application.create")},
 		pair{name: "release_branch_unprotect", scenario: "github_protected_branch_destroyed", detection: "github_protected_branch_destroyed", mix: github,
 			naive: named("github.audit", nil, "protected_branch.destroy"),

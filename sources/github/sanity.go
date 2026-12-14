@@ -25,14 +25,23 @@ const (
 var githubActions = map[string]bool{
 	"oauth_application.create": true, "org.invite_member": true,
 	"personal_access_token.access_granted": true, "personal_access_token.request_created": true,
-	"protected_branch.destroy": true, "protected_branch.update": true,
+	"protected_branch.destroy": true, "protected_branch.dismiss_stale_reviews": true, "required_status_check.create": true,
+	"protected_branch.update_required_approving_review_count": true, "protected_branch.update_admin_enforced": true,
+	"protected_branch.update_pull_request_reviews_enforcement_level": true, "protected_branch.update_require_code_owner_review": true,
+	"protected_branch.update_allow_force_pushes_enforcement_level":         true,
+	"protected_branch.update_signature_requirement_enforcement_level":      true,
+	"protected_branch.update_strict_required_status_checks_policy":         true,
+	"protected_branch.update_required_status_checks_enforcement_level":     true,
+	"protected_branch.update_linear_history_requirement_enforcement_level": true,
+	"repo.change_merge_setting":                                            true, "repository_vulnerability_alerts.disable": true,
 	"pull_request.close": true, "pull_request.create": true, "pull_request.merge": true, "pull_request_review.submit": true,
 	"repo.add_member": true, "repo.add_topic": true, "repo.create": true, "repo.destroy": true, "repo.remove_topic": true,
 	"team.add_member": true, "team.remove_member": true, "workflows.completed_workflow_run": true,
 }
 
 // githubRepoActions are action categories that always concern one repository.
-var githubRepoActions = []string{"repo.", "pull_request.", "pull_request_review.", "protected_branch.", "workflows."}
+var githubRepoActions = []string{"repo.", "pull_request.", "pull_request_review.", "protected_branch.", "workflows.",
+	"required_status_check.", "repository_vulnerability_alerts."}
 
 var (
 	ghLoginRe = regexp.MustCompile(`^[A-Za-z0-9](-?[A-Za-z0-9]){0,38}(\[bot\])?$`)
@@ -74,7 +83,7 @@ func GitHubRules() []sanity.Rule {
 				} else if o, name, ok := strings.Cut(repo, "/"); !ok || o != org || !ghRepoRe.MatchString(name) {
 					out = append(out, fmt.Sprintf("repo %q is not %s/<name>", repo, org))
 				}
-				if a := sanity.Str(r.M, "actor"); !ghLoginRe.MatchString(a) {
+				if a := sanity.Str(r.M, "actor"); sanity.Has(r.M, "actor") && !ghLoginRe.MatchString(a) {
 					out = append(out, fmt.Sprintf("actor %q is not a GitHub login", a))
 				}
 				return out
@@ -107,7 +116,7 @@ func GitHubRules() []sanity.Rule {
 			ID: "github.document_id", Source: Kind, Citation: citeGHAPI,
 			Description: "_document_id is 22 characters of unpadded base64url (16 bytes; every example in the REST API reference has this form), unique in the run (re-deliveries excepted).",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
-				if id := sanity.Str(r.M, "_document_id"); !ghDocIDRe.MatchString(id) {
+				if id := sanity.Str(r.M, "_document_id"); !ghDocIDRe.MatchString(id) && (!streamGit(r) || !ghStreamDocIDRe.MatchString(id)) {
 					return []string{fmt.Sprintf("_document_id %q is not a 22-character base64url token", id)}
 				}
 				return nil
@@ -157,13 +166,22 @@ func GitHubRules() []sanity.Rule {
 					out = append(out, "action fields are nested under data; they are top-level")
 				}
 				bot, ok := sanity.Get(r.M, "actor_is_bot").(bool)
-				if !ok {
+				switch {
+				case !sanity.Has(r.M, "actor") && !sanity.Has(r.M, "actor_is_bot"):
+					// GitHub's own follow-up entries (repository_vulnerability_alerts.disable) carry no actor at all.
+				case streamGit(r):
+					// Streamed git.clone and git.push carry no actor_is_bot.
+				case !ok:
 					out = append(out, fmt.Sprintf("actor_is_bot %v is not a boolean", sanity.Get(r.M, "actor_is_bot")))
-				} else if bot != strings.HasSuffix(sanity.Str(r.M, "actor"), "[bot]") {
+				case bot != strings.HasSuffix(sanity.Str(r.M, "actor"), "[bot]"):
 					out = append(out, fmt.Sprintf("actor_is_bot %v for actor %s", bot, sanity.Str(r.M, "actor")))
 				}
-				if sanity.Has(r.M, "repo") {
-					if n, ok := sanity.Num(r.M, "repo_id"); !ok {
+				if sanity.Str(r.M, "repo") != "" {
+					idKey := "repo_id"
+					if streamGit(r) {
+						idKey = "repository_id" // streamed git entries name the id repository_id
+					}
+					if n, ok := sanity.Num(r.M, idKey); !ok {
 						out = append(out, "repo without an integer repo_id")
 					} else if _, err := n.Int64(); err != nil {
 						out = append(out, fmt.Sprintf("repo_id %s is not an integer", n))
@@ -242,7 +260,11 @@ func GitHubRules() []sanity.Rule {
 
 // ghCreatedAt returns created_at as integer milliseconds.
 func ghCreatedAt(r *sanity.Rec) (int64, error) {
-	n, ok := sanity.Num(r.M, "created_at")
+	field := "created_at"
+	if streamGit(r) && !sanity.Has(r.M, field) {
+		field = "@timestamp" // streamed git entries carry no created_at
+	}
+	n, ok := sanity.Num(r.M, field)
 	ms, err := n.Int64()
 	if !ok || err != nil {
 		return 0, fmt.Errorf("created_at %v is not integer milliseconds", sanity.Get(r.M, "created_at"))

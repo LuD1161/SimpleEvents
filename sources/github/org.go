@@ -7,6 +7,7 @@ import (
 
 	"github.com/LuD1161/SimpleEvents/sdk"
 	"github.com/LuD1161/SimpleEvents/sdk/cadence"
+	"github.com/LuD1161/SimpleEvents/sdk/cfg"
 )
 
 // Everyday traffic in a small organization's audit log is pull request work and CI runs. Changes to the
@@ -25,15 +26,16 @@ const (
 
 // ghState is the open pull requests per repository, so a merge, close or review always names an open one.
 type ghState struct {
-	next map[string]int
-	open map[string][]int
+	next   map[string]int
+	open   map[string][]int
+	author map[string]string // repo#number -> login of whoever opened it
 }
 
 func state(c *sdk.Ctx) *ghState {
 	if s, ok := c.Sessions["github.state"].(*ghState); ok {
 		return s
 	}
-	s := &ghState{next: map[string]int{}, open: map[string][]int{}}
+	s := &ghState{next: map[string]int{}, open: map[string][]int{}, author: map[string]string{}}
 	c.Sessions["github.state"] = s
 	return s
 }
@@ -53,6 +55,7 @@ func personAction(c *sdk.Ctx, ts float64) sdk.Ev {
 	p := sdk.PersonAt(c, ts)
 	a := userActor(p)
 	a.ip = sdk.HomeIP(c, p, ts)
+	cred := pickCred(c)
 	x := c.World.GitHubBaseline.Actions
 	repo := sdk.Pick(c, repos(c.World))
 	st := state(c)
@@ -65,19 +68,27 @@ func personAction(c *sdk.Ctx, ts float64) sdk.Ev {
 		n := st.next[repo]
 		st.next[repo]++
 		st.open[repo] = append(open, n)
-		return ev(c, ts, a, actPRCreate, opts{repo: repo, data: prData(repo, n)})
+		st.author[repo+"#"+strconv.Itoa(n)] = a.login
+		return ev(c, ts, a, actPRCreate, opts{repo: repo, cred: cred, userLogin: a.login, data: prData(repo, n)})
 	}
 	i := c.Intn(len(open))
 	n := open[i]
+	author := st.author[repo+"#"+strconv.Itoa(n)]
 	switch k {
 	case 1, 2:
 		st.open[repo] = slices.Delete(open, i, i+1)
-		return ev(c, ts, a, []string{"", actPRMerge, actPRClose}[k], opts{repo: repo, data: prData(repo, n)})
+		delete(st.author, repo+"#"+strconv.Itoa(n))
+		return ev(c, ts, a, []string{"", actPRMerge, actPRClose}[k], opts{repo: repo, cred: cred, userLogin: author, data: prData(repo, n)})
 	}
-	return ev(c, ts, a, actReview, opts{repo: repo, data: prData(repo, n)})
+	d := prData(repo, n)
+	d["review_id"] = stableID("review:" + repo + "#" + strconv.Itoa(n) + c.Hex(4))
+	return ev(c, ts, a, actReview, opts{repo: repo, cred: cred, data: d})
 }
 
 var workflows = []string{"CI", "Lint", "Deploy", "CodeQL"}
+
+// workflowTopic is the topic GitHub writes on workflows.completed_workflow_run (a fixed GitHub-internal name).
+const workflowTopic = "cp1-iad.ingest.github.actions.v0.WorkflowUpdate"
 
 // workflowRun is GitHub Actions finishing a workflow run in a repository.
 func workflowRun(c *sdk.Ctx, ts float64) sdk.Ev {
@@ -96,7 +107,9 @@ func workflowRun(c *sdk.Ctx, ts float64) sdk.Ev {
 	return ev(c, ts, ciActor(repo), "workflows.completed_workflow_run", opts{repo: repo, data: map[string]any{
 		"workflow_id": stableID(repo + "/" + name), "workflow_run_id": int64(c.Range(1_000_000, 9_999_999)) * 1000,
 		"name": name, "head_branch": branch, "head_sha": c.Hex(40), "event": event, "conclusion": conclusion,
-		"run_number": c.Range(1, 4000), "run_attempt": 1, "started_at": sdk.ISO(started, false), "completed_at": sdk.ISO(ts, false)}})
+		"run_number": c.Range(1, 4000), "run_attempt": 1, "started_at": sdk.ISO(started, false), "completed_at": sdk.ISO(ts, false),
+		// The run's trigger (the push or pull request event) and GitHub's internal topic for run updates, as captured.
+		"trigger_id": int64(c.Range(1_000_000, 9_999_999)) * 1000, "topic": workflowTopic}})
 }
 
 // ---------------------------------------------------------------- planned organization changes
@@ -163,11 +176,12 @@ func invite() cadence.Next {
 		if step == 1 {
 			admin, invitee = orgAdmin(c, ts), "new-hire-"+c.Hex(4)
 			h := c.World.GitHub.Events.OrgInviteMember.AcceptHours
-			return ev(c, ts, admin, "org.invite_member", opts{userLogin: invitee}), 3600 * c.Uniform(h.Min, h.Max), false
+			return ev(c, ts, admin, "org.invite_member", opts{userLogin: invitee,
+				data: map[string]any{"invitation_id": stableID("invitation:" + invitee)}}), 3600 * c.Uniform(h.Min, h.Max), false
 		}
 		admin = orgAdmin(c, ts) // a day or two later: whichever owner is around
-		return ev(c, ts, admin, "team.add_member", opts{userLogin: invitee,
-			data: map[string]any{"team": c.World.GithubOrg + "/" + sdk.Pick(c, teams)}}), 0, true
+		return ev(c, ts, admin, "team.add_member", opts{userLogin: invitee, cred: pickCred(c),
+			data: map[string]any{"team": c.World.GithubOrg + "/" + sdk.Pick(c, teams), "team_type": "organization"}}), 0, true
 	}
 }
 
@@ -176,37 +190,138 @@ func memberChange(action string) cadence.Next {
 	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
 		admin := orgAdmin(c, ts)
 		who := login(sdk.Pick(c, c.World.ActivePeople))
+		cred := pickCred(c)
 		if action == "repo.add_member" {
-			return ev(c, ts, admin, action, opts{repo: sdk.Pick(c, repos(c.World)), userLogin: who,
-				data: map[string]any{"permission": sdk.Pick(c, []string{"read", "write"})}}), 0, true
+			return ev(c, ts, admin, action, opts{repo: sdk.Pick(c, repos(c.World)), userLogin: who, cred: cred,
+				data: map[string]any{"permission": sdk.Pick(c, []string{"read", "write"}), "visibility": "private"}}), 0, true
 		}
-		return ev(c, ts, admin, action, opts{userLogin: who, data: map[string]any{"team": c.World.GithubOrg + "/" + sdk.Pick(c, teams)}}), 0, true
+		return ev(c, ts, admin, action, opts{userLogin: who, cred: cred,
+			data: map[string]any{"team": c.World.GithubOrg + "/" + sdk.Pick(c, teams), "team_type": "organization"}}), 0, true
 	}
 }
 
 // topicChange is a person adding or removing a repository topic.
 func topicChange(action string) cadence.Next {
 	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
-		return ev(c, ts, personAt(c, ts), action, opts{repo: sdk.Pick(c, repos(c.World)), data: map[string]any{"topic": sdk.Pick(c, topics)}}), 0, true
-	}
-}
-
-// branchProtection is the remediation tool under test, as a GitHub app, re-applying branch protection on main.
-func branchProtection() cadence.Next {
-	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
-		repo := sdk.Pick(c, repos(c.World))
-		return ev(c, ts, platformActor(repo), "protected_branch.update", opts{data: map[string]any{"name": "main",
-			"required_approving_review_count": 1, "required_status_checks_enforcement_level": 2}}), 0, true
-	}
-}
-
-// repoCreate is someone creating a private repository.
-func repoCreate() cadence.Next {
-	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
 		a := personAt(c, ts)
-		name := sdk.Pick(c, []string{"svc", "tool", "lib", "exp"}) + "-" + c.Hex(4)
-		return ev(c, ts, a, "repo.create", opts{repo: c.World.GithubOrg + "/" + name, data: map[string]any{"visibility": "private"}}), 0, true
+		return ev(c, ts, a, action, opts{repo: sdk.Pick(c, repos(c.World)), userLogin: a.login, cred: pickCred(c),
+			data: map[string]any{"topic": sdk.Pick(c, topics)}}), 0, true
 	}
+}
+
+// branchProtection is the remediation tool under test, as a GitHub app, re-applying branch protection on main
+// with one API call. GitHub logs no protected_branch.update: it logs one entry per changed setting, all at the same
+// moment. Which settings change and how many is configuration (github.events.branch_protection_update).
+func branchProtection() cadence.Next {
+	var repo string
+	var settings []int
+	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
+		cfg := c.World.GitHub.Events.BranchProtectionUpdate
+		if settings == nil {
+			repo = sdk.Pick(c, repos(c.World))
+			settings = drawSettings(c, cfg.Weights.List(), cadence.IntIn(c.RNG, cfg.Settings))
+		}
+		k := settings[0]
+		settings = settings[1:]
+		action, data := branchSetting(c, k)
+		data["name"] = "main"
+		if action == "required_status_check.create" {
+			delete(data, "name") // a status check entry names its context, not the branch
+		}
+		e := ev(c, ts, platformActor(repo), action, opts{data: data})
+		if len(settings) == 0 {
+			return e, 0, true
+		}
+		return e, 0, false
+	}
+}
+
+// drawSettings draws n distinct setting indexes by weight.
+func drawSettings(c *sdk.Ctx, weights []float64, n int) []int {
+	w := slices.Clone(weights)
+	var out []int
+	for len(out) < n {
+		k := sdk.ChooseWeighted(c.Float(), w...)
+		if w[k] == 0 {
+			break // every weighted setting is drawn
+		}
+		out = append(out, k)
+		w[k] = 0
+	}
+	return out
+}
+
+// branchSetting is the action and the changed field of branch protection setting k (cfg.BranchSettingNames).
+// Booleans and enforcement levels (0 off, 1 non-admins, 2 everyone) are the types GitHub logs.
+func branchSetting(c *sdk.Ctx, k int) (string, map[string]any) {
+	name := cfg.BranchSettingNames[k]
+	switch name {
+	case "dismiss_stale_reviews":
+		return "protected_branch.dismiss_stale_reviews", map[string]any{"dismiss_stale_reviews_on_push": true}
+	case "required_status_check_create":
+		return "required_status_check.create", map[string]any{"context": sdk.Pick(c, workflows)}
+	case "required_approving_review_count":
+		return "protected_branch.update_" + name, map[string]any{name: requiredReviews}
+	case "admin_enforced", "require_code_owner_review", "strict_required_status_checks_policy":
+		return "protected_branch.update_" + name, map[string]any{name: true}
+	}
+	return "protected_branch.update_" + name, map[string]any{name: levelEveryone}
+}
+
+// The values the remediation tool re-applies: one required review, and enforcement for everyone (GitHub's levels
+// are 0 off, 1 non-admins, 2 everyone).
+const (
+	requiredReviews = 1
+	levelEveryone   = 2
+)
+
+// branchRule is the snapshot of a protection rule that protected_branch.destroy carries: the rule as it was
+// before deletion, with the field types GitHub logs.
+func branchRule(name string) map[string]any {
+	return map[string]any{"name": name, "admin_enforced": true, "allow_deletions_enforcement_level": 0,
+		"allow_force_pushes_enforcement_level": 0, "authorized_actor_names": []string{}, "create_protected": false,
+		"dismiss_stale_reviews_on_push": true, "enforcement_level": "off", "ignore_approvals_from_contributors": false,
+		"linear_history_requirement_enforcement_level": 0, "lock_allows_fetch_and_merge": false,
+		"lock_branch_enforcement_level": 0, "merge_queue_enforcement_level": 0, "pull_request_reviews_enforcement_level": 2,
+		"require_code_owner_review": false, "require_last_push_approval": false, "required_approving_review_count": 1,
+		"required_deployments_enforcement_level": 0, "required_review_thread_resolution_enforcement_level": 0,
+		"required_status_checks_enforcement_level": 2, "signature_requirement_enforcement_level": 0,
+		"strict_required_status_checks_policy": true}
+}
+
+// repoCreate is someone creating a private repository. GitHub logs the new repository's merge settings
+// (github.fan_out.repo_create_merge_settings entries of repo.change_merge_setting) just before the repo.create,
+// all with the same credential.
+func repoCreate() cadence.Next {
+	var a actor
+	var repo, cred string
+	left := -1
+	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
+		f := c.World.GitHub.FanOut
+		if left < 0 {
+			a, cred, left = personAt(c, ts), pickCred(c), f.RepoCreateMergeSettings
+			repo = c.World.GithubOrg + "/" + sdk.Pick(c, []string{"svc", "tool", "lib", "exp"}) + "-" + c.Hex(4)
+		}
+		data := map[string]any{"visibility": "private"}
+		if left > 0 {
+			left--
+			var gap float64
+			if left == 0 {
+				gap = c.Uniform(f.GapSeconds.Min, f.GapSeconds.Max)
+			}
+			return ev(c, ts, a, "repo.change_merge_setting", opts{repo: repo, cred: cred, data: data}), gap, false
+		}
+		return ev(c, ts, a, "repo.create", opts{repo: repo, cred: cred, data: data}), 0, true
+	}
+}
+
+// repoDestroyed is what GitHub logs on its own after a repository is deleted (github.fan_out): a
+// repository_vulnerability_alerts.disable with no actor, naming the repository and the person who deleted it.
+func repoDestroyed(c *sdk.Ctx, ts float64, deleter actor, repo string, o opts) sdk.Ev {
+	sys := actor{kind: "system", attr: deleter.attr}
+	o.repo, o.userLogin, o.cred = repo, deleter.login, credSystem
+	o.data = map[string]any{"reason": "repo_deleted", "topic": "github.repositories.v1.Deleted"}
+	return ev(c, ts, sys, "repository_vulnerability_alerts.disable", o)
 }
 
 // tokenRequest is a person requesting a fine-grained personal access token for the organization, and an owner
@@ -221,8 +336,20 @@ func tokenRequest() cadence.Next {
 			a := userActor(p)
 			a.ip = sdk.HomeIP(c, p, ts)
 			m := c.World.GitHub.Events.TokenRequest.ApproveMinutes
-			return ev(c, ts, a, "personal_access_token.request_created", opts{}), 60 * c.Uniform(m.Min, m.Max), false
+			return ev(c, ts, a, "personal_access_token.request_created", opts{userLogin: a.login, data: map[string]any{
+				"permissions_added": map[string]any{"administration": "write", "contents": "write", "metadata": "read", "pull_requests": "write"}, "permissions_unchanged": map[string]any{}, "permissions_upgraded": map[string]any{},
+				"repository_selection": "all", "token_id": stableID("fg-token:" + a.login), "user_programmatic_access_id": stableID("fg-token:" + a.login),
+				"user_programmatic_access_name":       tokenNames[stableID("token-name:"+a.login)%int64(len(tokenNames))],
+				"user_programmatic_access_request_id": stableID("fg-request:" + a.login + c.Hex(4))}}), 60 * c.Uniform(m.Min, m.Max), false
 		}
-		return ev(c, ts, orgAdmin(c, ts), "personal_access_token.access_granted", opts{userLogin: login(p)}), 0, true
+		l := login(p)
+		return ev(c, ts, orgAdmin(c, ts), "personal_access_token.access_granted", opts{userLogin: l, data: map[string]any{
+			"permissions": grantedPermissions, "repository_selection": "all", "token_id": stableID("fg-token:" + l),
+			"user_programmatic_access_id":   stableID("fg-token:" + l),
+			"user_programmatic_access_name": tokenNames[stableID("token-name:"+l)%int64(len(tokenNames))]}}), 0, true
 	}
 }
+
+// grantedPermissions are the permissions of an approved fine-grained token, as GitHub logs them.
+var grantedPermissions = map[string]any{"actions": "write", "administration": "write", "contents": "write", "members": "write",
+	"metadata": "read", "organization_administration": "write", "pull_requests": "write", "repository_creation": "write"}

@@ -34,6 +34,8 @@ var leaks = map[string]*regexp.Regexp{
 	"arn":        regexp.MustCompile(`arn:aws[a-z-]*:`),
 	"access key": regexp.MustCompile(`\b(AKIA|ASIA|AIDA|AROA)[A-Z0-9]{12,}\b`),
 	"email":      regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}`),
+	// GitHub tokens (classic and fine-grained PATs, OAuth, app and refresh tokens): the GitHub capture holds none.
+	"github token": regexp.MustCompile(`\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})`),
 }
 
 func assertNoLeaks(t *testing.T, name, text string) {
@@ -45,10 +47,19 @@ func assertNoLeaks(t *testing.T, name, text string) {
 	}
 }
 
+// TestGitHubTokenPatternMatches keeps the GitHub token guard honest: synthetic tokens of each form must match.
+func TestGitHubTokenPatternMatches(t *testing.T) {
+	for _, tok := range []string{"ghp_" + strings.Repeat("A", 36), "gho_" + strings.Repeat("b", 36), "github_pat_" + strings.Repeat("C1_", 20)} {
+		if !leaks["github token"].MatchString(`"x": "` + tok + `"`) {
+			t.Errorf("github token pattern misses %s", tok)
+		}
+	}
+}
+
 func TestCommittedCorpusHasNoValues(t *testing.T) {
 	files, _ := filepath.Glob("../../corpus/*.json")
-	if len(files) != 4 {
-		t.Fatalf("want 4 corpus files, found %v", files)
+	if len(files) != 5 {
+		t.Fatalf("want 5 corpus files, found %v", files)
 	}
 	for _, f := range files {
 		b, err := os.ReadFile(f)
