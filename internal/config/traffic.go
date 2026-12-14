@@ -184,7 +184,7 @@ type Identities struct {
 type Lifecycle struct {
 	// AllowUnverifiedOutcomes lets dead-credential outcomes whose evidence is Assumed be used (see the Outcome table
 	// in sources/aws/outcome.go); the scenario checker reads it too.
-	AllowUnverifiedOutcomes bool                 `yaml:"allow_unverified_outcomes,omitempty" doc:"Use dead-credential outcomes that rest on no capture or documentation (evidence Assumed). Off: only Observed and Documented outcomes are used, and a call whose outcome is only assumed is labelled as rejected without an error code. Default false."`
+	AllowUnverifiedOutcomes bool                 `yaml:"allow_unverified_outcomes,omitempty" doc:"Use dead-credential outcomes that rest on no capture or documentation (evidence Assumed). Off: only Observed and Documented outcomes are used, and a dead caller whose call would have an assumed outcome makes sts:GetCallerIdentity instead, whose outcome was observed. On: the call is kept and its label says the outcome is assumed, with no error code. Default false."`
 	LookbackDays            float64              `yaml:"lookback_days" req:"1" doc:"Days planned before the window start, > 0. Changes before the start set the starting state and emit no events."`
 	Credentials             LifecycleCredentials `yaml:"credentials" req:"1" doc:"Lifecycle of each kind of credential."`
 	Offboarding             Offboarding          `yaml:"offboarding" req:"1" doc:"What follows a person leaving: the IdP deactivation, then the cleanup of every principal the person owns."`

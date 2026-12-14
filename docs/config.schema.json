@@ -3247,7 +3247,7 @@
           "description": "Credential lifecycles planned from the seed: access-key rotation of long-lived IAM users. Left out, the built-in values apply.",
           "properties": {
             "allow_unverified_outcomes": {
-              "description": "Use dead-credential outcomes that rest on no capture or documentation (evidence Assumed). Off: only Observed and Documented outcomes are used, and a call whose outcome is only assumed is labelled as rejected without an error code. Default false.",
+              "description": "Use dead-credential outcomes that rest on no capture or documentation (evidence Assumed). Off: only Observed and Documented outcomes are used, and a dead caller whose call would have an assumed outcome makes sts:GetCallerIdentity instead, whose outcome was observed. On: the call is kept and its label says the outcome is assumed, with no error code. Default false.",
               "type": "boolean"
             },
             "credentials": {
