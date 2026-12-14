@@ -90,6 +90,7 @@ type xEnt struct {
 	mintEv  int
 	kind    string
 	expires int
+	person  int // for a provider identity: the person its bind ties it to, -1 if none
 }
 
 // xEvent is one event instance.
@@ -103,6 +104,7 @@ type xEvent struct {
 	actor   int
 	service string
 	cred    int
+	credKey string // the field the credential came from: credential, or a person field such as token
 	caller  int
 	fields  []xField
 	guard   []*cexpr
@@ -412,7 +414,7 @@ func (p *program) instEntity(fr *frame, s *symbol) {
 	var ids []int
 	for i := 1; i <= n; i++ {
 		x := &xEnt{id: len(p.ents), sym: s, typ: t, bound: e.HasBind, declared: t.Declared, created: !e.HasBind && !t.Declared,
-			group: fr.group, parent: -1, attrs: map[string]string{}, attrAtom: map[string]int{}, mintEv: -1, expires: -1, frame: fr}
+			group: fr.group, parent: -1, person: -1, attrs: map[string]string{}, attrAtom: map[string]int{}, mintEv: -1, expires: -1, frame: fr}
 		x.name = s.full()
 		if e.Set != nil {
 			x.member = i
@@ -691,6 +693,11 @@ func (p *program) resolveEntity(x *xEnt) {
 				pinnedState = b.Val.Value
 			}
 		}
+		if s := c.v.schemas[t.provider]; s != nil && s.Identity != nil && s.Identity.Type == t.name && b.Key == s.Identity.PersonKey {
+			if ref := c.erefs[b.Val]; ref != nil {
+				x.person = p.entOf(x.frame, ref)
+			}
+		}
 		if _, ok := t.Attributes[b.Key]; ok && b.Val.Kind == yaml.ScalarNode {
 			x.attrs[b.Key] = b.Val.Value
 		}
@@ -763,6 +770,7 @@ func (p *program) resolveEvent(ev *xEvent) {
 		}
 	}
 	ev.cred = single(it.Common["credential"], "credential")
+	ev.credKey = "credential"
 	ev.caller = single(it.Common["caller"], "caller")
 	ev.account = ""
 	if n := it.Common["account"]; n != nil {
@@ -771,6 +779,11 @@ func (p *program) resolveEvent(ev *xEvent) {
 	for _, fv := range it.Fields {
 		xf := xField{key: fv.Key, ent: -1, atom: -1, n: fv.Val}
 		f := fieldSpec(ev.act, fv.Key)
+		if f == nil {
+			if sch := c.v.schemas[ev.act.provider]; sch != nil {
+				f = sch.PersonFields[fv.Key]
+			}
+		}
 		typed := f != nil && c.entityTyped(f)
 		n := fv.Val
 		switch {
@@ -837,6 +850,17 @@ func (p *program) resolveEvent(ev *xEvent) {
 			}
 		}
 		ev.fields = append(ev.fields, xf)
+	}
+	// A person signs with a credential given in a person field (GitHub's token): it is the event's credential,
+	// checked like one, and it must belong to the person's identity in that provider.
+	if ev.cred < 0 && ev.actor >= 0 && p.ents[ev.actor].typ.name == "person" {
+		if s := c.v.schemas[ev.act.provider]; s != nil {
+			for _, xf := range ev.fields {
+				if pf := s.PersonFields[xf.key]; pf != nil && xf.ent >= 0 && p.ents[xf.ent].typ.Credential {
+					ev.cred, ev.credKey = xf.ent, xf.key
+				}
+			}
+		}
 	}
 	// account for visibility: the first entity field with an account, else the explicit account, else prod
 	if ev.account == "" {

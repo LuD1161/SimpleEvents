@@ -548,6 +548,11 @@ func (c *checker) resolveEventRefs(sc *scope, it *Item) {
 		if f == nil {
 			f = a.Creates[fv.Key]
 		}
+		if f == nil {
+			if s := c.v.schemas[a.provider]; s != nil {
+				f = s.PersonFields[fv.Key]
+			}
+		}
 		if f != nil && c.entityTyped(f) {
 			res(fv.Val)
 		}

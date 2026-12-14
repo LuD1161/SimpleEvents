@@ -1,4 +1,7 @@
-# Okta schema 1 of the scenario language. Data only. Every dead-credential row is Assumed until capture task 1
+# Okta schema 1 of the scenario language. Data only. Lifecycle `from` states follow the Okta management API
+# reference (developer.okta.com, User Lifecycle): activate only from STAGED or DEPROVISIONED; deactivate from any
+# status but DEPROVISIONED; delete only from DEPROVISIONED (on any other status the call deactivates instead, a
+# different event). Every dead-credential row is Assumed until capture task 1
 # runs, so it is usable only when the configuration sets identities.lifecycle.allow_unverified_outcomes.
 provider: okta
 version: 1
@@ -87,11 +90,11 @@ actions:
   okta.user.lifecycle.activate:
     {catalog: user.lifecycle.activate, group: A, write: true,
      fields: {user: {type: okta.user, required: true}},
-     transitions: [{entity: user, from: [staged, suspended, deactivated, active], to: active}]}
+     transitions: [{entity: user, from: [staged, deactivated], to: active}]}
   okta.user.lifecycle.deactivate:
     {catalog: user.lifecycle.deactivate, group: A, write: true,
      fields: {user: {type: okta.user, required: true}},
-     transitions: [{entity: user, from: [staged, active, suspended, deactivated], to: deactivated}]}
+     transitions: [{entity: user, from: [staged, active, suspended], to: deactivated}]}
   okta.user.lifecycle.delete.initiated:
     {catalog: user.lifecycle.delete.initiated, group: A, write: true,
      fields: {user: {type: okta.user, required: true}},

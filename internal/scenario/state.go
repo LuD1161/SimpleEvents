@@ -89,17 +89,24 @@ func (p *program) checkStatic() {
 		// a credential belongs to the actor
 		if ev.cred >= 0 {
 			cr := p.ents[ev.cred]
+			kp := ev.it.keys[ev.credKey]
+			owner := "no one in this file"
+			if cr.parent >= 0 {
+				owner = p.ents[cr.parent].name
+			}
+			person := ev.actor >= 0 && p.ents[ev.actor].typ.name == "person"
 			switch {
 			case ev.actor < 0:
-				c.errf(StateOwner, ev.file, ev.it.keys["credential"], "%s: a service actor signs with no credential", ev.desc)
-			case !p.ents[ev.actor].typ.Actor || p.ents[ev.actor].typ.Lifetime != nil || p.ents[ev.actor].typ.name == "person":
-				c.errf(StateOwner, ev.file, ev.it.keys["credential"], "%s: a %s signs as itself and takes no credential", ev.desc, p.ents[ev.actor].typ.name)
-			case cr.parent != ev.actor:
-				owner := "no one in this file"
-				if cr.parent >= 0 {
-					owner = p.ents[cr.parent].name
+				c.errf(StateOwner, ev.file, kp, "%s: a service actor signs with no credential", ev.desc)
+			case person && ev.credKey != "credential":
+				// a person's credential belongs to the person's identity in the provider
+				if cr.parent < 0 || p.ents[cr.parent].person != ev.actor {
+					c.errf(StateOwner, ev.file, kp, "%s: %s %s belongs to %s, which is not an identity of %s", ev.desc, ev.credKey, cr.name, owner, p.ents[ev.actor].name)
 				}
-				c.errf(StateOwner, ev.file, ev.it.keys["credential"], "%s: credential %s belongs to %s, not to actor %s", ev.desc, cr.name, owner, p.ents[ev.actor].name)
+			case !p.ents[ev.actor].typ.Actor || p.ents[ev.actor].typ.Lifetime != nil || person:
+				c.errf(StateOwner, ev.file, kp, "%s: a %s signs as itself and takes no credential", ev.desc, p.ents[ev.actor].typ.name)
+			case cr.parent != ev.actor:
+				c.errf(StateOwner, ev.file, kp, "%s: credential %s belongs to %s, not to actor %s", ev.desc, cr.name, owner, p.ents[ev.actor].name)
 			}
 		}
 		// a child named with its parent type in the same event belongs to it
@@ -284,7 +291,7 @@ func (ps *pass) step(ev *xEvent) {
 	for _, s := range []struct {
 		id   int
 		role string
-	}{{ev.actor, "actor"}, {ev.cred, "credential"}} {
+	}{{ev.actor, "actor"}, {ev.cred, ev.credKey}} {
 		if s.id < 0 || p.ents[s.id].declared {
 			continue
 		}

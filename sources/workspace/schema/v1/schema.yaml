@@ -44,10 +44,10 @@ actions:
      transitions: [{entity: user, from: [active, suspended], to: deleted}]}
   workspace.admin.SUSPEND_USER:
     {catalog: admin/SUSPEND_USER, group: A, write: true, fields: {user: {type: workspace.user, required: true}},
-     transitions: [{entity: user, from: [active, suspended], to: suspended}]}
+     transitions: [{entity: user, from: [active], to: suspended}]}
   workspace.admin.UNSUSPEND_USER:
     {catalog: admin/UNSUSPEND_USER, group: A, write: true, fields: {user: {type: workspace.user, required: true}},
-     transitions: [{entity: user, from: [active, suspended], to: active}]}
+     transitions: [{entity: user, from: [suspended], to: active}]}
   workspace.admin.RENAME_USER:
     {catalog: admin/RENAME_USER, group: A, write: true, fields: {user: {type: workspace.user, required: true}}}
   workspace.admin.CREATE_GROUP:
