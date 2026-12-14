@@ -138,7 +138,7 @@ func scRevoked(c *sdk.Ctx, sl sdk.Slot, hh sdk.Handles) []sdk.Ev {
 	out = append(out, e)
 
 	// The security team disables the stolen key from the console.
-	responder := SSO(c, sdk.Pick(c, c.World.ActivePeople), acct, "AdministratorAccess", true)
+	responder := SSO(c, sdk.PickPresent(c, c.World.ActivePeople, sl.Until), acct, "AdministratorAccess", true)
 	k = UpdateAccessKeyCall(acct, user.Name, stolenID, KeyInactive)
 	k.Scenario, k.Incident = s.scenario, inc
 	e = Event(c, h.disable, responder, k)

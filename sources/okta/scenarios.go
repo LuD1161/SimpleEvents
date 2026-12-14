@@ -153,7 +153,7 @@ func scAdminGranted(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 }
 
 func scSuspicious(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
-	p := sdk.Pick(c, c.World.ActivePeople)
+	p := sdk.PickPresent(c, c.World.ActivePeople, ts)
 	kw := opts{scenario: "okta_suspicious_session", incident: inc}
 	far := away(c, p, attackNetwork(c, c.World.Attackers.SignInNetworks))
 	out := []sdk.Ev{sessionStart(c, ts, p, kw)}

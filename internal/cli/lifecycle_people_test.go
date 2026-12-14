@@ -71,16 +71,21 @@ func eventTime(t *testing.T, raw json.RawMessage) float64 {
 	return 0
 }
 
-// No routine event acts as a person after their left_at: baseline picks redraw people who have left. Scripts
-// running as an IAM user the person owns are not the person: their key keeps working until the offboarding
-// cleanup (that gap is the offboarding story), so calls signed as an IAM user are left out.
+// No event acts as a person after their left_at, routine or planted: baseline picks and scenario picks skip people
+// who have left (a scenario's pick looks to the end of its slot). Scripts running as an IAM user the person owns
+// are not the person: their key keeps working until the offboarding cleanup (that gap is the offboarding story),
+// so calls signed as an IAM user are left out. The sanity rule lifecycle.leaver_acts checks the same on the files.
 func TestLifecycleLeaverStopsRoutineTraffic(t *testing.T) {
 	cfg := lifecycleConfig(t, withShare("0.2")...)
 	left := epochOf(t, leaverLeft)
-	for seed := 1; seed <= 3; seed++ {
+	seeds := 8
+	if testing.Short() {
+		seeds = 2
+	}
+	for seed := 1; seed <= seeds; seed++ {
 		t.Run(fmt.Sprint("seed", seed), func(t *testing.T) {
 			t.Parallel()
-			evs, _, _ := genLifecycle(t, cfg, seed, 30000).parse(t)
+			evs, labels, truth := genLifecycle(t, cfg, seed, 30000, "--scenarios", "all").parse(t)
 			before := 0
 			for _, e := range evs {
 				if e.Label.Attribution == nil || e.Label.Attribution.Value != leaver ||
@@ -94,6 +99,11 @@ func TestLifecycleLeaverStopsRoutineTraffic(t *testing.T) {
 			}
 			if before == 0 {
 				t.Fatal("the leaver never acted before leaving, so the test shows nothing")
+			}
+			for _, v := range sanity.CheckLifecycle(evs, labels, truth).Violations {
+				if v.Rule == sanity.RuleLeaverActs {
+					t.Fatalf("%v", v)
+				}
 			}
 		})
 	}

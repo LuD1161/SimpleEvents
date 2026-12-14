@@ -64,7 +64,7 @@ func scCIApply(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 
 func scClickops(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 	ts, inc := sl.At, sl.Incident
-	p := sdk.Pick(c, c.World.ActivePeople)
+	p := sdk.PickPresent(c, c.World.ActivePeople, sl.Until)
 	actor := SSO(c, p, prod(c), "AdministratorAccess", true)
 	sg := sdk.Pick(c, c.World.Res("aws_security_group", sdk.Query{Account: prod(c), Managed: sdk.Managed(true)}))
 	out := []sdk.Ev{consoleLogin(c, ts, actor, prod(c), "clickops_managed_resource", inc)}
@@ -78,7 +78,7 @@ func scClickops(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 
 func scBucketPublic(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 	ts, inc := sl.At, sl.Incident
-	actor := SSO(c, sdk.Pick(c, c.World.ActivePeople), prod(c), "AdministratorAccess", false)
+	actor := SSO(c, sdk.PickPresent(c, c.World.ActivePeople, sl.Until), prod(c), "AdministratorAccess", false)
 	b := sdk.Pick(c, c.World.Res("aws_s3_bucket", sdk.Query{Account: prod(c), Managed: sdk.Managed(false)}))
 	host := b.Name + ".s3.amazonaws.com"
 	// CloudTrail records the policy as a parsed object, alongside an empty "policy" sub-resource key.
@@ -96,7 +96,7 @@ func scBucketPublic(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 func scLoggingDisabled(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 	ts, inc := sl.At, sl.Incident
 	acct := sdk.Pick(c, []string{prod(c), staging(c)})
-	actor := SSO(c, sdk.Pick(c, c.World.ActivePeople), acct, "AdministratorAccess", false)
+	actor := SSO(c, sdk.PickPresent(c, c.World.ActivePeople, sl.Until), acct, "AdministratorAccess", false)
 	trail := c.World.Res("aws_cloudtrail", sdk.Query{Account: acct})[0]
 	name := sdk.Pick(c, []string{nameStopLogging, nameDeleteTrail})
 	e := Event(c, ts, actor, Call{Source: "cloudtrail.amazonaws.com", Name: name, Region: "us-east-1", Account: acct, Res: &trail,
@@ -210,7 +210,7 @@ func prodChange(c *sdk.Ctx, ts float64, a *Actor, s scn) sdk.Ev {
 func scRoleChaining(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 	ts, inc := sl.At, sl.Incident
 	s := scn{"role_chaining", inc}
-	p := sdk.Pick(c, c.World.ActivePeople)
+	p := sdk.PickPresent(c, c.World.ActivePeople, sl.Until)
 	person := SSO(c, p, prod(c), "AdministratorAccess", false)
 	chain := sdk.Attribution{Kind: "person", Value: p.Email(), Confidence: "medium", Via: []string{"role/" + chainRoleA, "role/" + chainRoleB}}
 	e1, a := assumeRole(c, ts, person, prod(c), chainRoleA, p.Email(), chain, s)
@@ -229,7 +229,7 @@ func scRoleChaining(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 func scCrossAccount(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 	ts, inc := sl.At, sl.Incident
 	s := scn{"cross_account_role", inc}
-	p := sdk.Pick(c, c.World.ActivePeople)
+	p := sdk.PickPresent(c, c.World.ActivePeople, sl.Until)
 	person := SSO(c, p, prod(c), "AdministratorAccess", false)
 	attr := sdk.Attribution{Kind: "person", Value: p.Email(), Confidence: "medium", Via: []string{"role/" + crossRole}}
 	e1, a := assumeRole(c, ts, person, staging(c), crossRole, p.Email(), attr, s)
@@ -248,7 +248,7 @@ func scCrossAccount(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 func scSAML(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 	ts, inc := sl.At, sl.Incident
 	s := scn{"saml_federation", inc}
-	p := sdk.Pick(c, c.World.ActivePeople)
+	p := sdk.PickPresent(c, c.World.ActivePeople, sl.Until)
 	provider := "arn:aws:iam::" + prod(c) + ":saml-provider/ExampleIdP"
 	rid, k := roleID(c), key(c, true)
 	roleARN := "arn:aws:iam::" + prod(c) + ":role/" + federatedRole
@@ -323,7 +323,7 @@ func scConsoleMFA(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 func scUsernameSession(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 	ts, inc := sl.At, sl.Incident
 	s := scn{"username_session", inc}
-	p := sdk.Pick(c, c.World.ActivePeople)
+	p := sdk.PickPresent(c, c.World.ActivePeople, sl.Until)
 	none := sdk.Attribution{Kind: "none", Confidence: "none", SessionName: p.Handle}
 	_, actor := assumeRole(c, ts, platform(c, prod(c)), prod(c), supportRole, p.Handle, none, s)
 	ts += sgap(c, sl, 10, 90)
@@ -362,7 +362,7 @@ func breakGlassRole(c *sdk.Ctx, account string) string {
 func scBreakGlass(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 	ts, inc := sl.At, sl.Incident
 	s := scn{"break_glass_used", inc}
-	p := sdk.Pick(c, c.World.ActivePeople)
+	p := sdk.PickPresent(c, c.World.ActivePeople, sl.Until)
 	person := SSO(c, p, prod(c), "AdministratorAccess", false)
 	role := breakGlassRole(c, prod(c))
 	attr := sdk.Attribution{Kind: "person", Value: p.Email(), Confidence: "medium", Via: []string{"role/" + role}}

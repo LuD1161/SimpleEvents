@@ -33,6 +33,7 @@ const (
 	RuleL2LogReplay     = "lifecycle.l2_log_replay"
 	RuleL3OneRecord     = "lifecycle.l3_one_record_per_transition"
 	RuleL5TwoKeys       = "lifecycle.l5_two_keys_per_user"
+	RuleLeaverActs      = "lifecycle.leaver_acts"
 )
 
 const cloudTrail = "aws.cloudtrail"
@@ -167,11 +168,15 @@ type LifecycleChecker struct {
 	noEvents []noEventRef
 	rep      LifecycleReport
 	out      []Violation
+
+	leftAt    map[string]int64 // person email -> left_at second, from the truth's fact rows
+	offboardI map[string]bool  // incidents planted as an offboarded account still in use (detection offboarded_still_active)
 }
 
 // NewLifecycleChecker returns an empty checker.
 func NewLifecycleChecker() *LifecycleChecker {
-	return &LifecycleChecker{keys: map[string]*keyInfo{}, seenLife: map[string]bool{}, want: map[string][]string{}}
+	return &LifecycleChecker{keys: map[string]*keyInfo{}, seenLife: map[string]bool{}, want: map[string][]string{},
+		leftAt: map[string]int64{}, offboardI: map[string]bool{}}
 }
 
 func (c *LifecycleChecker) key(id string) *keyInfo {
@@ -189,6 +194,12 @@ var lifecycleActions = map[string]bool{
 
 // AddTruth takes one truth row. Rows that are not about IAM users or access keys are ignored.
 func (c *LifecycleChecker) AddTruth(r LifecycleTruthRow) {
+	if r.Fact == core.FactLeft {
+		if t, ok := parseSecond(r.OccurredAt); ok {
+			c.leftAt[r.Subject] = t
+		}
+		return
+	}
 	if (r.Source != "" && r.Source != cloudTrail) || r.Fact != "" {
 		return // a planned fact (a missed cleanup) changes nothing the log could replay
 	}
@@ -327,6 +338,58 @@ func (c *LifecycleChecker) Use(r *Rec) {
 		c.out = append(c.out, Violation{Rule: RuleL1NoDeadSuccess, EventID: id, Source: cloudTrail,
 			Message: fmt.Sprintf("successful %s signed by %s at %s, when the key is %s", sanity.Str(r.M, "eventName"), keyID, iso(t), after)})
 	}
+}
+
+// offboardedStill is the detection of incidents whose point is an offboarded person's account still in use.
+const offboardedStill = "offboarded_still_active"
+
+// NoteIncident is a pass before Actor: it notes the incidents that plant an offboarded account still in use, whose
+// events may act as a person after they left (that is the attack).
+func (c *LifecycleChecker) NoteIncident(e *core.Ev) {
+	if e.Label.Incident != nil && (contains(e.Label.Detections, offboardedStill) || contains(e.Label.AnchorFor, offboardedStill)) {
+		c.offboardI[*e.Label.Incident] = true
+	}
+}
+
+// Actor checks that no event of any source acts as a person after their left_at (the truth's fact rows): a leaver
+// takes no part in routine traffic or in scenarios. Calls signed with an IAM user's long-lived key name the user's
+// owner, but a script holds the key, not the person, so they are left out; so are the incidents that plant an
+// offboarded account still in use.
+func (c *LifecycleChecker) Actor(r *Rec) {
+	e := r.Ev
+	if len(c.leftAt) == 0 || e.NoEvent || e.Label.Poison != "" || e.Label.Attribution == nil || e.Label.Attribution.Kind != "person" {
+		return
+	}
+	left, ok := c.leftAt[e.Label.Attribution.Value]
+	if !ok || (e.Label.Incident != nil && c.offboardI[*e.Label.Incident]) {
+		return
+	}
+	if e.Source == cloudTrail && sanity.Str(r.M, "userIdentity.type") == "IAMUser" {
+		return
+	}
+	t, ok := recordSecond(r.M)
+	if !ok || t < left {
+		return
+	}
+	id := r.ID
+	if e.Label.EventID != nil {
+		id = *e.Label.EventID
+	}
+	c.out = append(c.out, Violation{Rule: RuleLeaverActs, EventID: id, Source: e.Source,
+		Message: fmt.Sprintf("%s acts at %s, after leaving at %s", e.Label.Attribution.Value, iso(t), iso(left))})
+}
+
+// recordSecond reads a record's own time in any source's format, to the second.
+func recordSecond(m map[string]any) (int64, bool) {
+	for _, k := range []string{"eventTime", "published", "timestamp", "id.time", "created_at"} {
+		if s := sanity.Str(m, k); s != "" {
+			return parseSecond(s)
+		}
+	}
+	if ms, ok := m["@timestamp"].(float64); ok {
+		return int64(ms / 1000), true
+	}
+	return 0, false
 }
 
 // Finish runs L2, L3 and L5 and returns every violation with the counters.
@@ -476,6 +539,20 @@ func CheckLifecycle(evs []core.Ev, labels []core.Label, truth []LifecycleTruthRo
 	}
 	for _, r := range recs {
 		c.Use(r)
+	}
+	if len(c.leftAt) > 0 {
+		for i := range evs {
+			c.NoteIncident(&evs[i])
+		}
+		for i := range evs {
+			e := &evs[i]
+			if e.NoEvent || e.Label.Poison != "" || e.Label.Attribution == nil || e.Label.Attribution.Kind != "person" {
+				continue
+			}
+			if r, err := Decode(e); err == nil && r.M != nil {
+				c.Actor(r)
+			}
+		}
 	}
 	return c.Finish()
 }

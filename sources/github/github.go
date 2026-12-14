@@ -222,7 +222,7 @@ func (source) Scenarios() []sdk.Scenario {
 }
 
 func protectedBranchDestroyed(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
-	a := userActor(sdk.Pick(c, c.World.ActivePeople))
+	a := userActor(sdk.PickPresent(c, c.World.ActivePeople, ts))
 	return []sdk.Ev{ev(c, ts, a, "protected_branch.destroy", opts{repo: c.World.GithubOrg + "/platform-api",
 		data: branchRule("main"), scenario: "github_protected_branch_destroyed", incident: inc,
 		detections: []string{"github_protected_branch_destroyed"}})}

@@ -106,9 +106,10 @@ func identityCenterSSO(c *sdk.Ctx, p sdk.Person, account, permset string) *Actor
 	return a
 }
 
-// ssoChanger is a person changing things through IAM Identity Center from the CLI: a high-confidence link.
-func ssoChanger(c *sdk.Ctx) (*Actor, string) {
-	p := sdk.Pick(c, c.World.ActivePeople)
+// ssoChanger is a person, present until the end of the slot, changing things through IAM Identity Center from the
+// CLI: a high-confidence link.
+func ssoChanger(c *sdk.Ctx, sl sdk.Slot) (*Actor, string) {
+	p := sdk.PickPresent(c, c.World.ActivePeople, sl.Until)
 	return identityCenterSSO(c, p, prod(c), "AdministratorAccess"), sdk.PersonKey(p.Email())
 }
 
@@ -117,7 +118,7 @@ func ssoChanger(c *sdk.Ctx) (*Actor, string) {
 func scBucketRecreated(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 	ts, inc := sl.At, sl.Incident
 	s := scn{"change.s3_bucket_recreated", inc}
-	a, who := ssoChanger(c)
+	a, who := ssoChanger(c, sl)
 	b := changeBucket(c)
 	ch := func(action, life string, paths ...sdk.ChangePath) sdk.Change {
 		return sdk.Change{Action: action, Lifetime: life, Paths: paths, ActorEntity: who}
@@ -209,7 +210,7 @@ func ConnectedLaterHalf(c *sdk.Ctx, ts float64, p sdk.Person, incident, story st
 func scFailedInterleaved(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 	ts, inc := sl.At, sl.Incident
 	s := scn{"change.failed_and_interleaved", inc}
-	a, who := ssoChanger(c)
+	a, who := ssoChanger(c, sl)
 	b := changeBucket(c)
 	policy := []sdk.ChangePath{{Path: "bucketPolicy", Known: true, Op: "set"}}
 	upd := func(paths []sdk.ChangePath) sdk.Change {

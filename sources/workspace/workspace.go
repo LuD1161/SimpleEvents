@@ -294,7 +294,7 @@ func offboardedLogin(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 
 // suspiciousLogin is a login failure followed by a success from a new IP: credential stuffing that got in.
 func suspiciousLogin(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
-	a := person(c, sdk.Pick(c, c.World.ActivePeople))
+	a := person(c, sdk.PickPresent(c, c.World.ActivePeople, ts))
 	first := loginEvent(c, ts, a, "login_failure", opts{attack: true, write: true, scenario: "workspace_suspicious_login", incident: inc})
 	t2 := ts + c.Uniform(20, 90)
 	other := a

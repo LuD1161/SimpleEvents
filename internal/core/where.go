@@ -144,16 +144,27 @@ func Whereabouts(c *Ctx, p world.Person, ts float64) Where {
 }
 
 // Free reports whether p can act at ts and for the following horizon seconds: not travelling in that time.
+//
+// A person who has left the company by the end of the horizon (the lifecycle plan's left_at) is never free: a
+// leave is final, so looking at the end of the sequence covers all of it.
 func Free(c *Ctx, p world.Person, ts, horizon float64) bool {
-	return !InTransit(c, p, ts) && (horizon <= 0 || !InTransit(c, p, ts+horizon))
+	return !InTransit(c, p, ts) && (horizon <= 0 || !InTransit(c, p, ts+horizon)) && !c.Lifecycle.Left(p.Handle, ts+max(horizon, 0))
 }
 
-// PickFree picks one of people who is Free at ts for horizon seconds, or any of them when none is.
+// PickFree picks one of people who is Free at ts for horizon seconds; when none is, one who has not left by the
+// end of the horizon (a traveller still beats a leaver); when everyone has left, any of them.
 func PickFree(c *Ctx, people []world.Person, ts, horizon float64) world.Person {
 	var free []world.Person
 	for _, p := range people {
 		if Free(c, p, ts, horizon) {
 			free = append(free, p)
+		}
+	}
+	if len(free) == 0 {
+		for _, p := range people {
+			if !c.Lifecycle.Left(p.Handle, ts+max(horizon, 0)) {
+				free = append(free, p)
+			}
 		}
 	}
 	if len(free) == 0 {
@@ -163,10 +174,20 @@ func PickFree(c *Ctx, people []world.Person, ts, horizon float64) world.Person {
 }
 
 // PersonFor is PersonAt for a sequence that lasts up to horizon seconds: the person is not travelling then.
+//
+// When four draws find nobody free, it takes the first active person who is, so a sequence never goes to someone
+// who leaves before it ends while anyone else could take it.
 func PersonFor(c *Ctx, ts, horizon float64) world.Person {
 	p := PersonAt(c, ts)
 	for i := 0; i < 4 && !Free(c, p, ts, horizon); i++ {
 		p = PersonAt(c, ts)
+	}
+	if c.Lifecycle.Left(p.Handle, ts+max(horizon, 0)) {
+		for _, q := range c.World.ActivePeople {
+			if Free(c, q, ts, horizon) {
+				return q
+			}
+		}
 	}
 	return p
 }

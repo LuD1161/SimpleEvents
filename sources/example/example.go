@@ -33,7 +33,7 @@ func ev(ts float64, rec map[string]any, o sdk.LabelOpts) sdk.Ev {
 }
 
 func (source) Baseline(c *sdk.Ctx, ts float64) sdk.Ev {
-	p := sdk.Pick(c, c.World.ActivePeople)
+	p := sdk.PickPresent(c, c.World.ActivePeople, ts)
 	res := sdk.Pick(c, c.World.Res("aws_s3_bucket", sdk.Query{}))
 	rec := record(c, ts, p.Email(), sdk.Pick(c, []string{"ListObjects", "GetObject", "HeadBucket"}), res.Name, c.IPIn(c.World.Net.People), true)
 	return ev(ts, rec, sdk.LabelOpts{Attribution: sdk.Attribution{Kind: "person", Value: p.Email(), Confidence: "high"}})
@@ -71,7 +71,7 @@ func ciChange(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 }
 
 func clickops(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
-	p := sdk.Pick(c, c.World.ActivePeople)
+	p := sdk.PickPresent(c, c.World.ActivePeople, ts)
 	b := managedBucket(c)
 	ip := c.IPIn(c.World.Net.People)
 	read := record(c, ts, p.Email(), "GetBucketPolicy", b.Name, ip, true)

@@ -456,7 +456,7 @@ func (source) Scenarios() []sdk.Scenario {
 
 func scBucketPublic(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	b := sdk.Pick(c, c.World.Res("google_storage_bucket", sdk.Query{Account: prod(c)}))
-	a := userActor(c, sdk.Pick(c, c.World.ActivePeople), true)
+	a := userActor(c, sdk.PickPresent(c, c.World.ActivePeople, ts), true)
 	dets := []string{"gcs_bucket_public"}
 	if b.Managed {
 		dets = append(dets, "unplanned_change_managed_resource")
@@ -469,7 +469,7 @@ func scBucketPublic(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 
 func scSAKey(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	sa := sdk.Pick(c, c.World.Res("google_service_account", sdk.Query{Account: prod(c)}))
-	a := userActor(c, sdk.Pick(c, c.World.ActivePeople), false)
+	a := userActor(c, sdk.PickPresent(c, c.World.ActivePeople, ts), false)
 	return []sdk.Ev{saKeyCreate(c, ts, a, prod(c), sa, "gcp_service_account_key_created", inc, []string{"gcp_sa_key_created"})}
 }
 
@@ -493,7 +493,7 @@ func saKeyCreate(c *sdk.Ctx, ts float64, a actor, project string, sa sdk.Resourc
 func scFirewallOpen(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	project := sdk.Pick(c, []string{prod(c), staging(c)})
 	name := "allow-debug-" + c.Hex(4)
-	a := userActor(c, sdk.Pick(c, c.World.ActivePeople), true)
+	a := userActor(c, sdk.PickPresent(c, c.World.ActivePeople, ts), true)
 	rn := "projects/" + project + "/global/firewalls/" + name
 	req := mustStruct(map[string]any{"name": name, "direction": "INGRESS", "sourceRanges": []any{"0.0.0.0/0"},
 		"allowed": []any{map[string]any{"IPProtocol": "tcp", "ports": []any{"22", "3389"}}}})
@@ -504,7 +504,7 @@ func scFirewallOpen(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 
 func scSinkDeleted(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	sink := c.World.Res("google_logging_project_sink", sdk.Query{Account: prod(c)})[0]
-	a := userActor(c, sdk.Pick(c, c.World.ActivePeople), false)
+	a := userActor(c, sdk.PickPresent(c, c.World.ActivePeople, ts), false)
 	req := mustStruct(map[string]any{"sinkName": sink.ARN})
 	return []sdk.Ev{ev(c, ts, a, prod(c), "logging.googleapis.com", "google.logging.v2.ConfigServiceV2.DeleteSink",
 		sink.ARN, "logging_sink", map[string]string{"name": sink.Name}, "logging.sinks.delete", true, sink.Managed,

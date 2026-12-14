@@ -99,8 +99,9 @@ type template struct {
 	build  func(c *core.Ctx, ts float64) core.Label
 }
 
-func person(c *core.Ctx) (core.Attribution, string) {
-	p := core.Pick(c, c.World.ActivePeople)
+// person picks someone who has not left the company at ts (see core.PickPresent).
+func person(c *core.Ctx, ts float64) (core.Attribution, string) {
+	p := core.PickPresent(c, c.World.ActivePeople, ts)
 	return core.Attribution{Kind: "person", Value: p.Email(), Confidence: "high"}, p.Email()
 }
 
@@ -110,7 +111,7 @@ func pick(c *core.Ctx, kind string) world.Resource {
 
 func awsS3(write bool, change, via string) func(*core.Ctx, float64) core.Label {
 	return func(c *core.Ctx, ts float64) core.Label {
-		attr, email := person(c)
+		attr, email := person(c, ts)
 		b := pick(c, "aws_s3_bucket")
 		key := core.Pick(c, []string{"exports/report.csv", "uploads/avatar.png", "backups/db.dump"})
 		return core.NewNoEventLabel(awsKind, ts, core.NoEvent{Reason: core.ReasonNotLoggedByDefault, Change: change,
@@ -121,7 +122,7 @@ func awsS3(write bool, change, via string) func(*core.Ctx, float64) core.Label {
 
 func gcsObject(write bool, change, via string) func(*core.Ctx, float64) core.Label {
 	return func(c *core.Ctx, ts float64) core.Label {
-		attr, email := person(c)
+		attr, email := person(c, ts)
 		b := pick(c, "google_storage_bucket")
 		key := core.Pick(c, []string{"exports/report.csv", "media/banner.png"})
 		return core.NewNoEventLabel(gcpKind, ts, core.NoEvent{Reason: core.ReasonNotLoggedByDefault, Change: change,
@@ -145,7 +146,7 @@ func k8sScale(c *core.Ctx, ts float64) core.Label {
 }
 
 func k8sKubectlScale(c *core.Ctx, ts float64) core.Label {
-	attr, email := person(c)
+	attr, email := person(c, ts)
 	return core.NewNoEventLabel(k8sKind, ts, core.NoEvent{Reason: core.ReasonNotCloudAudited,
 		Change: "kubectl scale set Deployment replicas to " + strconv.Itoa(c.Range(0, 10)), Resource: deployment(c), Actor: email,
 		WouldBeVisibleVia: "Kubernetes API server audit log (on EKS: enable the audit control plane log type)"},
@@ -157,7 +158,7 @@ func deployment(c *core.Ctx) string {
 }
 
 func inGuest(c *core.Ctx, ts float64) core.Label {
-	attr, email := person(c)
+	attr, email := person(c, ts)
 	changes := []string{"Installed a package with the OS package manager over SSH", "Edited a file under /etc over SSH", "Added a cron job over SSH"}
 	via := "host audit logs (for example auditd) or an endpoint agent on the instance; the cloud control plane never sees it"
 	if c.Intn(2) == 0 {
@@ -174,7 +175,7 @@ func inGuest(c *core.Ctx, ts float64) core.Label {
 // history keeps it for 90 days) but never reached the trail's bucket or a SIEM reading it. It is generated apart
 // from the event stream, so it can never also be late or duplicated: those flags are set only on emitted events.
 func deliveryGapAWS(c *core.Ctx, ts float64) core.Label {
-	attr, email := person(c)
+	attr, email := person(c, ts)
 	sg := pick(c, "aws_security_group")
 	return core.NewNoEventLabel(awsKind, ts, core.NoEvent{Reason: core.ReasonDeliveryGap,
 		Change:            "AuthorizeSecurityGroupIngress while the trail org-trail was stopped (StopLogging)",
@@ -186,7 +187,7 @@ func deliveryGapAWS(c *core.Ctx, ts float64) core.Label {
 
 // deliveryGapGCP is a change whose audit entry a log sink's exclusion filter kept from the SIEM destination.
 func deliveryGapGCP(c *core.Ctx, ts float64) core.Label {
-	attr, email := person(c)
+	attr, email := person(c, ts)
 	fw := pick(c, "google_compute_firewall")
 	return core.NewNoEventLabel(gcpKind, ts, core.NoEvent{Reason: core.ReasonDeliveryGap,
 		Change:            "Firewall rule patched while the siem-export sink's exclusion filter matched Compute Admin Activity entries",
@@ -200,7 +201,7 @@ func deliveryGapGCP(c *core.Ctx, ts float64) core.Label {
 // DeleteAccessKey, or never issued. AWS rejects it at authentication, so nothing changes (write is false) and the
 // trail records nothing [dead-keys]. The key's holder is the actor; the resource is the IAM user the key belonged to.
 func authRejectedAWS(c *core.Ctx, ts float64) core.Label {
-	attr, email := person(c)
+	attr, email := person(c, ts)
 	resource := pick(c, "aws_s3_bucket").ARN
 	if len(c.World.IamUsers) > 0 {
 		resource = "arn:aws:iam::" + c.World.AWSProd + ":user/" + core.Pick(c, c.World.IamUsers).Name

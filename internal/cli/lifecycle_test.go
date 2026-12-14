@@ -130,7 +130,7 @@ func lifecycleViolations(rep sanity.LifecycleReport) []sanity.Violation {
 	var out []sanity.Violation
 	for _, v := range rep.Violations {
 		switch v.Rule {
-		case sanity.RuleL1NoDeadSuccess, sanity.RuleL2LogReplay, sanity.RuleL3OneRecord, sanity.RuleL5TwoKeys:
+		case sanity.RuleL1NoDeadSuccess, sanity.RuleL2LogReplay, sanity.RuleL3OneRecord, sanity.RuleL5TwoKeys, sanity.RuleLeaverActs:
 			out = append(out, v)
 		}
 	}

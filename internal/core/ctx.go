@@ -50,7 +50,8 @@ func NewCtxWorld(seed int64, w *world.World) *Ctx {
 // Generators that must not move the main stream (so the main output stays byte-identical with and without them)
 // draw from a derived context.
 func (c *Ctx) Derive(stream uint64) *Ctx {
-	return &Ctx{Seed: c.Seed, World: c.World, RNG: rand.New(rand.NewPCG(uint64(c.Seed), stream)), Sessions: map[string]any{}}
+	// The credential plan is shared (it is read-only), so derived generators also skip people who have left.
+	return &Ctx{Seed: c.Seed, World: c.World, RNG: rand.New(rand.NewPCG(uint64(c.Seed), stream)), Sessions: map[string]any{}, Lifecycle: c.Lifecycle}
 }
 
 // IPIn returns a host address in p (never the network or broadcast address). For a /24 it draws exactly as

@@ -306,3 +306,30 @@ func TestLifecycleCheckerStreaming(t *testing.T) {
 		t.Fatalf("got %v", rep.Violations)
 	}
 }
+
+// lifecycle.leaver_acts: an event acting as a person after the truth's left_at is reported, in any source; a
+// call signed with the person's IAM user key, and an incident planting an offboarded account still in use, are not.
+func TestLeaverActs(t *testing.T) {
+	const who = "leaver@example.com"
+	left := t0 + 3600
+	truth := []sanity.LifecycleTruthRow{{TimelineRow: core.TimelineRow{Source: "lifecycle.plan", SourceEventID: "fact:left:" + who,
+		Subject: who, OccurredAt: ts(left), Fact: core.FactLeft}}}
+	person := core.Attribution{Kind: "person", Value: who, Confidence: "high"}
+	okta := func(id string, at int64, inc string, dets ...string) core.Ev {
+		l := core.NewLabel(id, "okta.system_log", core.LabelOpts{Attribution: person, Incident: inc, Detections: dets})
+		return core.Ev{Source: "okta.system_log", Record: map[string]any{"uuid": id, "published": ts(at)}, Label: l}
+	}
+	script := ctEvent("ct-1", "ListRoles", left+60, "leaver-ci", oldKey, nil, nil, "")
+	script.Label.Attribution = &core.Attribution{Kind: "person", Value: who, Confidence: "low"}
+	evs := []core.Ev{okta("o-1", left-60, ""), okta("o-2", left+60, ""), script,
+		okta("o-3", left+120, "offboarded-1", "offboarded_still_active"), okta("o-4", left+180, "offboarded-1")}
+	var got []string
+	for _, v := range sanity.CheckLifecycle(evs, nil, truth).Violations {
+		if v.Rule == sanity.RuleLeaverActs {
+			got = append(got, v.EventID)
+		}
+	}
+	if strings.Join(got, ",") != "o-2" {
+		t.Fatalf("leaver violations %v, want o-2 only", got)
+	}
+}
