@@ -84,15 +84,15 @@ func (s *FileStats) Reset() {
 	s.GenNanos.Store(0)
 }
 
-// FileScenario turns a compiled scenario file into a scenario. It fails when the file uses an action outside AWS
-// or core, which this source cannot render.
+// FileScenario turns a compiled scenario file into a scenario. It fails when the file uses an action no source
+// renders from a file. A file whose events span sources is one incident across them, like a Go story.
 func FileScenario(cp *sdk.ScenarioFile) (sdk.Scenario, *FileStats, error) {
 	var missing []string
 	for _, e := range cp.Events {
 		if strings.HasPrefix(e.Action, "core.") {
 			continue
 		}
-		if _, _, ok := fileCall(e); !ok {
+		if !fileRenders(e) {
 			missing = append(missing, e.Action)
 		}
 	}
@@ -103,7 +103,7 @@ func FileScenario(cp *sdk.ScenarioFile) (sdk.Scenario, *FileStats, error) {
 	span := cp.MaxSpan
 	st := &FileStats{}
 	return sdk.Scenario{
-		Name: cp.Name, Source: Kind, Summary: cp.Summary, Detections: cp.Detections, Attack: cp.Attack, Stratus: cp.Stratus,
+		Name: cp.Name, Source: fileSource(cp), Summary: cp.Summary, Detections: cp.Detections, Attack: cp.Attack, Stratus: cp.Stratus,
 		Class: cp.Class, Anchors: cp.Anchors, MaxSpan: func(*sdk.World) float64 { return span }, MinScale: cp.MinScale,
 		Plan: func(p *sdk.Planner, sl sdk.Slot) (sdk.Handles, error) { return planFile(cp, p, sl) },
 		Gen: func(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
@@ -134,6 +134,11 @@ type fileEnt struct {
 	hasKey  bool
 	res     *sdk.Resource
 	ip      string // a caller's address
+	// outside AWS
+	name      string // a group's, app's, team's, repository's or branch's name
+	repo      string // a created pull request's repository
+	hasPerson bool   // person is the person behind an identity, an Okta session or a token
+	made      bool   // the file created this account: no world person is behind it
 }
 
 // filePlan is what a file's Plan secured: the incident's resolved file (its variables, picks, counts and
@@ -142,6 +147,7 @@ type filePlan struct {
 	inc   *sdk.ScenarioFile
 	times []float64
 	ents  []fileEnt
+	owned map[int]bool // Okta users whose deactivation the incident owns already
 }
 
 // fileAccount maps a bind's account name to the world's account id.
@@ -192,7 +198,7 @@ func planFile(file *sdk.ScenarioFile, p *sdk.Planner, sl sdk.Slot) (*filePlan, e
 	if err != nil {
 		return nil, fmt.Errorf("scenario file %s: %w", file.Name, err)
 	}
-	h := &filePlan{inc: cp, times: make([]float64, len(cp.Times)), ents: make([]fileEnt, len(cp.Entities))}
+	h := &filePlan{inc: cp, times: make([]float64, len(cp.Times)), ents: make([]fileEnt, len(cp.Entities)), owned: map[int]bool{}}
 	for i, t := range cp.Times {
 		base := sl.At
 		for j, a := range t.Anchors {
@@ -258,6 +264,8 @@ func planFile(file *sdk.ScenarioFile, p *sdk.Planner, sl sdk.Slot) (*filePlan, e
 		case e.Type == "aws.iam.root":
 			h.ents[i].account = acct
 		case e.Type == "aws.iam.access_key":
+		case !strings.HasPrefix(e.Type, "aws."):
+			planOther(c, cp, h, i)
 		default:
 			h.ents[i].account = acct
 			kind := fileKinds[e.Type]
@@ -293,6 +301,9 @@ func planFile(file *sdk.ScenarioFile, p *sdk.Planner, sl sdk.Slot) (*filePlan, e
 			return nil, sdk.ErrNoSubject
 		}
 		h.ents[i] = h.ents[u]
+	}
+	if err := planIdentities(cp, p, h, used); err != nil {
+		return nil, err
 	}
 	// the file's own changes to bound keys go on the credential plan, so baseline traffic sees them
 	for _, e := range cp.Events {
@@ -369,15 +380,25 @@ func bindFileUser(cp *sdk.ScenarioFile, p *sdk.Planner, h *filePlan, i int, firs
 			}
 		}
 		var ref sdk.KeyRef
-		if u.Name == owned {
-			if fileTouchesKey(cp, i) {
+		claim := func() bool {
+			if u.Name == owned {
+				if fileTouchesKey(cp, i) {
+					return false
+				}
+				ref, ok = p.Bind(planned(p, u, acct), from, until)
+			} else {
+				ref, ok = p.Claim(planned(p, u, acct), from)
+			}
+			return ok
+		}
+		// An owner whose account the file ends (an Okta deactivation) leaves through the incident, as in the offboarding story: the
+		// baseline then plans no cleanup of the key, which stays active for the file to use.
+		if ou, at, r, leaves := fileLeaves(cp, h, owner); hasOwner && leaves && person.Offboarded {
+			if r.OwnLeave(p, person, at, claim) != nil {
 				continue
 			}
-			ref, ok = p.Bind(planned(p, u, acct), from, until)
-		} else {
-			ref, ok = p.Claim(planned(p, u, acct), from)
-		}
-		if !ok {
+			h.owned[ou] = true
+		} else if !claim() {
 			continue
 		}
 		used["user/"+u.Name] = true
@@ -784,8 +805,21 @@ func genFile(cp *sdk.ScenarioFile, c *sdk.Ctx, sl sdk.Slot, h *filePlan) []sdk.E
 		if strings.HasPrefix(e.Action, "core.") {
 			continue // a fact: it changes the plan and the truth, never the log
 		}
+		other := fileProvider(e.Action) != "aws"
 		if e.Result == "auth_rejected" || e.Result == "expired" {
-			out = append(out, g.dead(e, ts))
+			if other {
+				out = append(out, g.deadOther(e, ts))
+			} else {
+				out = append(out, g.dead(e, ts))
+			}
+			continue
+		}
+		if other {
+			ev, err := g.renderOther(e, ts)
+			if err != nil {
+				panic("scenario file " + cp.Name + ": " + err.Error()) // FileScenario refused what no source renders
+			}
+			out = append(out, ev)
 			continue
 		}
 		ev := g.render(e, ts)
@@ -801,6 +835,15 @@ func genFile(cp *sdk.ScenarioFile, c *sdk.Ctx, sl sdk.Slot, h *filePlan) []sdk.E
 			g.stopped[acct] = true
 		case "aws.cloudtrail.StartLogging", "aws.cloudtrail.CreateTrail":
 			g.stopped[acct] = false
+		}
+	}
+	// one incident across sources: every record names the file as its story and carries the linked person
+	if strings.Contains(fileSource(cp), "+") {
+		person := storyPerson(g)
+		for i := range out {
+			if !out[i].NoEvent {
+				out[i].Label.Story, out[i].Label.Person = &cp.Name, person
+			}
 		}
 	}
 	return out

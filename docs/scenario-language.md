@@ -642,8 +642,10 @@ message. Each file is then planted `--per-scenario` times (default 3) like a nam
   It becomes a NoEvent label with the reason `auth_rejected` or `delivery_gap`.
 
 A file whose `scenario` name is a built-in scenario's replaces it for that run, and an info line says so.
-Today only AWS actions render. A file that uses another provider's actions is refused, and the message lists
-those actions. With `--telemetry FILE`, the run report has a `scenario_files` entry per file. It holds the
+AWS, Okta, Google Workspace and GitHub actions render, each through its own source's record builders. A file
+whose events span providers becomes one incident across those sources, like a built-in story: every record
+names the file as its story and carries the email of the person `labels.person` names. A file that uses another
+provider's actions (GCP today) is refused, and the message lists those actions. With `--telemetry FILE`, the run report has a `scenario_files` entry per file. It holds the
 file's SHA-256, its compiled events, the check time, and the incidents, records, NoEvents and render time.
 
 Each problem is printed with its file, line, column and check id, in the file the author wrote (never the

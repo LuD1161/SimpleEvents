@@ -27,6 +27,7 @@ type Compiled struct {
 	Stratus       string
 	Detections    []string
 	Anchors       map[string][]string // detection id: catalog ids of the actions that anchor it
+	Person        []int               // labels.person: the person entities that link a file's events across sources
 	MaxSpan       float64             // seconds, at full scale
 	MinScale      float64
 	Entities      []CEntity
@@ -321,6 +322,13 @@ func (r *Result) build(p *program, ps *pass) *Compiled {
 				continue
 			}
 			out.Entities[i].Bind[b.Key] = b.Val.Value
+		}
+	}
+	if l := f.Labels; l != nil {
+		for _, n := range l.Person {
+			if j, ok := byFull[n.Name]; ok {
+				out.Person = append(out.Person, j)
+			}
 		}
 	}
 	for _, n := range p.nodes {
