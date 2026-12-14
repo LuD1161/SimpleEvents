@@ -57,6 +57,7 @@ var shortHelp = map[string]string{
 	"fail-under":                 "exit 1 if METRIC is below VALUE (repeatable)",
 	"fail-over":                  "exit 1 if METRIC is above VALUE (repeatable)",
 	"allow-empty-predictions":    "do not fail on an empty predictions file",
+	"scenario-file":              "plant the scenario in this file (repeatable), checked first",
 	"timeline-truth":             "write the change stories' timeline truth (JSONL) here",
 	"score-timeline.truth":       "timeline truth from `generate --timeline-truth` (required)",
 	"score-timeline.predictions": "the change-timeline tool's rows (JSONL, required)",

@@ -626,10 +626,25 @@ stale_key_exfil.scenario.yaml: ok (stale_key_exfil): MaxSpan 30m0s, MinScale 0.5
 Generate records from a file:
 
 ```sh
-simple-events generate --scenario-file stale_key_exfil.scenario.yaml
+simple-events generate --scenario-file stale_key_exfil.scenario.yaml --labels labels.jsonl
 ```
 
-> `--scenario-file` is being built and may not be in your binary yet; `simple-events generate --help` says.
+`--scenario-file` is repeatable. Each file is checked first, and any error stops the run with the checker's
+message. Each file is then planted `--per-scenario` times (default 3) like a named scenario:
+
+- the incident's variables, picks, counts, conditions and times are drawn from its own stream, so one seed
+  gives one output;
+- people, IAM users, keys and resources bind to the configured world, and a bound key's disable or delete goes
+  on the run's credential plan, so routine traffic sees it too;
+- records come from the same builders as the built-in scenarios, and each one gets a label row with the
+  file's scenario name and class;
+- a call signed by a dead credential, or made while the file has stopped the account's trail, writes no record.
+  It becomes a NoEvent label with the reason `auth_rejected` or `delivery_gap`.
+
+A file whose `scenario` name is a built-in scenario's replaces it for that run, and an info line says so.
+Today only AWS actions render. A file that uses another provider's actions is refused, and the message lists
+those actions. With `--telemetry FILE`, the run report has a `scenario_files` entry per file. It holds the
+file's SHA-256, its compiled events, the check time, and the incidents, records, NoEvents and render time.
 
 Each problem is printed with its file, line, column and check id, in the file the author wrote (never the
 expansion), with the variant or iteration where that matters and a fix where one exists:

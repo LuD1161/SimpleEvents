@@ -61,6 +61,7 @@ simple-events generate [flags]
 | `-o, --out PATH` | `-` | `-` stdout, file.jsonl or file.jsonl.gz, a directory with --layout bucket, or an http(s):// URL |
 | `--layout NAME` | `jsonl` | jsonl, or bucket for the CloudTrail S3 and GCP log-export folder layouts |
 | `--labels PATH` | none | write ground-truth labels (JSONL) here, one per emitted event, same order |
+| `--scenario-file PATH` | none | plant the scenario written in this scenario file (repeatable). The file is checked first, as `scenarios check` does, and any error stops the run. Its incidents are planted --per-scenario times, like a named scenario. See docs/scenario-files.md |
 | `--timeline-truth PATH` | none | write the change-timeline ground truth of the planted change stories (scenarios named change.*) here: one JSONL row per entity each of their events changes, for `simple-events score-timeline`. See docs/timeline-truth.md |
 | `--seed N` | `1` | same seed and same arguments give byte-identical output; pin --end (--start with --rate); both default to now |
 | `--telemetry PATH` | none | write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit |

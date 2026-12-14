@@ -2,6 +2,7 @@ package aws
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"sort"
 	"strconv"
@@ -76,6 +77,14 @@ type FileStats struct {
 	GenNanos  atomic.Int64 // time spent in Gen
 }
 
+// Reset zeroes the counters, for a run that generated its incidents before (a dry fit of the plan).
+func (s *FileStats) Reset() {
+	s.Incidents.Store(0)
+	s.Records.Store(0)
+	s.NoEvents.Store(0)
+	s.GenNanos.Store(0)
+}
+
 // FileScenario turns a compiled scenario file into a scenario. It fails when the file uses an action outside AWS
 // or core, which this source cannot render.
 func FileScenario(cp *scenario.Compiled) (sdk.Scenario, *FileStats, error) {
@@ -100,7 +109,8 @@ func FileScenario(cp *scenario.Compiled) (sdk.Scenario, *FileStats, error) {
 		Plan: func(p *sdk.Planner, sl sdk.Slot) (sdk.Handles, error) { return planFile(cp, p, sl) },
 		Gen: func(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 			t := time.Now()
-			out := genFile(cp, c, sl, h.(*filePlan))
+			fp := h.(*filePlan)
+			out := genFile(fp.inc, c, sl, fp)
 			var dead int64
 			for i := range out {
 				if out[i].NoEvent {
@@ -127,8 +137,10 @@ type fileEnt struct {
 	ip      string // a caller's address
 }
 
-// filePlan is what a file's Plan secured: every time node in epoch seconds, and each entity's subject.
+// filePlan is what a file's Plan secured: the incident's resolved file (its variables, picks, counts and
+// conditions drawn), every time node in epoch seconds, and each entity's subject.
 type filePlan struct {
+	inc   *scenario.Compiled
 	times []float64
 	ents  []fileEnt
 }
@@ -174,9 +186,14 @@ func fileARN(typ, account, name string) string {
 	return "arn:aws:" + strings.Split(typ, ".")[1] + ":us-east-1:" + account + ":" + name
 }
 
-func planFile(cp *scenario.Compiled, p *sdk.Planner, sl sdk.Slot) (*filePlan, error) {
+func planFile(file *scenario.Compiled, p *sdk.Planner, sl sdk.Slot) (*filePlan, error) {
 	c := p.C
-	h := &filePlan{times: make([]float64, len(cp.Times)), ents: make([]fileEnt, len(cp.Entities))}
+	// every draw of the file comes from the incident's own stream, so it never moves the run's main stream
+	cp, err := file.Resolve(rand.New(rand.NewPCG(c.RNG.Uint64(), c.RNG.Uint64())))
+	if err != nil {
+		return nil, fmt.Errorf("scenario file %s: %w", file.Name, err)
+	}
+	h := &filePlan{inc: cp, times: make([]float64, len(cp.Times)), ents: make([]fileEnt, len(cp.Entities))}
 	for i, t := range cp.Times {
 		base := sl.At
 		for j, a := range t.Anchors {
@@ -559,7 +576,7 @@ func (g *fileGen) params(e scenario.CEvent) map[string]any {
 			p["policyArn"] = "arn:aws:iam::aws:policy/" + f.Value
 		case "region", "duration", "session_name":
 		default:
-			p[camel(f.Key)] = f.Value
+			p[camel(f.Key)] = fileName(g.c, f.Value)
 		}
 	}
 	return p
@@ -642,7 +659,7 @@ func (g *fileGen) render(e scenario.CEvent, ts float64) sdk.Ev {
 		k.Params, k.Response = map[string]any{"userName": name}, createUserResponse(c, ts, acct, name, nil)
 	case "aws.sts.AssumeRole", "aws.sts.AssumeRoleWithSAML", "aws.sts.AssumeRoleWithWebIdentity":
 		role := g.ents[fileEntOf(e, "role")].res
-		sess := cmpOr(fileValue(e, "session_name"), a.Attribution.Value)
+		sess := cmpOr(fileName(c, fileValue(e, "session_name")), a.Attribution.Value)
 		sess = cmpOr(sess, "session-"+c.Hex(6))
 		ev, actor := assumeRole(c, ts, a, role.Account, role.Name, sess, a.Attribution, scn{g.cp.Name, inc})
 		if s := fileEntOf(e, "session"); s >= 0 {

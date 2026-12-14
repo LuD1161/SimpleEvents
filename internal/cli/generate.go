@@ -595,6 +595,10 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		}
 		lg.Warn(fmt.Sprintf("left out %d of %d incidents: %s", len(placement.LeftOut), len(placement.LeftOut)+placement.Placed, strings.Join(parts, "; ")))
 	}
+	// the fits above generated the incidents too: the report counts the real run only
+	for _, f := range files {
+		f.stats.Reset()
+	}
 	c, inject, err := newCtx()
 	if err != nil {
 		return fail("%v", err)

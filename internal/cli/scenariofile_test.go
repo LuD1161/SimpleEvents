@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,5 +62,50 @@ func TestScenarioFileCheckError(t *testing.T) {
 	r := runDefault(t, t.Context(), nil, "generate", "--end", fixed, "-n", "50", "-q", "--scenario-file", bad, "-o", filepath.Join(t.TempDir(), "o.jsonl"))
 	if r.code == 0 || !strings.Contains(r.err, "does not pass the checker") || !strings.Contains(r.err, "S-RESOLVE") {
 		t.Fatalf("code %d, stderr %q", r.code, r.err)
+	}
+}
+
+// The run report lists each scenario file once, with what its incidents rendered. A file named like a built-in
+// scenario replaces it for the run; two files with one name stop the run.
+func TestScenarioFileReport(t *testing.T) {
+	dir := t.TempDir()
+	tel := filepath.Join(dir, "t.json")
+	port := "../../examples/aws/s3_bucket_made_public.scenario.yaml"
+	r := runDefault(t, t.Context(), nil, "generate", "--end", fixed, "--days", "30", "--seed", "7", "-n", "500",
+		"--scenario-file", rotationFile, "--scenario-file", port, "--per-scenario", "2", "-o", filepath.Join(dir, "o.jsonl"), "--telemetry", tel)
+	if r.code != 0 {
+		t.Fatalf("generate: code %d: %s", r.code, r.err)
+	}
+	if !strings.Contains(r.err, "replaces the built-in scenario") {
+		t.Errorf("no note that the port replaces the built-in: %s", r.err)
+	}
+	b, err := os.ReadFile(tel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		ScenarioFiles []struct {
+			Scenario       string
+			Incidents      int64
+			Records        int64
+			NoEvents       int64 `json:"no_events"`
+			EventsCompiled int   `json:"events_compiled"`
+			SHA256         string
+		} `json:"scenario_files"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.ScenarioFiles) != 2 {
+		t.Fatalf("scenario_files: %s", b)
+	}
+	f := doc.ScenarioFiles[0]
+	if f.Scenario != "key_rotation_clean" || f.Incidents != 2 || f.Records != 8 || f.EventsCompiled != 4 || len(f.SHA256) != 64 {
+		t.Errorf("rotation entry %+v", f)
+	}
+	r = runDefault(t, t.Context(), nil, "generate", "--end", fixed, "-n", "50", "-q", "--scenario-file", rotationFile, "--scenario-file", rotationFile,
+		"-o", filepath.Join(dir, "p.jsonl"))
+	if r.code == 0 || !strings.Contains(r.err, "two scenario files are named") {
+		t.Fatalf("duplicate files: code %d, %s", r.code, r.err)
 	}
 }
