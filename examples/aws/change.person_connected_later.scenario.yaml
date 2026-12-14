@@ -1,0 +1,42 @@
+# Port of the Go story change.person_connected_later (sources/stories/change.go).
+# Steps are change_stories.step_seconds apart (30s..10m); the AWS row follows after
+# change_stories.connected_later.aws_after_days (1d..3d). Language gap: an entity the file creates cannot be
+# linked to a person, so the new Workspace and Okta accounts are tied to person.p only by the story, not by a bind.
+language: 1
+scenario: change_person_connected_later
+summary: One person is created in Workspace and Okta, added to an Okta group and a GitHub team; days later their first AWS row appears,
+  through an IAM Identity Center session. One person across four sources.
+schema: {workspace: 1, okta: 1, github: 1, aws: 1}
+labels:
+  class: attribution_case
+  person: person.p
+entities:
+  person:
+    p:     {bind: {active: true}}
+    admin: {bind: {team: security, active: true}}
+  workspace.user:
+    wu: {name: 'new-hire-{hex:6}'}
+  okta.user:
+    ou: {name: 'new-hire-{hex:6}'}
+  okta.group:
+    devs: {bind: {name: aws-developers}}
+  github.org.user:
+    gu: {bind: {person: person.p, state: member}}
+  github.team.team:
+    team: {bind: {name: {one_of: [backend, frontend, data, platform, security]}}}
+  aws.s3.bucket:
+    bkt: {bind: {account: prod}}
+times:
+  t0:       start
+  okta_new: t0 + 30s..10m
+  okta_on:  okta_new + 30s..10m
+  group:    okta_on + 30s..10m
+  team:     group + 30s..10m
+  t_aws:    team + 1d..3d
+events:
+  - {id: ws_create, do: workspace.admin.CREATE_USER, at: t0, actor: person.admin, user: workspace.user.wu}
+  - {id: okta_create, do: okta.user.lifecycle.create, at: okta_new, actor: person.admin, user: okta.user.ou}
+  - {id: okta_activate, do: okta.user.lifecycle.activate, at: okta_on, actor: person.admin, user: okta.user.ou}
+  - {id: okta_group, do: okta.group.user_membership.add, at: group, actor: person.admin, group: okta.group.devs, user: okta.user.ou}
+  - {id: gh_team, do: github.team.add_member, at: team, actor: person.admin, team: github.team.team.team, user: github.org.user.gu}
+  - {id: first_aws, do: aws.s3.PutBucketTagging, at: t_aws, actor: person.p, bucket: aws.s3.bucket.bkt, tags: owner}
