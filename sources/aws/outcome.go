@@ -74,10 +74,7 @@ func familyOf(eventSource string) apiFamily {
 }
 
 // probedCall is the call a dead caller makes when its own call's outcome is only assumed (see rejected).
-const (
-	probedCallSource = "sts.amazonaws.com"
-	probedCall       = "sts:GetCallerIdentity"
-)
+const probedCall = "sts:GetCallerIdentity"
 
 const captureSource = "dataset AWS/simpleevents-deadcreds-2026-12-12 (results/summary.md); docs/decisions.md"
 
@@ -122,7 +119,7 @@ func outcomeOf(kind credKind, state deadState, family apiFamily) (Outcome, bool)
 func rejected(c *sdk.Ctx, ts float64, a *Actor, account, eventSource, call string, state deadState, why, inc, noise string) sdk.Ev {
 	o, _ := outcomeOf(longLivedKey, state, familyOf(eventSource))
 	if o.Evidence == Assumed && !c.World.Identities.LifecycleSettings().AllowUnverifiedOutcomes {
-		eventSource, call = probedCallSource, probedCall
+		call = probedCall
 		o, _ = outcomeOf(longLivedKey, state, famSTS)
 	}
 	if l := c.Lifecycle; l != nil {
