@@ -1,7 +1,11 @@
 # Scenario files: checking them, and editor hints
 
-> **Experimental.** Scenario files are a new way to write an incident as data instead of Go. This build has the
-> static checker only: nothing renders a scenario file yet, and the language can change before it ships.
+> **Experimental.** Scenario files are a new way to write an incident as data instead of Go. The language can
+> change before it ships.
+
+The full language (header, entities, times, events, repeat, conditions, fragments, identities and every check
+id) is in the [scenario language reference](scenario-language.md). Ready-made files are in
+[`examples/aws/`](../examples/aws/).
 
 A scenario file is YAML that lists events: who does what, to which entity, and when. Entities are declared under
 their type and named in full wherever they are used, so the type of every reference is visible:
