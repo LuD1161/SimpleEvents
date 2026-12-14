@@ -139,7 +139,8 @@ func lifecycleViolations(rep sanity.LifecycleReport) []sanity.Violation {
 
 // The lifecycle gate: with every scenario planted (--scenarios all), 50 seeds at 100,000 events give no L1, L2,
 // L3 or L5 violation, at the default settings and with a high rotation rate. The fast-rotation runs must also hold
-// at least 5 creates, 5 disables and 5 deletes each. About 10M events in all, so it runs only with
+// at least 5 creates, 5 disables and 5 deletes each. One more run, at seed 1, has allow_unverified_outcomes on and
+// checks L4 with the opt-in. About 10M events in all, so it runs only with
 // SIMPLE_EVENTS_LIFECYCLE_GATE=1 (and is skipped under -short); every other run checks 3 seeds at 20,000 events.
 func TestLifecycleGate(t *testing.T) {
 	seeds, n := 3, 20000
@@ -198,6 +199,31 @@ func TestLifecycleGate(t *testing.T) {
 			})
 		}
 	}
+	// With allow_unverified_outcomes on, dead calls to services the capture did not probe are kept and labelled as
+	// assumed; L4 accepts exactly those, and every other rule still holds.
+	t.Run("unverified/seed1", func(t *testing.T) {
+		t.Parallel()
+		cfg := lifecycleConfig(t, append([]string{"allow_unverified_outcomes: false", "allow_unverified_outcomes: true"}, fastRotation...)...)
+		evs, labels, truth := genLifecycle(t, cfg, 1, n, "--scenarios", "all").parse(t)
+		c := sanity.NewLifecycleChecker()
+		c.AllowUnverifiedOutcomes = true
+		if v := lifecycleViolations(c.Check(evs, labels, truth)); len(v) > 0 {
+			t.Fatalf("%d violations, first %v", len(v), v[:min(5, len(v))])
+		}
+		assumed := 0
+		for _, l := range labels {
+			if l.NoEvent != nil && l.NoEvent.Reason == core.ReasonAuthRejected && strings.Contains(l.NoEvent.Change, "outcome assumed") {
+				assumed++
+			}
+		}
+		if assumed == 0 {
+			t.Fatal("no dead call with an assumed outcome: the run does not exercise the opt-in")
+		}
+		if v := lifecycleViolations(sanity.CheckLifecycle(evs, labels, truth)); len(v) == 0 {
+			t.Fatal("with the opt-in off, the checker accepts assumed outcomes")
+		}
+		t.Logf("unverified seed 1: %d events, %d dead calls with an assumed outcome", len(evs), assumed)
+	})
 }
 
 // L6: the same seed and configuration give the same bytes, with every scenario planted; the planned baseline

@@ -553,9 +553,13 @@ func (c *LifecycleChecker) checkTwoKeys() {
 }
 
 // CheckLifecycle runs the lifecycle rules over in-memory output: events (with their labels, as Check takes them),
-// the labels file's rows (for NoEvent labels) and the truth rows.
+// the labels file's rows (for NoEvent labels) and the truth rows. Unverified outcomes are not allowed.
 func CheckLifecycle(evs []core.Ev, labels []core.Label, truth []LifecycleTruthRow) LifecycleReport {
-	c := NewLifecycleChecker()
+	return NewLifecycleChecker().Check(evs, labels, truth)
+}
+
+// Check is CheckLifecycle with the checker's settings (AllowUnverifiedOutcomes). Use a checker once.
+func (c *LifecycleChecker) Check(evs []core.Ev, labels []core.Label, truth []LifecycleTruthRow) LifecycleReport {
 	for _, r := range truth {
 		c.AddTruth(r)
 	}
