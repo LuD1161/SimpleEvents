@@ -2,10 +2,10 @@ package sdk
 
 import (
 	"fmt"
+	"io/fs"
 	"strings"
 
 	"github.com/LuD1161/SimpleEvents/internal/scenario"
-	"github.com/LuD1161/SimpleEvents/internal/scenario/schemas"
 )
 
 // A scenario file, checked and compiled, in the form a source renders (docs/scenario-language.md). The source
@@ -18,10 +18,11 @@ type (
 	FileTime     = scenario.CTime
 )
 
-// CompileScenarioFile checks the scenario file at path against the built-in provider schemas and compiles it.
-// A file that fails the checker is an error that lists the checker's errors.
-func CompileScenarioFile(path string) (*ScenarioFile, error) {
-	reg, err := schemas.Registry()
+// CompileScenarioFile checks the scenario file at path against the given provider schemas (provider id to its
+// schema folder, such as a source's embedded schema.FS) and compiles it. A file that fails the checker is an
+// error that lists the checker's errors.
+func CompileScenarioFile(path string, schemas map[string]fs.FS) (*ScenarioFile, error) {
+	reg, err := scenario.NewRegistry(schemas)
 	if err != nil {
 		return nil, err
 	}

@@ -2,12 +2,16 @@ package aws
 
 import (
 	"encoding/json"
+	"io/fs"
+	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
 	"github.com/LuD1161/SimpleEvents/sdk/sdktest"
+	awsschema "github.com/LuD1161/SimpleEvents/sources/aws/schema"
 )
 
 // fileScenarios compiles every scenario file under examples/aws and the CLI's test files.
@@ -23,7 +27,14 @@ func fileScenarios(t *testing.T) map[string]*sdk.ScenarioFile {
 	}
 	out := map[string]*sdk.ScenarioFile{}
 	for _, p := range paths {
-		cp, err := sdk.CompileScenarioFile(p)
+		src, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !regexp.MustCompile(`(?m)^schema: \{aws: 1\}`).Match(src) {
+			continue // spans other providers: refused by FileScenario, which TestFileHelpers covers
+		}
+		cp, err := sdk.CompileScenarioFile(p, map[string]fs.FS{"aws": awsschema.FS})
 		if err != nil {
 			t.Fatal(err)
 		}
