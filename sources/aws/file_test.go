@@ -6,19 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LuD1161/SimpleEvents/internal/scenario"
-	"github.com/LuD1161/SimpleEvents/internal/scenario/schemas"
 	"github.com/LuD1161/SimpleEvents/sdk"
 	"github.com/LuD1161/SimpleEvents/sdk/sdktest"
 )
 
 // fileScenarios compiles every scenario file under examples/aws and the CLI's test files.
-func fileScenarios(t *testing.T) map[string]*scenario.Compiled {
+func fileScenarios(t *testing.T) map[string]*sdk.ScenarioFile {
 	t.Helper()
-	reg, err := schemas.Registry()
-	if err != nil {
-		t.Fatal(err)
-	}
 	var paths []string
 	for _, g := range []string{"../../examples/aws/*.scenario.yaml", "../../internal/cli/testdata/scenariofiles/*.scenario.yaml"} {
 		m, _ := filepath.Glob(g)
@@ -27,13 +21,13 @@ func fileScenarios(t *testing.T) map[string]*scenario.Compiled {
 	if len(paths) < 20 {
 		t.Fatalf("found %d scenario files", len(paths))
 	}
-	out := map[string]*scenario.Compiled{}
+	out := map[string]*sdk.ScenarioFile{}
 	for _, p := range paths {
-		res, err := scenario.CheckFile(reg, p, scenario.Options{})
-		if err != nil || !res.OK() {
-			t.Fatalf("%s: %v %v", p, err, res.Diagnostics)
+		cp, err := sdk.CompileScenarioFile(p)
+		if err != nil {
+			t.Fatal(err)
 		}
-		out[p] = res.Compile()
+		out[p] = cp
 	}
 	return out
 }
@@ -138,7 +132,7 @@ func TestFileHelpers(t *testing.T) {
 	if fileAccount(c, "staging") != staging(c) || fileAccount(c, "prod") != prod(c) {
 		t.Fatal("fileAccount")
 	}
-	if _, _, ok := fileCall(scenario.CEvent{Action: "okta.user.lifecycle.deactivate"}); ok {
+	if _, _, ok := fileCall(sdk.FileEvent{Action: "okta.user.lifecycle.deactivate"}); ok {
 		t.Fatal("fileCall accepted another provider")
 	}
 	if _, err := fileScenarioOf("okta.user.lifecycle.deactivate"); err == nil {
@@ -147,6 +141,6 @@ func TestFileHelpers(t *testing.T) {
 }
 
 func fileScenarioOf(action string) (sdk.Scenario, error) {
-	sc, _, err := FileScenario(&scenario.Compiled{Name: "x", Events: []scenario.CEvent{{Action: action}}})
+	sc, _, err := FileScenario(&sdk.ScenarioFile{Name: "x", Events: []sdk.FileEvent{{Action: action}}})
 	return sc, err
 }

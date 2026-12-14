@@ -10,11 +10,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/LuD1161/SimpleEvents/internal/scenario"
 	"github.com/LuD1161/SimpleEvents/sdk"
 )
 
-// Scenario files rendered into CloudTrail records. A checked file (scenario.Compiled) becomes an sdk.Scenario on
+// Scenario files rendered into CloudTrail records. A checked file (sdk.ScenarioFile) becomes an sdk.Scenario on
 // the place-first contract: Plan draws every time from the incident's own stream, binds the file's entities to
 // world subjects and holds the keys it touches on the run's credential plan; Gen renders each event through the
 // same record builders the Go scenarios use, so a file's records, labels and timeline truth have their shape.
@@ -55,7 +54,7 @@ func fileRead(catalog string) (read, bool) {
 }
 
 // fileCall is the event source and event name of an action.
-func fileCall(e scenario.CEvent) (source, name string, ok bool) {
+func fileCall(e sdk.FileEvent) (source, name string, ok bool) {
 	parts := strings.Split(e.Action, ".")
 	if len(parts) != 3 || parts[0] != "aws" {
 		return "", "", false
@@ -87,7 +86,7 @@ func (s *FileStats) Reset() {
 
 // FileScenario turns a compiled scenario file into a scenario. It fails when the file uses an action outside AWS
 // or core, which this source cannot render.
-func FileScenario(cp *scenario.Compiled) (sdk.Scenario, *FileStats, error) {
+func FileScenario(cp *sdk.ScenarioFile) (sdk.Scenario, *FileStats, error) {
 	var missing []string
 	for _, e := range cp.Events {
 		if strings.HasPrefix(e.Action, "core.") {
@@ -140,7 +139,7 @@ type fileEnt struct {
 // filePlan is what a file's Plan secured: the incident's resolved file (its variables, picks, counts and
 // conditions drawn), every time node in epoch seconds, and each entity's subject.
 type filePlan struct {
-	inc   *scenario.Compiled
+	inc   *sdk.ScenarioFile
 	times []float64
 	ents  []fileEnt
 }
@@ -186,7 +185,7 @@ func fileARN(typ, account, name string) string {
 	return "arn:aws:" + strings.Split(typ, ".")[1] + ":us-east-1:" + account + ":" + name
 }
 
-func planFile(file *scenario.Compiled, p *sdk.Planner, sl sdk.Slot) (*filePlan, error) {
+func planFile(file *sdk.ScenarioFile, p *sdk.Planner, sl sdk.Slot) (*filePlan, error) {
 	c := p.C
 	// every draw of the file comes from the incident's own stream, so it never moves the run's main stream
 	cp, err := file.Resolve(rand.New(rand.NewPCG(c.RNG.Uint64(), c.RNG.Uint64())))
@@ -202,7 +201,7 @@ func planFile(file *scenario.Compiled, p *sdk.Planner, sl sdk.Slot) (*filePlan, 
 			}
 		}
 		d := float64(t.Lo) + c.Float()*float64(t.Hi-t.Lo)
-		h.times[i] = base + d/1e6*sl.Scale
+		h.times[i] = base + (time.Duration(d)*time.Microsecond).Seconds()*sl.Scale
 	}
 	// the first time each entity is touched, for claims
 	first, last := map[int]float64{}, map[int]float64{}
@@ -325,7 +324,7 @@ func cmpOr(a, b string) string {
 
 // bindFileUser binds IAM user entity i: a user (not the one baseline scripts call as) in the bind's account whose
 // one key the incident can claim from its first touch on.
-func bindFileUser(cp *scenario.Compiled, p *sdk.Planner, h *filePlan, i int, first, last map[int]float64, used map[string]bool) error {
+func bindFileUser(cp *sdk.ScenarioFile, p *sdk.Planner, h *filePlan, i int, first, last map[int]float64, used map[string]bool) error {
 	c := p.C
 	e := cp.Entities[i]
 	acct := fileAccount(c, e.Bind["account"])
@@ -394,7 +393,7 @@ func bindFileUser(cp *scenario.Compiled, p *sdk.Planner, h *filePlan, i int, fir
 
 // filePeople are the world people a person entity's bind fits: active people unless it asks for one who left,
 // and of its team when it names one.
-func filePeople(c *sdk.Ctx, e scenario.CEntity) []sdk.Person {
+func filePeople(c *sdk.Ctx, e sdk.FileEntity) []sdk.Person {
 	pool := c.World.ActivePeople
 	if e.Bind["active"] == "false" || e.Bind["left"] == "true" || e.Bind["left_ago"] != "" {
 		pool = nil
@@ -414,7 +413,7 @@ func filePeople(c *sdk.Ctx, e scenario.CEntity) []sdk.Person {
 }
 
 // fileTouchesKey reports whether the file disables or deletes a key of user entity u.
-func fileTouchesKey(cp *scenario.Compiled, u int) bool {
+func fileTouchesKey(cp *sdk.ScenarioFile, u int) bool {
 	for _, e := range cp.Events {
 		if e.Action != "aws.iam.UpdateAccessKey" && e.Action != "aws.iam.DeleteAccessKey" {
 			continue
@@ -428,7 +427,7 @@ func fileTouchesKey(cp *scenario.Compiled, u int) bool {
 	return false
 }
 
-func fileEntOf(e scenario.CEvent, key string) int {
+func fileEntOf(e sdk.FileEvent, key string) int {
 	for _, f := range e.Fields {
 		if f.Key == key {
 			return f.Ent
@@ -437,7 +436,7 @@ func fileEntOf(e scenario.CEvent, key string) int {
 	return -1
 }
 
-func fileValue(e scenario.CEvent, key string) string {
+func fileValue(e sdk.FileEvent, key string) string {
 	for _, f := range e.Fields {
 		if f.Key == key {
 			return f.Value
@@ -448,7 +447,7 @@ func fileValue(e scenario.CEvent, key string) string {
 
 // fileGen is the state of one incident's rendering.
 type fileGen struct {
-	cp      *scenario.Compiled
+	cp      *sdk.ScenarioFile
 	c       *sdk.Ctx
 	sl      sdk.Slot
 	ents    []fileEnt
@@ -471,7 +470,7 @@ func (g *fileGen) keyID(k int) string {
 }
 
 // account is the account an event runs in: its first resource's, else its actor's, else prod.
-func (g *fileGen) account(e scenario.CEvent) string {
+func (g *fileGen) account(e sdk.FileEvent) string {
 	for _, f := range e.Fields {
 		if f.Ent >= 0 && g.ents[f.Ent].account != "" {
 			return g.ents[f.Ent].account
@@ -483,7 +482,7 @@ func (g *fileGen) account(e scenario.CEvent) string {
 	return prod(g.c)
 }
 
-func (g *fileGen) ip(e scenario.CEvent, fallback string) string {
+func (g *fileGen) ip(e sdk.FileEvent, fallback string) string {
 	if e.Caller >= 0 && g.ents[e.Caller].ip != "" {
 		return g.ents[e.Caller].ip
 	}
@@ -491,7 +490,7 @@ func (g *fileGen) ip(e scenario.CEvent, fallback string) string {
 }
 
 // actor is who signs event e.
-func (g *fileGen) actor(e scenario.CEvent, acct string) *Actor {
+func (g *fileGen) actor(e sdk.FileEvent, acct string) *Actor {
 	c := g.c
 	if e.Actor < 0 {
 		return platform(c, acct)
@@ -550,7 +549,7 @@ func (g *fileGen) actor(e scenario.CEvent, acct string) *Actor {
 
 // params are the request parameters of a generic call: each entity field as the parameter its type names, and
 // each value field under its own key.
-func (g *fileGen) params(e scenario.CEvent) map[string]any {
+func (g *fileGen) params(e sdk.FileEvent) map[string]any {
 	p := map[string]any{}
 	for _, f := range e.Fields {
 		if f.Ent >= 0 {
@@ -593,7 +592,7 @@ func camel(s string) string {
 }
 
 // created makes the subject of every entity e creates, before it is rendered.
-func (g *fileGen) created(e scenario.CEvent, acct string) {
+func (g *fileGen) created(e sdk.FileEvent, acct string) {
 	for _, f := range e.Fields {
 		if f.Ent < 0 || !g.cp.Entities[f.Ent].Created || g.ents[f.Ent].res != nil {
 			continue
@@ -609,7 +608,7 @@ func (g *fileGen) created(e scenario.CEvent, acct string) {
 	}
 }
 
-func (g *fileGen) res(e scenario.CEvent) *sdk.Resource {
+func (g *fileGen) res(e sdk.FileEvent) *sdk.Resource {
 	for _, f := range e.Fields {
 		if f.Ent >= 0 && g.ents[f.Ent].res != nil {
 			return g.ents[f.Ent].res
@@ -619,7 +618,7 @@ func (g *fileGen) res(e scenario.CEvent) *sdk.Resource {
 }
 
 // render builds event e at ts.
-func (g *fileGen) render(e scenario.CEvent, ts float64) sdk.Ev {
+func (g *fileGen) render(e sdk.FileEvent, ts float64) sdk.Ev {
 	c, inc := g.c, g.sl.Incident
 	acct := g.account(e)
 	g.created(e, acct)
@@ -734,7 +733,7 @@ func (g *fileGen) render(e scenario.CEvent, ts float64) sdk.Ev {
 }
 
 // write reports whether the event's action changes something, from the schema's own list of reads.
-func (g *fileGen) write(e scenario.CEvent) bool {
+func (g *fileGen) write(e sdk.FileEvent) bool {
 	_, name, _ := fileCall(e)
 	for _, p := range []string{"Get", "List", "Describe", "Filter", "Decrypt", "GenerateDataKey", "Lookup", "Head"} {
 		if strings.HasPrefix(name, p) {
@@ -745,7 +744,7 @@ func (g *fileGen) write(e scenario.CEvent) bool {
 }
 
 // hidden is the NoEvent label of a real event no trail delivered.
-func (g *fileGen) hidden(e scenario.CEvent, ts float64, ev sdk.Ev) sdk.Ev {
+func (g *fileGen) hidden(e sdk.FileEvent, ts float64, ev sdk.Ev) sdk.Ev {
 	_, name, _ := fileCall(e)
 	var attr sdk.Attribution
 	if ev.Label.Attribution != nil {
@@ -762,7 +761,7 @@ func (g *fileGen) hidden(e scenario.CEvent, ts float64, ev sdk.Ev) sdk.Ev {
 }
 
 // dead is the NoEvent label of a call signed by a dead credential.
-func (g *fileGen) dead(e scenario.CEvent, ts float64) sdk.Ev {
+func (g *fileGen) dead(e sdk.FileEvent, ts float64) sdk.Ev {
 	acct := g.account(e)
 	a := g.actor(e, acct)
 	source, name, _ := fileCall(e)
@@ -770,7 +769,7 @@ func (g *fileGen) dead(e scenario.CEvent, ts float64) sdk.Ev {
 	return rejected(g.c, ts, a, acct, source, hostPrefix(source)+":"+name, state, "is not active", g.sl.Incident, "")
 }
 
-func genFile(cp *scenario.Compiled, c *sdk.Ctx, sl sdk.Slot, h *filePlan) []sdk.Ev {
+func genFile(cp *sdk.ScenarioFile, c *sdk.Ctx, sl sdk.Slot, h *filePlan) []sdk.Ev {
 	order := make([]int, len(cp.Events))
 	for i := range order {
 		order[i] = i
