@@ -63,37 +63,36 @@ func requestID(c *sdk.Ctx) string {
 	return strings.ToUpper(c.Hex(4) + ":" + c.Hex(6) + ":" + c.Hex(7) + ":" + c.Hex(7) + ":" + c.Hex(8))
 }
 
-// addRequest writes the request and credential fields of an entry a person or an app made with cred. A
-// credential is stable for its owner: the same login and kind always give the same token id and hash.
-func addRequest(c *sdk.Ctx, rec map[string]any, a actor, cred, action string) {
-	rec["operation_type"] = opType(action)
+// addRequest sets the request and credential fields of an entry a person or an app made with cred. A credential
+// is stable for its owner: the same login and kind always give the same token id and hash.
+func (r *restEntry) addRequest(c *sdk.Ctx, a actor, cred string) {
 	if cred == credSystem {
 		return
 	}
-	rec["request_id"] = requestID(c)
-	rec["request_access_security_header"] = nil
+	r.RequestID = ptr(requestID(c))
+	r.RequestAccessSecurityHeader = &null{}
 	if cred == credWeb {
-		if _, ok := requestMethod[action]; ok {
-			rec["request_category"] = "other"
+		if _, ok := requestMethod[r.Action]; ok {
+			r.RequestCategory = ptr("other")
 		}
 		return
 	}
 	sum := sha256.Sum256([]byte("token:" + cred + ":" + a.login))
-	rec["hashed_token"] = base64.StdEncoding.EncodeToString(sum[:])
-	rec["token_id"] = stableID("token:" + cred + ":" + a.login)
-	rec["programmatic_access_type"] = accessType[cred]
+	r.HashedToken = ptr(base64.StdEncoding.EncodeToString(sum[:]))
+	r.TokenID = ptr(stableID("token:" + cred + ":" + a.login))
+	r.ProgrammaticAccessType = ptr(accessType[cred])
 	switch cred {
 	case credClassic:
-		rec["token_scopes"] = "admin:org,delete_repo,repo,workflow"
+		r.TokenScopes = ptr("admin:org,delete_repo,repo,workflow")
 	case credFineGrained:
-		rec["user_programmatic_access_name"] = tokenNames[stableID("token-name:"+a.login)%int64(len(tokenNames))]
+		r.UserProgrammaticAccessName = ptr(tokenNames[stableID("token-name:"+a.login)%int64(len(tokenNames))])
 	}
 	if a.kind == "user" {
-		rec["user_agent"] = sdk.Pick(c, apiUserAgents)
+		r.UserAgent = ptr(sdk.Pick(c, apiUserAgents))
 	}
 	// Creating and deleting a repository also record how the request came in.
-	if m, ok := requestMethod[action]; ok {
-		rec["request_category"], rec["request_method"] = "api", m
+	if m, ok := requestMethod[r.Action]; ok {
+		r.RequestCategory, r.RequestMethod = ptr("api"), ptr(m)
 	}
 }
 
