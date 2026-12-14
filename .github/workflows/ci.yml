@@ -77,6 +77,11 @@ jobs:
           esac
           # 40 minutes: the default 10 is shorter than race-cli on a hosted runner (the timeout panics, no test fails).
           go test $race -count=1 -timeout 40m -covermode=atomic -coverprofile=coverage.out $pkgs | tee go-test.out
+      - name: CLI gates without the race detector
+        # Under -race the lifecycle gates of internal/cli check one seed each and the scenario file sweep skips:
+        # the detector multiplies their time about fifteenfold. They run here in full, without -race or coverage.
+        if: matrix.shard == 'no-race'
+        run: go test -count=1 -timeout 40m -run 'TestLifecycle|TestScenarioFileSweep' ./internal/cli
       - uses: actions/upload-artifact@v4
         with:
           name: coverage-${{ matrix.shard }}

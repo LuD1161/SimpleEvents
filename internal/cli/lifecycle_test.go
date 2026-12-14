@@ -137,13 +137,22 @@ func lifecycleViolations(rep sanity.LifecycleReport) []sanity.Violation {
 	return out
 }
 
+// gateSeeds is how many seeds a lifecycle gate checks: one under -race, which multiplies a 20,000 event run's time
+// about fifteenfold. CI runs internal/cli under -race for coverage and again without it for the gates in full.
+func gateSeeds(n int) int {
+	if raceOn {
+		return 1
+	}
+	return n
+}
+
 // The lifecycle gate: with every scenario planted (--scenarios all), 50 seeds at 100,000 events give no L1, L2,
 // L3 or L5 violation, at the default settings and with a high rotation rate. The fast-rotation runs must also hold
 // at least 5 creates, 5 disables and 5 deletes each. One more run, at seed 1, has allow_unverified_outcomes on and
 // checks L4 with the opt-in. About 10M events in all, so it runs only with
 // SIMPLE_EVENTS_LIFECYCLE_GATE=1 (and is skipped under -short); every other run checks 3 seeds at 20,000 events.
 func TestLifecycleGate(t *testing.T) {
-	seeds, n := 3, 20000
+	seeds, n := gateSeeds(3), 20000
 	if os.Getenv("SIMPLE_EVENTS_LIFECYCLE_GATE") == "1" {
 		if testing.Short() {
 			t.Skip("the 50-seed gate does not run under -short")
@@ -229,6 +238,7 @@ func TestLifecycleGate(t *testing.T) {
 // L6: the same seed and configuration give the same bytes, with every scenario planted; the planned baseline
 // changes are the same at any -n.
 func TestLifecycleDeterminism(t *testing.T) {
+	t.Parallel()
 	on := lifecycleConfig(t, fastRotation...)
 	a, b := genLifecycle(t, on, 7, 20000, "--scenarios", "all"), genLifecycle(t, on, 7, 20000, "--scenarios", "all")
 	if !bytes.Equal(a.events, b.events) || !bytes.Equal(a.labels, b.labels) || !bytes.Equal(a.truth, b.truth) {
@@ -251,6 +261,7 @@ func TestLifecycleDeterminism(t *testing.T) {
 
 // L7 on real output: dropping or moving one pinned lifecycle record of a generated run is caught by L1 or L2.
 func TestLifecycleMutationOnGeneratedRun(t *testing.T) {
+	t.Parallel()
 	r := genLifecycle(t, lifecycleConfig(t, fastRotation...), 3, 20000, "--scenarios", "all")
 	evs, labels, truth := r.parse(t)
 	if v := lifecycleViolations(sanity.CheckLifecycle(evs, labels, truth)); len(v) > 0 {

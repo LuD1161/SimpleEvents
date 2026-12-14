@@ -78,9 +78,9 @@ func eventTime(t *testing.T, raw json.RawMessage) float64 {
 func TestLifecycleLeaverStopsRoutineTraffic(t *testing.T) {
 	cfg := lifecycleConfig(t, withShare("0.2")...)
 	left := epochOf(t, leaverLeft)
-	seeds := 8
+	seeds := gateSeeds(8)
 	if testing.Short() {
-		seeds = 2
+		seeds = min(seeds, 2)
 	}
 	for seed := 1; seed <= seeds; seed++ {
 		t.Run(fmt.Sprint("seed", seed), func(t *testing.T) {
@@ -131,9 +131,11 @@ func truthBy(t *testing.T, truth []sanity.LifecycleTruthRow, f func(r sanity.Lif
 // IAM user's keys and the user deleted at least the configured delay later, with cause offboarding, and the
 // lifecycle invariants still hold. With every cleanup missed, the truth says so instead, and nothing is deleted.
 func TestLifecycleOffboardingRecords(t *testing.T) {
+	t.Parallel()
 	const delayMin = 1 * 3600 // offboarding.cleanup_delay_hours.aws.min of lifecycle.yaml
 	for _, share := range []string{"0", "1"} {
 		t.Run("missed_share "+share, func(t *testing.T) {
+			t.Parallel()
 			evs, labels, truth := genLifecycle(t, lifecycleConfig(t, withShare(share)...), 5, 30000).parse(t)
 			if v := lifecycleViolations(sanity.CheckLifecycle(evs, labels, truth)); len(v) > 0 {
 				t.Fatalf("%d violations, first %v", len(v), v[:min(5, len(v))])
@@ -223,7 +225,7 @@ func TestLifecyclePeopleFieldsInWorld(t *testing.T) {
 // SIMPLE_EVENTS_LIFECYCLE_GATE=1): no L1, L2, L3 or L5 violation. No scenario is planted, so every offboarding is
 // the baseline's (planted deactivations own their person's leave); TestLifecycleGate covers every scenario.
 func TestLifecycleOffboardingGate(t *testing.T) {
-	seeds, n := 3, 20000
+	seeds, n := gateSeeds(3), 20000
 	if os.Getenv("SIMPLE_EVENTS_LIFECYCLE_GATE") == "1" {
 		if testing.Short() {
 			t.Skip("the 50-seed gate does not run under -short")

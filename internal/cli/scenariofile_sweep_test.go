@@ -13,9 +13,10 @@ const revokedFile = "testdata/scenariofiles/revoked_key_used_file.scenario.yaml"
 // --scenarios all with --scenario-file plants every built-in scenario and the file's scenario next to them: the
 // file adds to the selection instead of replacing it.
 func TestScenarioFileWithAll(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	labels := filepath.Join(dir, "l.jsonl")
-	r := runDefault(t, t.Context(), nil, "generate", "--end", fixed, "--seed", "7", "-q", "--scenarios", "all",
+	r := runDefault(t, t.Context(), nil, "generate", "--end", fixed, "--seed", "7", "-n", "20000", "-q", "--scenarios", "all",
 		"--scenario-file", rotationFile, "-o", filepath.Join(dir, "o.jsonl"), "--labels", labels)
 	if r.code != 0 {
 		t.Fatalf("generate: code %d: %s", r.code, r.err)
@@ -42,9 +43,10 @@ func TestScenarioFileWithAll(t *testing.T) {
 // A file whose incidents claim more subjects than are free plants fewer incidents with a warning instead of
 // stopping the run: at the default --per-scenario 3 on seed 7, one incident of a revoked_key_used file finds no free user.
 func TestScenarioFileFewerSubjects(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	labels := filepath.Join(dir, "l.jsonl")
-	r := runDefault(t, t.Context(), nil, "generate", "--end", "2026-12-01T00:00:00Z", "--seed", "7",
+	r := runDefault(t, t.Context(), nil, "generate", "--end", "2026-12-01T00:00:00Z", "--seed", "7", "-n", "3000", "--days", "30",
 		"--scenario-file", revokedFile, "-o", filepath.Join(dir, "o.jsonl"), "--labels", labels)
 	if r.code != 0 {
 		t.Fatalf("generate: code %d: %s", r.code, r.err)
