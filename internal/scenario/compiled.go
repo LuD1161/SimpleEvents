@@ -30,6 +30,8 @@ type CEntity struct {
 	Bind       map[string]string
 	BindRefs   map[string]int // bind keys that name another entity: its index in Entities
 	Keys       map[string]string
+	NameT      string // the name template of a created, named entity, such as "scratch-{hex:6}"
+	Shared     bool
 }
 
 // Full is the entity's full reference, such as aws.iam.user.svc.
@@ -54,6 +56,8 @@ type CEvent struct {
 	Fields     []CField
 	Detections []string
 	Result     string // "" or success; otherwise the declared failure
+	Error      string // the declared error code, if any
+	Visible    *bool  // the file's assertion that the event is (or is not) delivered
 }
 
 // CField is one field of an event: an entity (Ent >= 0) or a value.
@@ -94,6 +98,7 @@ func (r *Result) Compile() *Compiled {
 		e := CEntity{Type: x.sym.etype, Name: x.sym.name, Bound: x.bound, Created: x.created, Declared: x.declared,
 			Bind: map[string]string{}, BindRefs: map[string]int{}, Keys: map[string]string{}}
 		if x.sym.ent != nil {
+			e.NameT, e.Shared = x.sym.ent.NameT, x.sym.ent.Shared
 			for k, n := range x.sym.ent.Keys {
 				if n != nil && n.Kind == yaml.ScalarNode {
 					e.Keys[k] = n.Value
@@ -139,8 +144,9 @@ func (r *Result) Compile() *Compiled {
 			e.Detections = append(e.Detections, d.Name)
 		}
 		if ev.it.Expect != nil {
-			e.Result = ev.it.Expect.Result
+			e.Result, e.Error = ev.it.Expect.Result, ev.it.Expect.Error
 		}
+		e.Visible = ev.it.Visible
 		for _, xf := range ev.fields {
 			cf := CField{Key: xf.key, Ent: xf.ent, Value: xf.val}
 			switch {

@@ -35,6 +35,7 @@ type ScenarioStats struct {
 	Holds    int // binds that postponed a planned disable to the incident's last use
 	Claims   int // principals claimed by incidents
 	Revokes  int // keys disabled by incidents
+	Deletes  int // keys deleted by incidents
 	Refusals int // binds, claims, revokes and leaves refused because they would contradict the plan or another incident
 }
 
@@ -224,6 +225,28 @@ func (b *Builder) Revoke(r KeyRef, at int64, owner int) bool {
 			Cause: CauseScenario, Actor: r.P, Logged: true})
 	}
 	b.sstats.Revokes++
+	return true
+}
+
+// Delete deletes key r at at on behalf of owner, which must have claimed its principal at or before at, while the
+// key exists (active or disabled). Like Revoke, the transition carries CauseScenario: the incident renders it.
+func (b *Builder) Delete(r KeyRef, at int64, owner int) bool {
+	if b.frozen || int(r.P) >= len(b.principals) {
+		return b.refuse()
+	}
+	b.settle()
+	cred := b.cred(r)
+	cl, ok := b.claimOf(r.P)
+	row := &b.rows[cred]
+	if st := row.state(at); !ok || cl.owner != owner || at < cl.at || (st != Active && st != Disabled) {
+		return b.refuse()
+	}
+	row.deleted, row.disabled = at, min(row.disabled, at)
+	if at >= b.start && at <= b.end {
+		b.addTrans(Transition{At: at, Principal: r.P, Person: b.principals[r.P].Owner, Cred: cred, Op: OpDelete, To: Deleted,
+			Cause: CauseScenario, Actor: r.P, Logged: true})
+	}
+	b.sstats.Deletes++
 	return true
 }
 

@@ -350,12 +350,13 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	// Only the sources the configuration provides for are available; the default mix follows.
 	cenv := *env
 	cenv.Registry = env.Registry.For(w)
+	var files []loadedFile
 	if len(o.scenarioFiles) > 0 {
-		reg, names, err := loadScenarioFiles(&cenv, o.scenarioFiles)
+		reg, names, loaded, err := loadScenarioFiles(&cenv, o.scenarioFiles)
 		if err != nil {
 			return err
 		}
-		cenv.Registry = reg
+		cenv.Registry, files = reg, loaded
 		if o.scenarios == "none" || o.scenarios == "" {
 			o.scenarios = strings.Join(names, ",")
 		} else {
@@ -715,11 +716,14 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 				TableBytes: ls.TableBytes, BuildSeconds: ls.BuildTime.Seconds(), PinnedRecords: ls.Pinned, DeadUses: ls.DeadUses,
 				People: ls.People, Leaves: ls.Leaves, Deactivations: ls.Deactivations, Cleanups: ls.Cleanups, MissedCleanups: ls.MissedCleanups,
 				OwnedLeaves: ls.OwnedLeaves,
-				Binds:       ls.Scenario.Binds, Holds: ls.Scenario.Holds, Claims: ls.Scenario.Claims, Revokes: ls.Scenario.Revokes, Refusals: ls.Scenario.Refusals}
+				Binds:       ls.Scenario.Binds, Holds: ls.Scenario.Holds, Claims: ls.Scenario.Claims, Revokes: ls.Scenario.Revokes, Deletes: ls.Scenario.Deletes, Refusals: ls.Scenario.Refusals}
 		}
 		doc.Placement = &telemetry.PlacementDoc{Placed: placement.Placed, LeftOut: len(placement.LeftOut)}
 		for _, l := range placement.LeftOut {
 			doc.Placement.LeftOutIncidents = append(doc.Placement.LeftOutIncidents, telemetry.LeftOutDoc{Incident: l.Incident, Reason: l.Reason})
+		}
+		for _, f := range files {
+			doc.ScenarioFiles = append(doc.ScenarioFiles, f.doc())
 		}
 		if hs, ok := sink.(*sinks.HTTP); ok {
 			doc.HTTP = httpTelemetry(hs, o.httpFormat)

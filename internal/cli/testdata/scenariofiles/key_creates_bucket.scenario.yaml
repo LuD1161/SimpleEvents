@@ -1,0 +1,27 @@
+language: 1
+scenario: key_creates_bucket
+summary: A person mints a key for an IAM user. The key creates a bucket. The person deletes it.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    a: {bind: {active: true}}                    # claim a person from the world
+  aws.iam.user:
+    u: {bind: {owner: person.a}}                 # a bind names another entity in the full form
+  aws.iam.access_key:
+    a1: {}                                       # no bind: an event below creates it
+  aws.s3.bucket:
+    b1: {name: "scratch-{hex:6}", account: prod}
+times:
+  t0: start
+  t1: t0 + 1m..10m
+  t2: t1 + 5m..2h
+events:
+  # id, do, at and actor are required on every event. user is required by this action.
+  # key names the entity this event creates.
+  - {id: mint, do: aws.iam.CreateAccessKey, at: t0, actor: person.a, user: aws.iam.user.u,
+     key: aws.iam.access_key.a1}
+  # credential is required here, because the file declares a key of u. region is optional.
+  - {id: make, do: aws.s3.CreateBucket, at: t1, actor: aws.iam.user.u, credential: aws.iam.access_key.a1,
+     bucket: aws.s3.bucket.b1, region: us-east-1}
+  - {id: remove, do: aws.s3.DeleteBucket, at: t2, actor: person.a, bucket: aws.s3.bucket.b1}

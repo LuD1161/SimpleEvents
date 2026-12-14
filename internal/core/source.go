@@ -138,6 +138,9 @@ type Renderer interface {
 type Registry struct {
 	sources []Source
 	stories []Scenario
+	// scenarios compiled from scenario files for one run, by name, and their names in the order given
+	files     map[string]Scenario
+	fileOrder []string
 }
 
 // Default is the registry sources register themselves with.
@@ -162,7 +165,7 @@ func (r *Registry) RegisterStories(sc ...Scenario) {
 
 // For returns a registry holding only the sources available in w, and the stories whose every source is.
 func (r *Registry) For(w *world.World) *Registry {
-	out := &Registry{}
+	out := &Registry{files: r.files, fileOrder: r.fileOrder}
 	for _, s := range r.sources {
 		if Available(s, w) {
 			out.sources = append(out.sources, s)
@@ -217,10 +220,28 @@ func (r *Registry) Names() []string {
 // Scenarios lists every scenario: per-source ones in source-name order, then stories sorted by name.
 func (r *Registry) Scenarios() []Scenario {
 	var out []Scenario
-	for _, s := range r.sources {
-		out = append(out, s.Scenarios()...)
+	seen := map[string]bool{}
+	pick := func(s Scenario) Scenario {
+		if f, ok := r.files[s.Name]; ok {
+			seen[s.Name] = true
+			return f
+		}
+		return s
 	}
-	return append(out, r.stories...)
+	for _, s := range r.sources {
+		for _, x := range s.Scenarios() {
+			out = append(out, pick(x))
+		}
+	}
+	for _, x := range r.stories {
+		out = append(out, pick(x))
+	}
+	for _, n := range r.fileOrder {
+		if !seen[n] {
+			out = append(out, r.files[n])
+		}
+	}
+	return out
 }
 
 // Scenario finds a scenario by name.
@@ -261,15 +282,24 @@ type Weighted struct {
 	Weight float64
 }
 
-// With returns a copy of r that also holds the scenarios sc, as stories are held: a scenario file compiled for
-// one run. It fails when a name is already taken.
-func (r *Registry) With(sc ...Scenario) (*Registry, error) {
-	out := &Registry{sources: slices.Clone(r.sources), stories: slices.Clone(r.stories)}
-	for _, s := range sc {
-		if _, ok := out.Scenario(s.Name); ok {
-			return nil, fmt.Errorf("scenario %q is already defined; a scenario file may not reuse a built-in name", s.Name)
-		}
-		out.stories = append(out.stories, s)
+// With returns a copy of r that also holds the scenarios sc, compiled from scenario files for one run. A file
+// whose name is a built-in scenario's replaces it for that run (a port of the Go scenario), and the names it
+// replaced are returned. Two files with one name are an error.
+func (r *Registry) With(sc ...Scenario) (*Registry, []string, error) {
+	out := &Registry{sources: slices.Clone(r.sources), stories: slices.Clone(r.stories), files: map[string]Scenario{}}
+	for k, v := range r.files {
+		out.files[k] = v
 	}
-	return out, nil
+	var replaced []string
+	for _, s := range sc {
+		if _, dup := out.files[s.Name]; dup {
+			return nil, nil, fmt.Errorf("two scenario files are named %q", s.Name)
+		}
+		if _, ok := out.Scenario(s.Name); ok {
+			replaced = append(replaced, s.Name)
+		}
+		out.files[s.Name] = s
+		out.fileOrder = append(out.fileOrder, s.Name)
+	}
+	return out, replaced, nil
 }
