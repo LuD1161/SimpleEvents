@@ -708,6 +708,12 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.fan_out.gap_seconds` | mapping | yes | none | Seconds between the entries of one call. |
 | `github.fan_out.gap_seconds.min` | number | yes | `0.5` | Least value, >= 0. |
 | `github.fan_out.gap_seconds.max` | number | yes | `3` | Greatest value, >= min. |
+| `github.stream` | mapping | no | none | Entries only audit-log streaming delivers (api.request, git.clone, git.push), mixed into routine traffic. Left out (the default), the output has none of them. |
+| `github.stream.api_requests` | number | yes | none | Share of routine entries that are api.request (one security-relevant REST call), in [0, 1]. |
+| `github.stream.git_clone` | number | yes | none | Share of routine entries that are git.clone with a token, in [0, 1]. |
+| `github.stream.git_push` | number | yes | none | Share of routine entries that are git.push with a token, in [0, 1]. |
+| `github.stream.fine_grained_tokens` | number | yes | none | Share of API calls made with a fine-grained personal access token (the rest use a classic token, which carries token_scopes), in [0, 1]. |
+| `github.stream.dead_credentials` | number | yes | none | Share of api.request entries made with an offboarded person's token after their removal, refused as captured: 403 creating a repository in the organization, 404 reading or deleting a repository. In [0, 1]. |
 | `workspace` | mapping | no | none | Google Workspace audit. Left out, the workspace source is unavailable. |
 | `workspace.customer_id` | string | yes | `C0a1b2c3d4e` | The Workspace customer id carried in every record. |
 | `workspace.admin_teams` | list of string | yes | `[security]` | Teams whose active people make admin console changes. |

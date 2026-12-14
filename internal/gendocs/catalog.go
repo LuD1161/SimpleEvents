@@ -115,6 +115,27 @@ func CatalogCoverage(reg *core.Registry) error {
 			}
 		}
 	}
+	// Stream-only GitHub entries (github.stream, off by default): switch them on with the documented example
+	// values and draw a few thousand slots from the github source.
+	if g := c.World.GitHub; g != nil && g.Stream == nil {
+		on := *g
+		on.Stream = config.ExampleGitHubStream()
+		c.World.GitHub = &on
+		for _, src := range reg.Sources() {
+			if src.Kind() != "github.audit" {
+				continue
+			}
+			for i := 0; i < 4000; i++ {
+				e := src.Baseline(c, 1793491200+float64(i)*240)
+				if rec, ok := e.Record.(map[string]any); ok {
+					if id, ok := eventID(e.Source, rec); ok {
+						emitted[key(e.Source, id)] = true
+					}
+				}
+			}
+		}
+		c.World.GitHub = g
+	}
 	var missing, stale []string
 	for k := range emitted {
 		if _, ok := catalog()[k]; !ok {

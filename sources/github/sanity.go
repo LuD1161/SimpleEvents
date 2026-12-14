@@ -116,7 +116,7 @@ func GitHubRules() []sanity.Rule {
 			ID: "github.document_id", Source: Kind, Citation: citeGHAPI,
 			Description: "_document_id is 22 characters of unpadded base64url (16 bytes; every example in the REST API reference has this form), unique in the run (re-deliveries excepted).",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
-				if id := sanity.Str(r.M, "_document_id"); !ghDocIDRe.MatchString(id) {
+				if id := sanity.Str(r.M, "_document_id"); !ghDocIDRe.MatchString(id) && (!streamGit(r) || !ghStreamDocIDRe.MatchString(id)) {
 					return []string{fmt.Sprintf("_document_id %q is not a 22-character base64url token", id)}
 				}
 				return nil
@@ -169,13 +169,19 @@ func GitHubRules() []sanity.Rule {
 				switch {
 				case !sanity.Has(r.M, "actor") && !sanity.Has(r.M, "actor_is_bot"):
 					// GitHub's own follow-up entries (repository_vulnerability_alerts.disable) carry no actor at all.
+				case streamGit(r):
+					// Streamed git.clone and git.push carry no actor_is_bot.
 				case !ok:
 					out = append(out, fmt.Sprintf("actor_is_bot %v is not a boolean", sanity.Get(r.M, "actor_is_bot")))
 				case bot != strings.HasSuffix(sanity.Str(r.M, "actor"), "[bot]"):
 					out = append(out, fmt.Sprintf("actor_is_bot %v for actor %s", bot, sanity.Str(r.M, "actor")))
 				}
-				if sanity.Has(r.M, "repo") {
-					if n, ok := sanity.Num(r.M, "repo_id"); !ok {
+				if sanity.Str(r.M, "repo") != "" {
+					idKey := "repo_id"
+					if streamGit(r) {
+						idKey = "repository_id" // streamed git entries name the id repository_id
+					}
+					if n, ok := sanity.Num(r.M, idKey); !ok {
 						out = append(out, "repo without an integer repo_id")
 					} else if _, err := n.Int64(); err != nil {
 						out = append(out, fmt.Sprintf("repo_id %s is not an integer", n))
@@ -254,7 +260,11 @@ func GitHubRules() []sanity.Rule {
 
 // ghCreatedAt returns created_at as integer milliseconds.
 func ghCreatedAt(r *sanity.Rec) (int64, error) {
-	n, ok := sanity.Num(r.M, "created_at")
+	field := "created_at"
+	if streamGit(r) && !sanity.Has(r.M, field) {
+		field = "@timestamp" // streamed git entries carry no created_at
+	}
+	n, ok := sanity.Num(r.M, field)
 	ms, err := n.Int64()
 	if !ok || err != nil {
 		return 0, fmt.Errorf("created_at %v is not integer milliseconds", sanity.Get(r.M, "created_at"))

@@ -180,6 +180,9 @@ func (source) Baseline(c *sdk.Ctx, ts float64) sdk.Ev {
 	if e, ok := queue(c).Next(c, ts); ok {
 		return e
 	}
+	if e, ok := streamBaseline(c, ts); ok {
+		return e
+	}
 	b := c.World.GitHubBaseline
 	if sdk.Choose(c, b.Actors.People, b.Actors.CI) == 0 {
 		return personAction(c, ts)
@@ -189,7 +192,12 @@ func (source) Baseline(c *sdk.Ctx, ts float64) sdk.Ev {
 
 // Retime moves e to ts and keeps created_at and @timestamp consistent with it.
 func (source) Retime(e *sdk.Ev, ts, _ float64) {
-	stamp(e.Record.(map[string]any), ts)
+	rec := e.Record.(map[string]any)
+	_, had := rec["created_at"]
+	stamp(rec, ts)
+	if !had { // streamed git entries carry @timestamp only
+		delete(rec, "created_at")
+	}
 	e.TS = ts
 }
 
@@ -256,8 +264,15 @@ func owners(w *sdk.World) []sdk.Person {
 
 func offboardedDestroy(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	a := userActor(c.World.Offboarded[0])
-	return []sdk.Ev{ev(c, ts, a, "repo.destroy", opts{
-		repo: c.World.GithubOrg + "/" + sdk.Pick(c, []string{"scratch", "old-infra", "poc"}),
+	repo := c.World.GithubOrg + "/" + sdk.Pick(c, []string{"scratch", "old-infra", "poc"})
+	out := []sdk.Ev{ev(c, ts, a, "repo.destroy", opts{repo: repo,
 		data: map[string]any{"visibility": "private"}, scenario: "github_offboarded_repo_destroyed", incident: inc,
 		detections: []string{"offboarded_still_active"}})}
+	// GitHub's own follow-up entry, as after every repo.destroy (github.fan_out): part of the incident, but the
+	// detection fires on the deletion, so it carries none.
+	if f := c.World.GitHub.FanOut; f.RepoDestroyVulnerabilityAlerts {
+		out = append(out, repoDestroyed(c, ts+c.Uniform(f.GapSeconds.Min, f.GapSeconds.Max), a, repo,
+			opts{scenario: "github_offboarded_repo_destroyed", incident: inc}))
+	}
+	return out
 }

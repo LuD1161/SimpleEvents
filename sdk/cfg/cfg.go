@@ -59,6 +59,7 @@ type (
 	GitHubFanOut        = config.GitHubFanOut
 	BranchProtection    = config.BranchProtectionUpdate
 	BranchSettingMix    = config.BranchSettingMix
+	GitHubStream        = config.GitHubStream
 	HandChange          = config.HandChange
 	HelpdeskMFAReset    = config.HelpdeskMFAReset
 	IAMUser             = config.IAMUser

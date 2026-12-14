@@ -689,6 +689,23 @@ type GitHubLookalikes struct {
 	ArchivedRepoDelete     Planned `yaml:"archived_repo_delete" req:"1" doc:"An owner deletes an archived repository (repo.destroy by an active person; the planted github_offboarded_repo_destroyed is an offboarded person's account)."`
 }
 
+// GitHubStream shapes the entries that only enterprise audit-log streaming delivers: api.request (when API request
+// events are enabled), git.clone and git.push. The REST audit-log API returns none of them.
+type GitHubStream struct {
+	APIRequests     float64 `yaml:"api_requests" req:"1" doc:"Share of routine entries that are api.request (one security-relevant REST call), in [0, 1]."`
+	GitClone        float64 `yaml:"git_clone" req:"1" doc:"Share of routine entries that are git.clone with a token, in [0, 1]."`
+	GitPush         float64 `yaml:"git_push" req:"1" doc:"Share of routine entries that are git.push with a token, in [0, 1]."`
+	FineGrained     float64 `yaml:"fine_grained_tokens" req:"1" doc:"Share of API calls made with a fine-grained personal access token (the rest use a classic token, which carries token_scopes), in [0, 1]."`
+	DeadCredentials float64 `yaml:"dead_credentials" req:"1" doc:"Share of api.request entries made with an offboarded person's token after their removal, refused as captured: 403 creating a repository in the organization, 404 reading or deleting a repository. In [0, 1]."`
+}
+
+// ExampleGitHubStream is a github.stream setting for a small organization that streams its audit log with API
+// request events on (our choice). Nothing uses it unless github.stream is set; the documentation generator uses it
+// to show the stream-only actions.
+func ExampleGitHubStream() *GitHubStream {
+	return &GitHubStream{APIRequests: 0.3, GitClone: 0.1, GitPush: 0.1, FineGrained: 0.3, DeadCredentials: 0.02}
+}
+
 // ---------------------------------------------------------------- Workspace
 
 // WorkspaceBaseline shapes routine Google Workspace audit traffic: every routine event is a login_success.
