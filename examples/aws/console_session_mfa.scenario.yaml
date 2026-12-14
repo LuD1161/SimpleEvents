@@ -1,0 +1,30 @@
+# Port of the Go scenario console_session_mfa (sources/aws/scenarios.go).
+language: 1
+scenario: console_session_mfa
+summary: An owner-tagged IAM user gets a session token with MFA, then makes two console changes as the IAM user. Attribution is person,
+  low (MFA is not identity).
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  person:
+    owner: {bind: {active: true}}
+  aws.iam.user:
+    u: {bind: {account: prod, owner: person.owner}}
+  aws.iam.access_key:
+    key: {bind: {user: aws.iam.user.u, state: active}}
+  aws.sts.session:
+    sess: {}
+  aws.lambda.function:
+    fn: {bind: {account: prod}, set: 2}
+times:
+  t0: start
+events:
+  - {id: token, do: aws.sts.GetSessionToken, at: t0, actor: aws.iam.user.u, credential: aws.iam.access_key.key,
+     session: aws.sts.session.sess, mfa: true, duration: 1h}
+  - repeat: clickops
+    for_each: aws.lambda.function.fn
+    as: f
+    first: t0 + 20s..200s
+    gap: 20s..200s
+    events:
+      - {id: change, do: aws.lambda.UpdateFunctionConfiguration, at: each, actor: aws.sts.session.sess, function: aws.lambda.function.f}

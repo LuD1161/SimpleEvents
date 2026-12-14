@@ -1,0 +1,38 @@
+# Test file for the Okta file renderer: a new account is created, activated and added to a group; a person is
+# granted Super Administrator, signs in to an app, is deactivated, and then tries to sign in again with the dead
+# account, which leaves no record.
+language: 1
+scenario: file_okta_admin_then_leaver
+summary: An Okta admin creates an account, grants a person Super Administrator and later deactivates them; the dead
+  account's next sign-in is refused and leaves no record.
+schema: {okta: 1}
+labels:
+  class: attack
+  detections: [okta_admin_role_granted]
+entities:
+  person:
+    admin: {bind: {team: security, active: true}}
+  okta.user:
+    target: {bind: {state: active}}
+    hire:   {name: 'new-hire-{hex:6}'}
+  okta.group:
+    devs: {bind: {name: aws-developers}}
+  okta.app:
+    aws_app: {bind: {name: AWS IAM Identity Center}}
+times:
+  t0:     start
+  t_on:     t0 + 30s..5m
+  t_group:  t_on + 30s..5m
+  t_grant:  t_group + 1m..10m
+  t_sso:    t_grant + 1m..10m
+  t_deact:  t_sso + 1m..10m
+  t_retry:  t_deact + 1m..10m
+events:
+  - {id: create, do: okta.user.lifecycle.create, at: t0, actor: person.admin, user: okta.user.hire}
+  - {id: activate, do: okta.user.lifecycle.activate, at: t_on, actor: person.admin, user: okta.user.hire}
+  - {id: join, do: okta.group.user_membership.add, at: t_group, actor: person.admin, group: okta.group.devs, user: okta.user.hire}
+  - {id: grant, do: okta.user.account.privilege.grant, at: t_grant, actor: person.admin, user: okta.user.target, role: SUPER_ADMIN,
+     detections: [okta_admin_role_granted]}
+  - {id: sso, do: okta.user.authentication.sso, at: t_sso, actor: okta.user.target, user: okta.user.target, app: okta.app.aws_app}
+  - {id: deactivate, do: okta.user.lifecycle.deactivate, at: t_deact, actor: person.admin, user: okta.user.target}
+  - {id: retry, do: okta.user.session.start, at: t_retry, actor: okta.user.target, user: okta.user.target, expect: {result: auth_rejected, logged: false}}

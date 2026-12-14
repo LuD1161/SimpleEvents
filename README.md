@@ -211,6 +211,7 @@ simple-events checks for a newer release when it runs and tells you if there is 
 | Page | What it covers |
 |---|---|
 | [Scenarios](docs/scenarios.md) | Every planted incident, its class, and which event carries the detection label |
+| [Scenario language](docs/scenario-language.md) | Write an incident as a YAML scenario file: the full language reference |
 | [Ground truth and scoring](docs/scoring.md) | The labels file, lookalikes, poison records, changes with no event, predictions and `score` |
 | [Timeline truth](docs/timeline-truth.md) | Ground truth for change-timeline tools: the opt-in change stories, `--timeline-truth` and `score-timeline` |
 | [Configuration](docs/configuration.md) | The fictional company's YAML file, and logging |

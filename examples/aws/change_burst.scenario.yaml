@@ -1,0 +1,31 @@
+# Port of the Go scenario change_burst (sources/aws/scenarios.go).
+# Language gap: the checker has no actor for a GitHub Actions OIDC token (a caller cannot act, and a github identity
+# cannot make an AWS call), so the person whose merge started the run stands in as the actor, called from the CI network.
+language: 1
+scenario: change_burst
+summary: CI makes 40 changes to one security group within about a minute (tests per-entity debounce).
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    merger: {bind: {active: true}}
+  caller:
+    runner: {network: ci}
+  aws.iam.role:
+    ci: {bind: {account: prod, managed: true}}
+  aws.sts.session:
+    sess: {}
+  aws.ec2.security_group:
+    sg: {bind: {account: prod, managed: true}}
+times:
+  t0: start
+events:
+  - {id: oidc, do: aws.sts.AssumeRoleWithWebIdentity, at: t0, actor: person.merger, caller: caller.runner, role: aws.iam.role.ci,
+     session: aws.sts.session.sess, repo: example-org/infra, duration: 1h}
+  - repeat: burst
+    count: 40
+    first: t0 + 0.2s..2s
+    gap: 0.2s..2s
+    events:
+      - {id: rule, do: aws.ec2.AuthorizeSecurityGroupIngress, at: each, actor: aws.sts.session.sess, group: aws.ec2.security_group.sg,
+         cidr: 10.0.0.0/8, port: {one_of: [443, 5432, 6379, 8080]}}

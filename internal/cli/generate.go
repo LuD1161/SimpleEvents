@@ -44,6 +44,7 @@ type genOpts struct {
 	httpTimeout, httpFlush   time.Duration
 	labels                   string
 	timelineTruth            string
+	scenarioFiles            []string
 	seed                     int64
 	telemetry, cpuprofile    string
 	config                   string
@@ -103,6 +104,7 @@ func newGenerate(env *Env) *Command {
 		{"http-header", "", "NAME=VALUE", "", "extra header on every POST, e.g. Authorization=Splunk <token> (repeatable; Content-Type comes from --http-format)"},
 		httpFormatSpec, httpRPSSpec, httpMaxBytesSpec, httpTimeoutSpec, httpFlushIntervalSpec,
 		{"labels", "", "PATH", "", "write ground-truth labels (JSONL) here, one per emitted event, same order"},
+		{"scenario-file", "", "PATH", "", "plant the scenario written in this scenario file (repeatable). The file is checked first, as `scenarios check` does, and any error stops the run. Its incidents are planted --per-scenario times, like a named scenario. See docs/scenario-files.md"},
 		{"timeline-truth", "", "PATH", "", "write the change-timeline ground truth of the planted change stories (scenarios named change.*) here: one JSONL row per entity each of their events changes, for `simple-events score-timeline`. See docs/timeline-truth.md"},
 		{"seed", "", "N", "1", "same seed and same arguments give byte-identical output; pin --end (--start with --rate); both default to now"},
 		{"telemetry", "", "PATH", "", "write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit"},
@@ -137,6 +139,7 @@ func newGenerate(env *Env) *Command {
 		fs.DurationVar(&o.httpFlush, "http-flush-interval", time.Second, "")
 		fs.StringVar(&o.labels, "labels", "", "")
 		fs.StringVar(&o.timelineTruth, "timeline-truth", "", "")
+		fs.StringArrayVar(&o.scenarioFiles, "scenario-file", nil, "")
 		fs.Int64Var(&o.seed, "seed", 1, "")
 		fs.StringVar(&o.telemetry, "telemetry", "", "")
 		fs.StringVar(&o.cpuprofile, "cpuprofile", "", "")
@@ -347,6 +350,26 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	// Only the sources the configuration provides for are available; the default mix follows.
 	cenv := *env
 	cenv.Registry = env.Registry.For(w)
+	var files []loadedFile
+	if len(o.scenarioFiles) > 0 {
+		reg, names, loaded, err := loadScenarioFiles(&cenv, o.scenarioFiles, w.Identities.LifecycleSettings().AllowUnverifiedOutcomes)
+		if err != nil {
+			return err
+		}
+		cenv.Registry, files = reg, loaded
+		if o.scenarios == "none" || o.scenarios == "" {
+			o.scenarios = strings.Join(names, ",")
+		} else {
+			o.scenarios += "," + strings.Join(names, ",")
+		}
+		if o.set != nil {
+			given := o.set
+			o.set = func(name string) bool { return name == "scenarios" || given(name) }
+		} else {
+			o.set = func(name string) bool { return name == "scenarios" }
+		}
+		args["scenarios"] = o.scenarios
+	}
 	given := func(name string) bool { return o.set != nil && o.set(name) }
 	// Delivery flags that were not given take their values from the configuration in effect.
 	if !given("late") {
@@ -572,6 +595,10 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		}
 		lg.Warn(fmt.Sprintf("left out %d of %d incidents: %s", len(placement.LeftOut), len(placement.LeftOut)+placement.Placed, strings.Join(parts, "; ")))
 	}
+	// the fits above generated the incidents too: the report counts the real run only
+	for _, f := range files {
+		f.stats.Reset()
+	}
 	c, inject, err := newCtx()
 	if err != nil {
 		return fail("%v", err)
@@ -693,11 +720,14 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 				TableBytes: ls.TableBytes, BuildSeconds: ls.BuildTime.Seconds(), PinnedRecords: ls.Pinned, DeadUses: ls.DeadUses,
 				People: ls.People, Leaves: ls.Leaves, Deactivations: ls.Deactivations, Cleanups: ls.Cleanups, MissedCleanups: ls.MissedCleanups,
 				OwnedLeaves: ls.OwnedLeaves,
-				Binds:       ls.Scenario.Binds, Holds: ls.Scenario.Holds, Claims: ls.Scenario.Claims, Revokes: ls.Scenario.Revokes, Refusals: ls.Scenario.Refusals}
+				Binds:       ls.Scenario.Binds, Holds: ls.Scenario.Holds, Claims: ls.Scenario.Claims, Revokes: ls.Scenario.Revokes, Deletes: ls.Scenario.Deletes, Refusals: ls.Scenario.Refusals}
 		}
 		doc.Placement = &telemetry.PlacementDoc{Placed: placement.Placed, LeftOut: len(placement.LeftOut)}
 		for _, l := range placement.LeftOut {
 			doc.Placement.LeftOutIncidents = append(doc.Placement.LeftOutIncidents, telemetry.LeftOutDoc{Incident: l.Incident, Reason: l.Reason})
+		}
+		for _, f := range files {
+			doc.ScenarioFiles = append(doc.ScenarioFiles, f.doc())
 		}
 		if hs, ok := sink.(*sinks.HTTP); ok {
 			doc.HTTP = httpTelemetry(hs, o.httpFormat)

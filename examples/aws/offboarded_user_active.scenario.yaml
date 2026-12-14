@@ -1,0 +1,25 @@
+# Mirrors the Go scenario offboarded_user_active (sources/aws/scenarios.go, scOffboarded).
+language: 1
+scenario: offboarded_user_active
+summary: An access key owned by a person who has left is still used. It lists buckets, then makes a Terraform-managed bucket
+  public with a public-read ACL.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1078.004}
+  detections: [offboarded_still_active]
+  anchors: {offboarded_still_active: [aws.s3.ListBuckets]}
+entities:
+  aws.iam.user:
+    svc: {bind: {account: prod, owner_left: true}}
+  aws.iam.access_key:
+    key: {bind: {user: aws.iam.user.svc, state: active}}
+  aws.s3.bucket:
+    bucket: {bind: {account: prod, managed: true, public_access_block: false}}
+times:
+  t0:    start
+  write: t0 + 5s..120s
+events:
+  - {id: look, do: aws.s3.ListBuckets, at: t0, actor: aws.iam.user.svc, credential: aws.iam.access_key.key}
+  - {id: expose, do: aws.s3.PutBucketAcl, at: write, actor: aws.iam.user.svc, credential: aws.iam.access_key.key,
+     bucket: aws.s3.bucket.bucket, acl: public_read, detections: [offboarded_still_active]}

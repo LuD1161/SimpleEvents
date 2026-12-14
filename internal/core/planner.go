@@ -95,6 +95,9 @@ func (p *Planner) Claim(pr lifecycle.PrincipalID, at float64) (lifecycle.KeyRef,
 // The incident renders the record; the transition is in the plan so every later read sees the key disabled.
 func (p *Planner) Revoke(k lifecycle.KeyRef, at float64) bool { return p.b.Revoke(k, us(at), p.owner) }
 
+// Delete deletes key k at at (epoch seconds) on behalf of the incident, which must have claimed its principal.
+func (p *Planner) Delete(k lifecycle.KeyRef, at float64) bool { return p.b.Delete(k, us(at), p.owner) }
+
 // State returns key k's state at ts as the frozen plan will report it.
 func (p *Planner) State(k lifecycle.KeyRef, ts float64) lifecycle.State {
 	return p.b.KeyState(k, us(ts))

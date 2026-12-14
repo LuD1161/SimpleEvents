@@ -1,0 +1,23 @@
+# Port of the Go scenario cross_account_role (sources/aws/scenarios.go).
+language: 1
+scenario: cross_account_role
+summary: A staging-account role, assumed by a prod person, writes to a prod bucket (userIdentity.accountId differs from recipientAccountId).
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  person:
+    eng: {bind: {active: true}}
+  aws.iam.role:
+    deployer: {bind: {account: staging}}
+  aws.sts.session:
+    sess: {}
+  aws.s3.bucket:
+    bkt: {bind: {account: prod, managed: true}}
+times:
+  t0: start
+  w1: t0 + 5s..60s
+  w2: w1 + 5s..60s
+events:
+  - {id: assume, do: aws.sts.AssumeRole, at: t0, actor: person.eng, role: aws.iam.role.deployer, session: aws.sts.session.sess, duration: 1h}
+  - {id: write_1, do: aws.s3.PutBucketVersioning, at: w1, actor: aws.sts.session.sess, bucket: aws.s3.bucket.bkt, status: Enabled}
+  - {id: write_2, do: aws.s3.PutBucketVersioning, at: w2, actor: aws.sts.session.sess, bucket: aws.s3.bucket.bkt, status: Enabled}

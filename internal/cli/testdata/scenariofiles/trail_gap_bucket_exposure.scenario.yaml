@@ -1,0 +1,44 @@
+language: 1
+scenario: trail_gap_bucket_exposure
+summary: Someone assumes a role, stops the trail, opens three buckets while nothing is delivered, then starts it again.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1562.001}
+  detections: [logging_disabled]
+entities:
+  person:
+    eve: {bind: {active: true}}
+  aws.iam.role:
+    ops: {bind: {account: prod, managed: true}}
+  aws.sts.session:
+    sess: {}                                             # minted below
+  aws.cloudtrail.trail:
+    trail: {bind: {account: prod}}
+  aws.s3.bucket:
+    targets: {bind: {account: prod}, set: 3}             # three different buckets
+times:
+  t0:      start
+  stop:    t0 + 30s..2m
+  restart: opened.end + 1m..5m
+events:
+  - {id: assume, do: aws.sts.AssumeRole, at: t0, actor: person.eve, role: aws.iam.role.ops,
+     session: aws.sts.session.sess, duration: 1h}
+  - {id: stop_trail, do: aws.cloudtrail.StopLogging, at: stop, actor: aws.sts.session.sess,
+     trail: aws.cloudtrail.trail.trail, detections: [logging_disabled]}
+  - repeat: opened
+    for_each: aws.s3.bucket.targets
+    as: b                                                # the item is aws.s3.bucket.b
+    first: stop + 1m..3m
+    gap: 20s..90s
+    events:
+      - {id: unblock, when: {entity: aws.s3.bucket.b, attr: public_access_block, is: true},
+         do: aws.s3.DeleteBucketPublicAccessBlock, at: each, actor: aws.sts.session.sess,
+         bucket: aws.s3.bucket.b, visible: false}
+      - {id: expose, do: aws.s3.PutBucketPolicy, at: each + 5s..30s, actor: aws.sts.session.sess,
+         bucket: aws.s3.bucket.b, policy: public_read, visible: false}
+  - {id: start_trail, do: aws.cloudtrail.StartLogging, at: restart, actor: aws.sts.session.sess,
+     trail: aws.cloudtrail.trail.trail}
+assert:
+  - {from: assume, to: start_trail, max: 50m}
+  - {from: start_trail, to: aws.sts.session.sess.expires, min: 0s}   # an assert may name a session's expiry

@@ -43,6 +43,7 @@ var allowed = map[string]string{
 	"aws/change.go:package:0.01":       "the smallest scale at which change.same_second_policy still holds its whole second (sameSecondMinScale)",
 	"aws/change.go:scBucketRecreated":  "lifecycle transition days inside one record (record content)",
 	"workspace/change.go:UserChange:0": "no busy horizon: a single event",
+	"workspace/file.go:FileRecord:0":   "no busy horizon: a single event of a scenario file",
 	// The example source is a template for authors of new sources, not part of the generated company.
 	"example/example.go:*": "template source",
 	// Record content: identifiers, versions, sizes and policy documents inside one record. They make a record

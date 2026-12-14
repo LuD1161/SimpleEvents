@@ -39,6 +39,7 @@ type program struct {
 	assumed        []assumedUse
 	variants       int
 	localPasses    int
+	picks          []*xVar // every pick instance, for Compiled.Resolve
 }
 
 // tnode is one time in the simple temporal network: the latest of its anchors (start when none) plus a range.
@@ -65,7 +66,8 @@ type atom struct {
 	id     int
 	name   string
 	domain []string
-	group  int // -1: a file-level variant; else the iteration group it is local to
+	group  int      // -1: a file-level variant; else the iteration group it is local to
+	v      *VarDecl // the variable it draws, nil for other atoms
 }
 
 // xEnt is one entity instance.
@@ -395,6 +397,7 @@ func (p *program) declareFrame(fr *frame, vars []*VarDecl, ents []*EntityDecl) {
 			xv.pick = p.setMembers(fr, ref)
 		}
 		fr.vars[s] = xv
+		p.picks = append(p.picks, xv)
 	}
 }
 
@@ -1104,6 +1107,7 @@ func (p *program) varAtom(h *frame, xv *xVar) int {
 			name += " (" + h.desc + ")"
 		}
 		xv.atom = p.newAtom(name, p.c.varDomain(xv.sym), p.localGroup(h))
+		p.atoms[xv.atom].v = xv.sym.v
 	}
 	return xv.atom
 }

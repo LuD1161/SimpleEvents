@@ -227,6 +227,22 @@ type Document struct {
 	// Placement says how many incidents were planted and which were left out (a window too short for a scenario's
 	// minimum scale, or no free subject). Read once, before the run starts.
 	Placement *PlacementDoc `json:"placement,omitempty"`
+	// ScenarioFiles is what --scenario-file loaded and rendered, one entry per file; absent when none was given.
+	ScenarioFiles []ScenarioFileDoc `json:"scenario_files,omitempty"`
+}
+
+// ScenarioFileDoc counts one scenario file: how long checking and compiling it took, how many events its
+// expansion holds, and what its incidents rendered.
+type ScenarioFileDoc struct {
+	Path           string  `json:"path"`
+	SHA256         string  `json:"sha256"`
+	Scenario       string  `json:"scenario"`
+	EventsCompiled int     `json:"events_compiled"` // events in the compiled file
+	CheckSeconds   float64 `json:"check_seconds"`   // static check and compile, once per run
+	Incidents      int64   `json:"incidents"`       // incidents generated
+	Records        int64   `json:"records"`         // events written as records
+	NoEvents       int64   `json:"no_events"`       // events that left no record, written as NoEvent labels
+	RenderSeconds  float64 `json:"render_seconds"`  // time in the file's Gen, all incidents
 }
 
 // PlacementDoc counts the incidents placed and left out.
@@ -257,6 +273,7 @@ type LifecycleDoc struct {
 	Holds         int     `json:"holds"`          // binds that postponed a planned disable to the incident's last use
 	Claims        int     `json:"claims"`         // principals incidents claimed
 	Revokes       int     `json:"revokes"`        // keys incidents disabled
+	Deletes       int     `json:"deletes"`        // keys incidents deleted
 	Refusals      int     `json:"refusals"`       // binds, claims and revokes refused (the incident tried another subject or was left out)
 	// Offboarding, counted once when the plan is frozen.
 	People         int `json:"people"`          // people planned

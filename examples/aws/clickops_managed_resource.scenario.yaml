@@ -1,0 +1,22 @@
+# Port of the Go scenario clickops_managed_resource (sources/aws/scenarios.go).
+language: 1
+scenario: clickops_managed_resource
+summary: An engineer signs in to the console and opens SSH to the world on a Terraform-managed security group.
+schema: {aws: 1}
+labels:
+  class: misconfiguration
+  detections: [unplanned_change_managed_resource, security_group_open_world]
+entities:
+  person:
+    eng: {bind: {active: true}}
+  aws.sts.session:
+    console: {}
+  aws.ec2.security_group:
+    sg: {bind: {account: prod, managed: true}}
+times:
+  t0:   start
+  open: t0 + 30s..5m
+events:
+  - {id: login, do: aws.signin.ConsoleLogin, at: t0, actor: person.eng, session: aws.sts.session.console}
+  - {id: open_ssh, do: aws.ec2.AuthorizeSecurityGroupIngress, at: open, actor: aws.sts.session.console, group: aws.ec2.security_group.sg,
+     cidr: 0.0.0.0/0, port: 22, detections: [unplanned_change_managed_resource, security_group_open_world]}

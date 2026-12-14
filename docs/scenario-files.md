@@ -1,7 +1,11 @@
 # Scenario files: checking them, and editor hints
 
-> **Experimental.** Scenario files are a new way to write an incident as data instead of Go. This build has the
-> static checker only: nothing renders a scenario file yet, and the language can change before it ships.
+> **Experimental.** Scenario files are a new way to write an incident as data instead of Go. The language can
+> change before it ships.
+
+The full language (header, entities, times, events, repeat, conditions, fragments, identities and every check
+id) is in the [scenario language reference](scenario-language.md). Ready-made files are in
+[`examples/aws/`](../examples/aws/).
 
 A scenario file is YAML that lists events: who does what, to which entity, and when. Entities are declared under
 their type and named in full wherever they are used, so the type of every reference is visible:
@@ -55,8 +59,9 @@ the incident can be squeezed before a schema floor breaks) and the shortest wind
 
 Some outcomes rest on rows that no capture has confirmed yet (`Assumed`), such as an expired session on SSM. A file
 that relies on one passes the static checker with an `S-STATE-011` note and fails the plan-time check unless
-unverified outcomes are allowed (`--allow-unverified-outcomes`, which stands in for the configuration key
-`identities.lifecycle.allow_unverified_outcomes` until that key ships).
+unverified outcomes are allowed. The configuration key `identities.lifecycle.allow_unverified_outcomes` decides
+(`scenarios check --config FILE`, else the built-in default, which is false), and `--allow-unverified-outcomes`
+allows them for one check whatever the configuration says.
 
 `--telemetry FILE` writes what the checker recorded, once, at the end: counts, the time per phase, diagnostics by id
 and the SHA-256 of every file it read.

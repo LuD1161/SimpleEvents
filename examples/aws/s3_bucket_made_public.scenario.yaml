@@ -1,0 +1,21 @@
+# Mirrors the Go scenario s3_bucket_made_public (sources/aws/scenarios.go, scBucketPublic).
+language: 1
+scenario: s3_bucket_made_public
+summary: A person with administrator access removes a bucket's public access block, then puts a bucket policy with Principal "*".
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1530, stratus: aws.exposure.public-bucket}
+  detections: [s3_bucket_public]
+entities:
+  person:
+    admin: {bind: {active: true}}
+  aws.s3.bucket:
+    bucket: {bind: {account: prod, managed: false}}
+times:
+  unblock: start
+  policy:  unblock + 5s..120s
+events:
+  - {id: drop_block, do: aws.s3.DeleteBucketPublicAccessBlock, at: unblock, actor: person.admin, bucket: aws.s3.bucket.bucket}
+  - {id: public_policy, do: aws.s3.PutBucketPolicy, at: policy, actor: person.admin, bucket: aws.s3.bucket.bucket,
+     policy: public_read, detections: [s3_bucket_public]}

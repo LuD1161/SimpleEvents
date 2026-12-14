@@ -1,0 +1,51 @@
+# Mirrors the Go scenario revoked_key_used (sources/aws/revoked.go, scRevoked). The ranges are the config defaults
+# under aws scenarios revoked_key_used. The Go scenario rotates its rejected tries over four read calls; this file
+# repeats one (GetCallerIdentity).
+language: 1
+scenario: revoked_key_used
+summary: A stolen IAM user key mints a backup key, is disabled, is tried again and rejected (no record), and the backup key
+  takes over from the same address and makes a bucket public.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1078.004}
+  detections: [revoked_key_used]
+  anchors: {revoked_key_used: [aws.sts.GetCallerIdentity]}
+vars:
+  attempts: {type: int, range: 2..6}
+entities:
+  person:
+    responder: {bind: {active: true}}
+  aws.iam.user:
+    victim: {bind: {account: staging}}
+  aws.iam.access_key:
+    stolen: {bind: {user: aws.iam.user.victim, state: active}}
+    backup: {}
+  aws.s3.bucket:
+    target: {bind: {account: staging, public_access_block: false}}
+  caller:
+    thief: {network: servers, kind: cli}
+times:
+  first:   start
+  mint:    first + 30s..5m
+  disable: mint + 2m..30m
+  pivot:   tries.end + 30s..10m
+  expose:  pivot + 5s..60s
+events:
+  - {id: whoami, do: aws.sts.GetCallerIdentity, at: first, actor: aws.iam.user.victim, credential: aws.iam.access_key.stolen,
+     caller: caller.thief}
+  - {id: mint_backup, do: aws.iam.CreateAccessKey, at: mint, actor: aws.iam.user.victim, credential: aws.iam.access_key.stolen,
+     caller: caller.thief, user: aws.iam.user.victim, key: aws.iam.access_key.backup}
+  - {id: revoke, do: aws.iam.UpdateAccessKey, at: disable, actor: person.responder, key: aws.iam.access_key.stolen,
+     user: aws.iam.user.victim, status: Inactive}
+  - repeat: tries
+    count: attempts
+    first: disable + 1m..5m
+    gap: 5s..60s
+    events:
+      - {id: dead_try, do: aws.sts.GetCallerIdentity, at: each, actor: aws.iam.user.victim, credential: aws.iam.access_key.stolen,
+         caller: caller.thief, expect: {result: auth_rejected, logged: false}}
+  - {id: pivot_whoami, do: aws.sts.GetCallerIdentity, at: pivot, actor: aws.iam.user.victim, credential: aws.iam.access_key.backup,
+     caller: caller.thief}
+  - {id: expose_bucket, do: aws.s3.PutBucketAcl, at: expose, actor: aws.iam.user.victim, credential: aws.iam.access_key.backup,
+     caller: caller.thief, bucket: aws.s3.bucket.target, acl: public_read, detections: [revoked_key_used]}

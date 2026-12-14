@@ -1,0 +1,29 @@
+# Port of the Go scenario break_glass_used (sources/aws/scenarios.go).
+language: 1
+scenario: break_glass_used
+summary: A person assumes the break-glass role (kept outside Terraform for emergencies), attaches AdministratorAccess to a production role,
+  then detaches it. The baseline never uses the role.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1078.004}
+  detections: [break_glass_used]
+  anchors: {break_glass_used: [aws.sts.AssumeRole, aws.iam.DetachRolePolicy]}
+entities:
+  person:
+    eng: {bind: {active: true}}
+  aws.iam.role:
+    glass:  {bind: {account: prod, break_glass: true}}
+    target: {bind: {account: prod, managed: true}}
+  aws.sts.session:
+    sess: {}
+times:
+  t0:     start
+  attach: t0 + 20s..3m
+  detach: attach + 30s..10m
+events:
+  - {id: assume, do: aws.sts.AssumeRole, at: t0, actor: person.eng, role: aws.iam.role.glass, session: aws.sts.session.sess, duration: 1h}
+  - {id: attach_admin, do: aws.iam.AttachRolePolicy, at: attach, actor: aws.sts.session.sess, role: aws.iam.role.target,
+     policy_arn: AdministratorAccess, detections: [break_glass_used]}
+  - {id: detach_admin, do: aws.iam.DetachRolePolicy, at: detach, actor: aws.sts.session.sess, role: aws.iam.role.target,
+     policy_arn: AdministratorAccess}

@@ -34,7 +34,7 @@ import (
 func newScenarios() *Command {
 	var so scenarioOpts
 	return &Command{Name: "scenarios", Summary: "show every attack scenario: its class, source and the detection ids it should trigger; check, plan or describe scenario files",
-		Usage:      "scenarios | scenarios check FILE... [--telemetry FILE] [--allow-unverified-outcomes] | scenarios check --list | scenarios plan FILE | scenarios schema",
+		Usage:      "scenarios | scenarios check FILE... [--telemetry FILE] [--config FILE] [--allow-unverified-outcomes] | scenarios check --list | scenarios plan FILE | scenarios schema",
 		Positional: []string{"check|plan|schema", "FILE"}, Specs: scenarioSpecs,
 		bind: so.bind,
 		run: func(env *Env, pos []string) error {

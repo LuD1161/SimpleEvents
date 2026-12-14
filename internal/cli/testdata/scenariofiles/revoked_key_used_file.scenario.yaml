@@ -1,0 +1,41 @@
+language: 1
+scenario: revoked_key_used_file
+summary: A key is disabled. A caller keeps trying it, and sometimes switches to a second key that still works.
+schema: {aws: 1}
+labels:
+  class: attack                       # copied to the truth; the engine does not read it
+  technique: {attack: T1078.004}      # stratus: is the other optional id
+  detections: [revoked_key_used]
+  anchors: {revoked_key_used: [aws.iam.UpdateAccessKey]}
+vars:
+  attempts: {type: int, range: 2..6}
+  pivot:    {type: bool, chance: 0.3}
+entities:
+  person:
+    admin: {bind: {team: security, active: true}}
+  aws.iam.user:
+    svc: {bind: {account: prod}}
+  aws.iam.access_key:
+    old:   {bind: {user: aws.iam.user.svc, state: active}}
+    other: {bind: {user: aws.iam.user.svc, state: active}}   # a different key: see 5.4
+  aws.s3.bucket:
+    target: {bind: {managed: true, public_access_block: false}}
+  caller:
+    thief: {network: attackers.sign_in_networks}
+times:
+  revoke:   start
+  pivot_at: probes.end + 30s..5m
+events:
+  - {id: disable, do: aws.iam.UpdateAccessKey, at: revoke, actor: person.admin,
+     key: aws.iam.access_key.old, status: Inactive}
+  - repeat: probes
+    count: attempts
+    first: revoke + 2m..20m           # the schema demands 60 s or more after a disable
+    gap: 5s..60s
+    events:                           # a failure must be declared
+      - {id: dead_use, do: aws.s3.ListBuckets, at: each, actor: aws.iam.user.svc,
+         credential: aws.iam.access_key.old, caller: caller.thief,
+         expect: {result: auth_rejected, logged: false}}
+  - {id: pivot_write, when: pivot, do: aws.s3.PutBucketAcl, at: pivot_at, actor: aws.iam.user.svc,
+     credential: aws.iam.access_key.other, caller: caller.thief, bucket: aws.s3.bucket.target,
+     acl: public_read, detections: [revoked_key_used]}

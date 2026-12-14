@@ -61,6 +61,7 @@ simple-events generate [flags]
 | `-o, --out PATH` | `-` | `-` stdout, file.jsonl or file.jsonl.gz, a directory with --layout bucket, or an http(s):// URL |
 | `--layout NAME` | `jsonl` | jsonl, or bucket for the CloudTrail S3 and GCP log-export folder layouts |
 | `--labels PATH` | none | write ground-truth labels (JSONL) here, one per emitted event, same order |
+| `--scenario-file PATH` | none | plant the scenario written in this scenario file (repeatable). The file is checked first, as `scenarios check` does, and any error stops the run. Its incidents are planted --per-scenario times, like a named scenario. See docs/scenario-files.md |
 | `--timeline-truth PATH` | none | write the change-timeline ground truth of the planted change stories (scenarios named change.*) here: one JSONL row per entity each of their events changes, for `simple-events score-timeline`. See docs/timeline-truth.md |
 | `--seed N` | `1` | same seed and same arguments give byte-identical output; pin --end (--start with --rate); both default to now |
 | `--telemetry PATH` | none | write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit |
@@ -114,14 +115,16 @@ Sending to a SIEM or collector over HTTP (only when --out is an http(s):// URL):
 Show every attack scenario: its class, source and the detection ids it should trigger; check, plan or describe scenario files.
 
 ```
-simple-events scenarios | scenarios check FILE... [--telemetry FILE] [--allow-unverified-outcomes] | scenarios check --list | scenarios plan FILE | scenarios schema
+simple-events scenarios | scenarios check FILE... [--telemetry FILE] [--config FILE] [--allow-unverified-outcomes] | scenarios check --list | scenarios plan FILE | scenarios schema
 ```
 
 | Flag | Default | Description |
 |---|---|---|
 | `--list` | none | with check: print what a scenario file may name, per provider schema: entity types and bind keys, actions and their fields, and every named value (templates, settings, networks) |
 | `--telemetry FILE` | none | with check: write the checker's telemetry (counts, time per phase, diagnostics by id, derived MaxSpan and MinScale, SHA-256 of every file read) as JSON to FILE, once, at the end |
-| `--allow-unverified-outcomes` | none | with check: let events rely on Assumed outcome rows. Stands in for identities.lifecycle.allow_unverified_outcomes until that configuration key ships; without it such a file fails the plan-time evidence check |
+| `--allow-unverified-outcomes` | none | with check: let events rely on Assumed outcome rows, whatever the configuration says. Without it, the configuration's identities.lifecycle.allow_unverified_outcomes decides (--config, else the built-in default, which is false), and a file that relies on such a row fails the plan-time evidence check |
+| `--config FILE` | none | configuration file describing the fictional company; replaces the built-in default entirely (nothing is merged). Without it the built-in default is used: see `simple-events config default` and docs/config.md |
+| `--allow-real-values` | none | by default a configuration may hold only dummy values, so no real company, person or address can end up in the output: domains reserved for examples (example.com, .example, .test), IP addresses in the RFC 5737 documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), account ids of one repeated digit (111111111111). This flag accepts values that look real |
 | `-o, --out FILE` | none | with schema: write the JSON Schema to FILE instead of standard output |
 
 ## world

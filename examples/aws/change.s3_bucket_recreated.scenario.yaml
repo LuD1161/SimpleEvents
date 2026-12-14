@@ -1,0 +1,31 @@
+# Port of the Go scenario change.s3_bucket_recreated (sources/aws/change.go).
+# Steps are change_stories.step_seconds apart (30s..10m); the second CreateBucket follows the delete after
+# change_stories.bucket_recreate.recreate_after_minutes (5m..2h).
+# Language gap: a deleted bucket is terminal in the checker's state machine and a second entity cannot reuse the
+# first one's drawn name, so the second incarnation is its own entity (aws.s3.bucket.again) with its own name.
+language: 1
+scenario: change_s3_bucket_recreated
+summary: A bucket is created, gets a policy and a lifecycle rule, is deleted, then created again under the same name and given a policy.
+  Two incarnations of one entity.
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  person:
+    eng: {bind: {active: true}}
+  aws.s3.bucket:
+    bkt:   {name: 'example-change-{hex:8}', account: prod}
+    again: {name: 'example-change-{hex:8}', account: prod}
+times:
+  t0:        start
+  policy1:   t0 + 30s..10m
+  lifecycle: policy1 + 30s..10m
+  delete:    lifecycle + 30s..10m
+  recreate:  delete + 5m..2h
+  policy2:   recreate + 30s..10m
+events:
+  - {id: create_1, do: aws.s3.CreateBucket, at: t0, actor: person.eng, bucket: aws.s3.bucket.bkt}
+  - {id: policy_1, do: aws.s3.PutBucketPolicy, at: policy1, actor: person.eng, bucket: aws.s3.bucket.bkt, policy: role_access}
+  - {id: lifecycle_1, do: aws.s3.PutBucketLifecycle, at: lifecycle, actor: person.eng, bucket: aws.s3.bucket.bkt, expire_days: 60}
+  - {id: delete_1, do: aws.s3.DeleteBucket, at: delete, actor: person.eng, bucket: aws.s3.bucket.bkt}
+  - {id: create_2, do: aws.s3.CreateBucket, at: recreate, actor: person.eng, bucket: aws.s3.bucket.again}
+  - {id: policy_2, do: aws.s3.PutBucketPolicy, at: policy2, actor: person.eng, bucket: aws.s3.bucket.again, policy: role_access}

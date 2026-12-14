@@ -32,6 +32,8 @@ type pass struct {
 	changes [][]change
 	desc    string
 	vf      *variantFacts
+	fires   []bool         // filled by simulate: the events that occur
+	free    map[[2]int]int // Resolve's draws for fields that no rule reads: (event, field) -> option
 }
 
 type change struct {
@@ -846,7 +848,12 @@ func (ps *pass) apply(ev *xEvent) {
 		}
 		ps.st[id] = t.To
 	}
-	for _, s := range a.Sets {
+	ps.applySets(ev)
+}
+
+// applySets writes the attribute values an event's action sets.
+func (ps *pass) applySets(ev *xEvent) {
+	for _, s := range ev.act.Sets {
 		if !ps.matches(ev, s.When) {
 			continue
 		}

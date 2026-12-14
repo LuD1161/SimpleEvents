@@ -1,0 +1,25 @@
+# Port of the Go scenario cloudtrail_logging_disabled (sources/aws/scenarios.go).
+# The Go scenario labels StopLogging as aws.defense-evasion.cloudtrail-stop and the DeleteTrail variant as
+# aws.defense-evasion.cloudtrail-delete; both are ATT&CK T1562.001.
+language: 1
+scenario: cloudtrail_logging_disabled
+summary: A person stops logging on, or deletes, the account trail in prod or staging.
+schema: {aws: 1}
+labels:
+  class: attack
+  technique: {attack: T1562.001, stratus: aws.defense-evasion.cloudtrail-stop}
+  detections: [logging_disabled]
+vars:
+  deleted: {type: bool, chance: 0.5}
+entities:
+  person:
+    admin: {bind: {active: true}}
+  aws.cloudtrail.trail:
+    trail: {bind: {account: {one_of: [prod, staging]}}}
+times:
+  t0: start
+events:
+  - {id: stop, when: {not: deleted}, do: aws.cloudtrail.StopLogging, at: t0, actor: person.admin, trail: aws.cloudtrail.trail.trail,
+     detections: [logging_disabled]}
+  - {id: delete, when: {var: deleted, is: true}, do: aws.cloudtrail.DeleteTrail, at: t0, actor: person.admin,
+     trail: aws.cloudtrail.trail.trail, detections: [logging_disabled]}

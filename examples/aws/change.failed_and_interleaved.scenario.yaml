@@ -1,0 +1,31 @@
+# Port of the Go scenario change.failed_and_interleaved (sources/aws/change.go).
+# Steps are change_stories.step_seconds apart (30s..10m in the default config).
+language: 1
+scenario: change_failed_and_interleaved
+summary: A bucket gets a policy, an ACL, a public policy that fails with AccessDenied (no change), and another policy; a role gets one
+  managed policy attached. The second policy's before is the first policy, never the ACL or the failed call.
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  person:
+    owner:  {bind: {active: true}}
+    reader: {bind: {active: true}}
+  aws.s3.bucket:
+    bkt: {name: 'example-change-{hex:8}', account: prod}
+  aws.iam.role:
+    existing: {bind: {account: prod}}
+times:
+  t0:      start
+  policy1: t0 + 30s..10m
+  t_acl:   policy1 + 30s..10m
+  denied:  t_acl + 30s..10m
+  policy2: denied + 30s..10m
+  t_attach: policy2 + 30s..10m
+events:
+  - {id: create, do: aws.s3.CreateBucket, at: t0, actor: person.owner, bucket: aws.s3.bucket.bkt}
+  - {id: first_policy, do: aws.s3.PutBucketPolicy, at: policy1, actor: person.owner, bucket: aws.s3.bucket.bkt, policy: role_access}
+  - {id: acl, do: aws.s3.PutBucketAcl, at: t_acl, actor: person.owner, bucket: aws.s3.bucket.bkt, acl: log_delivery_write}
+  - {id: public_denied, do: aws.s3.PutBucketPolicy, at: denied, actor: person.reader, bucket: aws.s3.bucket.bkt, policy: public_read,
+     expect: {result: access_denied}}
+  - {id: second_policy, do: aws.s3.PutBucketPolicy, at: policy2, actor: person.owner, bucket: aws.s3.bucket.bkt, policy: role_access}
+  - {id: attach, do: aws.iam.AttachRolePolicy, at: t_attach, actor: person.owner, role: aws.iam.role.existing, policy_arn: ReadOnlyAccess}

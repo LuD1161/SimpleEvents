@@ -129,9 +129,15 @@ func streamBaseline(c *sdk.Ctx, ts float64) (sdk.Ev, bool) {
 
 // apiRequest is one api.request entry: a person's REST call with a token.
 func apiRequest(c *sdk.Ctx, ts float64, a actor, rt apiRoute, fine bool) sdk.Ev {
+	return apiRequestIn(c, ts, a, rt, fine, "")
+}
+
+// apiRequestIn is apiRequest in repository repo; "" picks one when the route is repository-scoped.
+func apiRequestIn(c *sdk.Ctx, ts float64, a actor, rt apiRoute, fine bool, repo string) sdk.Ev {
 	a.ua = scriptUA
-	repo := ""
-	if rt.repo {
+	if !rt.repo {
+		repo = ""
+	} else if repo == "" {
 		repo = sdk.Pick(c, repos(c.World))
 	}
 	o := opts{repo: repo, userLogin: a.login}
@@ -169,8 +175,15 @@ func DeadCredentialRequest(c *sdk.Ctx, ts float64, p sdk.Person, fine bool) sdk.
 // gitEvent is a token-authenticated git.clone or git.push over HTTPS, in its stream form. Its label keeps the
 // event id the entry was drawn with (rest's document id), as before the record's own padded _document_id.
 func gitEvent(c *sdk.Ctx, ts float64, a actor, action string, fine bool) sdk.Ev {
+	return gitEventIn(c, ts, a, action, fine, "")
+}
+
+// gitEventIn is gitEvent in repository repo; "" picks one.
+func gitEventIn(c *sdk.Ctx, ts float64, a actor, action string, fine bool, repo string) sdk.Ev {
 	a.ua = gitUA
-	repo := sdk.Pick(c, repos(c.World))
+	if repo == "" {
+		repo = sdk.Pick(c, repos(c.World))
+	}
 	o := opts{repo: repo}
 	r := rest(c, ts, a, action, o)
 	t := tokenFor(a.login, fine) // a fine-grained token has no scopes; git entries still carry token_scopes, ""

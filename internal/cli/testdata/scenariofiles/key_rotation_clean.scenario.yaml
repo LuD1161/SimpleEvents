@@ -1,0 +1,26 @@
+language: 1
+scenario: key_rotation_clean
+summary: An engineer rotates a service user's key. New key, switch, disable the old one, delete it.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  aws.iam.user:
+    svc: {bind: {account: prod}}
+  aws.iam.access_key:
+    old: {bind: {user: aws.iam.user.svc, state: active}}
+    new: {}
+times:
+  create:  start
+  switch:  create + 10m..3h
+  disable: switch + 1h..72h
+  delete:  disable + 1d..14d
+events:
+  - {id: create_new, do: aws.iam.CreateAccessKey, at: create, actor: person.eng, user: aws.iam.user.svc,
+     key: aws.iam.access_key.new}
+  - {id: first_use_new, do: aws.s3.ListBuckets, at: switch, actor: aws.iam.user.svc,
+     credential: aws.iam.access_key.new}
+  - {id: disable_old, do: aws.iam.UpdateAccessKey, at: disable, actor: person.eng,
+     key: aws.iam.access_key.old, status: Inactive}
+  - {id: delete_old, do: aws.iam.DeleteAccessKey, at: delete, actor: person.eng, key: aws.iam.access_key.old}
