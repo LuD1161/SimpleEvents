@@ -96,10 +96,10 @@ default_results: [success, auth_rejected, expired]
 results:
   success: {logged: true}
   auth_rejected: {dead: true, doc: "Any organization write, or any repository call, with a revoked token or by a removed member. Two reads still answer 200 with a dead token: /user and the organization member list. Decided by the outcome rows."}
-  expired: {dead: true, doc: Any call with an expired token. Decided by the outcome rows.}
+  expired: {dead: true, doc: "Any call with an expired token, /user included: 401, recorded nowhere. Decided by the outcome rows."}
 
 # Outcome rows: what a dead credential gets. Observed rows are from dataset
-# GitHub/simpleevents-auditlog-capture-2026-12-13 (runs R4 and R7). The REST audit log records none of these
+# GitHub/simpleevents-auditlog-capture-2026-12-13 (runs R4, R4x and R7). The REST audit log records none of these
 # calls. The enterprise audit-log stream records organization-scoped ones as api.request with status_code 403 or
 # 404; calls to /user still succeed and are not streamed; a made-up token (401) is recorded nowhere.
 outcomes:
@@ -116,8 +116,10 @@ outcomes:
   - {credential: github.org.user, state: [removed], family: [repo], result: auth_rejected, error: "404", logged: false, evidence: observed, source: "dataset: GitHub/simpleevents-auditlog-capture-2026-12-13"}
   - {credential: github.org.user, state: [removed], family: [org, team, oauth_application], result: auth_rejected, error: "403", logged: false, evidence: assumed, source: "capture saw 403 only on repository creation, an org-scoped route of a repo action; these families were not called"}
   - {credential: github.org.user, state: [removed], family: ["*"], result: auth_rejected, error: "404", logged: false, evidence: assumed, source: "families not captured"}
-  # Expired token: not captured yet. Assumed, so off unless identities.lifecycle.allow_unverified_outcomes is set.
-  - {credential: github.personal_access_token.token, state: [expired], family: ["*"], result: expired, error: "401", logged: false, evidence: assumed, source: "capture pending: expired-token step of GitHub/simpleevents-auditlog-capture-2026-12-13"}
+  # Expired token (run R4x): unlike a revoked token, it gets 401 on every route, /user included, like a made-up
+  # token, and neither the REST log nor the stream records the call.
+  - {credential: github.personal_access_token.token, state: [expired], family: [repo], result: expired, error: "401", logged: false, evidence: observed, source: "dataset GitHub/simpleevents-auditlog-capture-2026-12-13, run R4x: GET repository and PUT topics answered 401"}
+  - {credential: github.personal_access_token.token, state: [expired], family: ["*"], result: expired, error: "401", logged: false, evidence: assumed, source: "families not captured; every captured route answered 401"}
 
 # No propagation gap was measured for GitHub.
 gaps: []
