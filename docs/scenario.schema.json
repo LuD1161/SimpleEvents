@@ -9383,45 +9383,6 @@
         }
       ]
     },
-    "field:int||||min0": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/value:int||||min0"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "one_of": {
-              "items": {
-                "$ref": "#/$defs/value:int||||min0"
-              },
-              "minItems": 1,
-              "type": "array"
-            }
-          },
-          "required": [
-            "one_of"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "by_index": {
-              "items": {
-                "$ref": "#/$defs/value:int||||min0"
-              },
-              "minItems": 1,
-              "type": "array"
-            }
-          },
-          "required": [
-            "by_index"
-          ],
-          "type": "object"
-        }
-      ]
-    },
     "field:int||||min1": {
       "anyOf": [
         {
@@ -9449,45 +9410,6 @@
             "by_index": {
               "items": {
                 "$ref": "#/$defs/value:int||||min1"
-              },
-              "minItems": 1,
-              "type": "array"
-            }
-          },
-          "required": [
-            "by_index"
-          ],
-          "type": "object"
-        }
-      ]
-    },
-    "field:int||||min100": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/value:int||||min100"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "one_of": {
-              "items": {
-                "$ref": "#/$defs/value:int||||min100"
-              },
-              "minItems": 1,
-              "type": "array"
-            }
-          },
-          "required": [
-            "one_of"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "by_index": {
-              "items": {
-                "$ref": "#/$defs/value:int||||min100"
               },
               "minItems": 1,
               "type": "array"
@@ -10197,6 +10119,45 @@
         }
       ]
     },
+    "field:|http_status||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:|http_status||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:|http_status||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:|http_status||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "field:|iam_policy||": {
       "anyOf": [
         {
@@ -10302,6 +10263,45 @@
             "by_index": {
               "items": {
                 "$ref": "#/$defs/value:|repo_permission||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:|review_count||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:|review_count||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:|review_count||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:|review_count||"
               },
               "minItems": 1,
               "type": "array"
@@ -14329,7 +14329,7 @@
                     "$ref": "#/$defs/field:github.repo.repository|||"
                   },
                   "status_code": {
-                    "$ref": "#/$defs/field:int||||min100"
+                    "$ref": "#/$defs/field:|http_status||"
                   },
                   "token": {
                     "$ref": "#/$defs/value:github.personal_access_token.token|||"
@@ -14795,7 +14795,7 @@
               "then": {
                 "properties": {
                   "count": {
-                    "$ref": "#/$defs/field:int||||min0"
+                    "$ref": "#/$defs/field:|review_count||"
                   },
                   "expect": {
                     "$ref": "#/$defs/expect:success,auth_rejected,expired,derived"
@@ -17125,32 +17125,10 @@
     "value:github.team.team|||": {
       "$ref": "#/$defs/ref:github.team.team"
     },
-    "value:int||||min0": {
-      "anyOf": [
-        {
-          "minimum": 0,
-          "type": "integer"
-        },
-        {
-          "$ref": "#/$defs/plain_name"
-        }
-      ]
-    },
     "value:int||||min1": {
       "anyOf": [
         {
           "minimum": 1,
-          "type": "integer"
-        },
-        {
-          "$ref": "#/$defs/plain_name"
-        }
-      ]
-    },
-    "value:int||||min100": {
-      "anyOf": [
-        {
-          "minimum": 100,
           "type": "integer"
         },
         {
@@ -17229,6 +17207,15 @@
         "DELETE"
       ]
     },
+    "value:|http_status||": {
+      "enum": [
+        "200",
+        "201",
+        "204",
+        "403",
+        "404"
+      ]
+    },
     "value:|iam_policy||": {
       "enum": [
         "read_one_bucket",
@@ -17263,6 +17250,17 @@
         "read",
         "write",
         "admin"
+      ]
+    },
+    "value:|review_count||": {
+      "enum": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
       ]
     },
     "value:|setting||": {
