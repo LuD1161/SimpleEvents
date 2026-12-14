@@ -75,7 +75,8 @@ jobs:
             race-rest) pkgs=$(echo "$all" | grep -vxF -e "$mod/internal/cli" $(for p in $norace; do printf -- '-e %s ' "$p"; done)); race=-race ;;
             no-race)   pkgs="$norace"; race= ;;
           esac
-          go test $race -count=1 -covermode=atomic -coverprofile=coverage.out $pkgs | tee go-test.out
+          # 40 minutes: the default 10 is shorter than race-cli on a hosted runner (the timeout panics, no test fails).
+          go test $race -count=1 -timeout 40m -covermode=atomic -coverprofile=coverage.out $pkgs | tee go-test.out
       - uses: actions/upload-artifact@v4
         with:
           name: coverage-${{ matrix.shard }}
