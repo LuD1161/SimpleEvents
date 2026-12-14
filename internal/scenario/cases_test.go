@@ -445,6 +445,7 @@ events:
 	cases = append(cases, []struct{ name, want, src string }{
 		{"unknown region", TypeValue, head + ents + "events:\n  - {id: one, do: aws.iam.ListRoles, at: start, actor: person.eng, region: mars-1}\n"},
 		{"unknown region on an entity", TypeValue, head + ents + "  aws.ec2.instance:\n    i: {bind: {account: prod}, region: mars-1}\nevents:\n  - {id: one, do: aws.iam.ListRoles, at: start, actor: person.eng}\n"},
+		{"as where a person does not act as an identity", TypeUnknown, head + ents + "events:\n  - {id: one, do: aws.iam.ListRoles, at: start, actor: person.eng, as: aws.iam.user.svc}\n"},
 		{"no events", TypeMissing, head + ents + "events: []\n"},
 		{"empty repeat", TypeMissing, head + ents + "events:\n  - repeat: r\n    count: 1\n    events: []\n"},
 		{"technique as a list", MetaClass, "language: 1\nscenario: x\nsummary: x.\nschema: {aws: 1}\nlabels: {class: attack, detections: [d], technique: {attack: []}}\nentities:\n  person:\n    eng: {bind: {active: true}}\nevents:\n  - {id: one, do: aws.iam.ListRoles, at: start, actor: person.eng, detections: [d]}\n"},

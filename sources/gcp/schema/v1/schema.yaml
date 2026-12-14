@@ -3,7 +3,10 @@ provider: gcp
 version: 1
 event_kind: gcp.audit
 precision: 1us
-identity: {type: gcp.iam.service_account, person_key: owner, person_acts_as: true}
+# A person acts in GCP as their own Google user, not as a service account: the generator renders a person's
+# calls under the user's address (sources/gcp/gcp.go, personActor). So person_acts_as is false here; a service
+# account acts only as an actor in its own right.
+identity: {type: gcp.iam.service_account, person_key: owner, person_acts_as: false}
 
 # The result a call gets when an attribute rule denies it.
 denied_result: permission_denied

@@ -241,8 +241,8 @@ type Output struct {
 }
 
 // commonFields are the fields every event may take (design section 4); every other key is an action field.
-var commonFields = []string{"id", "do", "at", "actor", "account", "credential", "caller", "network", "expect", "visible",
-	"when", "region", "detections"}
+var commonFields = []string{"id", "do", "at", "actor", "as", "account", "credential", "caller", "network", "expect",
+	"visible", "when", "region", "detections"}
 
 func isCommon(k string) bool {
 	for _, c := range commonFields {

@@ -2,6 +2,7 @@ package scenario
 
 import (
 	"io/fs"
+	"slices"
 	"testing"
 )
 
@@ -50,10 +51,13 @@ entities:
     mallory: {bind: {active: true}}
     gone: {bind: {active: true}}
     fresh: {bind: {active: true}}
+    twin: {bind: {active: true}}
   zz.org.user:
     acct: {bind: {person: person.eve, state: member}}
     m_acct: {bind: {person: person.mallory, state: member}}
     gone_acct: {bind: {person: person.gone, state: removed}}
+    twin_live: {bind: {person: person.twin, state: member}}
+    twin_gone: {bind: {person: person.twin, state: removed}}
   zz.auth.token:
     good: {bind: {user: zz.org.user.acct, state: granted}}
     dead: {bind: {user: zz.org.user.acct, state: revoked}}
@@ -76,6 +80,11 @@ func TestPersonFieldToken(t *testing.T) {
 		{"a person whose identity is removed", StateCredential, "  - {id: use, do: zz.repo.read, at: start, actor: person.gone}\n"},
 		{"a removed identity, declared", "", "  - {id: use, do: zz.repo.read, at: start, actor: person.gone, expect: {result: auth_rejected}}\n"},
 		{"no identity declared: a precondition", "", "  - {id: use, do: zz.repo.read, at: start, actor: person.fresh}\n"},
+		{"two identities, none named", TypeMissing, "  - {id: use, do: zz.repo.read, at: start, actor: person.twin}\n"},
+		{"two identities, the live one named", "", "  - {id: use, do: zz.repo.read, at: start, actor: person.twin, as: zz.org.user.twin_live}\n"},
+		{"two identities, the removed one named", StateCredential, "  - {id: use, do: zz.repo.read, at: start, actor: person.twin, as: zz.org.user.twin_gone}\n"},
+		{"as names someone else's identity", StateOwner, "  - {id: use, do: zz.repo.read, at: start, actor: person.eve, as: zz.org.user.m_acct}\n"},
+		{"as with a non-person actor", TypeValue, "  - {id: use, do: zz.repo.read, at: start, actor: zz.org.user.acct, as: zz.org.user.acct}\n"},
 		{"someone else's token", StateOwner, "  - {id: use, do: zz.repo.read, at: start, actor: person.mallory, token: zz.auth.token.good}\n"},
 	}
 	for _, tc := range cases {
@@ -85,7 +94,7 @@ func TestPersonFieldToken(t *testing.T) {
 			switch {
 			case tc.want == "" && len(ids) > 0:
 				t.Fatalf("want valid, got:\n%s", render(r))
-			case tc.want != "" && (len(ids) == 0 || ids[0] != tc.want):
+			case tc.want != "" && !slices.Contains(ids, tc.want):
 				t.Fatalf("want %s, got:\n%s", tc.want, render(r))
 			}
 		})

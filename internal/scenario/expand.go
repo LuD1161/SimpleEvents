@@ -867,11 +867,24 @@ func (p *program) resolveEvent(ev *xEvent) {
 	// none declared, a live one is a derived precondition for the binder.
 	if ev.actor >= 0 && p.ents[ev.actor].typ.name == "person" {
 		if s := c.v.schemas[ev.act.provider]; s != nil && s.Identity != nil && s.Identity.PersonActsAs {
+			var mine []string
 			for _, x := range p.ents {
 				if x.typ.name == s.Identity.Type && x.person == ev.actor {
-					ev.ident = x.id
-					break
+					mine = append(mine, x.name)
+					if ev.ident < 0 {
+						ev.ident = x.id
+					}
 				}
+			}
+			if n := it.Common["as"]; n != nil {
+				// the file names the identity: it must be one of this person's
+				ev.ident = single(n, "as")
+				if ev.ident >= 0 && p.ents[ev.ident].person != ev.actor {
+					c.errf(StateOwner, ev.file, at(n), "%s: as: %s is not an identity of %s", ev.desc, p.ents[ev.ident].name, p.ents[ev.actor].name)
+				}
+			} else if len(mine) > 1 {
+				c.errf(TypeMissing, ev.file, it.pos, "%s: %s has %d identities in %s (%s); name the one that acts with as:, such as as: %s",
+					ev.desc, p.ents[ev.actor].name, len(mine), ev.act.provider, strings.Join(mine, ", "), mine[0])
 			}
 			if ev.ident < 0 {
 				p.preconds = append(p.preconds, fmt.Sprintf("%s has a live %s when %s happens (the person acts as it)", p.ents[ev.actor].name, s.Identity.Type, ev.desc))
