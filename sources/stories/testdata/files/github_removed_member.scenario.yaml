@@ -1,0 +1,34 @@
+# Test file for the GitHub file renderer: an owner adds a person to a team and weakens branch protection on a
+# repository; a removed member's call to delete the repository is refused and leaves no record.
+language: 1
+scenario: file_github_removed_member
+summary: An owner adds a person to a team and turns off required reviews on a repository's main branch; a removed
+  member then tries to delete the repository and is refused.
+schema: {github: 1}
+labels:
+  class: attack
+  detections: [github_protection_weakened]
+entities:
+  person:
+    owner:  {bind: {team: security, active: true}}
+  github.org.user:
+    dev:    {bind: {state: member}}
+    gone:   {bind: {state: removed}}
+  github.team.team:
+    team:   {bind: {name: backend}}
+  github.repo.repository:
+    repo:   {bind: {}}
+  github.protected_branch.rule:
+    main:   {bind: {repo: github.repo.repository.repo, branch: main}}
+times:
+  t0:     start
+  t_weaken: t0 + 1m..10m
+  t_topic:  t_weaken + 30s..5m
+  t_try:    t_topic + 1m..10m
+events:
+  - {id: team, do: github.team.add_member, at: t0, actor: person.owner, team: github.team.team.team, user: github.org.user.dev}
+  - {id: weaken, do: github.protected_branch.update_required_approving_review_count, at: t_weaken, actor: person.owner,
+     rule: github.protected_branch.rule.main, count: 0, detections: [github_protection_weakened]}
+  - {id: topic, do: github.repo.add_topic, at: t_topic, actor: github.org.user.dev, repo: github.repo.repository.repo, topic: go}
+  - {id: try, do: github.repo.destroy, at: t_try, actor: github.org.user.gone, repo: github.repo.repository.repo,
+     expect: {result: auth_rejected, error: "404", logged: false}}

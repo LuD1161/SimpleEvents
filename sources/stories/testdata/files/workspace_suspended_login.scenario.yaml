@@ -1,0 +1,34 @@
+# Test file for the Workspace file renderer: an admin creates a user and a group, changes a setting and suspends a
+# person, whose next sign-in is refused and leaves no record.
+language: 1
+scenario: file_workspace_suspended_login
+summary: A Workspace admin creates a user and a group, changes a sharing setting and suspends a person; the suspended
+  account's next sign-in is refused and leaves no record.
+schema: {workspace: 1}
+labels:
+  class: attack
+  detections: [workspace_suspicious_login]
+entities:
+  person:
+    admin: {bind: {team: security, active: true}}
+  workspace.user:
+    hire: {name: 'new-hire-{hex:6}'}
+    who:  {bind: {state: active}}
+  workspace.group:
+    oncall: {name: 'oncall-{hex:4}'}
+times:
+  t0:      start
+  t_group:   t0 + 30s..5m
+  t_setting: t_group + 30s..5m
+  t_login:   t_setting + 1m..10m
+  t_suspend: t_login + 1m..10m
+  t_retry:   t_suspend + 1m..10m
+events:
+  - {id: create, do: workspace.admin.CREATE_USER, at: t0, actor: person.admin, user: workspace.user.hire}
+  - {id: group, do: workspace.admin.CREATE_GROUP, at: t_group, actor: person.admin, group: workspace.group.oncall}
+  - {id: setting, do: workspace.admin.CHANGE_APPLICATION_SETTING, at: t_setting, actor: person.admin,
+     application: Drive and Docs, setting: Allow users to publish files on the web}
+  - {id: login, do: workspace.login.login_success, at: t_login, actor: workspace.user.who, user: workspace.user.who,
+     detections: [workspace_suspicious_login]}
+  - {id: suspend, do: workspace.admin.SUSPEND_USER, at: t_suspend, actor: person.admin, user: workspace.user.who}
+  - {id: retry, do: workspace.login.login_success, at: t_retry, actor: workspace.user.who, user: workspace.user.who, expect: {result: auth_rejected, logged: false}}

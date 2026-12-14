@@ -44,8 +44,8 @@ func fileScenarios(t *testing.T) map[string]*sdk.ScenarioFile {
 }
 
 // Every AWS-only scenario file renders: each incident yields records and labels that carry the file's scenario
-// and incident (the engine stamps the class), NoEvent labels carry a known reason, and one seed gives one output. Files that use another
-// provider are refused with the actions this source cannot render.
+// and incident (the engine stamps the class), NoEvent labels carry a known reason, and one seed gives one output.
+// Files that use a provider with no file renderer are refused with the actions no source can render.
 func TestFileScenariosRender(t *testing.T) {
 	for path, cp := range fileScenarios(t) {
 		sc, st, err := FileScenario(cp)
@@ -146,8 +146,11 @@ func TestFileHelpers(t *testing.T) {
 	if _, _, ok := fileCall(sdk.FileEvent{Action: "okta.user.lifecycle.deactivate"}); ok {
 		t.Fatal("fileCall accepted another provider")
 	}
-	if _, err := fileScenarioOf("okta.user.lifecycle.deactivate"); err == nil {
-		t.Fatal("FileScenario accepted another provider's action")
+	if _, err := fileScenarioOf("okta.user.no_such_event"); err == nil {
+		t.Fatal("FileScenario accepted an action no source renders")
+	}
+	if _, err := fileScenarioOf("gcp.iam.SetIamPolicy"); err == nil {
+		t.Fatal("FileScenario accepted a provider with no file renderer")
 	}
 }
 
