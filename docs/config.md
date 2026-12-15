@@ -773,8 +773,8 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `change_stories.group_rule.spacing_ms` | mapping | yes | none | Milliseconds between the per-person membership events of one rule run. |
 | `change_stories.group_rule.spacing_ms.min` | number | yes | `20` | Least value, >= 0. |
 | `change_stories.group_rule.spacing_ms.max` | number | yes | `400` | Greatest value, >= min. |
-| `change_stories.bucket_recreate` | mapping | yes | none | change.s3_bucket_recreated: an S3 bucket is deleted and created again under the same name. |
-| `change_stories.bucket_recreate.recreate_after_minutes` | mapping | yes | none | Minutes from DeleteBucket to the second CreateBucket of the same name. |
+| `change_stories.bucket_recreate` | mapping | yes | none | change.s3_bucket_recreated: an S3 bucket is deleted and created again under the same name. change.iam_role_path_recreated reuses its delay for an IAM role. |
+| `change_stories.bucket_recreate.recreate_after_minutes` | mapping | yes | none | Minutes from DeleteBucket to the second CreateBucket of the same name (and from DeleteRole to the second CreateRole in change.iam_role_path_recreated). |
 | `change_stories.bucket_recreate.recreate_after_minutes.min` | number | yes | `5` | Least value, >= 0. |
 | `change_stories.bucket_recreate.recreate_after_minutes.max` | number | yes | `120` | Greatest value, >= min. |
 | `change_stories.recycled_email` | mapping | yes | none | change.recycled_email: a leaver's address is given to a new hire. |
@@ -1536,7 +1536,7 @@ change_stories:
   group_rule:                      # change.okta_group_rule
     max_members: 40                # people one Okta group rule run adds; all active people when there are fewer
     spacing_ms: {min: 20, max: 400}  # between the per-person membership events of one rule run (our choice)
-  bucket_recreate:                 # change.s3_bucket_recreated
+  bucket_recreate:                 # change.s3_bucket_recreated; change.iam_role_path_recreated reuses the delay
     recreate_after_minutes: {min: 5, max: 120}  # from DeleteBucket to the second CreateBucket of the same name
   recycled_email:                  # change.recycled_email
     rehire_after_days: {min: 2, max: 4}  # from the first owner's deletion to the second owner's creation

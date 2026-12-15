@@ -182,9 +182,19 @@ var awsEventRows = []sdk.EventRow{
 		Transitive: "Permissions change immediately.",
 	}},
 	{ID: "AwsApiCall/DetachRolePolicy", Doc: sdk.EventDoc{
-		When:       "Baseline Terraform removes a managed policy a role no longer needs; the `break_glass_used` scenario removes what it attached.",
+		When:       "Baseline Terraform removes a managed policy a role no longer needs; the `break_glass_used` scenario removes what it attached; the `change.iam_role_path_recreated` change story empties a role before deleting it.",
 		UI:         "IAM console → Roles → Permissions → Remove.",
 		Transitive: "Permissions change immediately.",
+	}},
+	{ID: "AwsApiCall/CreateRole", Doc: sdk.EventDoc{
+		When:       "The `change.iam_role_path_recreated` change story: a person creates a role under path `/service/`, and after deleting it creates the same name again under `/app/`.",
+		UI:         "IAM console → Roles → Create role.",
+		Transitive: "A new incarnation of the name begins, with a new role id: policies and the path of an earlier role with the same name do not carry over.",
+	}},
+	{ID: "AwsApiCall/DeleteRole", Doc: sdk.EventDoc{
+		When:       "The `change.iam_role_path_recreated` change story deletes the role it created, once its managed policy is detached, before creating the name again.",
+		UI:         "IAM console → Roles → Delete.",
+		Transitive: "The incarnation ends; the name can be taken again, under any path.",
 	}},
 	{ID: "AwsApiCall/PutRolePolicy", Doc: sdk.EventDoc{
 		When:       "Baseline Terraform writes a new version of a role's inline policy document.",

@@ -116,3 +116,62 @@ func TestFailedAndInterleaved(t *testing.T) {
 		t.Fatalf("role path %+v", evs[5].Changes[0])
 	}
 }
+
+// The recreated role: one entity key without the path, two lifetimes, and each lifetime's subject carrying the path
+// its own CreateRole gave it. Attach and detach change one member of attachedPolicies.
+func TestRolePathRecreated(t *testing.T) {
+	evs := genChange(t, "change.iam_role_path_recreated")
+	if got := names(evs); got != "CreateRole,AttachRolePolicy,DetachRolePolicy,DeleteRole,CreateRole,AttachRolePolicy" {
+		t.Fatalf("events %s", got)
+	}
+	type want struct{ action, life, path, op string }
+	rows := []want{{"create", "L1", "/service/", ""}, {"update", "L1", "/service/", "add"}, {"update", "L1", "/service/", "remove"},
+		{"delete", "L1", "/service/", ""}, {"create", "L2", "/app/", ""}, {"update", "L2", "/app/", "add"}}
+	name := rec(evs[0])["requestParameters"].(map[string]any)["roleName"].(string)
+	acct := evs[0].Account
+	key := "aws:arn:aws:iam::" + acct + ":role/" + name
+	for i, e := range evs {
+		w, ch := rows[i], e.Changes[0]
+		if len(e.Changes) != 1 || ch.Entity != key || ch.Action != w.action || ch.Lifetime != w.life ||
+			ch.Subject != "arn:aws:iam::"+acct+":role"+w.path+name || ch.SourceAction != rec(e)["eventName"] ||
+			ch.ActorEntity == "" || ch.ActorEntity != evs[0].Changes[0].ActorEntity || ch.ActorRaw != str0(ident(e), "arn") {
+			t.Fatalf("event %d: %+v", i, ch)
+		}
+		if w.op == "" {
+			if len(ch.Paths) != 0 {
+				t.Fatalf("event %d: paths %+v", i, ch.Paths)
+			}
+		} else if len(ch.Paths) != 1 || ch.Paths[0].Path != "attachedPolicies" || !ch.Paths[0].Known || ch.Paths[0].Op != w.op {
+			t.Fatalf("event %d: paths %+v", i, ch.Paths)
+		}
+		if p := rec(e)["requestParameters"].(map[string]any); p["roleName"] != name {
+			t.Fatalf("event %d names another role", i)
+		}
+		if l := e.Label; !*l.Write || l.Scenario != "change.iam_role_path_recreated" || l.Attribution.Value == "" ||
+			sdk.PersonKey(l.Attribution.Value) != ch.ActorEntity {
+			t.Fatalf("event %d label %+v", i, l)
+		}
+	}
+	ids := map[string]bool{}
+	for _, i := range []int{0, 4} {
+		p := rec(evs[i])["requestParameters"].(map[string]any)
+		role := rec(evs[i])["responseElements"].(map[string]any)["role"].(map[string]any)
+		id, _ := role["roleId"].(string)
+		if p["path"] != rows[i].path || role["path"] != rows[i].path || role["arn"] != evs[i].Changes[0].Subject ||
+			role["roleName"] != name || len(id) != 21 || !strings.HasPrefix(id, "AROA") {
+			t.Fatalf("CreateRole %d: params %v response %v", i, p, role)
+		}
+		ids[id] = true
+	}
+	if len(ids) != 2 {
+		t.Fatal("the recreated role reuses the first role's id")
+	}
+	for _, i := range []int{2, 3} {
+		if rec(evs[i])["responseElements"] != nil {
+			t.Fatalf("%s returns data", rec(evs[i])["eventName"])
+		}
+	}
+	if gap := evs[4].TS - evs[3].TS; gap < 60*sdktest.World().ChangeStories.BucketRecreate.RecreateAfterMinutes.Min {
+		t.Fatalf("recreated %.0fs after the delete", gap)
+	}
+}

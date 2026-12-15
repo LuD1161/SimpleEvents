@@ -67,6 +67,10 @@ func TestActionsNameCatalogRows(t *testing.T) {
 var catalogGaps = map[string]string{
 	"aws.cloudtrail/AwsServiceEvent/AutomatedDefaultVpcCreation": "an AWS service event, not a call a scenario actor makes",
 	"aws.cloudtrail/AwsServiceEvent/SharedSnapshotVolumeCreated": "an AWS service event, not a call a scenario actor makes",
+	"aws.cloudtrail/AwsApiCall/CreateRole": "only the Go change story change.iam_role_path_recreated renders it; aws.iam.CreateRole is " +
+		"a group B action of AWS schema 1, with no file renderer yet",
+	"aws.cloudtrail/AwsApiCall/DeleteRole": "only the Go change story change.iam_role_path_recreated renders it; AWS schema 1 has no " +
+		"aws.iam.DeleteRole action yet",
 }
 
 // TestCatalogRowsHaveActions is the reverse of TestActionsNameCatalogRows: every row the AWS, Okta, GCP and

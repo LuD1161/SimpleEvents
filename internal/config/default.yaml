@@ -742,7 +742,7 @@ change_stories:
   group_rule:                      # change.okta_group_rule
     max_members: 40                # people one Okta group rule run adds; all active people when there are fewer
     spacing_ms: {min: 20, max: 400}  # between the per-person membership events of one rule run (our choice)
-  bucket_recreate:                 # change.s3_bucket_recreated
+  bucket_recreate:                 # change.s3_bucket_recreated; change.iam_role_path_recreated reuses the delay
     recreate_after_minutes: {min: 5, max: 120}  # from DeleteBucket to the second CreateBucket of the same name
   recycled_email:                  # change.recycled_email
     rehire_after_days: {min: 2, max: 4}  # from the first owner's deletion to the second owner's creation

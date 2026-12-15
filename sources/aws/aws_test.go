@@ -90,8 +90,8 @@ func TestSourceContract(t *testing.T) {
 	if _, ok := sdk.SourceByName("aws"); !ok {
 		t.Fatal("source must register itself")
 	}
-	if got := len(s.Scenarios()); got != 23 {
-		t.Fatalf("%d scenarios, want 23 (19, and 4 opt-in change stories)", got)
+	if got := len(s.Scenarios()); got != 24 {
+		t.Fatalf("%d scenarios, want 24 (19, and 5 opt-in change stories)", got)
 	}
 	c := sdktest.Ctx(1)
 	for _, sc := range s.Scenarios() {

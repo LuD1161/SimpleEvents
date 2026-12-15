@@ -11,7 +11,8 @@ import (
 // The change stories: opt-in scenarios (named change.*) that plant ground truth for change-timeline tools
 // (docs/timeline-truth.md). Each event carries, in Ev.Changes, the row a perfect timeline would write for every
 // entity it changes. Record shapes are the ones the baseline and the other scenarios already emit, plus
-// CreateBucket and DeleteBucket, whose shapes are in corpus/ (aws_cloudtrail_shapes.json, real_test_account_shapes.json).
+// CreateBucket and DeleteBucket, whose shapes are in corpus/ (aws_cloudtrail_shapes.json, real_test_account_shapes.json),
+// and the IAM role calls of change.iam_role_path_recreated (see scRolePathRecreated for which of those are captured).
 // Timing comes from change_stories in the configuration.
 
 const s3Source = "s3.amazonaws.com"
@@ -37,6 +38,7 @@ func changeScenarios() []sdk.Scenario {
 		sc("change.s3_bucket_recreated", "Change timeline: a bucket is created, gets a policy and a lifecycle rule, is deleted, then created again under the same name and given a policy. Two incarnations of one entity.", steps(4, recreate), nil, scBucketRecreated),
 		same,
 		sc("change.failed_and_interleaved", "Change timeline: a bucket gets a policy, an ACL, a public policy that fails with AccessDenied (no change), and another policy; a role gets one managed policy attached (op add). The second policy's before is the first policy, never the ACL or the failed call.", steps(5, nil), nil, scFailedInterleaved),
+		sc("change.iam_role_path_recreated", "Change timeline: a role is created under path /service/, gets a managed policy that is then detached, is deleted, then created again under the same name with path /app/ and given a policy. One entity (role names are unique per account, whatever the path), two incarnations, each subject carrying its own path.", steps(4, recreate), nil, scRolePathRecreated),
 		sc("change.self_asserted_session", "Change timeline: an IAM user key assumes a role with --role-session-name set to another employee's email, then changes a bucket. The actor must not be linked to that employee.", steps(1, nil), planOwned, scSelfAsserted),
 	}
 }
@@ -249,4 +251,70 @@ func scFailedInterleaved(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 	e.Changes = []sdk.Change{{Subject: arn, Entity: "aws:" + arn, Action: "update", SourceAction: "AttachRolePolicy", ActorRaw: actorRaw(a),
 		ActorEntity: who, Lifetime: sdk.LifetimePreWindow, Paths: []sdk.ChangePath{{Path: "attachedPolicies", Known: true, Op: "add"}}}}
 	return append(out, e)
+}
+
+// Record shapes of the IAM role calls in scRolePathRecreated. Published CloudTrail records have CreateRole and
+// AttachRolePolicy (corpus/aws_cloudtrail_shapes.json); no record of DetachRolePolicy or DeleteRole is captured in
+// corpus/, so their shapes are not captured: they follow the IAM API reference, with the request parameters CloudTrail
+// logs in lowerCamel case as for the other IAM calls (both are input members in corpus/api_input_members.json) and no
+// responseElements, since neither call returns data. CreateRole's response is the Role the API returns, with the
+// fields the reference marks required; its path is not in the captured record, which used the default path.
+//   https://docs.aws.amazon.com/IAM/latest/APIReference/API_CreateRole.html
+//   https://docs.aws.amazon.com/IAM/latest/APIReference/API_Role.html
+//   https://docs.aws.amazon.com/IAM/latest/APIReference/API_DetachRolePolicy.html
+//   https://docs.aws.amazon.com/IAM/latest/APIReference/API_DeleteRole.html
+
+// roleTrust is the trust policy of the story's role (EC2 may assume it), as the JSON string CreateRole takes.
+const roleTrust = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"ec2.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
+
+// createRoleResponse is the responseElements of an IAM CreateRole: the Role, with a new role id for every create,
+// so a recreated name gets an id of its own.
+func createRoleResponse(c *sdk.Ctx, ts float64, arn, path, name string) map[string]any {
+	return map[string]any{"role": map[string]any{"path": path, "roleName": name, "roleId": roleID(c), "arn": arn,
+		"createDate": sdk.ISO(ts, false)}}
+}
+
+// scRolePathRecreated: a role is created under /service/, gets a managed policy, has it detached (a role must have
+// no attached policy before DeleteRole), and is deleted; after change_stories.bucket_recreate.recreate_after_minutes
+// the same name is created under /app/ and given a policy. IAM role names are unique per account whatever the path,
+// so the entity key leaves the path out: one entity, two incarnations. The subject is the ARN as each record names
+// it, path included, so each lifetime keeps its own path.
+func scRolePathRecreated(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
+	ts, inc := sl.At, sl.Incident
+	s := scn{"change.iam_role_path_recreated", inc}
+	a, who := ssoChanger(c, sl)
+	acct, name := prod(c), "example-change-role-"+c.Hex(6)
+	entity := "aws:arn:aws:iam::" + acct + ":role/" + name
+	call := func(ts float64, path, api, action, life string, params, resp map[string]any, paths ...sdk.ChangePath) sdk.Ev {
+		k := iamCall(acct, api, params)
+		k.Response, k.Scenario, k.Incident = resp, s.scenario, s.incident
+		e := Event(c, ts, a, k)
+		e.Changes = []sdk.Change{{Subject: "arn:aws:iam::" + acct + ":role" + path + name, Entity: entity, Action: action,
+			SourceAction: api, ActorRaw: actorRaw(a), ActorEntity: who, Lifetime: life, Paths: paths}}
+		return e
+	}
+	create := func(ts float64, path, life string) sdk.Ev {
+		arn := "arn:aws:iam::" + acct + ":role" + path + name
+		return call(ts, path, "CreateRole", "create", life,
+			map[string]any{"roleName": name, "path": path, "assumeRolePolicyDocument": roleTrust},
+			createRoleResponse(c, ts, arn, path, name))
+	}
+	policy := func(ts float64, path, api, op, life, arn string) sdk.Ev {
+		return call(ts, path, api, "update", life, map[string]any{"roleName": name, "policyArn": arn}, nil,
+			sdk.ChangePath{Path: "attachedPolicies", Known: true, Op: op})
+	}
+	const first, second = "/service/", "/app/"
+	readOnly := "arn:aws:iam::aws:policy/ReadOnlyAccess"
+	out := []sdk.Ev{create(ts, first, "L1")}
+	ts += step(c, sl)
+	out = append(out, policy(ts, first, "AttachRolePolicy", "add", "L1", readOnly))
+	ts += step(c, sl)
+	out = append(out, policy(ts, first, "DetachRolePolicy", "remove", "L1", readOnly))
+	ts += step(c, sl)
+	out = append(out, call(ts, first, "DeleteRole", "delete", "L1", map[string]any{"roleName": name}, nil))
+	r := c.World.ChangeStories.BucketRecreate.RecreateAfterMinutes
+	ts += 60 * c.Uniform(r.Min, r.Max) * sl.Scale
+	out = append(out, create(ts, second, "L2"))
+	ts += step(c, sl)
+	return append(out, policy(ts, second, "AttachRolePolicy", "add", "L2", "arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess"))
 }

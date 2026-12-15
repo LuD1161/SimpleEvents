@@ -13,6 +13,9 @@
  "change.failed_and_interleaved": [
   "confidence:string,kind:string,value:string"
  ],
+ "change.iam_role_path_recreated": [
+  "confidence:string,kind:string,value:string"
+ ],
  "change.s3_bucket_recreated": [
   "confidence:string,kind:string,value:string"
  ],

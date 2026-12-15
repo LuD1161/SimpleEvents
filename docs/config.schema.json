@@ -1492,11 +1492,11 @@
       "properties": {
         "bucket_recreate": {
           "additionalProperties": false,
-          "description": "change.s3_bucket_recreated: an S3 bucket is deleted and created again under the same name.",
+          "description": "change.s3_bucket_recreated: an S3 bucket is deleted and created again under the same name. change.iam_role_path_recreated reuses its delay for an IAM role.",
           "properties": {
             "recreate_after_minutes": {
               "additionalProperties": false,
-              "description": "Minutes from DeleteBucket to the second CreateBucket of the same name.",
+              "description": "Minutes from DeleteBucket to the second CreateBucket of the same name (and from DeleteRole to the second CreateRole in change.iam_role_path_recreated).",
               "properties": {
                 "max": {
                   "description": "Greatest value, >= min.",

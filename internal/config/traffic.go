@@ -1492,7 +1492,7 @@ func ChooseWeighted(u float64, weights ...float64) int {
 type ChangeStories struct {
 	StepSeconds    Range                `yaml:"step_seconds" req:"1" doc:"Seconds between two steps of one story."`
 	GroupRule      ChangeGroupRule      `yaml:"group_rule" req:"1" doc:"change.okta_group_rule: one Okta group rule run adds many people to a group."`
-	BucketRecreate ChangeBucketRecreate `yaml:"bucket_recreate" req:"1" doc:"change.s3_bucket_recreated: an S3 bucket is deleted and created again under the same name."`
+	BucketRecreate ChangeBucketRecreate `yaml:"bucket_recreate" req:"1" doc:"change.s3_bucket_recreated: an S3 bucket is deleted and created again under the same name. change.iam_role_path_recreated reuses its delay for an IAM role."`
 	RecycledEmail  ChangeRecycledEmail  `yaml:"recycled_email" req:"1" doc:"change.recycled_email: a leaver's address is given to a new hire."`
 	ConnectedLater ChangeConnectedLater `yaml:"connected_later" req:"1" doc:"change.person_connected_later: one person across Workspace, Okta, GitHub and AWS, AWS history starting later."`
 }
@@ -1503,9 +1503,9 @@ type ChangeGroupRule struct {
 	SpacingMs  Range `yaml:"spacing_ms" req:"1" doc:"Milliseconds between the per-person membership events of one rule run."`
 }
 
-// ChangeBucketRecreate shapes change.s3_bucket_recreated.
+// ChangeBucketRecreate shapes change.s3_bucket_recreated, and the recreate delay of change.iam_role_path_recreated.
 type ChangeBucketRecreate struct {
-	RecreateAfterMinutes Range `yaml:"recreate_after_minutes" req:"1" doc:"Minutes from DeleteBucket to the second CreateBucket of the same name."`
+	RecreateAfterMinutes Range `yaml:"recreate_after_minutes" req:"1" doc:"Minutes from DeleteBucket to the second CreateBucket of the same name (and from DeleteRole to the second CreateRole in change.iam_role_path_recreated)."`
 }
 
 // ChangeRecycledEmail shapes change.recycled_email.
