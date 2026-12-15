@@ -114,6 +114,55 @@ func TestRowsPreWindowUnknownStartAndSources(t *testing.T) {
 	}
 }
 
+func TestRowsPreWindowSharedAcrossIncidents(t *testing.T) {
+	baseline := func(id string, ts float64, ch core.Change) *core.Ev {
+		e := ev("aws.cloudtrail", id, "", ts, ch)
+		e.Label.Incident, e.Label.Scenario = nil, "baseline"
+		return e
+	}
+	rows := Rows([]*core.Ev{
+		baseline("b1", t0, bucket("update", core.LifetimePreWindow, policy...)),
+		ev("aws.cloudtrail", "x1", "i-1", t0+60, bucket("update", core.LifetimePreWindow, policy...)),
+		baseline("b2", t0+120, bucket("update", core.LifetimePreWindow, policy...)),
+		ev("aws.cloudtrail", "y1", "i-2", t0+180, bucket("update", core.LifetimePreWindow, policy...)),
+	})
+	want := UnknownStartPrefix + "2026-11-01T00:00:00Z"
+	for i, r := range rows {
+		if r.Incarnation != want {
+			t.Fatalf("%s: incarnation %q, want %q: an entity has one lifetime that began before the log", r.SourceEventID, r.Incarnation, want)
+		}
+		if i > 0 {
+			// One lifetime and one source: each write's before is the previous write, whoever made it.
+			if c := r.Changed[0]; !*c.BeforeKnown || c.BeforeFrom != rows[i-1].SourceEventID {
+				t.Fatalf("%s: before %v from %q, want %s", r.SourceEventID, *c.BeforeKnown, c.BeforeFrom, rows[i-1].SourceEventID)
+			}
+		}
+	}
+}
+
+func TestRowsGapLifetimeKeyedByIncident(t *testing.T) {
+	// Two incidents each write a lifetime whose create is missing but did not begin before the log: nothing ties
+	// them to one lifetime, so each is named by its own first row.
+	rows := Rows([]*core.Ev{
+		ev("aws.cloudtrail", "g1", "i-1", t0, bucket("update", "L1", policy...)),
+		ev("aws.cloudtrail", "g2", "i-2", t0+60, bucket("update", "L1", policy...)),
+		ev("aws.cloudtrail", "g3", "i-1", t0+120, bucket("update", "L1", policy...)),
+	})
+	by := map[string]core.TimelineRow{}
+	for _, r := range rows {
+		by[r.SourceEventID] = r
+	}
+	if by["g1"].Incarnation != UnknownStartPrefix+"2026-11-01T00:00:00Z" || by["g3"].Incarnation != by["g1"].Incarnation {
+		t.Fatalf("incident i-1: %q %q", by["g1"].Incarnation, by["g3"].Incarnation)
+	}
+	if by["g2"].Incarnation != UnknownStartPrefix+"2026-11-01T00:01:00Z" {
+		t.Fatalf("incident i-2: %q, want its own unknown start", by["g2"].Incarnation)
+	}
+	if c := by["g3"].Changed[0]; !*c.BeforeKnown || c.BeforeFrom != "g1" {
+		t.Fatalf("g3: before from %q, want g1 of the same lifetime", c.BeforeFrom)
+	}
+}
+
 func TestWriteRead(t *testing.T) {
 	rows := Rows([]*core.Ev{ev("aws.cloudtrail", "e1", "i-1", t0, bucket("create", "L1")), ev("aws.cloudtrail", "e2", "i-1", t0+1, bucket("update", "L1", policy...))})
 	var b bytes.Buffer

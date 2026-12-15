@@ -92,7 +92,12 @@ func Rows(evs []*core.Ev) []core.TimelineRow {
 			}
 		}
 	}
-	rows := make([]core.TimelineRow, 0, len(all))
+	// tagged remembers, until the ids are fixed, whether a row's lifetime began before the log.
+	type tagged struct {
+		row       core.TimelineRow
+		preWindow bool
+	}
+	tag := make([]tagged, 0, len(all))
 	for _, s := range all {
 		inc := ""
 		if s.e.Label.Incident != nil {
@@ -106,12 +111,13 @@ func Rows(evs []*core.Ev) []core.TimelineRow {
 			OccurredAt: OccurredAt(s.e), Action: s.ch.Action, SourceAction: s.ch.SourceAction,
 			Actor:    core.TimelineActor{RawIdentity: s.ch.ActorRaw, EntityKey: link, MustNotLink: s.ch.ActorNot},
 			Scenario: s.e.Label.Scenario, Incident: inc, Cause: s.ch.Cause, TruthFormat: core.TruthFormat}
+		preWindow := false
 		switch s.ch.Lifetime {
 		case "":
 		case core.LifetimePreWindow:
 			// The lifetime began before the oldest log: the log cannot tell that from a create lost in a coverage
 			// gap, so it is named by its first row like any lifetime whose create is missing (ADR-0002).
-			r.Incarnation = UnknownStartPrefix + r.OccurredAt
+			r.Incarnation, preWindow = UnknownStartPrefix+r.OccurredAt, true
 		default:
 			if t, ok := creates[life{inc, s.ch.Entity, s.ch.Lifetime}]; ok {
 				r.Incarnation = t
@@ -128,21 +134,29 @@ func Rows(evs []*core.Ev) []core.TimelineRow {
 			r.Changed = append(r.Changed, core.TimelineChanged{Path: p.Path, Known: p.Known, Op: op})
 		}
 		r.Flags = slices.Clone(s.ch.Flags)
-		rows = append(rows, r)
+		tag = append(tag, tagged{r, preWindow})
 	}
-	slices.SortStableFunc(rows, func(a, b core.TimelineRow) int { return cmp(&a, &b) })
+	slices.SortStableFunc(tag, func(a, b tagged) int { return cmp(&a.row, &b.row) })
 	// An unknown-start lifetime is named by its first row in the total order; fix the id now that rows are sorted.
+	// An entity has at most one lifetime that began before the log, so all its pre-window rows share one id,
+	// whether ordinary activity or an incident wrote them. A lifetime whose create fell in a coverage gap is
+	// known only within the incident that wrote it, so it stays keyed by incident and entity.
 	first := map[string]string{}
-	for i := range rows {
-		r := &rows[i]
+	rows := make([]core.TimelineRow, len(tag))
+	for i := range tag {
+		r := &tag[i].row
 		if strings.HasPrefix(r.Incarnation, UnknownStartPrefix) {
-			k := r.Incident + "\x00" + r.EntityKey
+			k := "gap\x00" + r.Incident + "\x00" + r.EntityKey
+			if tag[i].preWindow {
+				k = "pre-window\x00" + r.EntityKey
+			}
 			if f, ok := first[k]; ok {
 				r.Incarnation = f
 			} else {
 				first[k] = r.Incarnation
 			}
 		}
+		rows[i] = *r
 	}
 	flagAmbiguous(rows)
 	fillBefore(rows)
