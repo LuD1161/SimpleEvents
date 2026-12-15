@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/LuD1161/SimpleEvents/internal/core"
 )
 
 const revokedFile = "testdata/scenariofiles/revoked_key_used_file.scenario.yaml"
@@ -109,6 +112,53 @@ func TestScenarioFileSpanBind(t *testing.T) {
 	for n := 1; n <= 3; n++ {
 		if !strings.Contains(string(lb), fmt.Sprintf(`"incident":"username_session-%d"`, n)) {
 			t.Errorf("incident username_session-%d is not planted", n)
+		}
+	}
+}
+
+// A user a scenario file creates starts its lifetime at the file's CreateUser: the truth has a create row for it,
+// and the user's key rows belong to that lifetime with a known before, not to one that began before the window.
+func TestScenarioFileCreatedUserLifetime(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	truth := filepath.Join(dir, "t.jsonl")
+	r := runDefault(t, t.Context(), nil, "generate", "--end", "2026-11-01T00:00:00Z", "--seed", "1", "-n", "20000", "-q",
+		"--sources", "aws=1", "--scenarios", "none", "--scenario-file", "../../examples/aws/iam_privilege_escalation.scenario.yaml",
+		"-o", filepath.Join(dir, "o.jsonl"), "--timeline-truth", truth)
+	if r.code != 0 {
+		t.Fatalf("generate: code %d: %s", r.code, r.err)
+	}
+	b, err := os.ReadFile(truth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := map[string]string{} // entity -> occurred_at of its create row
+	var keys []core.TimelineRow
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		var row core.TimelineRow
+		if err := json.Unmarshal([]byte(l), &row); err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case !strings.HasPrefix(row.Cause, "iam_privilege_escalation-"):
+		case row.SourceAction == "CreateUser" && row.Action == "create":
+			created[row.EntityKey] = row.OccurredAt
+		case row.SourceAction == "CreateAccessKey":
+			keys = append(keys, row)
+		}
+	}
+	if len(keys) != 3 {
+		t.Fatalf("got %d CreateAccessKey rows of the incidents, want 3", len(keys))
+	}
+	for _, k := range keys {
+		at, ok := created[k.EntityKey]
+		switch {
+		case !ok:
+			t.Errorf("%s: no create row for the user the incident created", k.EntityKey)
+		case k.Incarnation != at:
+			t.Errorf("%s: key row in lifetime %q, want the CreateUser's %q", k.EntityKey, k.Incarnation, at)
+		case len(k.Changed) != 1 || k.Changed[0].BeforeKnown == nil || !*k.Changed[0].BeforeKnown:
+			t.Errorf("%s: key row has no known before: %+v", k.EntityKey, k.Changed)
 		}
 	}
 }
