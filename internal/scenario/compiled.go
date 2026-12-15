@@ -78,6 +78,16 @@ type CEvent struct {
 	// Assumed is true when the event's outcome rests on an outcome row no capture has confirmed (evidence
 	// Assumed). It renders only when the configuration allows unverified outcomes.
 	Assumed bool
+	// Change is the change-timeline row the event writes when it succeeds, from its action's change effect in the
+	// provider schema; nil when the action declares none.
+	Change *CChange
+}
+
+// CChange is an event's change effect: Ent is the entity it changes (an index into Entities, -1 when the field
+// is absent), the rest as the schema's ChangeEffect says.
+type CChange struct {
+	Ent              int
+	Action, Path, Op string
 }
 
 // CField is one field of an event: an entity (Ent >= 0) or a value.
@@ -373,6 +383,18 @@ func (r *Result) build(p *program, ps *pass) *Compiled {
 				cf.Value = xf.vopts[0]
 			}
 			e.Fields = append(e.Fields, cf)
+		}
+		if ev.act != nil && ev.act.Change != nil {
+			ch := ev.act.Change
+			e.Change = &CChange{Ent: -1, Action: ch.Action, Path: ch.Path, Op: ch.Op}
+			if e.Change.Op == "" {
+				e.Change.Op = "set"
+			}
+			for _, f := range e.Fields {
+				if f.Key == ch.Entity {
+					e.Change.Ent = f.Ent
+				}
+			}
 		}
 		out.Events = append(out.Events, e)
 	}

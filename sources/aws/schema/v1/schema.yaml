@@ -1,6 +1,10 @@
 # AWS schema 1 of the scenario language. Data only: the checker core reads it and holds no AWS knowledge.
 # Group A actions are rendered by today's record builders and name their catalog row (docs/events.md).
 # Group B actions are new; each needs a record shape and a cited catalog row before it can render.
+# change: {entity, action, path, op} is the change-timeline truth row a successful event of the action writes
+# (docs/timeline-truth.md): the field or created key naming the changed entity, the verb (create, update, delete,
+# disable, enable), and for an update the record's field that changes and its op (set, the default; add; remove).
+# The paths are the ones the Go change stories write, so a scenario file's rows have their shape.
 provider: aws
 version: 1
 event_kind: aws.cloudtrail
@@ -253,7 +257,8 @@ actions:
      fields: {user: {type: aws.iam.user, required: true}, policy_arn: {template: policy_arn, required: true}}}
   aws.iam.AttachRolePolicy:
     {catalog: AwsApiCall/AttachRolePolicy, group: A, write: true,
-     fields: {role: {type: aws.iam.role, required: true}, policy_arn: {template: policy_arn}, iam_policy: {type: aws.iam.policy}, policy: {template: iam_policy}}}
+     fields: {role: {type: aws.iam.role, required: true}, policy_arn: {template: policy_arn}, iam_policy: {type: aws.iam.policy}, policy: {template: iam_policy}},
+     change: {entity: role, action: update, path: attachedPolicies, op: add}}
   aws.iam.DetachRolePolicy:
     {catalog: AwsApiCall/DetachRolePolicy, group: A, write: true,
      fields: {role: {type: aws.iam.role, required: true}, policy_arn: {template: policy_arn}, iam_policy: {type: aws.iam.policy}, policy: {template: iam_policy}}}
@@ -268,20 +273,24 @@ actions:
   # S3 (17 rendered today)
   aws.s3.CreateBucket:
     {catalog: AwsApiCall/CreateBucket, group: A, write: true,
-     creates: {bucket: {type: aws.s3.bucket, state: exists, required: true}}}
+     creates: {bucket: {type: aws.s3.bucket, state: exists, required: true}},
+     change: {entity: bucket, action: create}}
   aws.s3.DeleteBucket:
     {catalog: AwsApiCall/DeleteBucket, group: A, write: true,
      fields: {bucket: {type: aws.s3.bucket, required: true}},
-     transitions: [{entity: bucket, from: [exists], to: deleted}]}
+     transitions: [{entity: bucket, from: [exists], to: deleted}],
+     change: {entity: bucket, action: delete}}
   aws.s3.ListBuckets: {catalog: AwsApiCall/ListBuckets, group: A}
   aws.s3.PutBucketAcl:
     {catalog: AwsApiCall/PutBucketAcl, group: A, write: true,
      fields: {bucket: {type: aws.s3.bucket, required: true}, acl: {template: acl, required: true}},
-     denied_when: [{attr: {bucket: {public_access_block: "true"}}, field: {acl: [public_read]}}]}
+     denied_when: [{attr: {bucket: {public_access_block: "true"}}, field: {acl: [public_read]}}],
+     change: {entity: bucket, action: update, path: AccessControlPolicy, op: set}}
   aws.s3.PutBucketPolicy:
     {catalog: AwsApiCall/PutBucketPolicy, group: A, write: true,
      fields: {bucket: {type: aws.s3.bucket, required: true}, policy: {template: bucket_policy, required: true}},
-     denied_when: [{attr: {bucket: {public_access_block: "true"}}, field: {policy: [public_read]}}]}
+     denied_when: [{attr: {bucket: {public_access_block: "true"}}, field: {policy: [public_read]}}],
+     change: {entity: bucket, action: update, path: bucketPolicy, op: set}}
   aws.s3.PutBucketPublicAccessBlock:
     {catalog: AwsApiCall/PutBucketPublicAccessBlock, group: A, write: true,
      fields: {bucket: {type: aws.s3.bucket, required: true}},
@@ -296,10 +305,12 @@ actions:
      sets: [{entity: bucket, attr: versioning, value: $status}]}
   aws.s3.PutBucketLifecycle:
     {catalog: AwsApiCall/PutBucketLifecycle, group: A, write: true,
-     fields: {bucket: {type: aws.s3.bucket, required: true}, expire_days: {type: int, required: true, min: 1}}}
+     fields: {bucket: {type: aws.s3.bucket, required: true}, expire_days: {type: int, required: true, min: 1}},
+     change: {entity: bucket, action: update, path: LifecycleConfiguration}}
   aws.s3.PutBucketTagging:
     {catalog: AwsApiCall/PutBucketTagging, group: A, write: true,
-     fields: {bucket: {type: aws.s3.bucket, required: true}, tags: {type: string}}}
+     fields: {bucket: {type: aws.s3.bucket, required: true}, tags: {type: string}},
+     change: {entity: bucket, action: update, path: Tagging}}
   aws.s3.GetBucketAcl: {catalog: AwsApiCall/GetBucketAcl, group: A, fields: {bucket: {type: aws.s3.bucket}}}
   aws.s3.GetBucketEncryption: {catalog: AwsApiCall/GetBucketEncryption, group: A, fields: {bucket: {type: aws.s3.bucket}}}
   aws.s3.GetBucketLifecycle: {catalog: AwsApiCall/GetBucketLifecycle, group: A, fields: {bucket: {type: aws.s3.bucket}}}

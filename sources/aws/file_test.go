@@ -158,3 +158,105 @@ func fileScenarioOf(action string) (sdk.Scenario, error) {
 	sc, _, err := FileScenario(&sdk.ScenarioFile{Name: "x", Events: []sdk.FileEvent{{Action: action}}})
 	return sc, err
 }
+
+// changeRows are the truth changes of evs in order: action, source action and path, with each row's subject and
+// lifetime.
+func changeRows(evs []sdk.Ev) (seq []string, subjects, lives []string) {
+	for _, e := range evs {
+		for _, ch := range e.Changes {
+			s := ch.Action + " " + ch.SourceAction
+			for _, p := range ch.Paths {
+				s += " " + p.Path + ":" + p.Op
+			}
+			seq, subjects, lives = append(seq, s), append(subjects, ch.Subject), append(lives, ch.Lifetime)
+		}
+	}
+	return seq, subjects, lives
+}
+
+// An action's change effect in the schema gives a file's events the truth rows the Go change stories write: the
+// same verbs and paths, a lifetime the file's create starts, and none for a failed call.
+func TestFileChangeTruth(t *testing.T) {
+	files := fileScenarios(t)
+	compile := func(name string) *sdk.ScenarioFile {
+		t.Helper()
+		cp, err := sdk.CompileScenarioFile("../../examples/aws/"+name+".scenario.yaml", map[string]fs.FS{"aws": awsschema.FS})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cp
+	}
+	gen := func(cp *sdk.ScenarioFile) []sdk.Ev {
+		t.Helper()
+		sc, _, err := FileScenario(cp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sdk.GenerateIncident(sdktest.Ctx(3), sc, end-30*86400, sc.Name+"-1")
+	}
+	if len(files) == 0 {
+		t.Fatal("no files")
+	}
+	want := "create CreateBucket,update PutBucketPolicy bucketPolicy:set,update PutBucketLifecycle LifecycleConfiguration:set," +
+		"delete DeleteBucket,create CreateBucket,update PutBucketPolicy bucketPolicy:set"
+
+	// the file names two bucket entities: one lifetime each
+	seq, subj, lives := changeRows(gen(compile("change.s3_bucket_recreated")))
+	if strings.Join(seq, ",") != want {
+		t.Fatalf("rows %v, want %s", seq, want)
+	}
+	if subj[0] != subj[3] || subj[4] != subj[5] || subj[0] == subj[4] || lives[0] != lives[3] || lives[4] != lives[5] || lives[0] == lives[4] {
+		t.Fatalf("subjects %v, lifetimes %v", subj, lives)
+	}
+
+	// the checker refuses a second create of one entity; rendered anyway (the plan's resolved file retargeted to
+	// one bucket), it starts a new lifetime of that entity
+	sc, _, err := FileScenario(compile("change.s3_bucket_recreated"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := sc.Plan
+	sc.Plan = func(p *sdk.Planner, sl sdk.Slot) (sdk.Handles, error) {
+		h, err := plan(p, sl)
+		if err != nil {
+			return h, err
+		}
+		inc := h.(*filePlan).inc
+		bkt, again := -1, -1
+		for i, x := range inc.Entities {
+			switch x.Name {
+			case "bkt":
+				bkt = i
+			case "again":
+				again = i
+			}
+		}
+		for i := range inc.Events {
+			e := &inc.Events[i]
+			for j := range e.Fields {
+				if e.Fields[j].Ent == again {
+					e.Fields[j].Ent = bkt
+				}
+			}
+			if e.Change != nil && e.Change.Ent == again {
+				e.Change.Ent = bkt
+			}
+		}
+		return h, nil
+	}
+	seq, subj, lives = changeRows(sdk.GenerateIncident(sdktest.Ctx(3), sc, end-30*86400, sc.Name+"-1"))
+	if strings.Join(seq, ",") != want || subj[0] != subj[5] || lives[0] != lives[3] || lives[4] != lives[5] || lives[0] == lives[4] {
+		t.Fatalf("one entity created twice: rows %v, subjects %v, lifetimes %v", seq, subj, lives)
+	}
+
+	// the denied policy makes no row; the role existed before the window and gains one policy (op add)
+	seq, subj, lives = changeRows(gen(compile("change.failed_and_interleaved")))
+	want = "create CreateBucket,update PutBucketPolicy bucketPolicy:set,update PutBucketAcl AccessControlPolicy:set," +
+		"update PutBucketPolicy bucketPolicy:set,update AttachRolePolicy attachedPolicies:add"
+	if strings.Join(seq, ",") != want {
+		t.Fatalf("rows %v, want %s", seq, want)
+	}
+	if n := len(lives) - 1; lives[n] != sdk.LifetimePreWindow || !strings.Contains(subj[n], ":role/") || lives[0] == sdk.LifetimePreWindow {
+		t.Fatalf("subjects %v, lifetimes %v", subj, lives)
+	}
+}

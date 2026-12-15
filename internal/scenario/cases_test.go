@@ -571,3 +571,31 @@ func TestRegistryRefusesBadSchemas(t *testing.T) {
 		}
 	}
 }
+
+// A change effect must name an entity field or created key of its action, a known verb and a known op; a path
+// for an op. Good ones load.
+func TestRegistryChangeEffects(t *testing.T) {
+	head := "provider: zz\nversion: 1\nentity_types:\n  zz.b:\n    states: [x]\n    live: [x]\nactions:\n  zz.s.Put:\n"
+	cases := map[string]string{
+		"{fields: {b: {type: zz.b}}, change: {entity: c, action: update}}":                       `change names field "c", which it does not have`,
+		"{fields: {b: {type: zz.b}, n: {type: string}}, change: {entity: n, action: update}}":    `change names field "n", which is not an entity`,
+		"{fields: {b: {type: zz.b}}, change: {entity: b, action: rename}}":                       `change action "rename" is not one of`,
+		"{fields: {b: {type: zz.b}}, change: {entity: b, action: update, path: p, op: replace}}": `change op "replace" is not one of`,
+		"{fields: {b: {type: zz.b}}, change: {entity: b, action: update, op: add}}":              `change op "add" needs a path`,
+		"{fields: {b: {type: zz.b}}, change: {entity: b, action: update, paths: p}}":             `field paths not found`,
+	}
+	for body, want := range cases {
+		_, err := NewRegistry(map[string]fsys{"zz": mapFS{"v1/schema.yaml": head + "    " + body + "\n"}})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %q", body, err, want)
+		}
+	}
+	for _, body := range []string{
+		"{fields: {b: {type: zz.b}}, change: {entity: b, action: update, path: p, op: add}}",
+		"{creates: {b: {type: zz.b, state: x}}, change: {entity: b, action: create}}",
+	} {
+		if _, err := NewRegistry(map[string]fsys{"zz": mapFS{"v1/schema.yaml": head + "    " + body + "\n"}}); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+}

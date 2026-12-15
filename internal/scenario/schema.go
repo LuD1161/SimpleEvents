@@ -159,6 +159,7 @@ type Action struct {
 	Sets        []*SetEffect      `yaml:"sets"`
 	DeniedWhen  []*Denied         `yaml:"denied_when"`
 	Mints       *Mint             `yaml:"mints"`
+	Change      *ChangeEffect     `yaml:"change"`
 
 	name     string
 	provider string
@@ -229,6 +230,22 @@ type Mint struct {
 	Parent  string `yaml:"parent"`
 	Kind    string `yaml:"kind"`
 }
+
+// ChangeEffect is the change-timeline row a successful event of the action writes (docs/timeline-truth.md): the
+// entity named by a field or a created key, the normalized verb, and, for an update, the record's field that
+// changes and how (set replaces it; add and remove change one member of a collection). Op defaults to set.
+type ChangeEffect struct {
+	Entity string `yaml:"entity"`
+	Action string `yaml:"action"`
+	Path   string `yaml:"path"`
+	Op     string `yaml:"op"`
+}
+
+// changeActions and changeOps are the verbs and ops a change effect may name.
+var (
+	changeActions = []string{"create", "update", "delete", "disable", "enable"}
+	changeOps     = []string{"set", "add", "remove"}
+)
 
 // decodeStrict decodes n into v and rejects unknown keys, as the configuration loader does.
 func decodeStrict(n *yaml.Node, v any) error {
@@ -496,6 +513,23 @@ func (r *Registry) validate(s *Schema) error {
 		}
 		if a.Mints != nil && (all[a.Mints.Session] == nil || (a.Mints.Parent != "actor" && all[a.Mints.Parent] == nil)) {
 			bad("action %s: mints names a field it does not have", n)
+		}
+		if ch := a.Change; ch != nil {
+			switch f := all[ch.Entity]; {
+			case f == nil:
+				bad("action %s: change names field %q, which it does not have", n, ch.Entity)
+			case !typeKnown(f.Type):
+				bad("action %s: change names field %q, which is not an entity", n, ch.Entity)
+			}
+			if !slices.Contains(changeActions, ch.Action) {
+				bad("action %s: change action %q is not one of %s", n, ch.Action, strings.Join(changeActions, ", "))
+			}
+			if ch.Op != "" && !slices.Contains(changeOps, ch.Op) {
+				bad("action %s: change op %q is not one of %s", n, ch.Op, strings.Join(changeOps, ", "))
+			}
+			if ch.Op != "" && ch.Path == "" {
+				bad("action %s: change op %q needs a path", n, ch.Op)
+			}
 		}
 	}
 	for _, o := range s.Outcomes {

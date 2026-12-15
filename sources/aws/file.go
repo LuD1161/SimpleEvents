@@ -490,6 +490,50 @@ type fileGen struct {
 	// lives names the lifetime of each IAM user the file creates (by ARN): its CreateUser starts it, so later key
 	// changes on the user belong to that lifetime, not to one that began before the window.
 	lives map[string]string
+	// entLives names the current lifetime of each entity (by index) a create with a change effect started, and
+	// creates counts those creates, so a create after a delete starts a new lifetime.
+	entLives map[int]string
+	creates  map[int]int
+}
+
+// change is the truth row of a successful event whose action declares a change effect in the schema: the entity
+// the effect names, in the lifetime this file's create started, else one that began before the window. Nil when
+// the entity has no ARN the renderer knows.
+func (g *fileGen) change(e sdk.FileEvent, a *Actor, sourceAction string) []sdk.Change {
+	eff := e.Change
+	x, typ := g.ents[eff.Ent], g.cp.Entities[eff.Ent]
+	var arn string
+	switch {
+	case x.res != nil:
+		arn = x.res.ARN
+	case typ.Type == "aws.iam.user" && x.user.Name != "":
+		arn = userARN(x.account, x.user.Name)
+	default:
+		return nil
+	}
+	life, ok := g.entLives[eff.Ent]
+	switch {
+	case eff.Action == "create":
+		g.creates[eff.Ent]++
+		life = fmt.Sprintf("file-%s-%d", typ.Name, g.creates[eff.Ent])
+		g.entLives[eff.Ent] = life
+	case !ok:
+		life, ok = g.lives[arn]
+		if !ok {
+			life = sdk.LifetimePreWindow
+		}
+	}
+	// no cause: like a change story's rows, the row is the incident's own change, not a planned credential change
+	ch := sdk.Change{Subject: arn, Entity: "aws:" + arn, Action: eff.Action, SourceAction: sourceAction, ActorRaw: actorRaw(a),
+		Lifetime: life}
+	if eff.Path != "" {
+		ch.Paths = []sdk.ChangePath{{Path: eff.Path, Known: true, Op: eff.Op}}
+	}
+	// a person actor links to the person; the truth keeps the link only when the record carries the evidence
+	if e.Actor >= 0 && g.cp.Entities[e.Actor].Type == "person" && g.ents[e.Actor].person.Handle != "" {
+		ch.ActorEntity = sdk.PersonKey(g.ents[e.Actor].person.Email())
+	}
+	return []sdk.Change{ch}
 }
 
 // keyChange is the truth change of a key event on user, in the lifetime the file's CreateUser started when the
@@ -776,6 +820,10 @@ func (g *fileGen) render(e sdk.FileEvent, ts float64) sdk.Ev {
 		k.Err = &ErrInfo{Code: cmpOr(e.Error, "AccessDenied"), Message: "User is not authorized to perform this operation"}
 		k.Response = nil
 	}
+	// the schema's change effect, unless the action's own case above already wrote the truth
+	if changes == nil && k.Err == nil && e.Change != nil && e.Change.Ent >= 0 {
+		changes = g.change(e, a, name)
+	}
 	ev := Event(c, ts, a, k)
 	if changes != nil && k.Err == nil {
 		ev.Changes = changes
@@ -826,7 +874,7 @@ func genFile(cp *sdk.ScenarioFile, c *sdk.Ctx, sl sdk.Slot, h *filePlan) []sdk.E
 		order[i] = i
 	}
 	sort.SliceStable(order, func(a, b int) bool { return h.times[cp.Events[order[a]].At] < h.times[cp.Events[order[b]].At] })
-	g := &fileGen{cp: cp, c: c, sl: sl, ents: slices.Clone(h.ents), keyIDs: map[int]string{}, lives: map[string]string{}, actors: map[int]*Actor{},
+	g := &fileGen{cp: cp, c: c, sl: sl, ents: slices.Clone(h.ents), keyIDs: map[int]string{}, lives: map[string]string{}, entLives: map[int]string{}, creates: map[int]int{}, actors: map[int]*Actor{},
 		ips: map[int]string{}, stopped: map[string]bool{}}
 	var out []sdk.Ev
 	for _, i := range order {
