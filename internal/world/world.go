@@ -125,6 +125,7 @@ type World struct {
 	Attackers    config.Attackers     // where planted attacks come from
 	Locations    []Location           // every configured location, in configuration order (business-trip destinations)
 	CIRepos      []CIRepo
+	GitHubOIDC   config.GitHubOIDC // token subject form and role session name of the CI repositories
 	Resources    []Resource
 
 	// AWS. AWSAccountIDs keeps the configured order; AWSAccounts maps id to env.
@@ -248,6 +249,7 @@ func New(c *config.Config) (*World, error) {
 	for _, r := range c.CIRepos {
 		w.CIRepos = append(w.CIRepos, CIRepo{r.Repo, r.Ref})
 	}
+	w.GitHubOIDC = c.GitHubOIDC
 	if a := c.AWS; a != nil {
 		w.HasAWS = true
 		w.AWSAccounts = map[string]string{}

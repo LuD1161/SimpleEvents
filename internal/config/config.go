@@ -39,6 +39,7 @@ type Config struct {
 	Networks      Networks       `yaml:"networks" req:"1" doc:"Address ranges events come from (IPv4 CIDR, /30 or larger)."`
 	Locations     []Location     `yaml:"locations" req:"1" doc:"Places people sign in from, referred to by name."`
 	CIRepos       []CIRepo       `yaml:"ci_repos" req:"1" doc:"Repositories whose CI deploys with Terraform."`
+	GitHubOIDC    GitHubOIDC     `yaml:"github_oidc" req:"1" doc:"The GitHub Actions OIDC tokens the ci_repos workflows present to AWS (AssumeRoleWithWebIdentity): which token subject form each repository has."`
 	NetworkOwners NetworkOwners  `yaml:"network_owners" req:"1" doc:"What IP intelligence (Okta securityContext) reports about each network: AS number, owner and whether it is a proxy."`
 	Attackers     Attackers      `yaml:"attackers" req:"1" doc:"Where planted attacks come from. The defaults overlap with benign traffic so no single network rule is perfect."`
 	Identities    Identities     `yaml:"identities" req:"1" doc:"How stable the addresses of baseline traffic are, and the benign days that look unusual (VPN, carrier, business trips); scenario events always use fresh addresses."`
@@ -143,6 +144,13 @@ type Location struct {
 type CIRepo struct {
 	Repo string `yaml:"repo" req:"1" doc:"owner/name on GitHub."`
 	Ref  string `yaml:"ref" req:"1" doc:"Git ref the workflow runs on, for example refs/heads/main."`
+}
+
+// GitHubOIDC shapes the GitHub Actions OIDC tokens of the CI repositories. The share is drawn once per
+// repository (owner/name) from the run seed, so every token of one repository agrees for the whole run.
+type GitHubOIDC struct {
+	ImmutableSubjectShare float64 `yaml:"immutable_subject_share" req:"1" doc:"Share of CI repositories whose token subject is GitHub's immutable form repo:<owner>@<owner_id>/<repo>@<repo_id>:ref:<ref> instead of repo:<owner>/<repo>:ref:<ref>, in [0, 1], drawn once per repository for the run. GitHub uses the immutable form by default for repositories created, renamed or transferred after 2026-07-15, and for older ones that opt in; most repositories that deploy to production predate that, so the default is a minority (0.3). The ids are the repository's numeric GitHub ids, the same ones the github source writes as org_id and repo_id. Labels keep the repository as owner/name."`
+	SessionNameShare      float64 `yaml:"session_name_convention_share,omitempty" doc:"Share of CI repositories whose workflows set the AWS role session name gha@<owner>@<repo>@<commit> (the commit shortened so the name fits the 64 characters STS allows) instead of the default GitHubActions, in [0, 1], drawn once per repository for the run. The convention lets a change-attribution tool name the repository and commit from the session alone when the AssumeRoleWithWebIdentity record is not in the data (aws.events.deploy.in_flight_at_start). It is a convention a company adopts, not a GitHub default, so 0 by default."`
 }
 
 // AWS is the AWS side of the company.

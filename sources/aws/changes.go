@@ -40,9 +40,9 @@ func plan(w *sdk.World) []cadence.Spec {
 		return w.AWSStaging
 	}
 	return []cadence.Spec{
-		{Kind: "events.deploy", Rate: ev.Deploy.Rate, Units: len(w.CIRepos), Make: func(r *rand.Rand, _ float64, repo int) *cadence.Seq {
-			return &cadence.Seq{Next: deploy(repo, pickAccount(r), cadence.IntIn(r, ev.Deploy.Resources))}
-		}},
+		{Kind: "events.deploy", Rate: ev.Deploy.Rate, Units: len(w.CIRepos), Make: func(r *rand.Rand, at float64, repo int) *cadence.Seq {
+			return &cadence.Seq{Next: deploy(repo, pickAccount(r), cadence.IntIn(r, ev.Deploy.Resources), at)}
+		}, InFlight: ev.Deploy.InFlightAtStart, InFlightLead: inFlightLead(ev.Deploy)},
 		{Kind: "events.hand_change", Rate: ev.HandChange.Rate, Scale: float64(len(w.ActivePeople)), Make: func(r *rand.Rand, _ float64, _ int) *cadence.Seq {
 			account := pickAccount(r)
 			managed := r.Float64() < ev.HandChange.TerraformManaged
@@ -87,14 +87,32 @@ func kindsOr(kinds []string) []string {
 }
 
 // deploy is one terraform apply by CI repository repo in account: an OIDC session, then for each changed
-// resource a refresh read and the write.
-func deploy(repo int, account string, n int) cadence.Next {
+// resource a refresh read and the write. A deploy that began at at, before the run's window, is in flight: its
+// AssumeRoleWithWebIdentity record and refresh reads lie before the window and are not written, its writes start
+// at once, and it ends when its session expires (later calls would be refused, and leave no record).
+func deploy(repo int, account string, n int, at float64) cadence.Next {
 	var steps []func(c *sdk.Ctx, ts float64) sdk.Ev
 	var actor *Actor
+	var inFlight bool
+	var expires float64
 	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
 		d := c.World.AWS.Events.Deploy
+		if actor != nil && inFlight && ts > expires {
+			// The session expired before this slot: AWS refuses the call with ExpiredToken and CloudTrail writes
+			// no record of it, so the deploy ends here.
+			return sdk.Ev{}, 0, true
+		}
 		if actor == nil {
-			rec, a := ciSession(c, ts, account, ciRepo(c, repo), d.SessionMinutes*60)
+			began := ts
+			inFlight = c.End > c.Start && at < c.Start
+			expires = at + d.SessionMinutes*60
+			if inFlight {
+				if ts > expires {
+					return sdk.Ev{}, 0, true // no slot came while the session lived
+				}
+				began = at
+			}
+			rec, a := ciSession(c, began, account, ciRepo(c, repo), d.SessionMinutes*60)
 			actor = a
 			st := state(c)
 			keep := st.live[:0]
@@ -103,7 +121,7 @@ func deploy(repo int, account string, n int) cadence.Next {
 					keep = append(keep, l)
 				}
 			}
-			keep = append(keep, liveSession{account, a, ts + d.SessionMinutes*60})
+			keep = append(keep, liveSession{account, a, began + d.SessionMinutes*60})
 			st.live = keep
 			kinds := kindsOr(d.ResourceKinds)
 			var mine, all []sdk.Resource
@@ -120,10 +138,18 @@ func deploy(repo int, account string, n int) cadence.Next {
 			}
 			c.RNG.Shuffle(len(mine), func(i, j int) { mine[i], mine[j] = mine[j], mine[i] })
 			for _, r := range mine[:min(n, len(mine))] {
-				steps = append(steps, func(c *sdk.Ctx, ts float64) sdk.Ev { return refresh(c, ts, actor, r) },
-					func(c *sdk.Ctx, ts float64) sdk.Ev { return stateful(c, ts, actor, r) })
+				if !inFlight { // a deploy in flight is mid-apply: its refresh reads ran before the window
+					steps = append(steps, func(c *sdk.Ctx, ts float64) sdk.Ev { return refresh(c, ts, actor, r) })
+				}
+				steps = append(steps, func(c *sdk.Ctx, ts float64) sdk.Ev { return stateful(c, ts, actor, r) })
 			}
-			return wrapAssume(rec, a, ts, account, scn{}), cadence.Gap(c, *d.FirstCallSeconds), len(steps) == 0
+			if inFlight && len(steps) == 0 {
+				return sdk.Ev{}, 0, true // nothing left to write; its AssumeRoleWithWebIdentity lies before the window
+			}
+			if !inFlight {
+				return wrapAssume(rec, a, ts, account, scn{}), cadence.Gap(c, *d.FirstCallSeconds), len(steps) == 0
+			}
+			a.Attribution = inFlightAttribution(a, ciRepo(c, repo))
 		}
 		e := steps[0](c, ts)
 		steps = steps[1:]

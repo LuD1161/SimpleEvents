@@ -130,6 +130,16 @@ ci_repos:
   - {repo: example-org/platform-api, ref: refs/heads/main}
   - {repo: example-org/infra, ref: refs/heads/release}
 
+# The GitHub Actions OIDC tokens those workflows present to AWS. The share is drawn once per repository.
+github_oidc:
+  # Repositories whose token subject is the immutable form repo:<owner>@<owner_id>/<repo>@<repo_id>:ref:<ref>.
+  # GitHub's default for repositories created, renamed or transferred after 2026-07-15; most repositories that
+  # deploy to production are older, so a minority.
+  immutable_subject_share: 0.3
+  # Repositories whose workflows set the AWS role session name gha@<owner>@<repo>@<commit> instead of the default
+  # GitHubActions: a convention a company adopts, not a GitHub default.
+  session_name_convention_share: 0
+
 # How stable the identities of everyday (baseline) traffic are. A person keeps a few addresses and uses one
 # per UTC day in every source; an IAM user keeps one access key for the whole run; an IAM Identity Center
 # session keeps its access key for aws.baseline.session_hours. Scenario events always use fresh addresses
@@ -436,6 +446,9 @@ aws:
       session_minutes: 60          # the deploy's OIDC session; CI reads happen inside it
       first_call_seconds: {min: 5, max: 30}  # from the session to the first call
       gap_seconds: {min: 1, max: 15}  # between two calls
+      # Deploys per CI repository already running when the window opens: their AssumeRoleWithWebIdentity record
+      # and refresh reads fall before the window and are not written; their writes are.
+      in_flight_at_start: 0
     hand_change:                   # a person changing a resource from the CLI, per active person
       per_week: 0.75  # changes per active person per week
       resource_kinds: [aws_s3_bucket, aws_security_group, aws_lambda_function, aws_ssm_parameter, aws_instance]  # no IAM roles
@@ -510,6 +523,15 @@ aws:
       retry_seconds: {min: 5, max: 60}             # between two rejected tries
       pivot_after_seconds: {min: 30, max: 600}     # last rejected try to the backup key's first call
       pivot_gap_seconds: {min: 5, max: 60}         # between the backup key's two calls
+    # --- attrplant: CI through an OIDC provider that is not GitHub's ---
+    ci_gitlab_oidc_deploy:         # a GitLab CI pipeline assumes a prod role with its ID token, then changes resources
+      instance: gitlab.com         # IAM OIDC provider oidc-provider/gitlab.com, token audience https://gitlab.com
+      project_path: example-org/data-jobs  # subject project_path:<this>:ref_type:branch:ref:<ref>
+      ref: main                    # branch the pipeline runs on (ref claim, ref_type branch)
+      role: gitlab-ci-deployer     # session GitLabRunner-<project id>-<pipeline id>, as GitLab's AWS guide names it
+      resource_kinds: [aws_s3_bucket, aws_security_group]  # only resources outside Terraform state are picked
+      writes: {min: 1, max: 3}     # writes per pipeline run
+      gap_seconds: {min: 5, max: 90}  # before each write; writes.max x this max must fit the 3600 s session
 
 # GCP Cloud Audit Logs. Leave the section out to make the gcp source unavailable.
 gcp:

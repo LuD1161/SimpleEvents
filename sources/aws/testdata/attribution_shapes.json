@@ -29,6 +29,9 @@
  "change_burst": [
   "confidence:string,kind:string,value:string"
  ],
+ "ci_gitlab_oidc_deploy": [
+  "confidence:string,kind:string,value:string"
+ ],
  "ci_terraform_apply": [
   "confidence:string,kind:string,value:string"
  ],

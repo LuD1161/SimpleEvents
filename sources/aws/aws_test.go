@@ -90,8 +90,8 @@ func TestSourceContract(t *testing.T) {
 	if _, ok := sdk.SourceByName("aws"); !ok {
 		t.Fatal("source must register itself")
 	}
-	if got := len(s.Scenarios()); got != 24 {
-		t.Fatalf("%d scenarios, want 24 (19, and 5 opt-in change stories)", got)
+	if got := len(s.Scenarios()); got != 25 {
+		t.Fatalf("%d scenarios, want 25 (19, and 6 opt-in: 5 change stories and ci_gitlab_oidc_deploy)", got)
 	}
 	c := sdktest.Ctx(1)
 	for _, sc := range s.Scenarios() {
@@ -176,7 +176,9 @@ func TestCICallsFollowTheirOIDCSession(t *testing.T) {
 		r := rec(e)
 		if r["eventName"] == "AssumeRoleWithWebIdentity" {
 			keys[str0(creds(e), "accessKeyId")] = true
-			if !strings.HasPrefix(str0(ident(e), "userName"), "repo:example-org/") {
+			// GitHub's plain or immutable subject, or GitLab's project_path subject (ci_gitlab_oidc_deploy).
+			if u := str0(ident(e), "userName"); !strings.HasPrefix(u, "repo:example-org/") && !strings.HasPrefix(u, "repo:example-org@") &&
+				!strings.HasPrefix(u, "project_path:example-org/") {
 				t.Fatalf("OIDC subject %v", ident(e)["userName"])
 			}
 			continue

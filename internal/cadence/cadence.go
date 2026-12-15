@@ -41,7 +41,8 @@ const day = 86400
 const WeeksPerMonth = 52.0 / 12.0
 
 // Next emits the next event of a sequence at ts. It returns the event, the least time until the following
-// event, and whether the sequence is finished.
+// event, and whether the sequence is finished. A finished sequence may return the zero Ev (no time, source or
+// record): it ended before the slot, and the slot goes to routine traffic.
 type Next func(c *core.Ctx, ts float64) (e core.Ev, gap float64, done bool)
 
 // Seq is one planned run of events: a deploy, a helpdesk ticket, an invitation.
@@ -56,6 +57,7 @@ type Seq struct {
 	waitFrom float64
 	started  bool
 	inWindow bool // At lies inside the run's window: counted as planned
+	inFlight bool // began before the window and runs into it (Spec.InFlight): counted apart
 	order    int  // activation order: ties on due go to the sequence activated first
 }
 
@@ -66,8 +68,13 @@ type Spec struct {
 	Scale float64     // multiplies the rate, for a rate per person (the active people); 0 means 1
 	Units int         // independent occurrences streams, for a rate per CI repository; 0 means 1
 	// Make builds the occurrence of unit at time at, drawing its choices from r. nil plans nothing (for example
-	// when the world has no resource to change).
+	// when the world has no resource to change). For an occurrence in flight (InFlight) at is before the window's
+	// start, when it began; the sequence is handed slots from the start on.
 	Make func(r *rand.Rand, at float64, unit int) *Seq
+	// InFlight is how many occurrences per unit are already running when the run's window opens; each began up to
+	// InFlightLead seconds before the start. A run without a window has none.
+	InFlight     int
+	InFlightLead float64
 }
 
 // Planner lists a source's planned objects. It is called once per queue.
@@ -89,6 +96,9 @@ type KindStats struct {
 	// slot, or they were still within max_wait_minutes of their first slot, waiting for one.
 	Unreached int64 `json:"unreached"`
 	Events    int64 `json:"events"` // events emitted by sequences of this object
+	// InFlight are the sequences that began before the window and emitted their first event inside it (Spec.InFlight);
+	// they are not counted in planned, started or finished.
+	InFlight int64 `json:"in_flight,omitempty"`
 }
 
 // Stats are the counters of one source's queue.
@@ -154,6 +164,7 @@ func (q *Queue) Next(c *core.Ctx, ts float64) (core.Ev, bool) {
 		if c.End > c.Start && c.Start < ts { // plan from the window's start, so sequences before the first slot count
 			q.week = min(wk, weekOf(c.Start))
 		}
+		q.planInFlight(c)
 	}
 	for ; q.week <= wk; q.week++ {
 		q.planWeek(c, q.week)
@@ -191,11 +202,21 @@ func (q *Queue) Next(c *core.Ctx, ts float64) (core.Ev, bool) {
 	}
 	e, gap, done := s.Next(c, ts)
 	st := &q.stats[s.kind]
+	if done && e.TS == 0 && e.Source == "" && e.Record == nil {
+		if s.inWindow {
+			st.Finished++
+		}
+		heap.Pop(&q.active)
+		return core.Ev{}, false
+	}
 	if !s.started && s.inWindow {
 		st.Started++
 		if ts > s.At+q.maxWait {
 			st.Delayed++
 		}
+	}
+	if !s.started && s.inFlight {
+		st.InFlight++
 	}
 	st.Events++
 	s.started, s.due = true, ts+gap
@@ -279,6 +300,28 @@ func (q *Queue) planWeek(c *core.Ctx, wk int64) {
 	}
 	sort.SliceStable(seqs, func(i, j int) bool { return seqs[i].At < seqs[j].At })
 	q.upcoming = append(q.upcoming, seqs...)
+}
+
+// planInFlight queues the occurrences already running when the window opens (Spec.InFlight per unit), due at the
+// window's start. They draw from a generator of their own, seeded by the run seed and the stream, so turning them
+// on leaves every weekly plan as it was.
+func (q *Queue) planInFlight(c *core.Ctx) {
+	if !(c.End > c.Start) {
+		return
+	}
+	r := rand.New(rand.NewPCG(c.Stable("cadence-in-flight", q.stream), 0x696e666c69676874))
+	for k, sp := range q.specs {
+		for u := 0; u < max(1, sp.Units); u++ {
+			for i := 0; i < sp.InFlight; i++ {
+				s := sp.Make(r, c.Start-r.Float64()*sp.InFlightLead, u)
+				if s == nil {
+					continue
+				}
+				s.At, s.kind, s.inFlight = c.Start, k, true
+				q.upcoming = append(q.upcoming, s)
+			}
+		}
+	}
 }
 
 // dayShares returns the cumulative share of the week's activity before each of its days (index 0 to 7, the last

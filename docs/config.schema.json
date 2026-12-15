@@ -452,6 +452,10 @@
                   ],
                   "type": "object"
                 },
+                "in_flight_at_start": {
+                  "description": "Deploys per CI repository already running when the run's window opens, 0 to 10 (aws only): the deploy is mid-apply: its AssumeRoleWithWebIdentity call (up to first_call_seconds.max before the window) and its refresh reads lie before the window and are not in the output, while its writes follow inside the window with the session's access key, until the session expires (session_minutes). Their labels name what the records still prove: with the session name convention (github_oidc.session_name_convention_share) the repository without its ref, at medium confidence; without it nobody (kind none), since only the CI role is known. A run without a window has none. 0 by default.",
+                  "type": "integer"
+                },
                 "per_day": {
                   "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
                   "type": "number"
@@ -1068,6 +1072,83 @@
           "additionalProperties": false,
           "description": "Timing of the planted AWS scenarios that take it from configuration. Left out, the built-in values apply.",
           "properties": {
+            "ci_gitlab_oidc_deploy": {
+              "additionalProperties": false,
+              "description": "ci_gitlab_oidc_deploy: a GitLab CI pipeline gets AWS role credentials through GitLab's OIDC provider and changes unmanaged resources. Left out, the built-in values apply.",
+              "properties": {
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds before each write. writes.max times gap_seconds.max must fit in the one-hour session the guide's --duration-seconds 3600 asks for.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "instance": {
+                  "description": "Host name of the GitLab instance, such as gitlab.com: the IAM OIDC provider is arn:aws:iam::<account>:oidc-provider/<instance> and the token audience https://<instance>, as in GitLab's AWS guide.",
+                  "type": "string"
+                },
+                "project_path": {
+                  "description": "GitLab project path <group>[/<subgroup>...]/<project>, the project_path claim. The token subject is project_path:<project_path>:ref_type:branch:ref:<ref> (GitLab's default sub claim); the label names the pipeline as repo <project_path>@refs/heads/<ref>, high, as for a GitHub token.",
+                  "type": "string"
+                },
+                "ref": {
+                  "description": "Branch the pipeline runs on (the ref claim, ref_type branch).",
+                  "type": "string"
+                },
+                "resource_kinds": {
+                  "description": "Kinds of the prod resources the pipeline changes, from aws.events.deploy's kinds. Only resources outside Terraform state are picked: the pipeline is not the Terraform that manages them, so its writes are not planned in code. An incident whose world has none of them plants only the AssumeRoleWithWebIdentity.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "role": {
+                  "description": "IAM role in the prod account the pipeline assumes. Its session name is GitLabRunner-<project id>-<pipeline id>, the form GitLab's guide passes to --role-session-name.",
+                  "type": "string"
+                },
+                "writes": {
+                  "additionalProperties": false,
+                  "description": "Writes per pipeline run, 1 to 20.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "integer"
+                    },
+                    "min": {
+                      "description": "Least value, >= 1.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "instance",
+                "project_path",
+                "ref",
+                "role",
+                "resource_kinds",
+                "writes",
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
             "revoked_key_used": {
               "additionalProperties": false,
               "description": "revoked_key_used: a stolen key mints a backup key, is disabled, is tried again and fails, and the backup key takes over.",
@@ -2011,6 +2092,10 @@
                     "max"
                   ],
                   "type": "object"
+                },
+                "in_flight_at_start": {
+                  "description": "Deploys per CI repository already running when the run's window opens, 0 to 10 (aws only): the deploy is mid-apply: its AssumeRoleWithWebIdentity call (up to first_call_seconds.max before the window) and its refresh reads lie before the window and are not in the output, while its writes follow inside the window with the session's access key, until the session expires (session_minutes). Their labels name what the records still prove: with the session name convention (github_oidc.session_name_convention_share) the repository without its ref, at medium confidence; without it nobody (kind none), since only the CI role is known. A run without a window has none. 0 by default.",
+                  "type": "integer"
                 },
                 "per_day": {
                   "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
@@ -3227,6 +3312,24 @@
         "events",
         "lookalikes",
         "fan_out"
+      ],
+      "type": "object"
+    },
+    "github_oidc": {
+      "additionalProperties": false,
+      "description": "The GitHub Actions OIDC tokens the ci_repos workflows present to AWS (AssumeRoleWithWebIdentity): which token subject form each repository has.",
+      "properties": {
+        "immutable_subject_share": {
+          "description": "Share of CI repositories whose token subject is GitHub's immutable form repo:<owner>@<owner_id>/<repo>@<repo_id>:ref:<ref> instead of repo:<owner>/<repo>:ref:<ref>, in [0, 1], drawn once per repository for the run. GitHub uses the immutable form by default for repositories created, renamed or transferred after 2026-07-15, and for older ones that opt in; most repositories that deploy to production predate that, so the default is a minority (0.3). The ids are the repository's numeric GitHub ids, the same ones the github source writes as org_id and repo_id. Labels keep the repository as owner/name.",
+          "type": "number"
+        },
+        "session_name_convention_share": {
+          "description": "Share of CI repositories whose workflows set the AWS role session name gha@<owner>@<repo>@<commit> (the commit shortened so the name fits the 64 characters STS allows) instead of the default GitHubActions, in [0, 1], drawn once per repository for the run. The convention lets a change-attribution tool name the repository and commit from the session alone when the AssumeRoleWithWebIdentity record is not in the data (aws.events.deploy.in_flight_at_start). It is a convention a company adopts, not a GitHub default, so 0 by default.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "immutable_subject_share"
       ],
       "type": "object"
     },
@@ -4629,6 +4732,7 @@
     "networks",
     "locations",
     "ci_repos",
+    "github_oidc",
     "network_owners",
     "attackers",
     "identities",

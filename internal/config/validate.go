@@ -108,6 +108,8 @@ func (v *validator) validate() {
 	if len(c.CIRepos) == 0 {
 		v.addf("ci_repos", "needs at least one repository")
 	}
+	v.shares("github_oidc", false, share{"immutable_subject_share", c.GitHubOIDC.ImmutableSubjectShare},
+		share{"session_name_convention_share", c.GitHubOIDC.SessionNameShare})
 	if c.AWS != nil {
 		v.validateAWS()
 	}

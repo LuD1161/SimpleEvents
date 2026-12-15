@@ -36,6 +36,7 @@ var allowed = map[string]string{
 	"okta/story.go:*":                        "planted attack scripts (cross-source story halves)",
 	"stories/stories.go:*":                   "planted attack scripts (cross-source stories)",
 	"gcp/gcp.go:scCIApply":                   "planted attack script",
+	"aws/attrplant.go:gitlabSession":         "planted attribution case: the digit ranges of synthetic GitLab project and pipeline ids (a format)",
 	"workspace/workspace.go:suspiciousLogin": "planted attack script",
 	// Change stories: the story's own shape is its definition (what pitfall it plants); its timing is in
 	// change_stories in the configuration.

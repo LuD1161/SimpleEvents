@@ -43,6 +43,12 @@ func TestValidateRejectsEachRule(t *testing.T) {
 		{"repo", func(c *Config) { c.CIRepos[0].Repo = "noslash" }, []string{`ci_repos[0].repo: "noslash" is not owner/name`}},
 		{"ref", func(c *Config) { c.CIRepos[0].Ref = "main" }, []string{`ci_repos[0].ref: "main" is not a git ref`}},
 		{"no repos", func(c *Config) { c.CIRepos = nil }, []string{"ci_repos: needs at least one repository"}},
+		{"session name share", func(c *Config) { c.GitHubOIDC.SessionNameShare = -0.1 },
+			[]string{"github_oidc.session_name_convention_share: must be within [0, 1]"}},
+		{"in flight deploys", func(c *Config) { c.AWS.Events.Deploy.InFlightAtStart = 11 },
+			[]string{"aws.events.deploy.in_flight_at_start: must be within [0, 10], got 11"}},
+		{"github oidc share", func(c *Config) { c.GitHubOIDC.ImmutableSubjectShare = 1.5 },
+			[]string{"github_oidc.immutable_subject_share: must be within [0, 1]"}},
 
 		// People and locations.
 		{"handle", func(c *Config) { c.People[0].Handle = "Bad Handle" }, []string{`people[0].handle: "Bad Handle" is not a handle`}},

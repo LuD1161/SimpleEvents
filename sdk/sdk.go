@@ -224,6 +224,19 @@ func Free(c *Ctx, p Person, ts, horizon float64) bool { return core.Free(c, p, t
 // HomeIP is the address p works from at ts.
 func HomeIP(c *Ctx, p Person, ts float64) string { return core.HomeIP(c, p, ts) }
 
+// GitHubOrgID is the synthetic numeric id of the configured GitHub organization.
+const GitHubOrgID = core.GitHubOrgID
+
+// GitHubID is a synthetic numeric GitHub id for name, the same in every run and source.
+func GitHubID(name string) int64 { return core.GitHubID(name) }
+
+// GitHubRepoID is the numeric id of repository owner/name.
+func GitHubRepoID(repo string) int64 { return core.GitHubRepoID(repo) }
+
+// GitHubSubject is the sub claim of a GitHub Actions OIDC token for a workflow of r: plain or immutable
+// (github_oidc.immutable_subject_share).
+func GitHubSubject(c *Ctx, r CIRepo) string { return core.GitHubSubject(c, r) }
+
 // Whereabouts says where p is working from at ts and from which address.
 func Whereabouts(c *Ctx, p Person, ts float64) Where { return core.Whereabouts(c, p, ts) }
 

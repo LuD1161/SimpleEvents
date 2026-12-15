@@ -33,7 +33,7 @@ var awsEventRows = []sdk.EventRow{
 		Transitive: "Later API calls from that session carry `sessionCredentialFromConsole: true` and omit `tlsDetails`; both shown in the documented root `EnableMFADevice` example. MFA sign-ins show a `CheckMfa` and federation a `GetSigninToken` before `ConsoleLogin`; both are documented on the sign-in events page and neither is modelled. A SAML-federated sign-in is preceded by `AssumeRoleWithSAML`.",
 	}},
 	{ID: "AwsApiCall/AssumeRoleWithWebIdentity", Doc: sdk.EventDoc{
-		When:       "A CI workflow starts: GitHub Actions exchanges its OIDC token for role credentials (baseline).",
+		When:       "A CI workflow starts: GitHub Actions exchanges its OIDC token for role credentials (baseline), or a GitLab CI job its ID token (`ci_gitlab_oidc_deploy`). A deploy already running when the window opens (`aws.events.deploy.in_flight_at_start`) has this record before the window, so it is not in the output while its writes are.",
 		UI:         "None: a workflow step, not a person.",
 		Transitive: "`responseElements.credentials` is the session: every later Terraform call carries that `accessKeyId`, so sessions correlate by key id.",
 	}},

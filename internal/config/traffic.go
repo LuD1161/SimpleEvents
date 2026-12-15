@@ -366,6 +366,7 @@ type Deploy struct {
 	SessionMinutes   float64  `yaml:"session_minutes,omitempty" doc:"How long the deploy's session lives, in minutes, 15 to 720 (aws only): CI reads happen inside it."`
 	FirstCallSeconds *Range   `yaml:"first_call_seconds,omitempty" doc:"Seconds from the OIDC session to the first call (aws only; required there). A GCP deploy's first write is its start."`
 	GapSeconds       Range    `yaml:"gap_seconds" req:"1" doc:"Seconds between two calls of the deploy."`
+	InFlightAtStart  int      `yaml:"in_flight_at_start,omitempty" doc:"Deploys per CI repository already running when the run's window opens, 0 to 10 (aws only): the deploy is mid-apply: its AssumeRoleWithWebIdentity call (up to first_call_seconds.max before the window) and its refresh reads lie before the window and are not in the output, while its writes follow inside the window with the session's access key, until the session expires (session_minutes). Their labels name what the records still prove: with the session name convention (github_oidc.session_name_convention_share) the repository without its ref, at medium confidence; without it nobody (kind none), since only the CI role is known. A run without a window has none. 0 by default."`
 }
 
 // HandChange shapes a change a person makes by hand.
@@ -422,6 +423,8 @@ type EC2Writes struct {
 // AWSScenarios holds the timing of planted AWS scenarios that comes from configuration.
 type AWSScenarios struct {
 	RevokedKeyUsed RevokedKeyUsed `yaml:"revoked_key_used" req:"1" doc:"revoked_key_used: a stolen key mints a backup key, is disabled, is tried again and fails, and the backup key takes over."`
+	// Optional so a configuration written before the scenario existed still loads: AWS.GitLabDeploySettings falls back.
+	GitLabOIDCDeploy *GitLabOIDCDeploy `yaml:"ci_gitlab_oidc_deploy,omitempty" doc:"ci_gitlab_oidc_deploy: a GitLab CI pipeline gets AWS role credentials through GitLab's OIDC provider and changes unmanaged resources. Left out, the built-in values apply."`
 }
 
 // RevokedKeyUsed is the timing of the revoked_key_used scenario. The scenario is never squeezed (its minimum scale
@@ -866,11 +869,11 @@ func (v *validator) rng(path string, r Range, lo float64) { //nolint:unparam // 
 	}
 }
 
-// irng checks an IntRange within [lo, hi].
-func (v *validator) irng(path string, r IntRange, lo, hi int) {
+// irng checks an IntRange within [1, hi]: every counted range needs at least one.
+func (v *validator) irng(path string, r IntRange, hi int) {
 	switch {
-	case r.Min < lo || r.Min > hi:
-		v.addf(path+".min", "must be within [%d, %d], got %d", lo, hi, r.Min)
+	case r.Min < 1 || r.Min > hi:
+		v.addf(path+".min", "must be within [1, %d], got %d", hi, r.Min)
 	case r.Max < r.Min || r.Max > hi:
 		v.addf(path+".max", "must be within [min, %d], got %d", hi, r.Max)
 	}
@@ -965,7 +968,7 @@ func (v *validator) mix(path string, ws []Weighted) {
 
 func (v *validator) deploy(path string, d Deploy, kinds []string) {
 	v.rate(path, d.Rate)
-	v.irng(path+".resources", d.Resources, 1, 50)
+	v.irng(path+".resources", d.Resources, 50)
 	if d.FirstCallSeconds != nil {
 		v.rng(path+".first_call_seconds", *d.FirstCallSeconds, 0)
 	}
@@ -993,7 +996,7 @@ func (v *validator) kinds(path string, got, known []string) {
 
 func (v *validator) mistyped(path string, m MistypedPassword) {
 	v.rate(path, m.Rate)
-	v.irng(path+".failures", m.Failures, 1, 20)
+	v.irng(path+".failures", m.Failures, 20)
 	v.rng(path+".gap_seconds", m.GapSeconds, 0)
 }
 
@@ -1331,6 +1334,9 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 	if m := ev.Deploy.SessionMinutes; bad(m) || m < 15 || m > 720 {
 		v.addf("aws.events.deploy.session_minutes", "must be within [15, 720] (the session lengths STS allows for a role), got %v", m)
 	}
+	if n := ev.Deploy.InFlightAtStart; n < 0 || n > 10 {
+		v.addf("aws.events.deploy.in_flight_at_start", "must be within [0, 10], got %d", n)
+	}
 	v.handChange("aws.events.hand_change", ev.HandChange, AWSChangeKinds)
 	if ev.HandChange.LookSeconds == nil {
 		v.addf("aws.events.hand_change", "missing required key \"look_seconds\"")
@@ -1355,10 +1361,13 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 		v.rng(rp+".backup_after_seconds", r.BackupAfterSeconds, 0)
 		v.rng(rp+".disable_after_seconds", r.DisableAfterSeconds, 0)
 		v.rng(rp+".dead_after_seconds", r.DeadAfterSeconds, 60)
-		v.irng(rp+".attempts", r.Attempts, 1, 20)
+		v.irng(rp+".attempts", r.Attempts, 20)
 		v.rng(rp+".retry_seconds", r.RetrySeconds, 0)
 		v.rng(rp+".pivot_after_seconds", r.PivotAfterSeconds, 0)
 		v.rng(rp+".pivot_gap_seconds", r.PivotGapSeconds, 0)
+		if g := sc.GitLabOIDCDeploy; g != nil {
+			v.gitlabOIDCDeploy("aws.scenarios.ci_gitlab_oidc_deploy", *g)
+		}
 	}
 	l := a.Lookalikes.ServiceIAMUser
 	lp := "aws.lookalikes.service_iam_user"
@@ -1566,4 +1575,75 @@ func (v *validator) lifecycle(lc *Lifecycle) {
 	v.rng(op+".deactivation_lag_hours", lc.Offboarding.DeactivationLagHours, 0)
 	v.rng(op+".cleanup_delay_hours.aws", lc.Offboarding.CleanupDelayHours.AWS, 0)
 	v.shares(op+".missed_share", false, share{"aws", lc.Offboarding.MissedShare.AWS})
+}
+
+// ---------------------------------------------------------------- attrplant: CI through a non-GitHub OIDC provider
+
+// GitLabOIDCDeploy shapes the ci_gitlab_oidc_deploy scenario: a GitLab CI pipeline that exchanges its ID token for
+// AWS role credentials (AssumeRoleWithWebIdentity against an IAM OIDC provider for the GitLab instance), as in
+// GitLab's "Configure OpenID Connect in AWS" guide, then changes resources with the AWS CLI. It is the one CI path
+// whose token subject is not GitHub's, so a change-attribution tool sees a web identity it has no GitHub rule for.
+type GitLabOIDCDeploy struct {
+	Instance      string   `yaml:"instance" req:"1" doc:"Host name of the GitLab instance, such as gitlab.com: the IAM OIDC provider is arn:aws:iam::<account>:oidc-provider/<instance> and the token audience https://<instance>, as in GitLab's AWS guide."`
+	ProjectPath   string   `yaml:"project_path" req:"1" doc:"GitLab project path <group>[/<subgroup>...]/<project>, the project_path claim. The token subject is project_path:<project_path>:ref_type:branch:ref:<ref> (GitLab's default sub claim); the label names the pipeline as repo <project_path>@refs/heads/<ref>, high, as for a GitHub token."`
+	Ref           string   `yaml:"ref" req:"1" doc:"Branch the pipeline runs on (the ref claim, ref_type branch)."`
+	Role          string   `yaml:"role" req:"1" doc:"IAM role in the prod account the pipeline assumes. Its session name is GitLabRunner-<project id>-<pipeline id>, the form GitLab's guide passes to --role-session-name."`
+	ResourceKinds []string `yaml:"resource_kinds" req:"1" doc:"Kinds of the prod resources the pipeline changes, from aws.events.deploy's kinds. Only resources outside Terraform state are picked: the pipeline is not the Terraform that manages them, so its writes are not planned in code. An incident whose world has none of them plants only the AssumeRoleWithWebIdentity."`
+	Writes        IntRange `yaml:"writes" req:"1" doc:"Writes per pipeline run, 1 to 20."`
+	GapSeconds    Range    `yaml:"gap_seconds" req:"1" doc:"Seconds before each write. writes.max times gap_seconds.max must fit in the one-hour session the guide's --duration-seconds 3600 asks for."`
+}
+
+// GitLabSessionSeconds is the session length GitLab's AWS guide requests (--duration-seconds 3600).
+const GitLabSessionSeconds = 3600
+
+// SessionSeconds is the length of the pipeline's session (GitLabSessionSeconds).
+func (GitLabOIDCDeploy) SessionSeconds() float64 { return GitLabSessionSeconds }
+
+// MaxSpan is the longest ci_gitlab_oidc_deploy incident these settings allow, in seconds.
+func (g GitLabOIDCDeploy) MaxSpan() float64 { return float64(g.Writes.Max) * g.GapSeconds.Max }
+
+// GitLabDeploySettings returns aws.scenarios.ci_gitlab_oidc_deploy, or the built-in values when the configuration
+// leaves it (or aws.scenarios) out.
+func (a AWS) GitLabDeploySettings() GitLabOIDCDeploy {
+	if a.Scenarios != nil && a.Scenarios.GitLabOIDCDeploy != nil {
+		return *a.Scenarios.GitLabOIDCDeploy
+	}
+	return *defaultAWSScenarios().GitLabOIDCDeploy
+}
+
+func (v *validator) gitlabOIDCDeploy(path string, g GitLabOIDCDeploy) {
+	if g.Instance == "" || strings.ContainsAny(g.Instance, "/: ") {
+		v.addf(path+".instance", "must be a host name such as gitlab.com, got %q", g.Instance)
+	}
+	if parts := strings.Split(g.ProjectPath, "/"); len(parts) < 2 || slicesContainsEmpty(parts) || strings.ContainsAny(g.ProjectPath, ": ") {
+		v.addf(path+".project_path", "must be <group>/<project> without ':' or spaces, got %q", g.ProjectPath)
+	}
+	if g.Ref == "" || strings.ContainsAny(g.Ref, ": ") {
+		v.addf(path+".ref", "must be a branch name without ':' or spaces, got %q", g.Ref)
+	}
+	if g.Role == "" || strings.ContainsAny(g.Role, "/: ") {
+		v.addf(path+".role", "must be an IAM role name, got %q", g.Role)
+	}
+	if len(g.ResourceKinds) == 0 {
+		v.addf(path+".resource_kinds", "needs at least one kind")
+	}
+	for _, k := range g.ResourceKinds {
+		if !contains(AWSChangeKinds, k) {
+			v.addf(path+".resource_kinds", "%q is not one of %s", k, strings.Join(AWSChangeKinds, ", "))
+		}
+	}
+	v.irng(path+".writes", g.Writes, 20)
+	v.rng(path+".gap_seconds", g.GapSeconds, 0)
+	if g.MaxSpan() > GitLabSessionSeconds {
+		v.addf(path, "writes.max times gap_seconds.max is %v s, longer than the %d s session", g.MaxSpan(), GitLabSessionSeconds)
+	}
+}
+
+func slicesContainsEmpty(parts []string) bool {
+	for _, p := range parts {
+		if p == "" {
+			return true
+		}
+	}
+	return false
 }

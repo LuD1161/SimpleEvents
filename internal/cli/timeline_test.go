@@ -16,7 +16,7 @@ import (
 func changeStories() string {
 	var out []string
 	for _, sc := range core.Default.Scenarios() {
-		if sc.OptIn {
+		if sc.OptIn && strings.HasPrefix(sc.Name, "change.") { // the change stories, not the other opt-in cases
 			out = append(out, sc.Name)
 		}
 	}

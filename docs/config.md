@@ -65,6 +65,9 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `ci_repos` | list of mappings | yes | none | Repositories whose CI deploys with Terraform. |
 | `ci_repos[].repo` | string | yes | none | owner/name on GitHub. |
 | `ci_repos[].ref` | string | yes | none | Git ref the workflow runs on, for example refs/heads/main. |
+| `github_oidc` | mapping | yes | none | The GitHub Actions OIDC tokens the ci_repos workflows present to AWS (AssumeRoleWithWebIdentity): which token subject form each repository has. |
+| `github_oidc.immutable_subject_share` | number | yes | `0.3` | Share of CI repositories whose token subject is GitHub's immutable form repo:<owner>@<owner_id>/<repo>@<repo_id>:ref:<ref> instead of repo:<owner>/<repo>:ref:<ref>, in [0, 1], drawn once per repository for the run. GitHub uses the immutable form by default for repositories created, renamed or transferred after 2026-07-15, and for older ones that opt in; most repositories that deploy to production predate that, so the default is a minority (0.3). The ids are the repository's numeric GitHub ids, the same ones the github source writes as org_id and repo_id. Labels keep the repository as owner/name. |
+| `github_oidc.session_name_convention_share` | number | no | `0` | Share of CI repositories whose workflows set the AWS role session name gha@<owner>@<repo>@<commit> (the commit shortened so the name fits the 64 characters STS allows) instead of the default GitHubActions, in [0, 1], drawn once per repository for the run. The convention lets a change-attribution tool name the repository and commit from the session alone when the AssumeRoleWithWebIdentity record is not in the data (aws.events.deploy.in_flight_at_start). It is a convention a company adopts, not a GitHub default, so 0 by default. |
 | `network_owners` | mapping | yes | none | What IP intelligence (Okta securityContext) reports about each network: AS number, owner and whether it is a proxy. |
 | `network_owners.people` | mapping | yes | none | Owner of networks.people: home and office broadband. |
 | `network_owners.people.asn` | integer | yes | `64496` | Autonomous system number. Synthetic values are in the RFC 5398 documentation range 64496 to 64511. |
@@ -316,6 +319,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.deploy.gap_seconds` | mapping | yes | none | Seconds between two calls of the deploy. |
 | `aws.events.deploy.gap_seconds.min` | number | yes | `1` | Least value, >= 0. |
 | `aws.events.deploy.gap_seconds.max` | number | yes | `15` | Greatest value, >= min. |
+| `aws.events.deploy.in_flight_at_start` | integer | no | `0` | Deploys per CI repository already running when the run's window opens, 0 to 10 (aws only): the deploy is mid-apply: its AssumeRoleWithWebIdentity call (up to first_call_seconds.max before the window) and its refresh reads lie before the window and are not in the output, while its writes follow inside the window with the session's access key, until the session expires (session_minutes). Their labels name what the records still prove: with the session name convention (github_oidc.session_name_convention_share) the repository without its ref, at medium confidence; without it nobody (kind none), since only the CI role is known. A run without a window has none. 0 by default. |
 | `aws.events.hand_change` | mapping | yes | none | A person changing a resource from the CLI, per active person: a read to look, then the write. |
 | `aws.events.hand_change.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
 | `aws.events.hand_change.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
@@ -425,6 +429,18 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.scenarios.revoked_key_used.pivot_gap_seconds` | mapping | yes | none | Seconds between the backup key's two calls. |
 | `aws.scenarios.revoked_key_used.pivot_gap_seconds.min` | number | yes | `5` | Least value, >= 0. |
 | `aws.scenarios.revoked_key_used.pivot_gap_seconds.max` | number | yes | `60` | Greatest value, >= min. |
+| `aws.scenarios.ci_gitlab_oidc_deploy` | mapping | no | none | ci_gitlab_oidc_deploy: a GitLab CI pipeline gets AWS role credentials through GitLab's OIDC provider and changes unmanaged resources. Left out, the built-in values apply. |
+| `aws.scenarios.ci_gitlab_oidc_deploy.instance` | string | yes | `gitlab.com` | Host name of the GitLab instance, such as gitlab.com: the IAM OIDC provider is arn:aws:iam::<account>:oidc-provider/<instance> and the token audience https://<instance>, as in GitLab's AWS guide. |
+| `aws.scenarios.ci_gitlab_oidc_deploy.project_path` | string | yes | `example-org/data-jobs` | GitLab project path <group>[/<subgroup>...]/<project>, the project_path claim. The token subject is project_path:<project_path>:ref_type:branch:ref:<ref> (GitLab's default sub claim); the label names the pipeline as repo <project_path>@refs/heads/<ref>, high, as for a GitHub token. |
+| `aws.scenarios.ci_gitlab_oidc_deploy.ref` | string | yes | `main` | Branch the pipeline runs on (the ref claim, ref_type branch). |
+| `aws.scenarios.ci_gitlab_oidc_deploy.role` | string | yes | `gitlab-ci-deployer` | IAM role in the prod account the pipeline assumes. Its session name is GitLabRunner-<project id>-<pipeline id>, the form GitLab's guide passes to --role-session-name. |
+| `aws.scenarios.ci_gitlab_oidc_deploy.resource_kinds` | list of string | yes | `[aws_s3_bucket, aws_security_group]` | Kinds of the prod resources the pipeline changes, from aws.events.deploy's kinds. Only resources outside Terraform state are picked: the pipeline is not the Terraform that manages them, so its writes are not planned in code. An incident whose world has none of them plants only the AssumeRoleWithWebIdentity. |
+| `aws.scenarios.ci_gitlab_oidc_deploy.writes` | mapping | yes | none | Writes per pipeline run, 1 to 20. |
+| `aws.scenarios.ci_gitlab_oidc_deploy.writes.min` | integer | yes | `1` | Least value, >= 1. |
+| `aws.scenarios.ci_gitlab_oidc_deploy.writes.max` | integer | yes | `3` | Greatest value, >= min. |
+| `aws.scenarios.ci_gitlab_oidc_deploy.gap_seconds` | mapping | yes | none | Seconds before each write. writes.max times gap_seconds.max must fit in the one-hour session the guide's --duration-seconds 3600 asks for. |
+| `aws.scenarios.ci_gitlab_oidc_deploy.gap_seconds.min` | number | yes | `5` | Least value, >= 0. |
+| `aws.scenarios.ci_gitlab_oidc_deploy.gap_seconds.max` | number | yes | `90` | Greatest value, >= min. |
 | `gcp` | mapping | no | none | GCP Cloud Audit Logs. Left out, the gcp source is unavailable. |
 | `gcp.projects` | list of mappings | yes | none | Projects. Envs prod and staging are both required. |
 | `gcp.projects[].id` | string | yes | none | Project id. |
@@ -486,6 +502,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.events.deploy.gap_seconds` | mapping | yes | none | Seconds between two calls of the deploy. |
 | `gcp.events.deploy.gap_seconds.min` | number | yes | `2` | Least value, >= 0. |
 | `gcp.events.deploy.gap_seconds.max` | number | yes | `20` | Greatest value, >= min. |
+| `gcp.events.deploy.in_flight_at_start` | integer | no | none | Deploys per CI repository already running when the run's window opens, 0 to 10 (aws only): the deploy is mid-apply: its AssumeRoleWithWebIdentity call (up to first_call_seconds.max before the window) and its refresh reads lie before the window and are not in the output, while its writes follow inside the window with the session's access key, until the session expires (session_minutes). Their labels name what the records still prove: with the session name convention (github_oidc.session_name_convention_share) the repository without its ref, at medium confidence; without it nobody (kind none), since only the CI role is known. A run without a window has none. 0 by default. |
 | `gcp.events.hand_change` | mapping | yes | none | A person changing a resource with gcloud, per active person. |
 | `gcp.events.hand_change.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
 | `gcp.events.hand_change.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
@@ -924,6 +941,16 @@ ci_repos:
   - {repo: example-org/platform-api, ref: refs/heads/main}
   - {repo: example-org/infra, ref: refs/heads/release}
 
+# The GitHub Actions OIDC tokens those workflows present to AWS. The share is drawn once per repository.
+github_oidc:
+  # Repositories whose token subject is the immutable form repo:<owner>@<owner_id>/<repo>@<repo_id>:ref:<ref>.
+  # GitHub's default for repositories created, renamed or transferred after 2026-07-15; most repositories that
+  # deploy to production are older, so a minority.
+  immutable_subject_share: 0.3
+  # Repositories whose workflows set the AWS role session name gha@<owner>@<repo>@<commit> instead of the default
+  # GitHubActions: a convention a company adopts, not a GitHub default.
+  session_name_convention_share: 0
+
 # How stable the identities of everyday (baseline) traffic are. A person keeps a few addresses and uses one
 # per UTC day in every source; an IAM user keeps one access key for the whole run; an IAM Identity Center
 # session keeps its access key for aws.baseline.session_hours. Scenario events always use fresh addresses
@@ -1230,6 +1257,9 @@ aws:
       session_minutes: 60          # the deploy's OIDC session; CI reads happen inside it
       first_call_seconds: {min: 5, max: 30}  # from the session to the first call
       gap_seconds: {min: 1, max: 15}  # between two calls
+      # Deploys per CI repository already running when the window opens: their AssumeRoleWithWebIdentity record
+      # and refresh reads fall before the window and are not written; their writes are.
+      in_flight_at_start: 0
     hand_change:                   # a person changing a resource from the CLI, per active person
       per_week: 0.75  # changes per active person per week
       resource_kinds: [aws_s3_bucket, aws_security_group, aws_lambda_function, aws_ssm_parameter, aws_instance]  # no IAM roles
@@ -1304,6 +1334,15 @@ aws:
       retry_seconds: {min: 5, max: 60}             # between two rejected tries
       pivot_after_seconds: {min: 30, max: 600}     # last rejected try to the backup key's first call
       pivot_gap_seconds: {min: 5, max: 60}         # between the backup key's two calls
+    # --- attrplant: CI through an OIDC provider that is not GitHub's ---
+    ci_gitlab_oidc_deploy:         # a GitLab CI pipeline assumes a prod role with its ID token, then changes resources
+      instance: gitlab.com         # IAM OIDC provider oidc-provider/gitlab.com, token audience https://gitlab.com
+      project_path: example-org/data-jobs  # subject project_path:<this>:ref_type:branch:ref:<ref>
+      ref: main                    # branch the pipeline runs on (ref claim, ref_type branch)
+      role: gitlab-ci-deployer     # session GitLabRunner-<project id>-<pipeline id>, as GitLab's AWS guide names it
+      resource_kinds: [aws_s3_bucket, aws_security_group]  # only resources outside Terraform state are picked
+      writes: {min: 1, max: 3}     # writes per pipeline run
+      gap_seconds: {min: 5, max: 90}  # before each write; writes.max x this max must fit the 3600 s session
 
 # GCP Cloud Audit Logs. Leave the section out to make the gcp source unavailable.
 gcp:

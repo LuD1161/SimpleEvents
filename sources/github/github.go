@@ -21,10 +21,8 @@
 package github
 
 import (
-	"crypto/md5" //nolint:gosec // not security relevant: derives a stable synthetic numeric id from a login.
 	"encoding/base64"
 	"encoding/hex"
-	"strconv"
 	"strings"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
@@ -34,7 +32,7 @@ import (
 const Kind = "github.audit"
 
 const (
-	orgID     = 403217 // synthetic org id
+	orgID     = sdk.GitHubOrgID // synthetic org id, shared with the immutable OIDC subjects of the clouds
 	browserUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 	botUA     = "GitHubActions/runner/2.317.0"
 )
@@ -73,11 +71,7 @@ func (a actor) userID() int64 { return stableID(a.login) }
 // bot reports whether the actor is a GitHub App or bot account (logins ending in [bot]).
 func (a actor) bot() bool { return strings.HasSuffix(a.login, "[bot]") }
 
-func stableID(s string) int64 {
-	sum := md5.Sum([]byte(s)) //nolint:gosec // see import
-	n, _ := strconv.ParseUint(hex.EncodeToString(sum[:])[:12], 16, 64)
-	return 1_000_000 + int64(n%8_000_000)
-}
+func stableID(s string) int64 { return sdk.GitHubID(s) }
 
 // login is the person's GitHub username: the handle with dots as dashes (GitHub logins allow only letters,
 // digits and dashes).

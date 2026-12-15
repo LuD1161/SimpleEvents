@@ -31,6 +31,7 @@ type Actor struct {
 	AccessKey   string
 	started     string    // when the session began; stamped on first use when the identity has no creationDate yet
 	dead        deadState // why the key is not active (credential plan), credValid when it is: a dead call leaves no record
+	named       bool      // a CI session whose name follows the gha@<owner>@<repo>@<commit> convention (githubSessionName)
 }
 
 // key returns a visibly fake access key id. AWS's documented example keys use the same EXAMPLE marker.
@@ -106,24 +107,29 @@ func ssoActor(person sdk.Person, account, permset string, console bool, rid, k, 
 // ciSession is a GitHub Actions OIDC session lasting seconds: the AssumeRoleWithWebIdentity record plus the actor
 // that follows it. Every later call by the actor carries the access key the record's response minted.
 func ciSession(c *sdk.Ctx, ts float64, account string, repo sdk.CIRepo, seconds float64) (map[string]any, *Actor) {
-	sub := "repo:" + repo.Repo + ":ref:" + repo.Ref
+	sub := sdk.GitHubSubject(c, repo) // plain or immutable per repository; the label keeps owner/name
 	provider := "arn:aws:iam::" + account + ":oidc-provider/token.actions.githubusercontent.com"
 	rid, k := roleID(c), key(c, true)
+	// GitHubActions is the session name aws-actions/configure-aws-credentials sets unless the workflow names one.
+	session, named := githubSessionName(c, repo.Repo)
+	if !named {
+		session = "GitHubActions"
+	}
 	roleARN := "arn:aws:iam::" + account + ":role/" + c.World.CIRole
-	sessionARN := "arn:aws:sts::" + account + ":assumed-role/" + c.World.CIRole + "/GitHubActions"
+	sessionARN := "arn:aws:sts::" + account + ":assumed-role/" + c.World.CIRole + "/" + session
 	attr := sdk.Attribution{Kind: "repo", Value: repo.Repo + "@" + repo.Ref, Confidence: "high"}
 	ip := c.IPIn(c.World.Net.CI)
 	assume := &Actor{Kind: "ci", IP: ip, UA: jsUA, Attribution: attr, Identity: map[string]any{
 		"type": "WebIdentityUser", "principalId": provider + ":sts.amazonaws.com:" + sub, "userName": sub, "identityProvider": provider}}
 	rec := record(c, ts, assume, &Call{Source: "sts.amazonaws.com", Name: "AssumeRoleWithWebIdentity", Region: "us-east-1", Account: account,
-		Params: map[string]any{"webIdentityTokenId": c.UUID(), "roleArn": roleARN, "roleSessionName": "GitHubActions", "durationSeconds": int(seconds)},
+		Params: map[string]any{"webIdentityTokenId": c.UUID(), "roleArn": roleARN, "roleSessionName": session, "durationSeconds": int(seconds)},
 		Response: map[string]any{
 			"credentials":                 map[string]any{"accessKeyId": k, "expiration": sdk.ISO(ts+seconds, false)},
 			"subjectFromWebIdentityToken": sub, "provider": provider, "audience": "sts.amazonaws.com",
-			"assumedRoleUser": map[string]any{"assumedRoleId": rid + ":GitHubActions", "arn": sessionARN}},
+			"assumedRoleUser": map[string]any{"assumedRoleId": rid + ":" + session, "arn": sessionARN}},
 		Resources: []any{roleResource(account, roleARN)}, ReadOnly: true})
-	actor := &Actor{Kind: "ci", IP: ip, UA: tfUA, Attribution: attr, AccessKey: k, Identity: map[string]any{
-		"type": "AssumedRole", "principalId": rid + ":GitHubActions", "arn": sessionARN, "accountId": account, "accessKeyId": k,
+	actor := &Actor{Kind: "ci", IP: ip, UA: tfUA, Attribution: attr, AccessKey: k, named: named, Identity: map[string]any{
+		"type": "AssumedRole", "principalId": rid + ":" + session, "arn": sessionARN, "accountId": account, "accessKeyId": k,
 		"sessionContext": map[string]any{
 			"sessionIssuer":       issuer("Role", rid, roleARN, account, c.World.CIRole),
 			"webIdFederationData": map[string]any{"federatedProvider": provider, "attributes": map[string]any{}},
