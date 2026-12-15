@@ -104,6 +104,10 @@ func (p *program) checkStatic() {
 				// a person's credential belongs to the person's identity in the provider
 				if cr.parent < 0 || p.ents[cr.parent].person != ev.actor {
 					c.errf(StateOwner, ev.file, kp, "%s: %s %s belongs to %s, which is not an identity of %s", ev.desc, ev.credKey, cr.name, owner, p.ents[ev.actor].name)
+				} else if n := ev.it.Common["as"]; n != nil && ev.ident >= 0 && cr.parent != ev.ident {
+					// the identity that acts and the one the token belongs to are the same account
+					c.errf(StateOwner, ev.file, kp, "%s: %s %s belongs to %s, but as: names %s; the token signs as its own identity",
+						ev.desc, ev.credKey, cr.name, owner, p.ents[ev.ident].name)
 				}
 			case !p.ents[ev.actor].typ.Actor || p.ents[ev.actor].typ.Lifetime != nil || person:
 				c.errf(StateOwner, ev.file, kp, "%s: a %s signs as itself and takes no credential", ev.desc, p.ents[ev.actor].typ.name)

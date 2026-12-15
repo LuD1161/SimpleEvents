@@ -61,6 +61,7 @@ entities:
   zz.auth.token:
     good: {bind: {user: zz.org.user.acct, state: granted}}
     dead: {bind: {user: zz.org.user.acct, state: revoked}}
+    twin_tok: {bind: {user: zz.org.user.twin_live, state: granted}}
 events:
 `
 
@@ -85,6 +86,8 @@ func TestPersonFieldToken(t *testing.T) {
 		{"two identities, the removed one named", StateCredential, "  - {id: use, do: zz.repo.read, at: start, actor: person.twin, as: zz.org.user.twin_gone}\n"},
 		{"as names someone else's identity", StateOwner, "  - {id: use, do: zz.repo.read, at: start, actor: person.eve, as: zz.org.user.m_acct}\n"},
 		{"as with a non-person actor", TypeValue, "  - {id: use, do: zz.repo.read, at: start, actor: zz.org.user.acct, as: zz.org.user.acct}\n"},
+		{"as and token agree", "", "  - {id: use, do: zz.repo.read, at: start, actor: person.twin, as: zz.org.user.twin_live, token: zz.auth.token.twin_tok}\n"},
+		{"as and token disagree", StateOwner, "  - {id: use, do: zz.repo.read, at: start, actor: person.twin, as: zz.org.user.twin_gone, token: zz.auth.token.twin_tok, expect: {result: auth_rejected}}\n"},
 		{"someone else's token", StateOwner, "  - {id: use, do: zz.repo.read, at: start, actor: person.mallory, token: zz.auth.token.good}\n"},
 	}
 	for _, tc := range cases {

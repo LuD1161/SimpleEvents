@@ -105,7 +105,7 @@ func newGenerate(env *Env) *Command {
 		{"http-header", "", "NAME=VALUE", "", "extra header on every POST, e.g. Authorization=Splunk <token> (repeatable; Content-Type comes from --http-format)"},
 		httpFormatSpec, httpRPSSpec, httpMaxBytesSpec, httpTimeoutSpec, httpFlushIntervalSpec,
 		{"labels", "", "PATH", "", "write ground-truth labels (JSONL) here, one per emitted event, same order"},
-		{"scenario-file", "", "PATH", "", "plant the scenario written in this scenario file (repeatable). The file is checked first, as `scenarios check` does, and any error stops the run. Its incidents are planted --per-scenario times next to the --scenarios selection; one that finds no free subject is left out with a warning. See docs/scenario-files.md"},
+		{"scenario-file", "", "PATH", "", "plant the scenario written in this scenario file (repeatable). The file is checked first, as `scenarios check` does, and any error stops the run. Its incidents are planted --per-scenario times next to the --scenarios selection; one that finds no free subject is left out with a warning, and a file that plants none of them fails the run. See docs/scenario-files.md"},
 		{"timeline-truth", "", "PATH", "", "write the change-timeline ground truth of the planted change stories (scenarios named change.*) here: one JSONL row per entity each of their events changes, for `simple-events score-timeline`. See docs/timeline-truth.md"},
 		{"seed", "", "N", "1", "same seed and same arguments give byte-identical output; pin --end (--start with --rate); both default to now"},
 		{"telemetry", "", "PATH", "", "write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit"},
@@ -273,6 +273,26 @@ func lenient(names []string) map[string]bool {
 		m[n] = true
 	}
 	return m
+}
+
+// noneOfFile reports the scenario files that plant no incident in plan: dropped from it, or every incident left
+// out.
+func noneOfFile(files []string, plan engine.Plan, placement engine.Placement) error {
+	left := map[string]int{}
+	for _, l := range placement.LeftOut {
+		left[l.Scenario]++
+	}
+	var none []string
+	for _, n := range files {
+		if !slices.Contains(plan.Scenarios, n) || plan.PerScenario == 0 || left[n] >= plan.PerScenario {
+			none = append(none, n)
+		}
+	}
+	if len(none) == 0 {
+		return nil
+	}
+	return fmt.Errorf("scenario file %s planted no incident: no subject or room was free for any of them; try another --seed, a longer window or a larger -n",
+		strings.Join(none, ", "))
 }
 
 // BuildPlan turns the validated flags into a Plan. Exported through tests only.
@@ -598,12 +618,20 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	// (named scenarios failed above). Placement is read once, from a fit of the final plan.
 	var placement engine.Placement
 	plan.Report = &placement
-	if err := fits(); err == nil && len(placement.LeftOut) > 0 {
+	fitErr := fits()
+	if fitErr == nil && len(placement.LeftOut) > 0 {
 		var parts []string
 		for _, l := range placement.LeftOut {
 			parts = append(parts, l.Text())
 		}
 		lg.Warn(fmt.Sprintf("left out %d of %d incidents: %s", len(placement.LeftOut), len(placement.LeftOut)+placement.Placed, strings.Join(parts, "; ")))
+	}
+	// A scenario file the caller named must plant at least one incident: a run with none of it is not what was asked.
+	// Some left out is a warning (above); all of them, or a file the -n shrink dropped, fails before any output.
+	if fitErr == nil {
+		if err := noneOfFile(o.fileScenarios, plan, placement); err != nil {
+			return usageErr("%v", err)
+		}
 	}
 	// the fits above generated the incidents too: the report counts the real run only
 	for _, f := range files {

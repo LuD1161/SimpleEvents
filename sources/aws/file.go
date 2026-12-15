@@ -361,8 +361,11 @@ func bindFileUser(cp *sdk.ScenarioFile, p *sdk.Planner, h *filePlan, i int, firs
 		from = p.C.Start
 	}
 	until = max(until, from)
-	// The user baseline scripts call as is bound for the incident's span only (its key stays in use by the
-	// scripts); any other user is claimed, so the file may disable or delete its key.
+	// A file that never disables or deletes the user's key only needs the key active for the incident's span: the
+	// user is bound for that span, and other incidents may use it before and after. A file that does change the key
+	// claims the user from its first touch on, so the baseline plans no change of it after; the user baseline
+	// scripts call as cannot be claimed, since the scripts keep using its key.
+	touches := fileTouchesKey(cp, i)
 	owned := c.World.OwnedIamUser().Name
 	users := slices.DeleteFunc(slices.Clone(c.World.IamUsers), func(u sdk.IamUser) bool { return used["user/"+u.Name] })
 	switch e.Bind["owner_tag"] {
@@ -389,12 +392,12 @@ func bindFileUser(cp *sdk.ScenarioFile, p *sdk.Planner, h *filePlan, i int, firs
 		}
 		var ref sdk.KeyRef
 		claim := func() bool {
-			if u.Name == owned {
-				if fileTouchesKey(cp, i) {
-					return false
-				}
+			switch {
+			case !touches:
 				ref, ok = p.Bind(planned(p, u, acct), from, until)
-			} else {
+			case u.Name == owned:
+				return false
+			default:
 				ref, ok = p.Claim(planned(p, u, acct), from)
 			}
 			return ok

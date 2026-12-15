@@ -89,3 +89,26 @@ func TestScenarioFileSweep(t *testing.T) {
 		}
 	}
 }
+
+// A file that never disables or deletes its user's key binds the user for the incident's span only, so its three
+// incidents share the few users of the account: username_session planted 2 of 3 on seed 2 while each incident
+// claimed its user for the rest of the run.
+func TestScenarioFileSpanBind(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	labels := filepath.Join(dir, "l.jsonl")
+	r := runDefault(t, t.Context(), nil, "generate", "--end", "2026-12-01T00:00:00Z", "--seed", "2", "-n", "3000", "--days", "30",
+		"--scenario-file", "../../examples/aws/username_session.scenario.yaml", "-o", filepath.Join(dir, "o.jsonl"), "--labels", labels)
+	if r.code != 0 {
+		t.Fatalf("generate: code %d: %s", r.code, r.err)
+	}
+	if strings.Contains(r.err, "of 3 incidents") {
+		t.Fatalf("an incident was left out: %s", r.err)
+	}
+	lb, _ := os.ReadFile(labels)
+	for n := 1; n <= 3; n++ {
+		if !strings.Contains(string(lb), fmt.Sprintf(`"incident":"username_session-%d"`, n)) {
+			t.Errorf("incident username_session-%d is not planted", n)
+		}
+	}
+}
