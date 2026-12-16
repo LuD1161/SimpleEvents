@@ -453,7 +453,7 @@
                   "type": "object"
                 },
                 "in_flight_at_start": {
-                  "description": "Deploys per CI repository already running when the run's window opens, 0 to 10 (aws only): the deploy is mid-apply: its AssumeRoleWithWebIdentity call (up to first_call_seconds.max before the window) and its refresh reads lie before the window and are not in the output, while its writes follow inside the window with the session's access key, until the session expires (session_minutes). Their labels name what the records still prove: with the session name convention (github_oidc.session_name_convention_share) the repository without its ref, at medium confidence; without it nobody (kind none), since only the CI role is known. A run without a window has none. 0 by default.",
+                  "description": "Deploys per CI repository already running when the run's window opens, 0 to 10 (aws only): the deploy is mid-apply: its AssumeRoleWithWebIdentity call (up to first_call_seconds.max before the window) and its refresh reads lie before the window and are not in the output, while its writes follow inside the window with the session's access key, until the session expires (session_minutes). Their labels name what the records still prove: with the session name convention (github_oidc.session_name_convention_share) the repository without its ref, at medium confidence; without it the CI role (kind ci_role, the role ARN) at low confidence, since only the role is known. A run without a window has none. 0 by default.",
                   "type": "integer"
                 },
                 "per_day": {
@@ -2094,7 +2094,7 @@
                   "type": "object"
                 },
                 "in_flight_at_start": {
-                  "description": "Deploys per CI repository already running when the run's window opens, 0 to 10 (aws only): the deploy is mid-apply: its AssumeRoleWithWebIdentity call (up to first_call_seconds.max before the window) and its refresh reads lie before the window and are not in the output, while its writes follow inside the window with the session's access key, until the session expires (session_minutes). Their labels name what the records still prove: with the session name convention (github_oidc.session_name_convention_share) the repository without its ref, at medium confidence; without it nobody (kind none), since only the CI role is known. A run without a window has none. 0 by default.",
+                  "description": "Deploys per CI repository already running when the run's window opens, 0 to 10 (aws only): the deploy is mid-apply: its AssumeRoleWithWebIdentity call (up to first_call_seconds.max before the window) and its refresh reads lie before the window and are not in the output, while its writes follow inside the window with the session's access key, until the session expires (session_minutes). Their labels name what the records still prove: with the session name convention (github_oidc.session_name_convention_share) the repository without its ref, at medium confidence; without it the CI role (kind ci_role, the role ARN) at low confidence, since only the role is known. A run without a window has none. 0 by default.",
                   "type": "integer"
                 },
                 "per_day": {

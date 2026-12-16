@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SimpleEvents label",
-  "description": "Ground truth for one emitted event: one JSON object per line of a file written by `simple-events generate --labels`. Label schema version 1 (recorded in the run manifest written next to the labels file). Later minor versions may add optional fields, so objects are open: ignore fields you do not know.",
-  "x-label-schema-version": 1,
+  "description": "Ground truth for one emitted event: one JSON object per line of a file written by `simple-events generate --labels`. Label schema version 2 (recorded in the run manifest written next to the labels file). Later minor versions may add optional fields, so objects are open: ignore fields you do not know.",
+  "x-label-schema-version": 2,
   "type": "object",
   "properties": {
     "event_id": {
@@ -68,10 +68,11 @@
             "service",
             "okta_system",
             "platform",
+            "ci_role",
             "root",
             "none"
           ],
-          "description": "What the actor is. person: a human, value is the email. repo: a CI pipeline, value is repo@ref. aws_service, gcp_service: the cloud provider acting on its own behalf. service: an in-cluster controller. okta_system: Okta itself. platform: the remediation tool under test (see actor_is_platform). root: an AWS account root user, value is the account id. none: nobody can be named."
+          "description": "What the actor is. person: a human, value is the email. repo: a CI pipeline, value is repo@ref. aws_service, gcp_service: the cloud provider acting on its own behalf. service: an in-cluster controller. okta_system: Okta itself. platform: the remediation tool under test (see actor_is_platform). ci_role: a CI session known only by the role it assumed (its token subject is not in the data), value is the role ARN. root: an AWS account root user, value is the account id. none: nobody can be named."
         },
         "value": {
           "type": [

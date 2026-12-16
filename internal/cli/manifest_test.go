@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,7 +76,7 @@ func TestLabelsManifestIsWrittenAndEchoedByScore(t *testing.T) {
 	}
 
 	// A manifest from another label schema version is scored, with a warning that says so.
-	bad := strings.Replace(string(b), `"label_schema_version": 1`, `"label_schema_version": 99`, 1)
+	bad := strings.Replace(string(b), fmt.Sprintf(`"label_schema_version": %d`, core.LabelSchemaVersion), `"label_schema_version": 99`, 1)
 	if err := os.WriteFile(labels+ManifestSuffix, []byte(bad), 0o644); err != nil {
 		t.Fatal(err)
 	}

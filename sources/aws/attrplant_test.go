@@ -102,7 +102,8 @@ func TestDeployInFlightAtWindowStart(t *testing.T) {
 			switch m := sessionNameRE.FindStringSubmatch(session); {
 			case named && (m == nil || a.Kind != "repo" || a.Confidence != "medium" || a.Value != m[1]+"/"+m[2]):
 				t.Fatalf("named session %s labelled %+v", arn, a)
-			case !named && (a.Kind != "none" || a.Value != "" || session != "GitHubActions"):
+			case !named && (a.Kind != "ci_role" || a.Confidence != "low" || session != "GitHubActions" ||
+				a.Value != "arn:aws:iam::"+str0(ident(e), "accountId")+":role/"+arn[strings.Index(arn, "assumed-role/")+len("assumed-role/"):strings.LastIndexByte(arn, '/')]):
 				t.Fatalf("unnamed session %s labelled %+v", arn, a)
 			}
 			if w := e.Label.Write; w != nil && *w {

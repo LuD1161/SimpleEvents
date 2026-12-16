@@ -96,8 +96,9 @@ func TestAttributionKindsAreClosed(t *testing.T) {
 	}
 	for _, k := range core.AttributionKinds {
 		// service (in-cluster controllers) and okta_system (Okta acting with no user actor) are written by rare
-		// paths only; the rest must show up in two weeks of every source.
-		if !kinds[k] && k != "service" && k != "okta_system" {
+		// paths only, and ci_role only by deploys in flight at the window start (off by default); the rest must
+		// show up in two weeks of every source.
+		if !kinds[k] && k != "service" && k != "okta_system" && k != "ci_role" {
 			t.Errorf("attribution kind %q is in the vocabulary but no source wrote it", k)
 		}
 	}

@@ -280,7 +280,7 @@ Evidence: `go test ./sources/all -run 'TestSourcesImportOnlySDK|TestMovedSources
 - **`story`** stays the story's name (equal to `scenario` on story events) and is documented as such; `incident` is the instance id. Making it an instance id would duplicate `incident`.
 - **Incident ids** stay `<scenario>-<n>`, unique within one run. A run-id prefix would change every id in every example for a case (concatenated truth files) that the docs now rule out; the manifest records the seed if two runs need telling apart.
 - **`sdk.EventCatalog.EventID`** is renamed `EventName`: it extracts the event name (for example `AwsApiCall/PutBucketAcl`), not the label's `event_id`. `EventID` stays as a deprecated alias, read only when `EventName` is nil, until v1.0.
-- **`attribution.kind`** and **`attribution.confidence`** are closed vocabularies in the schema (`person`, `repo`, `aws_service`, `gcp_service`, `service`, `okta_system`, `platform`, `root`, `none`; `high`, `medium`, `low`, `none`). `TestAttributionKindsAreClosed` keeps the list equal to what the sources write.
+- **`attribution.kind`** and **`attribution.confidence`** are closed vocabularies in the schema (`person`, `repo`, `aws_service`, `gcp_service`, `service`, `okta_system`, `platform`, `ci_role`, `root`, `none`; `high`, `medium`, `low`, `none`). `TestAttributionKindsAreClosed` keeps the list equal to what the sources write.
 - **Source kinds** (`gcp.audit` but `google.workspace`) are left as they are: each is the vendor's own name for the log, and they are listed as stable.
 
 ## Scenario classes and lookalike markers (2026-11-24)

@@ -11,11 +11,11 @@ import (
 // label row (readers must ignore fields they do not know, which is why the schema is open); renaming or removing
 // a field, changing its type or meaning, or adding a value to a closed vocabulary (attribution.kind, class)
 // raises this number.
-const LabelSchemaVersion = 1
+const LabelSchemaVersion = 2
 
 // AttributionKinds is the closed vocabulary of Attribution.Kind: every value a built-in source writes. A new kind
 // is a label schema change (LabelSchemaVersion).
-var AttributionKinds = []string{"person", "repo", "aws_service", "gcp_service", "service", "okta_system", "platform", "root", "none"}
+var AttributionKinds = []string{"person", "repo", "aws_service", "gcp_service", "service", "okta_system", "platform", "ci_role", "root", "none"}
 
 // Confidences is the closed vocabulary of Attribution.Confidence, most certain first.
 var Confidences = []string{"high", "medium", "low", "none"}
@@ -23,7 +23,7 @@ var Confidences = []string{"high", "medium", "low", "none"}
 // Attribution says who a perfect system would conclude made a change. Kind, Value and Confidence are always
 // written, with Value null when there is nobody to name; the other fields appear only where they apply.
 type Attribution struct {
-	Kind             string   `json:"kind" enum:"person,repo,aws_service,gcp_service,service,okta_system,platform,root,none" desc:"What the actor is. person: a human, value is the email. repo: a CI pipeline, value is repo@ref. aws_service, gcp_service: the cloud provider acting on its own behalf. service: an in-cluster controller. okta_system: Okta itself. platform: the remediation tool under test (see actor_is_platform). root: an AWS account root user, value is the account id. none: nobody can be named."`
+	Kind             string   `json:"kind" enum:"person,repo,aws_service,gcp_service,service,okta_system,platform,ci_role,root,none" desc:"What the actor is. person: a human, value is the email. repo: a CI pipeline, value is repo@ref. aws_service, gcp_service: the cloud provider acting on its own behalf. service: an in-cluster controller. okta_system: Okta itself. platform: the remediation tool under test (see actor_is_platform). ci_role: a CI session known only by the role it assumed (its token subject is not in the data), value is the role ARN. root: an AWS account root user, value is the account id. none: nobody can be named."`
 	Value            string   `json:"value" nullable:"true" desc:"The actor: an email, repo@ref, role name. null when Kind is none."`
 	Confidence       string   `json:"confidence" enum:"high,medium,low,none" desc:"How sure a perfect system could be."`
 	Via              []string `json:"via,omitempty" desc:"Role hops walked to reach the person, in order, when the attribution needed a walk through the record chain."`
