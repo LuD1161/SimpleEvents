@@ -64,17 +64,20 @@ func use(id string, at int64, user, key string) core.Ev {
 }
 
 // truthJSONL is the truth file of the fixture, as generate --timeline-truth would write it with the lifecycle
-// fields.
+// fields: each access key row is on the key, with its user in related (hub ADR-0002). The pre-window row keeps
+// the older shape (a row on the user, path accessKeys/<id>) that files written before that change carry.
 func truthJSONL() string {
-	row := func(id, action, srcAction string, at int64, key, extra string) string {
-		return fmt.Sprintf(`{"source":"aws.cloudtrail","source_event_id":%q,"subject":%q,"entity_key":"aws:%s","occurred_at":%q,"action":%q,"source_action":%q,"changed":[{"path":"accessKeys/%s","known":true}],"actor":{"raw_identity":"%s"},"truth_format":"timeline-truth/2"%s}`,
-			id, userARN("alice"), userARN("alice"), ts(at), action, srcAction, key, userARN("admin"), extra)
+	row := func(id, action, srcAction string, at int64, key, changed, extra string) string {
+		return fmt.Sprintf(`{"source":"aws.cloudtrail","source_event_id":%q,"subject":%q,"entity_key":"aws:%s","occurred_at":%q,"action":%q,"source_action":%q%s,"actor":{"raw_identity":"%s"},"related":[%q],"truth_format":"timeline-truth/2"%s}`,
+			id, key, key, ts(at), action, srcAction, changed, userARN("admin"), userARN("alice"), extra)
 	}
+	legacy := fmt.Sprintf(`{"source":"aws.cloudtrail","source_event_id":"pre-window-old","subject":%q,"entity_key":"aws:%s","occurred_at":%q,"action":"create","source_action":"CreateAccessKey","changed":[{"path":"accessKeys/%s","known":true}],"actor":{"raw_identity":"%s"},"truth_format":"timeline-truth/2","pre_window":true}`,
+		userARN("alice"), userARN("alice"), ts(t0-200*86400), oldKey, userARN("admin"))
 	return strings.Join([]string{
-		row("pre-window-old", "create", "CreateAccessKey", t0-200*86400, oldKey, `,"pre_window":true`),
-		row("ev-c1", "create", "CreateAccessKey", t0, newKey, `,"cause":"rotation"`),
-		row("ev-u1", "disable", "UpdateAccessKey", t0+3600, oldKey, `,"cause":"rotation"`),
-		row("ev-d1", "delete", "DeleteAccessKey", t0+86400, oldKey, `,"cause":"rotation"`),
+		legacy,
+		row("ev-c1", "create", "CreateAccessKey", t0, newKey, "", `,"cause":"rotation"`),
+		row("ev-u1", "update", "UpdateAccessKey", t0+3600, oldKey, `,"changed":[{"path":"status","known":true,"after":"Inactive"}]`, `,"cause":"rotation"`),
+		row("ev-d1", "delete", "DeleteAccessKey", t0+86400, oldKey, "", `,"cause":"rotation"`),
 		fmt.Sprintf(`{"source":"aws.cloudtrail","source_event_id":"noevent-1","subject":%q,"entity_key":"aws:%s","occurred_at":%q,"action":"delete","source_action":"DeleteUser","actor":{"raw_identity":"%s"},"no_event":"not_logged_by_default","cause":"cleanup"}`,
 			userARN("carol"), userARN("carol"), ts(t0+7200), userARN("admin")),
 		`{"source":"okta","source_event_id":"x","subject":"00u1","entity_key":"person:x","action":"update","actor":{"raw_identity":"00u2"}}`,

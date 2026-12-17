@@ -85,7 +85,7 @@ func Rows(evs []*core.Ev) []core.TimelineRow {
 			all = append(all, src{ch, e})
 			if ch.Action == "create" && ch.Lifetime != "" && ch.Lifetime != core.LifetimePreWindow {
 				inc := ""
-				if e.Label.Incident != nil {
+				if e.Label.Incident != nil && !strings.HasPrefix(ch.Lifetime, core.LifetimeByID) {
 					inc = *e.Label.Incident
 				}
 				creates[life{inc, ch.Entity, ch.Lifetime}] = OccurredAt(e)
@@ -119,7 +119,11 @@ func Rows(evs []*core.Ev) []core.TimelineRow {
 			// gap, so it is named by its first row like any lifetime whose create is missing (ADR-0002).
 			r.Incarnation, preWindow = UnknownStartPrefix+r.OccurredAt, true
 		default:
-			if t, ok := creates[life{inc, s.ch.Entity, s.ch.Lifetime}]; ok {
+			lk := life{inc, s.ch.Entity, s.ch.Lifetime}
+			if strings.HasPrefix(s.ch.Lifetime, core.LifetimeByID) {
+				lk.incident = "" // a lifetime named by a run-wide id: its create may come from another incident or the plan
+			}
+			if t, ok := creates[lk]; ok {
 				r.Incarnation = t
 			} else {
 				// The lifetime's create is not in the stream (it fell in a coverage gap): the first row seen names it.
@@ -131,9 +135,10 @@ func Rows(evs []*core.Ev) []core.TimelineRow {
 			if op == "" {
 				op = "set"
 			}
-			r.Changed = append(r.Changed, core.TimelineChanged{Path: p.Path, Known: p.Known, Op: op})
+			r.Changed = append(r.Changed, core.TimelineChanged{Path: p.Path, Known: p.Known, After: p.After, Op: op})
 		}
 		r.Flags = slices.Clone(s.ch.Flags)
+		r.Related = slices.Clone(s.ch.Related)
 		tag = append(tag, tagged{r, preWindow})
 	}
 	slices.SortStableFunc(tag, func(a, b tagged) int { return cmp(&a.row, &b.row) })

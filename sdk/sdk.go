@@ -148,6 +148,9 @@ const FlagRecycledIdentity = core.FlagRecycledIdentity
 // LifetimePreWindow is the Change.Lifetime of an entity that existed before the window.
 const LifetimePreWindow = core.LifetimePreWindow
 
+// LifetimeByID starts a Change.Lifetime named by an id unique in the whole run (an access key id).
+const LifetimeByID = core.LifetimeByID
+
 // PersonKey is the canonical timeline key (person:<uuid>) of the person identified by seed.
 func PersonKey(seed string) string { return core.PersonKey(seed) }
 

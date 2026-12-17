@@ -101,11 +101,14 @@ func TestRevokedKeyUsed(t *testing.T) {
 			switch r["eventName"] {
 			case "UpdateAccessKey":
 				disable = e.TS
-				if len(e.Changes) != 1 || e.Changes[0].Cause != "r-1" || ident(e)["type"] != "AssumedRole" {
+				if len(e.Changes) != 1 || e.Changes[0].Cause != "r-1" || ident(e)["type"] != "AssumedRole" ||
+					e.Changes[0].Action != "update" || e.Changes[0].Subject != ident(evs[0])["accessKeyId"] ||
+					e.Changes[0].Paths[0].Path != "status" || e.Changes[0].Paths[0].After != KeyInactive || len(e.Changes[0].Related) != 1 {
 					t.Fatalf("seed %d: disable %+v", seed, e.Changes)
 				}
 			case "CreateAccessKey":
-				if len(e.Changes) != 1 || e.Changes[0].Cause != "r-1" {
+				if len(e.Changes) != 1 || e.Changes[0].Cause != "r-1" || e.Changes[0].Action != "create" ||
+					e.Changes[0].Lifetime != sdk.LifetimeByID+e.Changes[0].Subject || len(e.Changes[0].Paths) != 0 {
 					t.Fatalf("seed %d: backup key truth %+v", seed, e.Changes)
 				}
 			}

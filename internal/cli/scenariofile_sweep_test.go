@@ -116,8 +116,9 @@ func TestScenarioFileSpanBind(t *testing.T) {
 	}
 }
 
-// A user a scenario file creates starts its lifetime at the file's CreateUser: the truth has a create row for it,
-// and the user's key rows belong to that lifetime with a known before, not to one that began before the window.
+// A user a scenario file creates starts its lifetime at the file's CreateUser: the truth has a create row for it.
+// A key the file creates for that user is its own entity (ADR-0002, "Noun and verb"): a create row on the key,
+// which starts the key's own lifetime, with the user in related.
 func TestScenarioFileCreatedUserLifetime(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -132,7 +133,7 @@ func TestScenarioFileCreatedUserLifetime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	created := map[string]string{} // entity -> occurred_at of its create row
+	created := map[string]string{} // user ARN -> occurred_at of its create row
 	var keys []core.TimelineRow
 	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
 		var row core.TimelineRow
@@ -142,7 +143,7 @@ func TestScenarioFileCreatedUserLifetime(t *testing.T) {
 		switch {
 		case !strings.HasPrefix(row.Cause, "iam_privilege_escalation-"):
 		case row.SourceAction == "CreateUser" && row.Action == "create":
-			created[row.EntityKey] = row.OccurredAt
+			created[row.Subject] = row.OccurredAt
 		case row.SourceAction == "CreateAccessKey":
 			keys = append(keys, row)
 		}
@@ -151,14 +152,13 @@ func TestScenarioFileCreatedUserLifetime(t *testing.T) {
 		t.Fatalf("got %d CreateAccessKey rows of the incidents, want 3", len(keys))
 	}
 	for _, k := range keys {
-		at, ok := created[k.EntityKey]
 		switch {
-		case !ok:
-			t.Errorf("%s: no create row for the user the incident created", k.EntityKey)
-		case k.Incarnation != at:
-			t.Errorf("%s: key row in lifetime %q, want the CreateUser's %q", k.EntityKey, k.Incarnation, at)
-		case len(k.Changed) != 1 || k.Changed[0].BeforeKnown == nil || !*k.Changed[0].BeforeKnown:
-			t.Errorf("%s: key row has no known before: %+v", k.EntityKey, k.Changed)
+		case k.Action != "create" || !strings.HasPrefix(k.Subject, "AKIA") || k.EntityKey != "aws:"+k.Subject:
+			t.Errorf("%s: want a create row on the key itself, got %s on %s", k.SourceEventID, k.Action, k.Subject)
+		case k.Incarnation != k.OccurredAt:
+			t.Errorf("%s: key create in lifetime %q, want its own %q", k.Subject, k.Incarnation, k.OccurredAt)
+		case len(k.Related) != 1 || created[k.Related[0]] == "":
+			t.Errorf("%s: related %v does not name a user the incident created (%v)", k.Subject, k.Related, created)
 		}
 	}
 }

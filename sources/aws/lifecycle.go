@@ -141,9 +141,9 @@ func offboardingAdmin(c *sdk.Ctx, ts float64, account string) (*Actor, sdk.Perso
 }
 
 // RenderTransition renders one logged transition of a planned key as its IAM record, carrying the timeline truth
-// (entity: the IAM user; the key is a member of its accessKeys). The offboarding cleanup renders as
-// DeleteAccessKey of each key, then DeleteUser, made by an administrator. A person's own transitions (the IdP
-// deactivation) are not AWS's.
+// (entity: the access key, with the IAM user in related; DeleteUser: the IAM user). The offboarding cleanup
+// renders as DeleteAccessKey of each key, then DeleteUser, made by an administrator. A person's own transitions
+// (the IdP deactivation) are not AWS's.
 func (source) RenderTransition(c *sdk.Ctx, l *sdk.LifecyclePlan, t sdk.LifecycleTransition) (sdk.Ev, bool) {
 	if t.Principal == sdk.NoPrincipal {
 		return sdk.Ev{}, false
@@ -170,35 +170,34 @@ func (source) RenderTransition(c *sdk.Ctx, l *sdk.LifecyclePlan, t sdk.Lifecycle
 		a = rotationSigner(c, l, t, user, account)
 	}
 	var k Call
-	var action string
-	var path sdk.ChangePath
 	switch t.Op {
 	case sdk.OpCreate:
 		resp := createAccessKeyResponse(c, ts, user.Name)
 		resp["accessKey"].(map[string]any)["accessKeyId"] = ext
 		k = iamCall(account, "CreateAccessKey", map[string]any{"userName": user.Name})
 		k.Response = resp
-		action, path = "update", sdk.ChangePath{Path: "accessKeys/" + ext, Known: true, Op: "add"}
 	case sdk.OpDisable:
 		k = UpdateAccessKeyCall(account, user.Name, ext, KeyInactive)
-		action, path = "disable", sdk.ChangePath{Path: "accessKeys/" + ext + "/status", Known: true}
 	case sdk.OpDelete:
 		k = DeleteAccessKeyCall(account, user.Name, ext)
-		action, path = "update", sdk.ChangePath{Path: "accessKeys/" + ext, Known: true, Op: "remove"}
 	case sdk.OpDeletePrincipal:
 		k = DeleteUserCall(account, user.Name)
-		action = "delete"
 	default:
 		return sdk.Ev{}, false
 	}
 	e := Event(c, ts, a, k)
-	arn := userARN(account, user.Name)
-	var paths []sdk.ChangePath
-	if path.Path != "" {
-		paths = []sdk.ChangePath{path}
+	if t.Op == sdk.OpDeletePrincipal {
+		arn := userARN(account, user.Name)
+		e.Changes = []sdk.Change{{Subject: arn, Entity: "aws:" + arn, Action: "delete", SourceAction: k.Name, ActorRaw: actorRaw(a),
+			ActorEntity: actorEntity, Lifetime: sdk.LifetimePreWindow, Cause: t.Cause.String()}}
+		return e, true
 	}
-	e.Changes = []sdk.Change{{Subject: arn, Entity: "aws:" + arn, Action: action, SourceAction: k.Name, ActorRaw: actorRaw(a),
-		ActorEntity: actorEntity, Lifetime: sdk.LifetimePreWindow, Paths: paths, Cause: t.Cause.String()}}
+	status := ""
+	if t.Op == sdk.OpDisable {
+		status = KeyInactive
+	}
+	e.Changes = keyChange(a, account, user.Name, ext, k.Name, status, keyLifetime(l, t.Cred), t.Cause.String())
+	e.Changes[0].ActorEntity = actorEntity
 	return e, true
 }
 
@@ -226,14 +225,14 @@ func (source) PreWindow(l *sdk.LifecyclePlan, start float64) []sdk.TimelineRow {
 				continue
 			}
 			ext := l.View.Ext(k)
-			row := func(at int64, action, sourceAction string, ch sdk.TimelineChanged) sdk.TimelineRow {
-				return sdk.TimelineRow{Source: Kind, SourceEventID: "pre-window:" + ext + ":" + action, Subject: arn, EntityKey: "aws:" + arn,
+			row := func(at int64, action, sourceAction string, ch []sdk.TimelineChanged) sdk.TimelineRow {
+				return sdk.TimelineRow{Source: Kind, SourceEventID: "pre-window:" + ext + ":" + action, Subject: ext, EntityKey: keyEntity(ext),
 					OccurredAt: sdk.ISO(float64(at)/usPerSecond, false), Action: action, SourceAction: sourceAction,
-					Changed: []sdk.TimelineChanged{ch}, Actor: sdk.TimelineActor{RawIdentity: arn}, PreWindow: true, TruthFormat: sdk.TruthFormat}
+					Changed: ch, Actor: sdk.TimelineActor{RawIdentity: arn}, Related: []string{arn}, PreWindow: true, TruthFormat: sdk.TruthFormat}
 			}
-			out = append(out, row(created, "update", "CreateAccessKey", sdk.TimelineChanged{Path: "accessKeys/" + ext, Known: true, Op: "add"}))
+			out = append(out, row(created, "create", "CreateAccessKey", nil))
 			if disabled < s {
-				out = append(out, row(disabled, "disable", "UpdateAccessKey", sdk.TimelineChanged{Path: "accessKeys/" + ext + "/status", Known: true, Op: "set"}))
+				out = append(out, row(disabled, "update", "UpdateAccessKey", []sdk.TimelineChanged{{Path: "status", Known: true, After: KeyInactive, Op: "set"}}))
 			}
 		}
 	}

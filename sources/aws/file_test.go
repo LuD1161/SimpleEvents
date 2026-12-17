@@ -119,6 +119,25 @@ func TestFileScenarioPlansKeyChanges(t *testing.T) {
 		if evs[2].Changes == nil || evs[3].Changes == nil {
 			t.Fatalf("%s: the key changes carry no timeline truth", path)
 		}
+		// the key is its own entity (hub ADR-0002, "Noun and verb"): create, update status, delete, user in related
+		seq, subjects, lives := changeRows(evs)
+		if strings.Join(seq, ",") != "create CreateAccessKey,update UpdateAccessKey status:,delete DeleteAccessKey" {
+			t.Fatalf("%s: key rows %v", path, seq)
+		}
+		// the new key starts its own lifetime; the old key, bound to a planned key, is disabled and deleted
+		for i, e := range []sdk.Ev{evs[0], evs[2], evs[3]} {
+			ch := e.Changes[0]
+			if !strings.HasPrefix(ch.Subject, "AKIA") || ch.Entity != "aws:"+ch.Subject || len(ch.Related) != 1 ||
+				ch.Related[0] != evs[0].Changes[0].Related[0] || !strings.Contains(ch.Related[0], ":user/") {
+				t.Fatalf("%s: row %d %+v", path, i, ch)
+			}
+		}
+		if lives[0] != sdk.LifetimeByID+subjects[0] || subjects[1] == subjects[0] || subjects[2] != subjects[1] || lives[2] != lives[1] {
+			t.Fatalf("%s: subjects %v lifetimes %v", path, subjects, lives)
+		}
+		if p := evs[2].Changes[0].Paths[0]; p.After != KeyInactive {
+			t.Fatalf("%s: status after %q", path, p.After)
+		}
 		return
 	}
 	t.Fatal("key_rotation_clean not found")

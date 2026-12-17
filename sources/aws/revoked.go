@@ -101,11 +101,36 @@ func planRevoked(p *sdk.Planner, sl sdk.Slot) (sdk.Handles, error) {
 	return nil, sdk.ErrNoSubject
 }
 
-// keyChange is the timeline truth of a change to one access key of user, made by an incident.
-func keyChange(a *Actor, account, user, name, action string, path sdk.ChangePath, inc string) []sdk.Change {
-	arn := userARN(account, user)
-	return []sdk.Change{{Subject: arn, Entity: "aws:" + arn, Action: action, SourceAction: name, ActorRaw: actorRaw(a),
-		Lifetime: sdk.LifetimePreWindow, Paths: []sdk.ChangePath{path}, Cause: inc}}
+// keyChange is the timeline truth of a change to one access key of user. The key is its own entity (ADR-0002,
+// "Noun and verb": it has its own ID and lifetime): CreateAccessKey is create, UpdateAccessKey is update of its
+// status, DeleteAccessKey is delete, and the user that owns it goes in related. status is the new status of an
+// UpdateAccessKey (KeyActive or KeyInactive); life is the key's lifetime token (keyLifetime); cause is why the
+// change happened.
+func keyChange(a *Actor, account, user, keyID, name, status, life, cause string) []sdk.Change {
+	ch := sdk.Change{Subject: keyID, Entity: keyEntity(keyID), SourceAction: name, ActorRaw: actorRaw(a),
+		Related: []string{userARN(account, user)}, Lifetime: life, Cause: cause}
+	switch name {
+	case "CreateAccessKey":
+		ch.Action = "create"
+	case "DeleteAccessKey":
+		ch.Action = "delete"
+	default: // UpdateAccessKey: the key is turned on or off
+		ch.Action, ch.Paths = "update", []sdk.ChangePath{{Path: "status", Known: true, After: status}}
+	}
+	return []sdk.Change{ch}
+}
+
+// keyEntity is the timeline entity key of an access key: its id, which AWS never reuses.
+func keyEntity(keyID string) string { return "aws:" + keyID }
+
+// keyLifetime is the lifetime token of planned key cred: one named by the key id when the plan creates it inside
+// the window, else one that began before the window.
+func keyLifetime(l *sdk.LifecyclePlan, cred sdk.CredID) string {
+	start, _ := l.View.Window()
+	if created, _, _ := l.View.Times(cred); created < start {
+		return sdk.LifetimePreWindow
+	}
+	return sdk.LifetimeByID + l.View.Ext(cred)
 }
 
 // revokedTries are the calls the attacker retries with the disabled key, one per probed API family, so each
@@ -134,7 +159,7 @@ func scRevoked(c *sdk.Ctx, sl sdk.Slot, hh sdk.Handles) []sdk.Ev {
 	k := iamCall(acct, "CreateAccessKey", map[string]any{"userName": user.Name})
 	k.Response, k.Scenario, k.Incident = resp, s.scenario, inc
 	e := Event(c, h.backup, stolen, k)
-	e.Changes = keyChange(stolen, acct, user.Name, "CreateAccessKey", "update", sdk.ChangePath{Path: "accessKeys/" + backupID, Known: true, Op: "add"}, inc)
+	e.Changes = keyChange(stolen, acct, user.Name, backupID, "CreateAccessKey", "", sdk.LifetimeByID+backupID, inc)
 	out = append(out, e)
 
 	// The security team disables the stolen key from the console.
@@ -142,7 +167,7 @@ func scRevoked(c *sdk.Ctx, sl sdk.Slot, hh sdk.Handles) []sdk.Ev {
 	k = UpdateAccessKeyCall(acct, user.Name, stolenID, KeyInactive)
 	k.Scenario, k.Incident = s.scenario, inc
 	e = Event(c, h.disable, responder, k)
-	e.Changes = keyChange(responder, acct, user.Name, "UpdateAccessKey", "disable", sdk.ChangePath{Path: "accessKeys/" + stolenID + "/status", Known: true}, inc)
+	e.Changes = keyChange(responder, acct, user.Name, stolenID, "UpdateAccessKey", KeyInactive, keyLifetime(c.Lifecycle, c.Lifecycle.View.Key(h.stolen)), inc)
 	out = append(out, e)
 
 	// The attacker's tries with the disabled key: rejected, no record.

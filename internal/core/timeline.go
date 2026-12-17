@@ -34,11 +34,17 @@ const (
 // and the incarnation id such a lifetime gets.
 const LifetimePreWindow = "pre-window"
 
+// LifetimeByID starts a Change.Lifetime that names one lifetime by an id unique in the whole run (an access key
+// id: AWS never reuses one). Its create row is found whichever incident or plan wrote it, where any other token
+// is known only within its own incident.
+const LifetimeByID = "id:"
+
 // ChangePath is one changed path of a Change: the field, and whether the record carries its new value.
 type ChangePath struct {
 	Path  string
 	Known bool   // the record carries the new value (for example PutBucketPolicy carries the policy)
 	Op    string // one of PathOps; "" means set
+	After string // the new value, set only where it is a short state the story decides (an access key's status)
 }
 
 // PathOps is the closed vocabulary of a changed path's op: set replaces the value, add and remove change one
@@ -68,6 +74,9 @@ type Change struct {
 	ActorRaw     string // the actor exactly as the record states it (an ARN, an Okta user id, an email, a login)
 	ActorEntity  string // the person the actor resolves to at high confidence; "" when no automatic link is allowed
 	ActorNot     string // a person the actor must never be linked to (a self-asserted session name), or ""
+	// Related are other entities the change touches, as the record names them (ADR-0002 "related"): the user that
+	// owns an access key, the group a member joins. nil when there are none.
+	Related []string
 	// Lifetime names the incarnation the row belongs to. "" means the entity has no incarnations (people);
 	// LifetimePreWindow means it existed before the window; any other token names one lifetime of Entity within the
 	// same incident, whose create row (Action create, same token) gives the incarnation id.
@@ -91,6 +100,7 @@ func PersonKey(seed string) string {
 type TimelineChanged struct {
 	Path        string `json:"path" desc:"The changed field, named as the record names it (for example bucketPolicy, LifecycleConfiguration, groups/<group id>, status). * when the record says only that something changed."`
 	Known       bool   `json:"known" desc:"True when the record carries the new value."`
+	After       string `json:"after,omitempty" desc:"The new value, written only where it is a short state the story decides: an access key's status (Active or Inactive). Not scored."`
 	Op          string `json:"op,omitempty" enum:"set,add,remove" desc:"set: the path's value is replaced; add, remove: one member of a collection is added or removed (AttachRolePolicy adds one policy ARN, a group membership add adds one group). Absent means set."`
 	BeforeKnown *bool  `json:"before_known,omitempty" desc:"Whether the value before the change is known: true when an earlier row of the same entity, incarnation and source set this path with a known value, or that source created the entity, with continuous coverage in between; false otherwise. Absent on create rows (nothing existed before)."`
 	BeforeFrom  string `json:"before_from,omitempty" desc:"When before_known is true: source_event_id of the row whose value is the before value. Rows are ordered by (occurred_at, source, source_event_id). Failed calls (an errorCode) make no row, so they are never the before value. Where rows tie and are flagged order_ambiguous, any row of the tie is accepted."`
@@ -119,6 +129,7 @@ type TimelineRow struct {
 	Incarnation   string            `json:"incarnation,omitempty" desc:"Which lifetime of a reusable name the row belongs to: the occurred_at of its create row, or unknown-start:<occurred_at of its first row> when its create is not in the log (it began before the oldest log or inside a coverage gap; format 1 wrote pre-window for the former). Absent for entities without incarnations (people)."`
 	Changed       []TimelineChanged `json:"changed,omitempty" desc:"The changed paths."`
 	Actor         TimelineActor     `json:"actor" desc:"Who made the change."`
+	Related       []string          `json:"related,omitempty" desc:"Other entities the change touches, named as the record names them (an ARN for AWS, an Okta id for Okta): the IAM user that owns an access key, the group a member joins and the member it gains. Not scored."`
 	Flags         []string          `json:"flags,omitempty" desc:"Facts the tool must state about the row. order_ambiguous: rows of one entity and source share occurred_at (whoever made them), so their order is unknown. recycled_identity: a create of a subject (login or email) that an earlier, different person held, with the earlier holder's deletion outside the source's retention; the create starts a new person."`
 	Scenario      string            `json:"scenario,omitempty" desc:"Truth only: the change story that planted the row."`
 	Incident      string            `json:"incident,omitempty" desc:"Truth only: the incident of the story."`

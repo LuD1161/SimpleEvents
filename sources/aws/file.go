@@ -479,16 +479,17 @@ func fileValue(e sdk.FileEvent, key string) string {
 
 // fileGen is the state of one incident's rendering.
 type fileGen struct {
-	cp      *sdk.ScenarioFile
-	c       *sdk.Ctx
-	sl      sdk.Slot
-	ents    []fileEnt
-	keyIDs  map[int]string
-	actors  map[int]*Actor
-	ips     map[int]string
-	stopped map[string]bool // accounts whose trail the file has stopped or deleted
-	// lives names the lifetime of each IAM user the file creates (by ARN): its CreateUser starts it, so later key
-	// changes on the user belong to that lifetime, not to one that began before the window.
+	cp       *sdk.ScenarioFile
+	c        *sdk.Ctx
+	sl       sdk.Slot
+	ents     []fileEnt
+	keyIDs   map[int]string
+	fileKeys map[string]bool // access keys this file created, by id
+	actors   map[int]*Actor
+	ips      map[int]string
+	stopped  map[string]bool // accounts whose trail the file has stopped or deleted
+	// lives names the lifetime of each IAM user the file creates (by ARN): its CreateUser starts it, so later
+	// changes of the user belong to that lifetime, not to one that began before the window.
 	lives map[string]string
 	// entLives names the current lifetime of each entity (by index) a create with a change effect started, and
 	// creates counts those creates, so a create after a delete starts a new lifetime.
@@ -536,14 +537,16 @@ func (g *fileGen) change(e sdk.FileEvent, a *Actor, sourceAction string) []sdk.C
 	return []sdk.Change{ch}
 }
 
-// keyChange is the truth change of a key event on user, in the lifetime the file's CreateUser started when the
-// file created the user.
-func (g *fileGen) keyChange(a *Actor, account, user, name, action string, path sdk.ChangePath) []sdk.Change {
-	ch := keyChange(a, account, user, name, action, path, g.sl.Incident)
-	if life, ok := g.lives[userARN(account, user)]; ok {
-		ch[0].Lifetime = life
+// keyLifetime is the lifetime token of key entity k with id: a key the file created is named by its id, a
+// planned key by the plan's window, and any other key began before the window.
+func (g *fileGen) keyLifetime(k int, id string) string {
+	if g.ents[k].hasKey {
+		return keyLifetime(g.c.Lifecycle, g.c.Lifecycle.View.Key(g.ents[k].key))
 	}
-	return ch
+	if g.fileKeys[id] {
+		return sdk.LifetimeByID + id
+	}
+	return sdk.LifetimePreWindow
 }
 
 func (g *fileGen) keyID(k int) string {
@@ -723,29 +726,26 @@ func (g *fileGen) render(e sdk.FileEvent, ts float64) sdk.Ev {
 		resp := createAccessKeyResponse(c, ts, user.user.Name)
 		id, _ := resp["accessKey"].(map[string]any)["accessKeyId"].(string)
 		g.keyIDs[kk] = id
+		g.fileKeys[id] = true
 		k = iamCall(user.account, "CreateAccessKey", map[string]any{"userName": user.user.Name})
 		k.Response = resp
-		changes = g.keyChange(a, user.account, user.user.Name, "CreateAccessKey", "update", sdk.ChangePath{Path: "accessKeys/" + id, Known: true, Op: "add"})
+		changes = keyChange(a, user.account, user.user.Name, id, "CreateAccessKey", "", sdk.LifetimeByID+id, inc)
 	case "aws.iam.UpdateAccessKey":
 		kk := fileEntOf(e, "key")
 		key, id, status := g.ents[kk], g.keyID(fileEntOf(e, "key")), fileValue(e, "status")
 		k = UpdateAccessKeyCall(key.account, key.user.Name, id, status)
-		action := "disable"
-		if status == KeyActive {
-			action = "enable"
-		}
-		changes = g.keyChange(a, key.account, key.user.Name, "UpdateAccessKey", action, sdk.ChangePath{Path: "accessKeys/" + id + "/status", Known: true})
+		changes = keyChange(a, key.account, key.user.Name, id, "UpdateAccessKey", status, g.keyLifetime(kk, id), inc)
 	case "aws.iam.DeleteAccessKey":
 		kk := fileEntOf(e, "key")
 		key, id := g.ents[kk], g.keyID(kk)
 		k = DeleteAccessKeyCall(key.account, key.user.Name, id)
-		changes = g.keyChange(a, key.account, key.user.Name, "DeleteAccessKey", "update", sdk.ChangePath{Path: "accessKeys/" + id, Known: true, Op: "remove"})
+		changes = keyChange(a, key.account, key.user.Name, id, "DeleteAccessKey", "", g.keyLifetime(kk, id), inc)
 	case "aws.iam.CreateUser":
 		u := fileEntOf(e, "user")
 		name := fileName(c, cmpOr(g.cp.Entities[u].NameT, "temp-{hex:6}"))
 		g.ents[u] = fileEnt{user: sdk.IamUser{Name: name}, account: acct}
 		k.Params, k.Response = map[string]any{"userName": name}, createUserResponse(c, ts, acct, name, nil)
-		// the user's lifetime starts here: a create row, and the user's later key rows belong to it
+		// the user's lifetime starts here: a create row, and the user's later rows belong to it
 		arn := userARN(acct, name)
 		life := "file-user-" + name
 		g.lives[arn] = life
@@ -874,7 +874,7 @@ func genFile(cp *sdk.ScenarioFile, c *sdk.Ctx, sl sdk.Slot, h *filePlan) []sdk.E
 		order[i] = i
 	}
 	sort.SliceStable(order, func(a, b int) bool { return h.times[cp.Events[order[a]].At] < h.times[cp.Events[order[b]].At] })
-	g := &fileGen{cp: cp, c: c, sl: sl, ents: slices.Clone(h.ents), keyIDs: map[int]string{}, lives: map[string]string{}, entLives: map[int]string{}, creates: map[int]int{}, actors: map[int]*Actor{},
+	g := &fileGen{cp: cp, c: c, sl: sl, ents: slices.Clone(h.ents), keyIDs: map[int]string{}, fileKeys: map[string]bool{}, lives: map[string]string{}, entLives: map[int]string{}, creates: map[int]int{}, actors: map[int]*Actor{},
 		ips: map[int]string{}, stopped: map[string]bool{}}
 	var out []sdk.Ev
 	for _, i := range order {

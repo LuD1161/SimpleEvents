@@ -62,6 +62,10 @@
             "type": "boolean",
             "description": "True when the record carries the new value."
           },
+          "after": {
+            "type": "string",
+            "description": "The new value, written only where it is a short state the story decides: an access key's status (Active or Inactive). Not scored."
+          },
           "op": {
             "type": "string",
             "enum": [
@@ -114,6 +118,13 @@
         "raw_identity"
       ],
       "description": "Who made the change."
+    },
+    "related": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Other entities the change touches, named as the record names them (an ARN for AWS, an Okta id for Okta): the IAM user that owns an access key, the group a member joins and the member it gains. Not scored."
     },
     "flags": {
       "type": "array",

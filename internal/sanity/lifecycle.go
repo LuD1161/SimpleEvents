@@ -219,6 +219,11 @@ func (c *LifecycleChecker) AddTruth(r LifecycleTruthRow) {
 		if k.user == "" {
 			k.user = userFromARN(r.Subject)
 		}
+		for _, rel := range r.Related {
+			if k.user == "" {
+				k.user = userFromARN(rel) // an access key row names its user in related (ADR-0002)
+			}
+		}
 		if r.PreWindow {
 			if want != stAbsent {
 				k.hasPre, k.pre = true, want
@@ -637,6 +642,14 @@ func truthState(r *LifecycleTruthRow) keyState {
 		return stDeleted
 	}
 	for _, ch := range r.Changed {
+		if ch.Path == "status" && ch.After != "" && strings.HasPrefix(r.Subject, "AKIA") {
+			switch strings.ToLower(ch.After) {
+			case "active":
+				return stActive
+			case "inactive":
+				return stDisabled
+			}
+		}
 		if strings.HasPrefix(ch.Path, "accessKeys/") {
 			switch ch.Op {
 			case "add":
