@@ -625,7 +625,15 @@ func TestScoreChecksConfidence(t *testing.T) {
 	if _, ok := metrics(u)["confidence_accuracy"]; ok || u["attribution"].(map[string]any)["confidence"].(map[string]any)["unstated"] != 5 {
 		t.Fatalf("no band given: %v", u["attribution"])
 	}
-	if !slices.Contains(LowerIsBetter, "confidence_errors") {
-		t.Fatal("confidence_errors is gated with --fail-over")
+	if got := metrics(u)["confidence_unstated"]; got != 5 {
+		t.Fatalf("confidence_unstated = %v, want 5", got)
+	}
+	if got := metrics(Score(truth(), perfect(truth())))["confidence_unstated"]; got != 0 {
+		t.Fatalf("confidence_unstated with every band given = %v, want 0", got)
+	}
+	for _, m := range []string{"confidence_errors", "confidence_unstated"} {
+		if !slices.Contains(LowerIsBetter, m) {
+			t.Fatalf("%s is gated with --fail-over", m)
+		}
 	}
 }

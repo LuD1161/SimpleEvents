@@ -50,13 +50,13 @@ var MetricNames = []string{
 	"detection_f1", "detection_precision", "detection_recall",
 	"detection_f1.ID", "detection_precision.ID", "detection_recall.ID", "incident_recall",
 	"attribution_accuracy", "attribution_accuracy_high", "attribution_accuracy_medium", "attribution_accuracy_low", "attribution_accuracy_none",
-	"confidence_accuracy", "confidence_errors",
+	"confidence_accuracy", "confidence_errors", "confidence_unstated",
 	"unexplained_pct", "clickops_precision", "clickops_recall",
 	"platform_alerts", "repeated_prediction_rows", "unknown_predictions", "missing_predictions", "visibility_gap",
 }
 
 // LowerIsBetter lists the metrics gated with --fail-over instead of --fail-under.
-var LowerIsBetter = []string{"platform_alerts", "repeated_prediction_rows", "unknown_predictions", "missing_predictions", "confidence_errors"}
+var LowerIsBetter = []string{"platform_alerts", "repeated_prediction_rows", "unknown_predictions", "missing_predictions", "confidence_errors", "confidence_unstated"}
 
 // Match modes. MatchIncident (the default) aggregates truth and predictions to the incident level first: a
 // detection id counts as found when it fires on ANY event of the incident that should trigger it, so an alert on
@@ -770,6 +770,9 @@ func flatMetrics(r Result) (map[string]float64, []string) {
 		}
 	}
 	m["confidence_errors"] = float64(sub(a, "confidence")["errors"].(int))
+	// right actors with no band: reported beside confidence_accuracy, which only checks stated bands, so a tool
+	// that leaves the band out cannot look accurate by saying less
+	m["confidence_unstated"] = float64(sub(a, "confidence")["unstated"].(int))
 	m["visibility_gap"] = float64(sub(r, "visibility_gap")["total"].(int))
 	sort.Strings(na)
 	return m, na
