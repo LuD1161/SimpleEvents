@@ -295,9 +295,11 @@ func scRolePathRecreated(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 	}
 	create := func(ts float64, path, life string) sdk.Ev {
 		arn := "arn:aws:iam::" + acct + ":role" + path + name
+		// the record carries the trust policy the role starts with, so the create row records it (hub ADR-0002:
+		// a value the record includes is the row's after)
 		return call(ts, path, "CreateRole", "create", life,
 			map[string]any{"roleName": name, "path": path, "assumeRolePolicyDocument": roleTrust},
-			createRoleResponse(c, ts, arn, path, name))
+			createRoleResponse(c, ts, arn, path, name), sdk.ChangePath{Path: "assumeRolePolicyDocument", Known: true})
 	}
 	policy := func(ts float64, path, api, op, life, arn string) sdk.Ev {
 		return call(ts, path, api, "update", life, map[string]any{"roleName": name, "policyArn": arn}, nil,

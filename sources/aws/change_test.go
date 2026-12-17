@@ -137,11 +137,18 @@ func TestRolePathRecreated(t *testing.T) {
 			ch.ActorEntity == "" || ch.ActorEntity != evs[0].Changes[0].ActorEntity || ch.ActorRaw != str0(ident(e), "arn") {
 			t.Fatalf("event %d: %+v", i, ch)
 		}
-		if w.op == "" {
+		switch {
+		case w.action == "create":
+			// the record carries the trust policy the role starts with: the create row records it (drift audit D14)
+			if len(ch.Paths) != 1 || ch.Paths[0].Path != "assumeRolePolicyDocument" || !ch.Paths[0].Known || ch.Paths[0].Op != "" ||
+				rec(e)["requestParameters"].(map[string]any)["assumeRolePolicyDocument"] == nil {
+				t.Fatalf("event %d: paths %+v", i, ch.Paths)
+			}
+		case w.op == "":
 			if len(ch.Paths) != 0 {
 				t.Fatalf("event %d: paths %+v", i, ch.Paths)
 			}
-		} else if len(ch.Paths) != 1 || ch.Paths[0].Path != "attachedPolicies" || !ch.Paths[0].Known || ch.Paths[0].Op != w.op {
+		case len(ch.Paths) != 1 || ch.Paths[0].Path != "attachedPolicies" || !ch.Paths[0].Known || ch.Paths[0].Op != w.op:
 			t.Fatalf("event %d: paths %+v", i, ch.Paths)
 		}
 		if p := rec(e)["requestParameters"].(map[string]any); p["roleName"] != name {
