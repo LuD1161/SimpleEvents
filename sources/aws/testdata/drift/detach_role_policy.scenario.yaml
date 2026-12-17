@@ -1,0 +1,18 @@
+# A managed policy attached to a role and detached a minute later: both calls change the role's attachedPolicies,
+# so both write a timeline row (the Go story change.iam_role_path_recreated writes the same two).
+language: 1
+scenario: detach_role_policy
+summary: A person attaches then detaches a managed policy on an unmanaged production role.
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  person:
+    eng: {bind: {active: true}}
+  aws.iam.role:
+    target: {bind: {account: prod}}
+times:
+  t0: start
+  t_detach: t0 + 1m
+events:
+  - {id: attach, do: aws.iam.AttachRolePolicy, at: t0, actor: person.eng, role: aws.iam.role.target, policy_arn: AdministratorAccess}
+  - {id: detach, do: aws.iam.DetachRolePolicy, at: t_detach, actor: person.eng, role: aws.iam.role.target, policy_arn: AdministratorAccess}

@@ -262,7 +262,8 @@ actions:
      change: {entity: role, action: update, path: attachedPolicies, op: add}}
   aws.iam.DetachRolePolicy:
     {catalog: AwsApiCall/DetachRolePolicy, group: A, write: true,
-     fields: {role: {type: aws.iam.role, required: true}, policy_arn: {template: policy_arn}, iam_policy: {type: aws.iam.policy}, policy: {template: iam_policy}}}
+     fields: {role: {type: aws.iam.role, required: true}, policy_arn: {template: policy_arn}, iam_policy: {type: aws.iam.policy}, policy: {template: iam_policy}},
+     change: {entity: role, action: update, path: attachedPolicies, op: remove}}
   aws.iam.PutRolePolicy:
     {catalog: AwsApiCall/PutRolePolicy, group: A, write: true,
      fields: {role: {type: aws.iam.role, required: true}, policy_arn: {template: policy_arn}, iam_policy: {type: aws.iam.policy}, policy: {template: iam_policy}}}

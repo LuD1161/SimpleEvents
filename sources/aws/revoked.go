@@ -181,6 +181,11 @@ func scRevoked(c *sdk.Ctx, sl sdk.Slot, hh sdk.Handles) []sdk.Ev {
 	backup := iamUserActor(user, acct, backupID, ip, userID(c, user.Name))
 	out = append(out, read(h.pivot, backup, "sts.amazonaws.com", "GetCallerIdentity"))
 	b := sdk.Pick(c, c.World.Res("aws_s3_bucket", sdk.Query{Account: acct}))
-	return append(out, Event(c, h.pivot2, backup, Call{Source: "s3.amazonaws.com", Name: "PutBucketAcl", Region: "us-east-1", Account: acct,
-		Res: &b, Params: publicReadACL(acct, b.Name), Scenario: s.scenario, Incident: inc, Detections: []string{revokedName}}))
+	e = Event(c, h.pivot2, backup, Call{Source: "s3.amazonaws.com", Name: "PutBucketAcl", Region: "us-east-1", Account: acct,
+		Res: &b, Params: publicReadACL(acct, b.Name), Scenario: s.scenario, Incident: inc, Detections: []string{revokedName}})
+	// a successful change, so a timeline row: the ACL of a bucket that existed before the window, as the schema's
+	// PutBucketAcl change effect and the change stories write it (hub ADR-0002: every successful change is a row)
+	e.Changes = []sdk.Change{{Subject: b.ARN, Entity: "aws:" + b.ARN, Action: "update", SourceAction: "PutBucketAcl", ActorRaw: actorRaw(backup),
+		Paths: []sdk.ChangePath{{Path: "AccessControlPolicy", Known: true, Op: "set"}}, Lifetime: sdk.LifetimePreWindow}}
+	return append(out, e)
 }
