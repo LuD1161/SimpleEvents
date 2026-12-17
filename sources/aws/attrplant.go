@@ -29,8 +29,9 @@ func inFlightLead(d cfg.Deploy) float64 {
 // inFlightAttribution is what the records of a session whose AssumeRoleWithWebIdentity record is missing still
 // prove. The token subject (repository and ref) was only in that record. A session named by the gha@ convention
 // names the repository and commit, chosen by the workflow, so the repository at medium; otherwise the CI role is
-// the strongest fact the records still hold: kind ci_role, the role ARN, at low, since many repositories may share
-// the role.
+// the strongest fact the records still hold: kind ci_role, the role ARN, at medium, as design-v1 §5 sets it for a
+// GitHub Actions session whose OIDC subject and session-name convention are both missing ("(3) only the CI role
+// is known -> medium, actor = CI role").
 func inFlightAttribution(a *Actor, repo sdk.CIRepo) sdk.Attribution {
 	if a.named {
 		return sdk.Attribution{Kind: "repo", Value: repo.Repo, Confidence: "medium"}
@@ -38,7 +39,7 @@ func inFlightAttribution(a *Actor, repo sdk.CIRepo) sdk.Attribution {
 	ctx, _ := a.Identity["sessionContext"].(map[string]any)
 	iss, _ := ctx["sessionIssuer"].(map[string]any)
 	arn, _ := iss["arn"].(string)
-	return sdk.Attribution{Kind: "ci_role", Value: arn, Confidence: "low"}
+	return sdk.Attribution{Kind: "ci_role", Value: arn, Confidence: "medium"}
 }
 
 // maxSessionName is the longest role session name STS accepts (RoleSessionName, 2 to 64 characters).

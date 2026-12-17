@@ -73,6 +73,7 @@ func inFlight(t *testing.T, evs []sdk.Ev) ([]sdk.Ev, []float64) {
 // A deploy in flight at the window start writes with a GitHub OIDC session whose AssumeRoleWithWebIdentity record
 // lies before the window: the records a change-attribution tool reads for a CI role it cannot resolve (SimpleChange's
 // ci_role rule) or, with the gha@ session name, for the repository named by the session (github_session_name).
+// Without the name the label is the CI role at medium, as design-v1 §5 (3) says; it was low (drift audit D11).
 func TestDeployInFlightAtWindowStart(t *testing.T) {
 	const start = end - 3*86400
 	for _, named := range []bool{false, true} {
@@ -102,7 +103,7 @@ func TestDeployInFlightAtWindowStart(t *testing.T) {
 			switch m := sessionNameRE.FindStringSubmatch(session); {
 			case named && (m == nil || a.Kind != "repo" || a.Confidence != "medium" || a.Value != m[1]+"/"+m[2]):
 				t.Fatalf("named session %s labelled %+v", arn, a)
-			case !named && (a.Kind != "ci_role" || a.Confidence != "low" || session != "GitHubActions" ||
+			case !named && (a.Kind != "ci_role" || a.Confidence != "medium" || session != "GitHubActions" ||
 				a.Value != "arn:aws:iam::"+str0(ident(e), "accountId")+":role/"+arn[strings.Index(arn, "assumed-role/")+len("assumed-role/"):strings.LastIndexByte(arn, '/')]):
 				t.Fatalf("unnamed session %s labelled %+v", arn, a)
 			}
