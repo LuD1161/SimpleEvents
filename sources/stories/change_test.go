@@ -44,7 +44,12 @@ func TestChangeStoryEvents(t *testing.T) {
 			if e.Label.Story == nil || *e.Label.Story != name || e.Label.Scenario != name || e.Label.Person == "" {
 				t.Fatalf("%s: label %+v", name, e.Label)
 			}
-			if len(e.Changes) != 1 || e.Changes[0].Subject == "" || e.Changes[0].ActorRaw == "" {
+			// one row on the person; a group membership also writes one on the group (hub ADR-0002, rule 5)
+			n := 1
+			if e.Changes[0].SourceAction == "group.user_membership.add" {
+				n = 2
+			}
+			if len(e.Changes) != n || e.Changes[0].Subject == "" || e.Changes[0].ActorRaw == "" {
 				t.Fatalf("%s: changes %+v", name, e.Changes)
 			}
 			r, err := sanity.Decode(&evs[i])

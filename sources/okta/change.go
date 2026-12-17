@@ -60,6 +60,16 @@ func (a Account) change(action, sourceAction, actorRaw string, paths ...sdk.Chan
 		ActorEntity: ""}}
 }
 
+// joinGroup is the timeline truth of account a joining group g (group.user_membership.add): two rows, one on
+// each noun, each naming the other in related (hub ADR-0002, "Noun and verb", rule 5 and its examples table:
+// update, paths groups and members). The group is keyed by its Okta id, which Okta never reuses.
+func (a Account) joinGroup(g logTarget, actorRaw string) []sdk.Change {
+	user := a.change("update", "group.user_membership.add", actorRaw, sdk.ChangePath{Path: "groups", Known: true, Op: "add"})
+	user[0].Related = []string{g.ID}
+	return append(user, sdk.Change{Subject: g.ID, Entity: "okta:" + g.ID, Action: "update", SourceAction: "group.user_membership.add",
+		Paths: []sdk.ChangePath{{Path: "members", Known: true, Op: "add"}}, ActorRaw: actorRaw, Related: []string{a.ID}})
+}
+
 // adminChange is one admin action on account a, with its truth. The admin acting is a configured person; the
 // timeline links them by their Okta user id (a high-confidence link: Okta is the identity provider).
 func adminChange(c *sdk.Ctx, ts float64, admin sdk.Person, a Account, eventType, message, legacy, uri string,
@@ -93,9 +103,13 @@ func JoinHalf(c *sdk.Ctx, ts float64, a Account, group, incident, story string, 
 		"/api/v1/users/"+a.ID+"/lifecycle/activate", []logTarget{a.target()}, kw, "update", status))
 	ts += step()
 	g := groupTarget(group)
-	return append(out, adminChange(c, ts, admin, a, "group.user_membership.add", "Add user to group membership",
-		"core.user_group_member.user_add", "/api/v1/groups/"+g.ID+"/users/"+a.ID,
-		[]logTarget{a.target(), g}, kw, "update", sdk.ChangePath{Path: "groups/" + g.ID, Known: true, Op: "add"}))
+	e := adminChange(c, ts, admin, a, "group.user_membership.add", "Add user to group membership",
+		"core.user_group_member.user_add", "/api/v1/groups/"+g.ID+"/users/"+a.ID, []logTarget{a.target(), g}, kw, "update")
+	e.Changes = a.joinGroup(g, admin.OktaID())
+	for i := range e.Changes {
+		e.Changes[i].ActorEntity = sdk.PersonKey(admin.Email())
+	}
+	return append(out, e)
 }
 
 // LeaveHalf deactivates account a and deletes it: two events, step seconds apart.
@@ -123,14 +137,13 @@ func scGroupRule(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	people := slices.Clone(c.World.ActivePeople)
 	c.RNG.Shuffle(len(people), func(i, j int) { people[i], people[j] = people[j], people[i] })
 	people = people[:min(gr.MaxMembers, len(people))]
-	path := sdk.ChangePath{Path: "groups/" + g.ID, Known: true, Op: "add"}
 	out := make([]sdk.Ev, 0, len(people))
 	for _, p := range people {
 		a := AccountOf(p)
 		e := ev(c, ts, nil, "group.user_membership.add", "Add user to group membership", "core.user_group_member.user_add",
 			[]logTarget{a.target(), g}, opts{scenario: name, incident: inc, write: true,
 				uri: "/api/v1/groups/" + g.ID + "/users/" + a.ID, extraDebug: map[string]any{"triggeredByGroupRuleId": rule}})
-		e.Changes = a.change("update", "group.user_membership.add", "system@okta.com", path)
+		e.Changes = a.joinGroup(g, "system@okta.com")
 		out = append(out, e)
 		ts += c.Uniform(gr.SpacingMs.Min, gr.SpacingMs.Max) / 1000
 	}

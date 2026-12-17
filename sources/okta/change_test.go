@@ -31,6 +31,13 @@ func TestGroupRule(t *testing.T) {
 		if subjects[ch.Subject] || ch.Action != "update" || ch.ActorEntity != "" || e.Label.Attribution.Kind != "okta_system" {
 			t.Fatalf("event %d: %+v", i, ch)
 		}
+		// two rows, one per noun, each naming the other (hub ADR-0002: groups on the user, members on the group)
+		g := at(r, "target").([]any)[1].(map[string]any)["id"]
+		if len(e.Changes) != 2 || ch.Paths[0].Path != "groups" || ch.Paths[0].Op != "add" || len(ch.Related) != 1 || ch.Related[0] != g ||
+			e.Changes[1].Subject != g || e.Changes[1].Entity != "okta:"+g.(string) || e.Changes[1].Action != "update" ||
+			e.Changes[1].Paths[0].Path != "members" || e.Changes[1].Paths[0].Op != "add" || e.Changes[1].Related[0] != ch.Subject {
+			t.Fatalf("event %d: membership rows %+v", i, e.Changes)
+		}
 		subjects[ch.Subject] = true
 		if i > 0 && e.TS <= evs[i-1].TS {
 			t.Fatal("events out of order")

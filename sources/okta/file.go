@@ -65,7 +65,12 @@ func FileRecord(c *sdk.Ctx, ts float64, f sdk.FileCall) (sdk.Ev, error) {
 			actorRaw, actorKey = f.Actor.OktaID(), sdk.PersonKey(f.Actor.Email())
 		}
 		e.Changes = a.change(action, f.Action, actorRaw, paths...)
-		e.Changes[0].ActorEntity = actorKey
+		if f.Action == "group.user_membership.add" {
+			e.Changes = a.joinGroup(groupTarget(group), actorRaw)
+		}
+		for i := range e.Changes {
+			e.Changes[i].ActorEntity = actorKey
+		}
 		return e
 	}
 	admin := func(message, legacy, uri string, targets []logTarget) sdk.Ev {
@@ -132,7 +137,7 @@ func FileRecord(c *sdk.Ctx, ts float64, f sdk.FileCall) (sdk.Ev, error) {
 		g := groupTarget(group)
 		id := g.ID
 		return change(admin("Add user to group membership", "core.user_group_member.user_add", "/api/v1/groups/"+id+"/users/"+a.ID,
-			[]logTarget{a.target(), g}), "update", sdk.ChangePath{Path: "groups/" + id, Known: true, Op: "add"}), nil
+			[]logTarget{a.target(), g}), "update"), nil
 	}
 	// application.user_membership.remove
 	inst := appOf(app)
