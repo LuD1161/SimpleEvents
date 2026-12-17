@@ -106,8 +106,8 @@ func TestPlacedEventOutsideItsSlotFails(t *testing.T) {
 	}
 }
 
-// A window too short for MinScale, or a Plan that finds no subject, leaves the incident out; the run fails only
-// when the scenarios were named.
+// A window too short for MinScale, or a Plan that finds no subject, leaves the incident out. A named scenario fails
+// the run for a window too short; for no free subject only with StrictSubjects.
 func TestLeftOutIncidents(t *testing.T) {
 	short := newPlaced(500)
 	short.minScale = 1
@@ -135,10 +135,19 @@ func TestLeftOutIncidents(t *testing.T) {
 		if n != 0 || rep.Placed != 0 || len(rep.LeftOut) != 2 || rep.LeftOut[0].Reason != tc.reason || rep.LeftOut[0].Text() == "" {
 			t.Fatalf("%s: %d incident events, placement %+v", tc.name, n, rep)
 		}
-		p.Named = true
+		p.Named, rep = true, Placement{}
+		_, err = Generate(r, core.NewCtx(4), p)
+		if tc.reason == leftNoSubject {
+			// named but not strict: left out with the report, no incident events
+			if err != nil || len(rep.LeftOut) != 2 {
+				t.Fatalf("%s named: %v, placement %+v", tc.name, err, rep)
+			}
+			p.StrictSubjects = true
+			_, err = Generate(r, core.NewCtx(4), p)
+		}
 		var lo *LeftOutError
-		if _, err := Generate(r, core.NewCtx(4), p); !errors.As(err, &lo) || len(lo.LeftOut) != 2 || !strings.Contains(err.Error(), "cannot plant p_inc-1") {
-			t.Fatalf("%s named: %v", tc.name, err)
+		if !errors.As(err, &lo) || len(lo.LeftOut) != 2 || !strings.Contains(err.Error(), "cannot plant p_inc-1") {
+			t.Fatalf("%s named strict: %v", tc.name, err)
 		}
 		// a lenient scenario (a scenario file) is left out with the report even when named
 		p.Lenient, rep = map[string]bool{"p_inc": true}, Placement{}

@@ -328,3 +328,46 @@ func TestShortWindowsWithAllScenarios(t *testing.T) {
 		t.Fatalf("named scenario in a short window: exit %d: %s", r.code, r.err)
 	}
 }
+
+// A named scenario whose incident finds no free subject is left out with a warning and a telemetry record, and the
+// run goes on: on seed 7, revoked_key_used-5 of six finds no free user. It leaves no label behind.
+// --strict-subjects restores the hard failure.
+func TestNamedScenarioWithoutFreeSubject(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	labels, tel := filepath.Join(dir, "l.jsonl"), filepath.Join(dir, "t.json")
+	args := []string{"generate", "--end", "2026-12-01T00:00:00Z", "--seed", "7", "-n", "5000", "--days", "30",
+		"--scenarios", "revoked_key_used", "--per-scenario", "6", "-o", filepath.Join(dir, "e.jsonl")}
+	r := runDefault(t, t.Context(), nil, append(args, "--labels", labels, "--telemetry", tel)...)
+	if r.code != 0 || !strings.Contains(r.err, "warning: left out 1 of 6 incidents: revoked_key_used-5: no subject is free") {
+		t.Fatalf("exit %d: %s", r.code, r.err)
+	}
+	lb, err := os.ReadFile(labels)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(lb), `"revoked_key_used-5"`) || !strings.Contains(string(lb), `"revoked_key_used-6"`) {
+		t.Error("labels: want none for the left-out revoked_key_used-5 and some for revoked_key_used-6")
+	}
+	var doc struct {
+		Placement struct {
+			Placed           int                                 `json:"placed"`
+			LeftOut          int                                 `json:"left_out"`
+			LeftOutIncidents []struct{ Incident, Reason string } `json:"left_out_incidents"`
+		} `json:"placement"`
+	}
+	tb, err := os.ReadFile(tel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(tb, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if p := doc.Placement; p.Placed != 5 || p.LeftOut != 1 || len(p.LeftOutIncidents) != 1 || p.LeftOutIncidents[0].Incident != "revoked_key_used-5" || p.LeftOutIncidents[0].Reason != "no_subject" {
+		t.Errorf("telemetry placement: %s", tb)
+	}
+	r = runDefault(t, t.Context(), nil, append(args, "--strict-subjects")...)
+	if r.code != 2 || !strings.Contains(r.err, "cannot plant revoked_key_used-5") {
+		t.Fatalf("--strict-subjects: exit %d: %s", r.code, r.err)
+	}
+}

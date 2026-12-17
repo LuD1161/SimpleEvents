@@ -35,9 +35,12 @@ type Plan struct {
 	// Timeline, when set, receives the timeline truth of the planted change stories (docs/timeline-truth.md) once
 	// the incidents are placed. It reads the placed events only, so the output is the same with or without it.
 	Timeline *[]core.TimelineRow
-	// Named says the scenarios were named on the command line: an incident that cannot be planted (a window too
-	// short for its MinScale, or no free subject) then fails the run instead of being left out with a warning.
+	// Named says the scenarios were named on the command line: an incident whose window is too short for its
+	// MinScale then fails the run instead of being left out with a warning.
 	Named bool
+	// StrictSubjects, with Named, also fails the run when an incident finds no free subject. Without it such an
+	// incident is left out with a warning and counted in Report, as under --scenarios all.
+	StrictSubjects bool
 	// Lenient names scenarios whose incidents are left out with a warning even when Named is set (scenario files:
 	// a file's binds may find fewer free subjects than --per-scenario asks for).
 	Lenient map[string]bool

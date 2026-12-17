@@ -34,9 +34,13 @@ func TestNoneOfFile(t *testing.T) {
 		{"no incidents per scenario", []string{"file_a"}, engine.Plan{Scenarios: plan.Scenarios}, nil, "file_a"},
 		{"no files", nil, plan, out("builtin", 3), ""},
 	}
+	// a scenario named in --scenarios is held to the same rule, under its own name
+	if err := noneOfFile("scenario", []string{"builtin"}, plan, engine.Placement{LeftOut: out("builtin", 3)}); err == nil || !strings.HasPrefix(err.Error(), "scenario builtin planted no incident") {
+		t.Errorf("named scenario with every incident left out: %v", err)
+	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := noneOfFile(tc.files, tc.plan, engine.Placement{LeftOut: tc.left})
+			err := noneOfFile("scenario file", tc.files, tc.plan, engine.Placement{LeftOut: tc.left})
 			switch {
 			case tc.failing == "" && err != nil:
 				t.Fatalf("want no error, got %v", err)

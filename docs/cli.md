@@ -46,7 +46,8 @@ simple-events generate [flags]
 | `-n, --count N` | `100000` | events to generate, planted scenario events included; --duplicates re-deliveries and --poison records come on top. With --scenarios all and the default --per-scenario, an N too small for every incident plants fewer (a warning on stderr says so) |
 | `--sources MIX` | `aws=0.5,gcp=0.25,okta=0.25` | sources and weights, name=weight pairs separated by commas (default: mix in the configuration). Available: aws, gcp, github, okta, workspace. Opt-in (not in the default mix): github, workspace |
 | `--scenarios LIST` | `none` | attack scenarios to plant: none (ordinary traffic only), all, or comma-separated scenario names (see `simple-events scenarios`). Nothing is planted unless you ask. A scenario named here is planted even when its source is not in --sources |
-| `--per-scenario N` | `3` | incidents per scenario |
+| `--per-scenario N` | `3` | incidents per scenario. An incident that finds no free subject (every candidate is used by another incident or has no usable key at that time) is left out with a warning on stderr and counted in the telemetry (placement.left_out); a named scenario that plants none of its incidents fails the run |
+| `--strict-subjects` | none | fail the run when an incident of a scenario named in --scenarios finds no free subject, instead of leaving it out with a warning |
 | `--days D` | `7` | backfill window length in days, ending at --end |
 | `--start TIME` | none | window start: RFC 3339 time (2026-11-01T00:00:00Z), a date, or `now`. The window must lie between 1900-01-01 and 2200-01-01. With --rate, a start in the future waits until then (an info line on stderr says so) |
 | `--end TIME` | `now` | window end, same formats as --start |

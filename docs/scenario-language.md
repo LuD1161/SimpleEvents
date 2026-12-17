@@ -232,7 +232,9 @@ precondition: aws.iam.user.svc is in state active when the incident starts (its 
 
 At plan time the planner meets each precondition by, in order: binding a subject that already meets it;
 otherwise planning an earlier, ordinary event that makes it true (for example a `CreateAccessKey` before the
-incident); otherwise leaving the incident out with a warning. The run fails only if the scenario was named.
+incident); otherwise leaving the incident out with a warning and a telemetry record (`placement.left_out_incidents`, reason
+`no_subject`). The run goes on, even for a scenario named in `--scenarios`; it fails only if a named scenario
+plants none of its incidents, or with `generate --strict-subjects`.
 
 A bound entity is **held** from the start of the incident to the last event that touches it: no other incident
 and no background transition may change it in that interval.

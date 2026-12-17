@@ -9,6 +9,7 @@ var shortHelp = map[string]string{
 	"sources":                    "sources and weights, name=weight,...",
 	"scenarios":                  "attacks to plant: none, all, or scenario names",
 	"per-scenario":               "incidents per scenario",
+	"strict-subjects":            "fail when a named incident finds no free subject",
 	"days":                       "window length in days, ending at --end",
 	"start":                      "window start: RFC 3339 time, a date, or now",
 	"end":                        "window end: RFC 3339 time, a date, or now",

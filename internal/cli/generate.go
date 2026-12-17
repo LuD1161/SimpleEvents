@@ -45,6 +45,7 @@ type genOpts struct {
 	labels                   string
 	timelineTruth            string
 	scenarioFiles            []string
+	strictSubjects           bool
 	fileScenarios            []string // the scenario names --scenario-file loaded, planted next to --scenarios
 	seed                     int64
 	telemetry, cpuprofile    string
@@ -87,7 +88,8 @@ func newGenerate(env *Env) *Command {
 		{"count", "n", "N", "100000", "events to generate, planted scenario events included; --duplicates re-deliveries and --poison records come on top. With --scenarios all and the default --per-scenario, an N too small for every incident plants fewer (a warning on stderr says so)"},
 		{"sources", "", "MIX", mix, srcHelp},
 		{"scenarios", "", "LIST", "none", "attack scenarios to plant: none (ordinary traffic only), all, or comma-separated scenario names (see `simple-events scenarios`). Nothing is planted unless you ask. A scenario named here is planted even when its source is not in --sources"},
-		{"per-scenario", "", "N", "3", "incidents per scenario"},
+		{"per-scenario", "", "N", "3", "incidents per scenario. An incident that finds no free subject (every candidate is used by another incident or has no usable key at that time) is left out with a warning on stderr and counted in the telemetry (placement.left_out); a named scenario that plants none of its incidents fails the run"},
+		{"strict-subjects", "", "", "", "fail the run when an incident of a scenario named in --scenarios finds no free subject, instead of leaving it out with a warning"},
 		{"days", "", "D", "7", "backfill window length in days, ending at --end"},
 		{"start", "", "TIME", "", "window start: RFC 3339 time (2026-11-01T00:00:00Z), a date, or `now`. The window must lie between " + windowMinText + " and " + windowMaxText + ". With --rate, a start in the future waits until then (an info line on stderr says so)"},
 		{"end", "", "TIME", "now", "window end, same formats as --start"},
@@ -118,6 +120,7 @@ func newGenerate(env *Env) *Command {
 		fs.StringVar(&o.sources, "sources", mix, "")
 		fs.StringVar(&o.scenarios, "scenarios", "none", "")
 		fs.IntVar(&o.perScenario, "per-scenario", 3, "")
+		fs.BoolVar(&o.strictSubjects, "strict-subjects", false, "")
 		fs.Float64Var(&o.days, "days", 7, "")
 		fs.StringVar(&o.start, "start", "", "")
 		fs.StringVar(&o.end, "end", "", "")
@@ -275,9 +278,9 @@ func lenient(names []string) map[string]bool {
 	return m
 }
 
-// noneOfFile reports the scenario files that plant no incident in plan: dropped from it, or every incident left
-// out.
-func noneOfFile(files []string, plan engine.Plan, placement engine.Placement) error {
+// noneOfFile reports the scenarios of kind (scenario files, or scenarios named in --scenarios) that plant no
+// incident in plan: dropped from it, or every incident left out.
+func noneOfFile(kind string, files []string, plan engine.Plan, placement engine.Placement) error {
 	left := map[string]int{}
 	for _, l := range placement.LeftOut {
 		left[l.Scenario]++
@@ -291,8 +294,8 @@ func noneOfFile(files []string, plan engine.Plan, placement engine.Placement) er
 	if len(none) == 0 {
 		return nil
 	}
-	return fmt.Errorf("scenario file %s planted no incident: no subject or room was free for any of them; try another --seed, a longer window or a larger -n",
-		strings.Join(none, ", "))
+	return fmt.Errorf("%s %s planted no incident: no subject or room was free for any of them; try another --seed, a longer window or a larger -n",
+		kind, strings.Join(none, ", "))
 }
 
 // BuildPlan turns the validated flags into a Plan. Exported through tests only.
@@ -378,7 +381,7 @@ func buildPlan(env *Env, o *genOpts, now time.Time) (engine.Plan, []core.Weighte
 	if o.poison > 0 && (o.layout == "bucket" || o.format != "raw") {
 		return zero, nil, 0, fmt.Errorf("--poison needs --format raw and the jsonl layout: bucket files and envelopes can't carry invalid lines")
 	}
-	return engine.Plan{Count: o.count, Start: start, End: end, Mix: mix, Scenarios: names, PerScenario: o.perScenario, Named: o.scenarios != "all", Lenient: lenient(o.fileScenarios),
+	return engine.Plan{Count: o.count, Start: start, End: end, Mix: mix, Scenarios: names, PerScenario: o.perScenario, Named: o.scenarios != "all", StrictSubjects: o.strictSubjects, Lenient: lenient(o.fileScenarios),
 		DuplicateRate: o.duplicates, LateRate: o.late, Rate: o.rate, Profile: o.profile, OutageMinutes: o.outageMinutes, NoEventRate: o.noEvents}, mix, len(names), nil
 }
 
@@ -615,7 +618,8 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		}
 	}
 	// Incidents a short window or a busy subject cannot hold are left out of --scenarios all with one warning
-	// (named scenarios failed above). Placement is read once, from a fit of the final plan.
+	// (named scenarios failed above for a window too short, or for no free subject under --strict-subjects).
+	// Placement is read once, from a fit of the final plan.
 	var placement engine.Placement
 	plan.Report = &placement
 	fitErr := fits()
@@ -626,11 +630,17 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		}
 		lg.Warn(fmt.Sprintf("left out %d of %d incidents: %s", len(placement.LeftOut), len(placement.LeftOut)+placement.Placed, strings.Join(parts, "; ")))
 	}
-	// A scenario file the caller named must plant at least one incident: a run with none of it is not what was asked.
-	// Some left out is a warning (above); all of them, or a file the -n shrink dropped, fails before any output.
+	// A scenario file or a scenario the caller named must plant at least one incident: a run with none of it is not
+	// what was asked. Some left out is a warning (above); all of them, or a file the -n shrink dropped, fails before
+	// any output.
 	if fitErr == nil {
-		if err := noneOfFile(o.fileScenarios, plan, placement); err != nil {
+		if err := noneOfFile("scenario file", o.fileScenarios, plan, placement); err != nil {
 			return usageErr("%v", err)
+		}
+		if plan.Named && o.scenarios != "none" && plan.PerScenario > 0 {
+			if err := noneOfFile("scenario", strings.Split(o.scenarios, ","), plan, placement); err != nil {
+				return usageErr("%v", err)
+			}
 		}
 	}
 	// the fits above generated the incidents too: the report counts the real run only

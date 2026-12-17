@@ -89,7 +89,9 @@ func place(reg *core.Registry, c *core.Ctx, p Plan, span float64) ([]incident, e
 	return out, nil
 }
 
-// leaveOut records the incidents left out in p.Report, and fails when the scenarios were named.
+// leaveOut records the incidents left out in p.Report. It fails when the scenarios were named and an incident did
+// not fit the window (min_scale), or found no free subject while p.StrictSubjects is set. Without it, a named
+// incident with no free subject is left out like any other: whether a subject is free depends on the seed.
 func leaveOut(p Plan, incs []incident) error {
 	var left []LeftOut
 	for _, in := range incs {
@@ -102,7 +104,7 @@ func leaveOut(p Plan, incs []incident) error {
 	}
 	var strict []LeftOut
 	for _, l := range left {
-		if !p.Lenient[l.Scenario] {
+		if !p.Lenient[l.Scenario] && (l.Reason != leftNoSubject || p.StrictSubjects) {
 			strict = append(strict, l)
 		}
 	}
