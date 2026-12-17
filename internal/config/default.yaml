@@ -255,7 +255,8 @@ aws:
     - {name: liam-deploy, owner: liam.walsh}
   # Resources per account. account: an env from accounts. Every resource has a name (the id for security
   # groups and instances), an optional region (default home_region) and terraform: its resource name in
-  # Terraform state. A resource without terraform is not managed in Terraform (changes to it are ClickOps).
+  # Terraform state. A resource without terraform is not managed in Terraform. A console change
+  # is ClickOps either way.
   resources:
     - account: prod                # env of the account these resources live in
       s3_buckets:                  # aws_s3_bucket

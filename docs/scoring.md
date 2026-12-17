@@ -23,7 +23,7 @@ The answer key `generate` writes, the benign lookalikes, poison records, changes
 | `lookalike` | detection | The event belongs to a planted benign lookalike of an attack, such as `helpdesk_mfa_reset` (see [Lookalikes](#lookalikes)); it carries no detections, so an alert on it is a false positive. |
 | `duplicate` | detection | The event is a re-delivery of one already sent; leave it out of your predictions. |
 | `attribution` | change attribution | Who really made the change (a person, a CI repository, a cloud service), and how sure a tool can be. |
-| `clickops` | change attribution | The change was made by hand in a web console, not through code. |
+| `clickops` | change attribution | The change was made by hand in a web console, not through code, whether or not the resource is managed in code (Terraform state). |
 | `planned_in_code` | change attribution | The change was made by Terraform from code in a repository, so it was planned. |
 | `actor_is_platform` | change attribution | The change was made by the remediation tool under test (your own security automation, for example an auto-remediation role); nothing should alert on it. |
 

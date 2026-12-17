@@ -727,8 +727,8 @@ func TestScenarioRecords(t *testing.T) {
 					get(bd, "action") != "ADD" || ua != ConsoleUA || !strings.HasPrefix(p["resourceName"].(string), "projects/_/buckets/") {
 					t.Fatalf("bucket public: %v", p)
 				}
-				if l.Clickops != (len(l.Detections) == 2) || *l.PlannedInCode {
-					t.Fatalf("a console change is clickops exactly on a managed bucket, never planned: %+v", l)
+				if !l.Clickops || *l.PlannedInCode {
+					t.Fatalf("a console change is clickops on any bucket, managed or not, never planned: %+v", l)
 				}
 			case "gcp_service_account_key_created":
 				if p["methodName"] != "google.iam.admin.v1.CreateServiceAccountKey" || get(p, "request.privateKeyType") != "TYPE_GOOGLE_CREDENTIALS_FILE" ||
@@ -740,7 +740,7 @@ func TestScenarioRecords(t *testing.T) {
 			case "gcp_firewall_open_to_world":
 				if p["methodName"] != "v1.compute.firewalls.insert" || !slices.Equal(get(p, "request.sourceRanges").([]any), []any{"0.0.0.0/0"}) ||
 					!slices.Equal(get(get(p, "request.allowed").([]any)[0], "ports").([]any), []any{"22", "3389"}) ||
-					!strings.HasSuffix(p["resourceName"].(string), "/global/firewalls/"+get(p, "request.name").(string)) || *l.PlannedInCode || l.Clickops {
+					!strings.HasSuffix(p["resourceName"].(string), "/global/firewalls/"+get(p, "request.name").(string)) || *l.PlannedInCode || !l.Clickops {
 					t.Fatalf("firewall: %v %+v", p, l)
 				}
 			case "gcp_logging_sink_deleted":

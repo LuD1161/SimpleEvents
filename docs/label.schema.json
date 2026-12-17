@@ -144,7 +144,7 @@
     },
     "clickops": {
       "type": "boolean",
-      "description": "True when the change was made by hand in a console on a managed resource."
+      "description": "True when the change was made by hand in a console, whether or not the resource is managed in code."
     },
     "actor_is_platform": {
       "type": "boolean",

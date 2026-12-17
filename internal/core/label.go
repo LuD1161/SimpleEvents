@@ -67,7 +67,7 @@ type Label struct {
 	Attribution     *Attribution `json:"attribution" desc:"The correct attribution. null for poison records."`
 	Technique       *Technique   `json:"technique" desc:"Public technique ids for scenario events, else null."`
 	PlannedInCode   *bool        `json:"planned_in_code" desc:"True when a perfect system would say the change was made through infrastructure as code. null for reads."`
-	Clickops        bool         `json:"clickops" desc:"True when the change was made by hand in a console on a managed resource."`
+	Clickops        bool         `json:"clickops" desc:"True when the change was made by hand in a console, whether or not the resource is managed in code."`
 	ActorIsPlatform bool         `json:"actor_is_platform" desc:"True when the actor is the remediation tool under test (your own security automation, for example an auto-remediation role): it must never raise alerts."`
 	Detections      []string     `json:"detections" desc:"Detection ids this event should trigger."`
 	AnchorFor       []string     `json:"anchor_for,omitempty" desc:"Detection ids of the incident for which an alert on this event is an acceptable stand-in for an alert on the event that carries them in detections (the step holding the discriminating evidence, or the last step a sequence rule fires on). Scoring by event counts such an alert as the hit."`
@@ -100,12 +100,13 @@ type LabelOpts struct {
 }
 
 // NewLabel builds a label the way the attribution definitions say: planned_in_code is write && managed && ci,
-// clickops is write && managed && console.
+// clickops is write && console: any change made by hand in a console, whether or not the resource is managed in
+// code.
 func NewLabel(eventID, source string, o LabelOpts) Label {
 	l := Label{
 		EventID: &eventID, Source: source, Scenario: o.Scenario,
 		Write: &o.Write, Attribution: &o.Attribution,
-		Clickops:        o.Write && o.Managed && o.Console,
+		Clickops:        o.Write && o.Console,
 		ActorIsPlatform: o.Platform,
 		Detections:      append([]string{}, o.Detections...),
 	}

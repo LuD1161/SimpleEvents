@@ -80,9 +80,13 @@ func TestNewLabelFollowsAttributionDefinitions(t *testing.T) {
 	if *click.PlannedInCode || !click.Clickops {
 		t.Fatalf("clickops label wrong: %+v", click)
 	}
+	// a console write is ClickOps whether or not the resource is managed in code; a console read is not
 	unmanaged := NewLabel("e4", "x", LabelOpts{Write: true, Console: true})
-	if unmanaged.Clickops {
-		t.Fatal("unmanaged resource is not ClickOps")
+	if !unmanaged.Clickops || *unmanaged.PlannedInCode {
+		t.Fatalf("console write on an unmanaged resource: %+v", unmanaged)
+	}
+	if read := NewLabel("e5", "x", LabelOpts{Managed: true, Console: true}); read.Clickops {
+		t.Fatal("a console read is not ClickOps")
 	}
 }
 
