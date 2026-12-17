@@ -1,0 +1,27 @@
+# Two policy writes of one bucket with a stopped trail between them (StopLogging, then StartLogging two
+# minutes later). Nothing else of the account is delivered inside the window, so it is a coverage gap: the second
+# write's before is unknown (hub ADR-0002). Drift audit D09.
+language: 1
+scenario: trail_gap_policy
+summary: A bucket policy is written, the trail is stopped, restarted, and the policy is written again.
+schema: {aws: 1}
+labels: {class: attribution_case}
+entities:
+  person:
+    eng: {bind: {active: true}}
+  aws.s3.bucket:
+    bkt: {name: 'example-change-{hex:8}', account: prod}
+  aws.cloudtrail.trail:
+    trail: {bind: {account: prod}}
+times:
+  t0: start
+  p1: t0 + 10s
+  t_stop: p1 + 10s
+  t_restart: t_stop + 2m
+  p2: t_restart + 2m
+events:
+  - {id: create, do: aws.s3.CreateBucket, at: t0, actor: person.eng, bucket: aws.s3.bucket.bkt}
+  - {id: policy_1, do: aws.s3.PutBucketPolicy, at: p1, actor: person.eng, bucket: aws.s3.bucket.bkt, policy: role_access}
+  - {id: stop_it, do: aws.cloudtrail.StopLogging, at: t_stop, actor: person.eng, trail: aws.cloudtrail.trail.trail}
+  - {id: restart, do: aws.cloudtrail.StartLogging, at: t_restart, actor: person.eng, trail: aws.cloudtrail.trail.trail}
+  - {id: policy_2, do: aws.s3.PutBucketPolicy, at: p2, actor: person.eng, bucket: aws.s3.bucket.bkt, policy: role_access}

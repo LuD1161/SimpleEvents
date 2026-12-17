@@ -68,8 +68,12 @@ func cmp(a, b *core.TimelineRow) int {
 }
 
 // Rows builds the truth rows of evs: one per Change of every event that carries any, re-deliveries left out.
-// The result is sorted in the total order and is a pure function of evs.
-func Rows(evs []*core.Ev) []core.TimelineRow {
+// The result is sorted in the total order and is a pure function of evs. Trail stop windows and their evidence
+// come from evs alone; RowsWithGaps takes evidence from the whole delivered stream.
+func Rows(evs []*core.Ev) []core.TimelineRow { return RowsWithGaps(evs, NewGaps(evs)) }
+
+// RowsWithGaps is Rows with the coverage gaps g (NewGaps over evs, then Observe over every delivered event).
+func RowsWithGaps(evs []*core.Ev, g *Gaps) []core.TimelineRow {
 	type life struct{ incident, entity, token string }
 	type src struct {
 		ch core.Change
@@ -96,6 +100,7 @@ func Rows(evs []*core.Ev) []core.TimelineRow {
 	type tagged struct {
 		row       core.TimelineRow
 		preWindow bool
+		account   string
 	}
 	tag := make([]tagged, 0, len(all))
 	for _, s := range all {
@@ -139,7 +144,11 @@ func Rows(evs []*core.Ev) []core.TimelineRow {
 		}
 		r.Flags = slices.Clone(s.ch.Flags)
 		r.Related = slices.Clone(s.ch.Related)
-		tag = append(tag, tagged{r, preWindow})
+		acct := ""
+		if s.e.Source == "aws.cloudtrail" {
+			acct = account(s.e)
+		}
+		tag = append(tag, tagged{r, preWindow, acct})
 	}
 	slices.SortStableFunc(tag, func(a, b tagged) int { return cmp(&a.row, &b.row) })
 	// An unknown-start lifetime is named by its first row in the total order; fix the id now that rows are sorted.
@@ -148,7 +157,9 @@ func Rows(evs []*core.Ev) []core.TimelineRow {
 	// known only within the incident that wrote it, so it stays keyed by incident and entity.
 	first := map[string]string{}
 	rows := make([]core.TimelineRow, len(tag))
+	accts := make([]string, len(tag))
 	for i := range tag {
+		accts[i] = tag[i].account
 		r := &tag[i].row
 		if strings.HasPrefix(r.Incarnation, UnknownStartPrefix) {
 			k := "gap\x00" + r.Incident + "\x00" + r.EntityKey
@@ -164,7 +175,7 @@ func Rows(evs []*core.Ev) []core.TimelineRow {
 		rows[i] = *r
 	}
 	flagAmbiguous(rows)
-	fillBefore(rows)
+	fillBefore(rows, accts, g)
 	return rows
 }
 
@@ -280,16 +291,27 @@ func pathTies(rows []core.TimelineRow) map[string]*tiedPath {
 // Rows of one second that write one path and tie (pathTies) cannot be ordered from the log: each before is one of
 // the value before that second and the other writes (before_known false, before_candidates), and the next write's
 // before is one of the tied writes. When a whole-entity (*) row is in the tie, the path is unknown afterwards.
-func fillBefore(rows []core.TimelineRow) {
+//
+// A before taken across a coverage gap of the row's account, or touching one, is unknown with no candidates (g;
+// accts[i] is row i's AWS account, "" for other sources): a change inside the gap may have been missed. The gap
+// takes precedence over a tie, and counts only from a row that set the value (hub ADR-0002).
+func fillBefore(rows []core.TimelineRow, accts []string, g *Gaps) {
 	type key struct{ entity, inc, source string }
 	type last struct {
 		id    string
 		known bool
 		cands []string // set when the value is one of several tied writes
+		at    int64    // the second of the row that set the value
+		set   bool     // a row set the value (not only a tie with a whole-entity change)
+	}
+	type made struct {
+		id string
+		at int64
 	}
 	ties := pathTies(rows)
 	prior := map[string][]string{} // tied group -> candidates for the value before its second
-	created := map[key]string{}
+	priorGap := map[string]bool{}  // tied group -> the value before its second is across a coverage gap
+	created := map[key]made{}
 	set := map[key]map[string]last{}
 	for i := range rows {
 		r := &rows[i]
@@ -297,10 +319,11 @@ func fillBefore(rows []core.TimelineRow) {
 		if set[k] == nil {
 			set[k] = map[string]last{}
 		}
+		at := parseTime(r.OccurredAt).Unix()
 		if r.Action == "create" {
-			created[k] = r.SourceEventID
+			created[k] = made{r.SourceEventID, at}
 			for _, c := range r.Changed {
-				set[k][c.Path] = last{id: r.SourceEventID, known: c.Known}
+				set[k][c.Path] = last{id: r.SourceEventID, known: c.Known, at: at, set: true}
 			}
 			continue
 		}
@@ -308,6 +331,7 @@ func fillBefore(rows []core.TimelineRow) {
 		for j := range r.Changed {
 			c := &r.Changed[j]
 			known, from, cands := false, "", []string(nil)
+			gap := false
 			if l, ok := set[k][c.Path]; ok {
 				switch {
 				case l.cands != nil:
@@ -315,14 +339,19 @@ func fillBefore(rows []core.TimelineRow) {
 				case l.known:
 					known, from = true, l.id
 				}
-			} else if id, ok := created[k]; ok {
-				known, from = true, id
+				gap = l.set && g.Across(accts[i], l.at, at)
+			} else if m, ok := created[k]; ok {
+				known, from = true, m.id
+				gap = g.Across(accts[i], m.at, at)
 			}
-			after[c.Path] = last{id: r.SourceEventID, known: c.Known}
+			after[c.Path] = last{id: r.SourceEventID, known: c.Known, at: at, set: true}
 			gk := TieKey(r) + "\x00" + r.Incarnation + "\x00" + c.Path
 			if t := ties[gk]; t != nil && t.tie {
 				p, ok := prior[gk]
-				if !ok {
+				if ok {
+					gap = priorGap[gk] // the tie's rows share the value before their second, and so its gap
+				} else {
+					priorGap[gk] = gap
 					switch {
 					case cands != nil:
 						p = cands
@@ -341,10 +370,13 @@ func fillBefore(rows []core.TimelineRow) {
 				}
 				slices.Sort(cs)
 				known, from, cands = false, "", cs
-				after[c.Path] = last{cands: slices.Sorted(slices.Values(t.ids))}
+				after[c.Path] = last{cands: slices.Sorted(slices.Values(t.ids)), at: at, set: true}
 				if t.star {
 					after[c.Path] = last{} // a whole-entity change in the same second: the path is unknown afterwards
 				}
+			}
+			if gap {
+				known, from, cands = false, "", nil // a coverage gap: unknown, and it takes precedence over a tie
 			}
 			c.BeforeKnown, c.BeforeFrom, c.BeforeCandidates = &known, from, cands
 		}

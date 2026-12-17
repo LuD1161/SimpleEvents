@@ -317,9 +317,19 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 	if len(injected)+len(pinned) > p.Count {
 		return nil, &CountTooSmallError{Count: p.Count, ScenarioEvents: len(injected) + len(pinned), PerScenario: p.PerScenario, Scenarios: len(p.Scenarios)}
 	}
-	if p.Timeline != nil {
-		rows := timeline.Rows(append(append([]*core.Ev(nil), injected...), pinned...))
+	// Truth rows are built from the planted events now. A run that stops a CloudTrail trail is built again once the
+	// whole stream is out, because whether a stop window is a coverage gap depends on what was delivered inside it
+	// (timeline.Gaps); an interrupted run keeps the first build.
+	var truthIn []*core.Ev
+	var gaps *timeline.Gaps
+	setTruth := func() {
+		rows := timeline.RowsWithGaps(truthIn, gaps)
 		*p.Timeline = append(append(make([]core.TimelineRow, 0, len(preWindow)+len(rows)), preWindow...), rows...)
+	}
+	if p.Timeline != nil {
+		truthIn = append(append([]*core.Ev(nil), injected...), pinned...)
+		gaps = timeline.NewGaps(truthIn)
+		setTruth()
 	}
 	injected = append(injected, pinned...)
 	for _, e := range injected {
@@ -340,7 +350,11 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 	}
 
 	return func(yield func(float64, *core.Ev) bool) {
-		pop := func() item { return heap.Pop(h).(item) }
+		pop := func() item {
+			it := heap.Pop(h).(item)
+			gaps.Observe(it.ev) // a read only, and one length check when no trail was stopped
+			return it
+		}
 		for t := range baselineTimes(c, p.Count-len(injected), p) {
 			for h.Len() > 0 && (*h)[0].due <= t {
 				it := pop()
@@ -376,6 +390,9 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 			if !yield(it.due, it.ev) {
 				return
 			}
+		}
+		if gaps.Any() {
+			setTruth()
 		}
 	}, nil
 }
