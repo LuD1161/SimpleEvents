@@ -127,7 +127,12 @@ func FileRecord(c *sdk.Ctx, ts float64, f sdk.FileCall) (sdk.Ev, error) {
 			op := map[string]string{"team.add_member": "add", "team.remove_member": "remove"}[f.Action]
 			team := c.World.GithubOrg + "/" + f.Names["team"]
 			e.Changes = []sdk.Change{{Subject: who, Entity: sdk.PersonKey(f.User.Email()), Action: "update", SourceAction: f.Action,
-				Paths: []sdk.ChangePath{{Path: "teams/" + team, Known: true, Op: op}}, ActorRaw: a.login, ActorEntity: sdk.PersonKey(a.attr.Value)}}
+				Paths: []sdk.ChangePath{{Path: "teams/" + team, Known: true, Op: op}}, ActorRaw: a.login}}
+			// only a person actor links to a person (hub ADR-0002, "People"); a bot or CI actor's value is a
+			// repository or an app name, and a person key made from it would name no one
+			if a.attr.Kind == "person" {
+				e.Changes[0].ActorEntity = sdk.PersonKey(a.attr.Value)
+			}
 		}
 	}
 	return e, nil

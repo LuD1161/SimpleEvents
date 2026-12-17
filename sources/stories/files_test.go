@@ -269,3 +269,25 @@ func TestFileUnverifiedOutcomes(t *testing.T) {
 		}
 	}
 }
+
+// A bot's team change carries its timeline row with no person link: the actor is an app, and a person key made from
+// its name would name no one (hub ADR-0002, "People"; drift audit D31). A person's team change still links.
+func TestFileGitHubBotLinksNoPerson(t *testing.T) {
+	sc, evs := renderFile(t, "testdata/files/github_bot_team.scenario.yaml")
+	recs, _ := split(t, sc, evs)
+	if len(recs) != 1 || len(recs[0].Changes) != 1 {
+		t.Fatalf("records %d, changes %+v", len(recs), recs[0].Changes)
+	}
+	ch := recs[0].Changes[0]
+	if ch.ActorRaw != "remediation-bot[bot]" || ch.ActorEntity != "" || recs[0].Label.Attribution.Kind != "platform" {
+		t.Fatalf("bot row %+v, label %+v", ch, recs[0].Label.Attribution)
+	}
+	_, evs = renderFile(t, "testdata/files/github_removed_member.scenario.yaml")
+	for _, e := range evs {
+		for _, ch := range e.Changes {
+			if ch.SourceAction == "team.add_member" && !strings.HasPrefix(ch.ActorEntity, "person:") {
+				t.Fatalf("person row %+v", ch)
+			}
+		}
+	}
+}

@@ -1,0 +1,16 @@
+# A GitHub App adds an organization member to a team. The bot is no person, so the truth row links its actor to no
+# one (drift audit D31: it was linked to a person key made from the app's name).
+language: 1
+scenario: github_bot_team
+summary: A bot adds a member to a team.
+schema: {github: 1}
+labels: {class: attribution_case}
+entities:
+  github.bot.app:
+    b: {bind: {name: remediation-bot}}
+  github.team.team:
+    t: {bind: {name: backend}}
+  github.org.user:
+    u: {bind: {state: member}}
+events:
+  - {id: add, do: github.team.add_member, at: start, actor: github.bot.app.b, team: github.team.team.t, user: github.org.user.u}
