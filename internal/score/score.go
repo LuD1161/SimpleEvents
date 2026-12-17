@@ -50,12 +50,13 @@ var MetricNames = []string{
 	"detection_f1", "detection_precision", "detection_recall",
 	"detection_f1.ID", "detection_precision.ID", "detection_recall.ID", "incident_recall",
 	"attribution_accuracy", "attribution_accuracy_high", "attribution_accuracy_medium", "attribution_accuracy_low", "attribution_accuracy_none",
+	"confidence_accuracy", "confidence_errors",
 	"unexplained_pct", "clickops_precision", "clickops_recall",
 	"platform_alerts", "repeated_prediction_rows", "unknown_predictions", "missing_predictions", "visibility_gap",
 }
 
 // LowerIsBetter lists the metrics gated with --fail-over instead of --fail-under.
-var LowerIsBetter = []string{"platform_alerts", "repeated_prediction_rows", "unknown_predictions", "missing_predictions"}
+var LowerIsBetter = []string{"platform_alerts", "repeated_prediction_rows", "unknown_predictions", "missing_predictions", "confidence_errors"}
 
 // Match modes. MatchIncident (the default) aggregates truth and predictions to the incident level first: a
 // detection id counts as found when it fires on ANY event of the incident that should trigger it, so an alert on
@@ -84,16 +85,21 @@ const ResultSchemaVersion = 1
 // only be 0, 0.33, 0.67 or 1.
 const SmallSample = 10
 
+// PredictedAttribution is a prediction's actor: kind, value and confidence band. Kind and value are scored by
+// attribution_accuracy; the band (high, medium, low, none) by confidence_accuracy, on events whose actor is right.
+type PredictedAttribution struct {
+	Kind       string  `json:"kind"`
+	Value      *string `json:"value"`
+	Confidence string  `json:"confidence"`
+}
+
 // Prediction is one row of a predictions file.
 type Prediction struct {
-	EventID     *string `json:"event_id"`
-	Attribution *struct {
-		Kind  string  `json:"kind"`
-		Value *string `json:"value"`
-	} `json:"attribution"`
-	Clickops        bool     `json:"clickops"`
-	Detections      []string `json:"detections"`
-	ActorIsPlatform bool     `json:"actor_is_platform"`
+	EventID         *string               `json:"event_id"`
+	Attribution     *PredictedAttribution `json:"attribution"`
+	Clickops        bool                  `json:"clickops"`
+	Detections      []string              `json:"detections"`
+	ActorIsPlatform bool                  `json:"actor_is_platform"`
 
 	saidClickops bool // the row has a clickops field, true or false
 }
@@ -328,6 +334,11 @@ func ScoreOpts(truthRows []core.Label, preds []Prediction, opts Options) Result 
 		bandTot[b], bandOK[b] = 0, 0
 	}
 	confusion := map[string]map[string]int{}
+	// Confidence is scored apart from attribution_accuracy, so that number stays comparable with earlier runs:
+	// on each event whose actor is right (kind and value), the predicted band must be the truth's (design-v1 §5
+	// sets the band of each attribution rule). A prediction that gives no band is counted as unstated.
+	confChecked, confErrors, confUnstated := 0, 0, 0
+	confConfusion := map[string]map[string]int{}
 	unexplained := 0
 	var co prf
 	det := map[string]*prf{}
@@ -375,6 +386,20 @@ func ScoreOpts(truthRows []core.Label, preds []Prediction, opts Options) Result 
 		bandTot[band]++
 		if pk == tk && (tv == "" || (pv != nil && *pv == tv)) {
 			bandOK[band]++
+			switch pc := ""; {
+			case p.Attribution != nil && p.Attribution.Confidence != "":
+				pc = p.Attribution.Confidence
+				confChecked++
+				if pc != band {
+					confErrors++
+				}
+				if confConfusion[band] == nil {
+					confConfusion[band] = map[string]int{}
+				}
+				confConfusion[band][pc]++
+			default:
+				confUnstated++
+			}
 		}
 
 		pc, tc := havePred && p.Clickops, t.Clickops
@@ -567,6 +592,14 @@ func ScoreOpts(truthRows []core.Label, preds []Prediction, opts Options) Result 
 		}
 		conf[k] = r
 	}
+	cc := map[string]any{}
+	for b, row := range confConfusion {
+		m := map[string]any{}
+		for pb, v := range row {
+			m[pb] = v
+		}
+		cc[b] = m
+	}
 	unexpl := 0.0
 	if n > 0 {
 		unexpl = 100 * float64(unexplained) / float64(n)
@@ -576,6 +609,8 @@ func ScoreOpts(truthRows []core.Label, preds []Prediction, opts Options) Result 
 		"events": n,
 		"attribution": map[string]any{
 			"accuracy": ratio(okTotal, n), "accuracy_by_confidence": byConf, "unexplained_pct": unexpl, "confusion": conf,
+			"confidence": map[string]any{"checked": confChecked, "errors": confErrors, "unstated": confUnstated,
+				"accuracy": ratio(confChecked-confErrors, confChecked), "confusion": cc},
 		},
 		"clickops":                 co.doc(),
 		"detections":               detectionsDoc(tot, det, truthIDs, opts.Detections, lookFP, lookalikes, neutral, noiseEvents),
@@ -595,6 +630,7 @@ func ScoreOpts(truthRows []core.Label, preds []Prediction, opts Options) Result 
 		// Every key stays, so scripts keep working; the ratios become null (n/a), as for an empty denominator.
 		a := res["attribution"].(map[string]any)
 		a["accuracy"], a["unexplained_pct"] = nil, nil
+		sub(a, "confidence")["accuracy"] = nil
 		for _, v := range byConf {
 			v.(map[string]any)["accuracy"] = nil
 		}
@@ -709,6 +745,7 @@ func flatMetrics(r Result) (map[string]float64, []string) {
 	a := sub(r, "attribution")
 	put("attribution_accuracy", a["accuracy"])
 	put("unexplained_pct", a["unexplained_pct"])
+	put("confidence_accuracy", sub(a, "confidence")["accuracy"])
 	for b, v := range sub(a, "accuracy_by_confidence") {
 		put("attribution_accuracy_"+b, v.(map[string]any)["accuracy"])
 	}
@@ -728,8 +765,11 @@ func flatMetrics(r Result) (map[string]float64, []string) {
 		}
 	}
 	for _, k := range LowerIsBetter {
-		m[k] = float64(r[k].(int))
+		if v, ok := r[k].(int); ok {
+			m[k] = float64(v)
+		}
 	}
+	m["confidence_errors"] = float64(sub(a, "confidence")["errors"].(int))
 	m["visibility_gap"] = float64(sub(r, "visibility_gap")["total"].(int))
 	sort.Strings(na)
 	return m, na
@@ -812,6 +852,9 @@ func RenderStyled(r Result, st ui.Style, under, over []Gate) string {
 		v := bc[b].(map[string]any)
 		rp.add("  %s %s   (%s events)", ui.PadRight(b+" confidence", 18), rp.metric("attribution_accuracy_"+b, v["accuracy"]), telemetry.Comma(int64(v["events"].(int))))
 	}
+	cf := sub(a, "confidence")
+	rp.add("  %s %s   (%s errors of %s right actors with a band; %s with none)", ui.PadRight("band right", 18), rp.metric("confidence_accuracy", cf["accuracy"]),
+		telemetry.Comma(int64(cf["errors"].(int))), telemetry.Comma(int64(cf["checked"].(int))), telemetry.Comma(int64(cf["unstated"].(int))))
 	conf := sub(a, "confusion")
 	kindSet := map[string]bool{}
 	for k, row := range conf {

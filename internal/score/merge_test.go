@@ -41,14 +41,8 @@ func TestRepeatedRowsMergeDetections(t *testing.T) {
 
 func TestRepeatedRowsMergeAttributionAndFlags(t *testing.T) {
 	truth := []core.Label{lab("e1", "person", "a@example.com", "high", true, true)}
-	attr := &struct {
-		Kind  string  `json:"kind"`
-		Value *string `json:"value"`
-	}{"person", sp("a@example.com")}
-	other := &struct {
-		Kind  string  `json:"kind"`
-		Value *string `json:"value"`
-	}{"repo", sp("o/r@main")}
+	attr := &PredictedAttribution{Kind: "person", Value: sp("a@example.com")}
+	other := &PredictedAttribution{Kind: "repo", Value: sp("o/r@main")}
 	// The first row says nothing about attribution; the second gives it, the third disagrees and is ignored.
 	preds := []Prediction{
 		{EventID: sp("e1")},

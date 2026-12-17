@@ -40,10 +40,7 @@ func perfect(rows []core.Label) []Prediction {
 		}
 		seen[*t.EventID] = true
 		p := Prediction{EventID: t.EventID, Clickops: t.Clickops, Detections: t.Detections, ActorIsPlatform: t.ActorIsPlatform}
-		p.Attribution = &struct {
-			Kind  string  `json:"kind"`
-			Value *string `json:"value"`
-		}{t.Attribution.Kind, nil}
+		p.Attribution = &PredictedAttribution{Kind: t.Attribution.Kind, Value: nil, Confidence: t.Attribution.Confidence}
 		if t.Attribution.Value != "" {
 			p.Attribution.Value = sp(t.Attribution.Value)
 		}
@@ -81,10 +78,7 @@ func TestSilentAndEmptyPredictors(t *testing.T) {
 	var silent []Prediction
 	for _, p := range perfect(truth()) {
 		q := Prediction{EventID: p.EventID}
-		q.Attribution = &struct {
-			Kind  string  `json:"kind"`
-			Value *string `json:"value"`
-		}{}
+		q.Attribution = &PredictedAttribution{}
 		silent = append(silent, q)
 	}
 	m := metrics(Score(truth(), silent))
@@ -597,5 +591,41 @@ func TestExplainListsFalsePositivesAndMisses(t *testing.T) {
 	}
 	if len(misses) != 1 || misses[0].EventID != "e4" || misses[0].Detection != "d2" || misses[0].Incident != inc {
 		t.Fatalf("incident misses: %+v", misses)
+	}
+}
+
+// score checks the predicted confidence band (design-v1 §5 gives each attribution rule its band, and the M1 metric
+// counts writes attributed at medium or above). The drift audit found the score byte-identical when every
+// predicted confidence was none (D13). Band errors are reported apart, so attribution_accuracy keeps its meaning.
+func TestScoreChecksConfidence(t *testing.T) {
+	m := metrics(Score(truth(), perfect(truth())))
+	if m["confidence_accuracy"] != 1 || m["confidence_errors"] != 0 {
+		t.Fatalf("perfect: %v", m)
+	}
+	allNone := perfect(truth())
+	for i := range allNone {
+		allNone[i].Attribution.Confidence = "none"
+	}
+	r := Score(truth(), allNone)
+	n := metrics(r)
+	cf := r["attribution"].(map[string]any)["confidence"].(map[string]any)
+	// 5 events, all with the right actor; e4's truth band is none, so 4 band errors, and attribution is unchanged
+	if n["confidence_errors"] != 4 || n["confidence_accuracy"] != 0.2 || n["attribution_accuracy"] != m["attribution_accuracy"] ||
+		cf["checked"] != 5 || cf["confusion"].(map[string]any)["high"].(map[string]any)["none"] != 3 {
+		t.Fatalf("all none: %v %v", n, cf)
+	}
+	if !strings.Contains(Render(r), "band right") {
+		t.Fatal("the text report does not show the band")
+	}
+	unstated := perfect(truth())
+	for i := range unstated {
+		unstated[i].Attribution.Confidence = ""
+	}
+	u := Score(truth(), unstated)
+	if _, ok := metrics(u)["confidence_accuracy"]; ok || u["attribution"].(map[string]any)["confidence"].(map[string]any)["unstated"] != 5 {
+		t.Fatalf("no band given: %v", u["attribution"])
+	}
+	if !slices.Contains(LowerIsBetter, "confidence_errors") {
+		t.Fatal("confidence_errors is gated with --fail-over")
 	}
 }
