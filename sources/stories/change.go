@@ -74,14 +74,14 @@ func recycledEmail(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	}
 	step := stepper(c)
 	email := p.Email()
-	out := []sdk.Ev{workspace.UserChange(c, ts, email, leaver.Key, "disable", inc, recycledEmailName)}
+	out := []sdk.Ev{workspace.UserChange(c, ts, email, leaver.Key, "SUSPEND_USER", inc, recycledEmailName)}
 	ts += step()
 	out = append(out, okta.LeaveHalf(c, ts, leaver, inc, recycledEmailName, step)...)
 	ts = out[len(out)-1].TS + step()
-	out = append(out, workspace.UserChange(c, ts, email, leaver.Key, "delete", inc, recycledEmailName))
+	out = append(out, workspace.UserChange(c, ts, email, leaver.Key, "DELETE_USER", inc, recycledEmailName))
 	rh := c.World.ChangeStories.RecycledEmail.RehireAfterDays
 	ts += 86400 * c.Uniform(rh.Min, rh.Max)
-	out = append(out, workspace.UserChange(c, ts, email, joiner.Key, "create", inc, recycledEmailName))
+	out = append(out, workspace.UserChange(c, ts, email, joiner.Key, "CREATE_USER", inc, recycledEmailName))
 	ts += step()
 	return byTime(append(out, okta.JoinHalf(c, ts, joiner, "engineering-all", inc, recycledEmailName, step)...))
 }
@@ -103,7 +103,7 @@ func connectedLater(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	c.Sessions[connectedUsedKey] = append(used, p.Handle)
 	step := stepper(c)
 	key := sdk.PersonKey(p.Email())
-	out := []sdk.Ev{workspace.UserChange(c, ts, p.Email(), key, "create", inc, connectedLaterName)}
+	out := []sdk.Ev{workspace.UserChange(c, ts, p.Email(), key, "CREATE_USER", inc, connectedLaterName)}
 	ts += step()
 	out = append(out, okta.JoinHalf(c, ts, okta.AccountOf(p), "aws-developers", inc, connectedLaterName, step)...)
 	ts = out[len(out)-1].TS + step()

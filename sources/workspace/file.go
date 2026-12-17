@@ -11,8 +11,11 @@ import (
 // entities and draws its times; it hands each Workspace event here as an sdk.FileCall, in plain values, and this file
 // renders it with the builders the Go scenarios and change stories use.
 
-var fileUserActions = map[string]string{"CREATE_USER": "create", "SUSPEND_USER": "disable", "UNSUSPEND_USER": "enable",
-	"DELETE_USER": "delete", "RENAME_USER": "rename"}
+// userActions is the timeline verb of each admin user event (hub ADR-0002, "Noun and verb": create, update or
+// delete, nothing else). Suspending, unsuspending and renaming a user change the user, so they are update; the
+// path says what changed (status, or primaryEmail for a rename).
+var userActions = map[string]string{"CREATE_USER": "create", "SUSPEND_USER": "update", "UNSUSPEND_USER": "update",
+	"DELETE_USER": "delete", "RENAME_USER": "update"}
 
 func init() {
 	sdk.RegisterFileRenderer(sdk.FileRenderer{Provider: "workspace", Kind: Kind, Render: FileRecord,
@@ -27,7 +30,7 @@ func fileRenders(app, name string) bool {
 	case "login":
 		return name == "login_success" || name == "login_failure"
 	case "admin":
-		_, ok := fileUserActions[name]
+		_, ok := userActions[name]
 		return ok || name == "CREATE_GROUP" || name == "CHANGE_APPLICATION_SETTING"
 	}
 	return false
@@ -62,7 +65,7 @@ func FileRecord(c *sdk.Ctx, ts float64, f sdk.FileCall) (sdk.Ev, error) {
 	o.write = true
 	var etype string
 	var ps []eventParam
-	action, isUser := fileUserActions[name]
+	action, isUser := userActions[name]
 	switch {
 	case isUser:
 		if f.User == nil {
@@ -85,7 +88,7 @@ func FileRecord(c *sdk.Ctx, ts float64, f sdk.FileCall) (sdk.Ev, error) {
 	if isUser {
 		key := sdk.PersonKey(f.User.Email())
 		path := "status"
-		if action == "rename" {
+		if name == "RENAME_USER" {
 			path = "primaryEmail"
 		}
 		e.Changes = []sdk.Change{{Subject: f.User.Email(), Entity: key, Action: action, SourceAction: name,

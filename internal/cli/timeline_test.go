@@ -174,7 +174,7 @@ func TestTimelineTruthEndToEnd(t *testing.T) {
 		t.Fatalf("unflagged recycled create %+v", rows[unseen])
 	}
 	held := pick("change.recycled_unseen_offboarding", func(r core.TimelineRow) bool {
-		return r.Incident == rows[unseen].Incident && r.Action == "enable"
+		return r.Incident == rows[unseen].Incident && r.SourceAction == "UNSUSPEND_USER"
 	})
 	mut[unseen].Flags, mut[unseen].EntityKey = nil, rows[held].EntityKey
 	// h. split the AWS half of the connected-later person off into a person of its own

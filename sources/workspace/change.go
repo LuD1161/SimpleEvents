@@ -10,13 +10,13 @@ import (
 // row of the user it changes. Workspace names a user only by email, so a recycled address is the same subject
 // for two different people; only the time between the delete and the create tells them apart.
 
-// UserChange is one admin console change to the user with address email, whose timeline key is key: action
-// create, disable (suspend), enable (unsuspend) or delete. story names the change story; the record carries it
-// and the email as the cross-source link. flags are the row flags the story asserts.
-func UserChange(c *sdk.Ctx, ts float64, email, key, action, incident, story string, flags ...string) sdk.Ev {
-	name := map[string]string{"create": "CREATE_USER", "disable": "SUSPEND_USER", "enable": "UNSUSPEND_USER", "delete": "DELETE_USER"}[action]
-	if name == "" {
-		panic("workspace: no user change for action " + action) // a programming error the tests catch
+// UserChange is one admin console change to the user with address email, whose timeline key is key: the admin
+// event name (CREATE_USER, SUSPEND_USER, UNSUSPEND_USER or DELETE_USER). story names the change story; the record
+// carries it and the email as the cross-source link. flags are the row flags the story asserts.
+func UserChange(c *sdk.Ctx, ts float64, email, key, name, incident, story string, flags ...string) sdk.Ev {
+	action, ok := userActions[name]
+	if !ok || name == "RENAME_USER" {
+		panic("workspace: no user change " + name) // a programming error the tests catch
 	}
 	admins := c.World.TeamMembers(c.World.Workspace.AdminTeams)
 	if len(admins) == 0 {
@@ -49,10 +49,10 @@ func recycledUnseen(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	email := p.Email()
 	old, hire := sdk.PersonKey(email), sdk.PersonKey(email+"#unseen-"+inc)
 	r := c.World.ChangeStories.StepSeconds
-	out := []sdk.Ev{UserChange(c, ts, email, old, "disable", inc, name)}
+	out := []sdk.Ev{UserChange(c, ts, email, old, "SUSPEND_USER", inc, name)}
 	ts += c.Uniform(r.Min, r.Max)
-	out = append(out, UserChange(c, ts, email, old, "enable", inc, name))
+	out = append(out, UserChange(c, ts, email, old, "UNSUSPEND_USER", inc, name))
 	d := c.World.ChangeStories.RecycledEmail.RehireAfterDays
 	ts += 86400 * c.Uniform(d.Min, d.Max)
-	return append(out, UserChange(c, ts, email, hire, "create", inc, name, sdk.FlagRecycledIdentity))
+	return append(out, UserChange(c, ts, email, hire, "CREATE_USER", inc, name, sdk.FlagRecycledIdentity))
 }

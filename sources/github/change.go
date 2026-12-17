@@ -12,7 +12,7 @@ func TeamAddHalf(c *sdk.Ctx, ts float64, p sdk.Person, incident, story string) s
 		scenario: story, incident: incident})
 	e.Label.Story, e.Label.Person = &story, p.Email()
 	adminEmail := admin.attr.Value
-	e.Changes = []sdk.Change{{Subject: login(p), Entity: sdk.PersonKey(p.Email()), Action: "add_member", SourceAction: "team.add_member",
+	e.Changes = []sdk.Change{{Subject: login(p), Entity: sdk.PersonKey(p.Email()), Action: "update", SourceAction: "team.add_member",
 		Paths: []sdk.ChangePath{{Path: "teams/" + team, Known: true, Op: "add"}}, ActorRaw: admin.login, ActorEntity: sdk.PersonKey(adminEmail)}}
 	return e
 }

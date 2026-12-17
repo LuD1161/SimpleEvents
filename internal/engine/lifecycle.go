@@ -91,7 +91,8 @@ func renderLifecycle(c *core.Ctx, users []core.LifecycleSource, l *core.Lifecycl
 	return out, append(pre, factRows(c.World, l.View, rendered)...)
 }
 
-// factRows are the timeline truth of the people's offboarding facts that no record shows: each left_at, and each
+// factRows are the timeline truth of the people's offboarding facts that no record shows (action update: the person
+// still exists, hub ADR-0002 allows only create, update and delete): each left_at, and each
 // IdP deactivation no source rendered (it fell before the window, the run has no IdP source, or an incident owns
 // it). They carry Fact, a fixed source_event_id and pre_window when before the window; tools are not expected to
 // write them. People are in World order, so the rows are deterministic.
@@ -107,7 +108,7 @@ func factRows(w *world.World, v *lifecycle.View, rendered map[lifecycle.PersonID
 		}
 		row := func(at int64, fact, sourceAction string) core.TimelineRow {
 			return core.TimelineRow{Source: core.FactSource, SourceEventID: "fact:" + fact + ":" + person.Email(), Subject: person.Email(),
-				EntityKey: core.PersonKey(person.Email()), OccurredAt: core.ISO(float64(at)/usPerSecond, true), Action: "disable",
+				EntityKey: core.PersonKey(person.Email()), OccurredAt: core.ISO(float64(at)/usPerSecond, true), Action: "update",
 				SourceAction: sourceAction, Incident: f.Incident, Cause: cause, PreWindow: at < start, Fact: fact, TruthFormat: core.TruthFormat}
 		}
 		if f.LeftAt <= end {

@@ -127,7 +127,7 @@ func TestFileOkta(t *testing.T) {
 	if d := recs[3].Label.Detections; len(d) != 1 || d[0] != "okta_admin_role_granted" {
 		t.Errorf("grant detections %v", d)
 	}
-	if c := recs[5].Changes; len(c) != 1 || c[0].Action != "disable" {
+	if c := recs[5].Changes; len(c) != 1 || c[0].Action != "update" || c[0].Paths[0].Path != "status" {
 		t.Errorf("deactivation truth %+v", c)
 	}
 	if len(dead) != 1 || dead[0].Source != okta.Kind || dead[0].TS <= recs[5].TS {
@@ -150,7 +150,7 @@ func TestFileWorkspace(t *testing.T) {
 	if strings.Join(names, ",") != "CREATE_USER,CREATE_GROUP,CHANGE_APPLICATION_SETTING,login_success,SUSPEND_USER" {
 		t.Fatalf("event names %v", names)
 	}
-	if c := recs[4].Changes; len(c) != 1 || c[0].Action != "disable" || c[0].Subject != recs[3].Label.Attribution.Value {
+	if c := recs[4].Changes; len(c) != 1 || c[0].Action != "update" || c[0].SourceAction != "SUSPEND_USER" || c[0].Subject != recs[3].Label.Attribution.Value {
 		t.Errorf("suspension truth %+v, login by %v", c, recs[3].Label.Attribution)
 	}
 	if len(dead) != 1 || dead[0].Source != workspace.Kind || dead[0].Label.NoEvent.Actor != recs[3].Label.Attribution.Value {
@@ -173,7 +173,7 @@ func TestFileGitHub(t *testing.T) {
 	if strings.Join(actions, ",") != "team.add_member,protected_branch.update_required_approving_review_count,repo.add_topic" {
 		t.Fatalf("actions %v", actions)
 	}
-	if c := recs[0].Changes; len(c) != 1 || c[0].Action != "add_member" || !strings.HasSuffix(rec(recs[0])["team"].(string), "/backend") {
+	if c := recs[0].Changes; len(c) != 1 || c[0].Action != "update" || c[0].Paths[0].Op != "add" || !strings.HasSuffix(rec(recs[0])["team"].(string), "/backend") {
 		t.Errorf("team add %+v %v", c, rec(recs[0]))
 	}
 	if n, ok := rec(recs[1])["required_approving_review_count"].(int); !ok || n != 0 || rec(recs[1])["name"] != "main" {

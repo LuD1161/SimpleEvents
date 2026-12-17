@@ -2,8 +2,9 @@
 # Group A actions are rendered by today's record builders and name their catalog row (docs/events.md).
 # Group B actions are new; each needs a record shape and a cited catalog row before it can render.
 # change: {entity, action, path, op} is the change-timeline truth row a successful event of the action writes
-# (docs/timeline-truth.md): the field or created key naming the changed entity, the verb (create, update, delete,
-# disable, enable), and for an update the record's field that changes and its op (set, the default; add; remove).
+# (docs/timeline-truth.md): the field or created key naming the changed entity, the verb (create, update or delete,
+# as hub ADR-0002 allows), and for an update the record's field that changes and its op (set, the default; add;
+# remove).
 # The paths are the ones the Go change stories write, so a scenario file's rows have their shape.
 provider: aws
 version: 1

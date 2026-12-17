@@ -354,12 +354,16 @@ func fillBefore(rows []core.TimelineRow) {
 	}
 }
 
-// Write writes rows as JSON Lines.
+// Write writes rows as JSON Lines. A row whose action is not one of core.ChangeActions is an error: hub ADR-0002
+// allows only create, update and delete, and the truth must use exactly the verbs a correct tool writes.
 func Write(w io.Writer, rows []core.TimelineRow) error {
 	bw := bufio.NewWriter(w)
 	enc := json.NewEncoder(bw)
 	enc.SetEscapeHTML(false)
 	for i := range rows {
+		if !slices.Contains(core.ChangeActions, rows[i].Action) {
+			return fmt.Errorf("timeline row %s %s: action %q is not one of %v", rows[i].Source, rows[i].SourceEventID, rows[i].Action, core.ChangeActions)
+		}
 		if err := enc.Encode(&rows[i]); err != nil {
 			return fmt.Errorf("write timeline row: %w", err)
 		}

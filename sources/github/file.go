@@ -123,10 +123,10 @@ func FileRecord(c *sdk.Ctx, ts float64, f sdk.FileCall) (sdk.Ev, error) {
 	}
 	if f.Action == "team.add_member" || f.Action == "team.remove_member" {
 		if f.User != nil && !f.Created {
-			action := map[string]string{"team.add_member": "add_member", "team.remove_member": "remove_member"}[f.Action]
-			op := map[string]string{"add_member": "add", "remove_member": "remove"}[action]
+			// a membership change updates the user (hub ADR-0002: create, update or delete); the op says which way
+			op := map[string]string{"team.add_member": "add", "team.remove_member": "remove"}[f.Action]
 			team := c.World.GithubOrg + "/" + f.Names["team"]
-			e.Changes = []sdk.Change{{Subject: who, Entity: sdk.PersonKey(f.User.Email()), Action: action, SourceAction: f.Action,
+			e.Changes = []sdk.Change{{Subject: who, Entity: sdk.PersonKey(f.User.Email()), Action: "update", SourceAction: f.Action,
 				Paths: []sdk.ChangePath{{Path: "teams/" + team, Known: true, Op: op}}, ActorRaw: a.login, ActorEntity: sdk.PersonKey(a.attr.Value)}}
 		}
 	}

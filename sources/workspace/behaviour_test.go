@@ -76,7 +76,7 @@ func emitted() []sdk.Ev {
 	}
 	// The change stories' user changes.
 	p := c.World.Offboarded[0]
-	for i, action := range []string{"disable", "delete", "create"} {
+	for i, action := range []string{"SUSPEND_USER", "DELETE_USER", "CREATE_USER"} {
 		evs = append(evs, UserChange(c, t0+30000+float64(i)*600, p.Email(), sdk.PersonKey(p.Email()), action, "change-1", "change.recycled_email"))
 	}
 	return evs

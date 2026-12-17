@@ -37,7 +37,7 @@ func truthFixture() []core.TimelineRow {
 		p("okta.system_log", "o2", "00uB", "person:B", "create", "change.recycled_email"),
 		p("google.workspace", "w2", "a@example.com", "person:B", "create", "change.recycled_email"),
 		p("okta.system_log", "o3", "00uP", "person:P", "create", "change.person_connected_later"),
-		p("github.audit", "g1", "p-login", "person:P", "add_member", "change.person_connected_later"),
+		p("github.audit", "g1", "p-login", "person:P", "update", "change.person_connected_later"),
 	}
 }
 

@@ -160,14 +160,18 @@ func TestSpecConformance(t *testing.T) {
 	}
 }
 
-// UserChange carries the timeline truth of the user it changes, and refuses an action it has no event for.
+// UserChange carries the timeline truth of the user it changes, with one of the three verbs (a suspension is an
+// update of status), and refuses an event it does not build.
 func TestUserChange(t *testing.T) {
 	t.Parallel()
 	c := sdktest.Ctx(4)
 	p := c.World.ActivePeople[0]
-	e := UserChange(c, 1793491200, p.Email(), "person:x", "create", "change-1", "change.person_connected_later")
+	e := UserChange(c, 1793491200, p.Email(), "person:x", "CREATE_USER", "change-1", "change.person_connected_later")
 	if len(e.Changes) != 1 || e.Changes[0].Subject != p.Email() || e.Changes[0].Action != "create" || e.Changes[0].SourceAction != "CREATE_USER" {
 		t.Fatalf("changes %+v", e.Changes)
+	}
+	if s := UserChange(c, 1793491300, p.Email(), "person:x", "SUSPEND_USER", "change-1", "s"); s.Changes[0].Action != "update" || s.Changes[0].Paths[0].Path != "status" {
+		t.Fatalf("suspension %+v", s.Changes)
 	}
 	if e.Label.Person != p.Email() || e.Label.Story == nil || *e.Label.Story != "change.person_connected_later" {
 		t.Fatalf("label %+v", e.Label)
@@ -177,7 +181,7 @@ func TestUserChange(t *testing.T) {
 			t.Fatal("an unknown action must panic")
 		}
 	}()
-	UserChange(c, 1793491200, p.Email(), "person:x", "rename", "change-1", "s")
+	UserChange(c, 1793491200, p.Email(), "person:x", "RENAME_USER", "change-1", "s")
 }
 
 // The unseen offboarding: a suspension and its lifting stay one person; the later create of the same address is a
@@ -187,9 +191,9 @@ func TestRecycledUnseen(t *testing.T) {
 	evs := recycledUnseen(sdktest.Ctx(6), t0, "change.recycled_unseen_offboarding-1")
 	var actions, keys []string
 	for _, e := range evs {
-		actions, keys = append(actions, e.Changes[0].Action), append(keys, e.Changes[0].Entity)
+		actions, keys = append(actions, e.Changes[0].Action+" "+e.Changes[0].SourceAction), append(keys, e.Changes[0].Entity)
 	}
-	if strings.Join(actions, ",") != "disable,enable,create" || keys[0] != keys[1] || keys[1] == keys[2] {
+	if strings.Join(actions, ",") != "update SUSPEND_USER,update UNSUSPEND_USER,create CREATE_USER" || keys[0] != keys[1] || keys[1] == keys[2] {
 		t.Fatalf("%v %v", actions, keys)
 	}
 	if evs[0].Changes[0].Subject != evs[2].Changes[0].Subject || len(evs[2].Changes[0].Flags) != 1 || len(evs[1].Changes[0].Flags) != 0 {

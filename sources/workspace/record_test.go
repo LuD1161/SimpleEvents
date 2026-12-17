@@ -151,7 +151,7 @@ func shapeEmitted(t *testing.T) []sdk.Ev {
 	c := sdktest.Ctx(13)
 	p, admin := c.World.ActivePeople[0], c.World.ActivePeople[1]
 	actions := []string{"login.login_success", "login.login_failure", "admin.CREATE_GROUP", "admin.CHANGE_APPLICATION_SETTING"}
-	for name := range fileUserActions {
+	for name := range userActions {
 		actions = append(actions, "admin."+name)
 	}
 	sort.Strings(actions)

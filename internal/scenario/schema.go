@@ -243,7 +243,7 @@ type ChangeEffect struct {
 
 // changeActions and changeOps are the verbs and ops a change effect may name.
 var (
-	changeActions = []string{"create", "update", "delete", "disable", "enable"}
+	changeActions = []string{"create", "update", "delete"} // hub ADR-0002: the three verbs, nothing else
 	changeOps     = []string{"set", "add", "remove"}
 )
 

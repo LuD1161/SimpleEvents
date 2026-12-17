@@ -28,7 +28,7 @@ func TestGroupRule(t *testing.T) {
 			t.Fatalf("event %d names rule %v, want %v", i, at(r, "debugContext.debugData.triggeredByGroupRuleId"), rule)
 		}
 		ch := e.Changes[0]
-		if subjects[ch.Subject] || ch.Action != "add_member" || ch.ActorEntity != "" || e.Label.Attribution.Kind != "okta_system" {
+		if subjects[ch.Subject] || ch.Action != "update" || ch.ActorEntity != "" || e.Label.Attribution.Kind != "okta_system" {
 			t.Fatalf("event %d: %+v", i, ch)
 		}
 		subjects[ch.Subject] = true

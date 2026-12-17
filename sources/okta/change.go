@@ -52,7 +52,9 @@ func (a Account) target() logTarget {
 	return t
 }
 
-// change is the timeline truth of one Okta event on account a.
+// change is the timeline truth of one Okta event on account a. action is create, update or delete (hub ADR-0002,
+// "Noun and verb"): activating, deactivating, a role or a membership change the user, so they are update, and the
+// path says what changed.
 func (a Account) change(action, sourceAction, actorRaw string, paths ...sdk.ChangePath) []sdk.Change {
 	return []sdk.Change{{Subject: a.ID, Entity: a.Key, Action: action, SourceAction: sourceAction, Paths: paths, ActorRaw: actorRaw,
 		ActorEntity: ""}}
@@ -88,12 +90,12 @@ func JoinHalf(c *sdk.Ctx, ts float64, a Account, group, incident, story string, 
 	}
 	ts += step()
 	out = append(out, adminChange(c, ts, admin, a, "user.lifecycle.activate", "Activate Okta user", "core.user.config.user_activated",
-		"/api/v1/users/"+a.ID+"/lifecycle/activate", []logTarget{a.target()}, kw, "enable", status))
+		"/api/v1/users/"+a.ID+"/lifecycle/activate", []logTarget{a.target()}, kw, "update", status))
 	ts += step()
 	g := groupTarget(group)
 	return append(out, adminChange(c, ts, admin, a, "group.user_membership.add", "Add user to group membership",
 		"core.user_group_member.user_add", "/api/v1/groups/"+g.ID+"/users/"+a.ID,
-		[]logTarget{a.target(), g}, kw, "add_member", sdk.ChangePath{Path: "groups/" + g.ID, Known: true, Op: "add"}))
+		[]logTarget{a.target(), g}, kw, "update", sdk.ChangePath{Path: "groups/" + g.ID, Known: true, Op: "add"}))
 }
 
 // LeaveHalf deactivates account a and deletes it: two events, step seconds apart.
@@ -102,7 +104,7 @@ func LeaveHalf(c *sdk.Ctx, ts float64, a Account, incident, story string, step f
 	kw := storyOpts(story, incident, story, a)
 	status := sdk.ChangePath{Path: "status", Known: true}
 	e := deactivate(c, ts, &admin, a.target(), kw)
-	e.Changes = a.change("disable", "user.lifecycle.deactivate", admin.OktaID(), status)
+	e.Changes = a.change("update", "user.lifecycle.deactivate", admin.OktaID(), status)
 	e.Changes[0].ActorEntity = sdk.PersonKey(admin.Email())
 	ts += step()
 	return []sdk.Ev{e, adminChange(c, ts, admin, a, "user.lifecycle.delete.initiated", "Delete Okta user", "core.user.config.user_deleted",
@@ -128,7 +130,7 @@ func scGroupRule(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 		e := ev(c, ts, nil, "group.user_membership.add", "Add user to group membership", "core.user_group_member.user_add",
 			[]logTarget{a.target(), g}, opts{scenario: name, incident: inc, write: true,
 				uri: "/api/v1/groups/" + g.ID + "/users/" + a.ID, extraDebug: map[string]any{"triggeredByGroupRuleId": rule}})
-		e.Changes = a.change("add_member", "group.user_membership.add", "system@okta.com", path)
+		e.Changes = a.change("update", "group.user_membership.add", "system@okta.com", path)
 		out = append(out, e)
 		ts += c.Uniform(gr.SpacingMs.Min, gr.SpacingMs.Max) / 1000
 	}

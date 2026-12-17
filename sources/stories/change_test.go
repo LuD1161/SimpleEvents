@@ -82,7 +82,7 @@ func TestRecycledEmailIsTwoPeople(t *testing.T) {
 		keys, okta = map[string]bool{}, map[string]bool{}
 		for _, e := range evs {
 			ch := e.Changes[0]
-			if (action == "leave") == (ch.Action == "disable" || ch.Action == "delete") {
+			if (action == "leave") == (ch.SourceAction == "SUSPEND_USER" || ch.SourceAction == "user.lifecycle.deactivate" || ch.Action == "delete") {
 				keys[ch.Entity] = true
 				if e.Source == "okta.system_log" {
 					okta[ch.Subject] = true

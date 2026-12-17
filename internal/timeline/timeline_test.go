@@ -2,6 +2,7 @@ package timeline
 
 import (
 	"bytes"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -86,7 +87,7 @@ func TestRowsPreWindowUnknownStartAndSources(t *testing.T) {
 		ev("aws.cloudtrail", "g1", "i-2", t0+100, bucket("update", "L9", policy...)),
 		ev("aws.cloudtrail", "g2", "i-2", t0+200, bucket("update", "L9", policy...)),
 		ev("google.workspace", "w1", "i-3", t0+300.123, person("p@example.com", "create", true)),
-		ev("okta.system_log", "o1", "i-3", t0+301, person("00u1", "disable", true)),
+		ev("okta.system_log", "o1", "i-3", t0+301, person("00u1", "update", true)),
 	})
 	by := map[string]core.TimelineRow{}
 	for _, r := range rows {
@@ -322,7 +323,7 @@ func TestLinkEvidenced(t *testing.T) {
 			t.Errorf("%s: link %q, want %q", r.SourceEventID, r.Actor.EntityKey, want)
 		}
 	}
-	okta := ev("okta.system_log", "o1", "i-1", t0, core.Change{Subject: "00u1", Entity: "person:q", Action: "disable", ActorRaw: "00u2", ActorEntity: "person:p"})
+	okta := ev("okta.system_log", "o1", "i-1", t0, core.Change{Subject: "00u1", Entity: "person:q", Action: "update", ActorRaw: "00u2", ActorEntity: "person:p"})
 	if r := Rows([]*core.Ev{okta}); r[0].Actor.EntityKey != "person:p" {
 		t.Fatalf("an Okta actor names the person directly: %+v", r[0].Actor)
 	}
@@ -345,5 +346,23 @@ func TestScoreFormat1(t *testing.T) {
 	pred[0].Incarnation = "2026-11-01T00:00:00Z"
 	if r := Score(truth, pred); r.IncarnationErr != 1 {
 		t.Fatalf("a create-time id is not pre-window: %+v", r)
+	}
+}
+
+// The truth writer refuses a verb outside create, update and delete (hub ADR-0002, "Noun and verb": "every action
+// is one of the three verbs"), so no producer can bring back disable, enable, add_member, grant, revoke or rename.
+func TestWriteRefusesOtherVerbs(t *testing.T) {
+	for _, action := range []string{"disable", "enable", "add_member", "remove_member", "grant", "revoke", "rename"} {
+		row := core.TimelineRow{Source: "okta.system_log", SourceEventID: "o1", Subject: "00u1", EntityKey: "person:p", Action: action}
+		var b strings.Builder
+		if err := Write(&b, []core.TimelineRow{row}); err == nil || !strings.Contains(err.Error(), action) {
+			t.Errorf("%s: err %v", action, err)
+		}
+	}
+	for _, action := range core.ChangeActions {
+		row := core.TimelineRow{Source: "okta.system_log", SourceEventID: "o1", Subject: "00u1", EntityKey: "person:p", Action: action}
+		if err := Write(io.Discard, []core.TimelineRow{row}); err != nil {
+			t.Errorf("%s: %v", action, err)
+		}
 	}
 }

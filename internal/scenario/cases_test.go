@@ -580,6 +580,7 @@ func TestRegistryChangeEffects(t *testing.T) {
 		"{fields: {b: {type: zz.b}}, change: {entity: c, action: update}}":                       `change names field "c", which it does not have`,
 		"{fields: {b: {type: zz.b}, n: {type: string}}, change: {entity: n, action: update}}":    `change names field "n", which is not an entity`,
 		"{fields: {b: {type: zz.b}}, change: {entity: b, action: rename}}":                       `change action "rename" is not one of`,
+		"{fields: {b: {type: zz.b}}, change: {entity: b, action: disable}}":                      `change action "disable" is not one of`,
 		"{fields: {b: {type: zz.b}}, change: {entity: b, action: update, path: p, op: replace}}": `change op "replace" is not one of`,
 		"{fields: {b: {type: zz.b}}, change: {entity: b, action: update, op: add}}":              `change op "add" needs a path`,
 		"{fields: {b: {type: zz.b}}, change: {entity: b, action: update, paths: p}}":             `field paths not found`,

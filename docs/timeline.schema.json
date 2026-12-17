@@ -30,16 +30,9 @@
       "enum": [
         "create",
         "update",
-        "delete",
-        "grant",
-        "revoke",
-        "add_member",
-        "remove_member",
-        "enable",
-        "disable",
-        "rename"
+        "delete"
       ],
-      "description": "Normalized verb."
+      "description": "Normalized verb: create (the entity began; starts a lifetime), delete (it ended; ends the lifetime) or update (anything else, including turning it on or off and adding or removing a member). The source's own name is source_action."
     },
     "source_action": {
       "type": "string",

@@ -18,8 +18,10 @@ const TimelineSchemaVersion = 1
 // with before_candidates). A file whose rows carry no truth_format is format 1 (SimpleEvents v0.2.0 and before).
 const TruthFormat = "timeline-truth/2"
 
-// ChangeActions is the closed vocabulary of a timeline row's action: the normalized verbs of a change timeline.
-var ChangeActions = []string{"create", "update", "delete", "grant", "revoke", "add_member", "remove_member", "enable", "disable", "rename"}
+// ChangeActions is the closed vocabulary of a timeline row's action (hub ADR-0002, "Noun and verb"): create (the
+// entity began), delete (it ended) and update (anything else that changes it, including turning it on or off and
+// adding or removing a member; the path says which part). The source's own name stays in source_action.
+var ChangeActions = []string{"create", "update", "delete"}
 
 // Planned facts no record shows (TimelineRow.Fact), and the source of the people's own facts, which belong to no
 // event source.
@@ -124,7 +126,7 @@ type TimelineRow struct {
 	Subject       string            `json:"subject" desc:"The changed entity's identity as this record names it: an ARN for AWS, the Okta user id for an Okta user, the email for a Workspace user, the login for a GitHub user. Together with source and source_event_id it is the row key."`
 	EntityKey     string            `json:"entity_key" desc:"The canonical entity the row belongs to: person:<id> for people, aws:<arn>, github:<org>/<repo> and so on for resources. A predictions file may use its own keys: rows are compared by how they group, not by the key text."`
 	OccurredAt    string            `json:"occurred_at,omitempty" desc:"Event time from the source, RFC 3339 UTC, at the precision the source records (seconds for CloudTrail, milliseconds otherwise)."`
-	Action        string            `json:"action" enum:"create,update,delete,grant,revoke,add_member,remove_member,enable,disable,rename" desc:"Normalized verb."`
+	Action        string            `json:"action" enum:"create,update,delete" desc:"Normalized verb: create (the entity began; starts a lifetime), delete (it ended; ends the lifetime) or update (anything else, including turning it on or off and adding or removing a member). The source's own name is source_action."`
 	SourceAction  string            `json:"source_action,omitempty" desc:"The source's own name for the change: eventName, eventType, the admin event name or the audit action."`
 	Incarnation   string            `json:"incarnation,omitempty" desc:"Which lifetime of a reusable name the row belongs to: the occurred_at of its create row, or unknown-start:<occurred_at of its first row> when its create is not in the log (it began before the oldest log or inside a coverage gap; format 1 wrote pre-window for the former). Absent for entities without incarnations (people)."`
 	Changed       []TimelineChanged `json:"changed,omitempty" desc:"The changed paths."`

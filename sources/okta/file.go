@@ -106,10 +106,10 @@ func FileRecord(c *sdk.Ctx, ts float64, f sdk.FileCall) (sdk.Ev, error) {
 			[]logTarget{a.target()}), "create", status), nil
 	case "user.lifecycle.activate":
 		return change(admin("Activate Okta user", "core.user.config.user_activated", "/api/v1/users/"+a.ID+"/lifecycle/activate",
-			[]logTarget{a.target()}), "enable", status), nil
+			[]logTarget{a.target()}), "update", status), nil
 	case "user.lifecycle.deactivate":
 		o.provider = "OKTA_AUTHENTICATION_PROVIDER"
-		return change(deactivate(c, ts, f.Actor, a.target(), o), "disable", status), nil
+		return change(deactivate(c, ts, f.Actor, a.target(), o), "update", status), nil
 	case "user.lifecycle.delete.initiated":
 		return change(admin("Delete Okta user", "core.user.config.user_deleted", "/api/v1/users/"+a.ID,
 			[]logTarget{a.target()}), "delete", status), nil
@@ -119,24 +119,24 @@ func FileRecord(c *sdk.Ctx, ts float64, f sdk.FileCall) (sdk.Ev, error) {
 			role = "SUPER_ADMIN"
 		}
 		if f.Action == "user.account.privilege.grant" && role == "SUPER_ADMIN" && f.Actor != nil && !f.Created {
-			return change(grantAdmin(c, ts, *f.User, *f.Actor, o), "grant", sdk.ChangePath{Path: "roles/" + role, Known: true, Op: "add"}), nil
+			return change(grantAdmin(c, ts, *f.User, *f.Actor, o), "update", sdk.ChangePath{Path: "roles/" + role, Known: true, Op: "add"}), nil
 		}
 		t := logTarget{ID: role, Type: "ROLE", AlternateID: "unknown", DisplayName: role}
-		msg, legacy, op, action := "Grant user privilege", "core.user.admin_privilege.granted", "add", "grant"
+		msg, legacy, op := "Grant user privilege", "core.user.admin_privilege.granted", "add"
 		if f.Action == "user.account.privilege.revoke" {
-			msg, legacy, op, action = "Revoke user privilege", "core.user.admin_privilege.revoked", "remove", "revoke"
+			msg, legacy, op = "Revoke user privilege", "core.user.admin_privilege.revoked", "remove"
 		}
-		return change(admin(msg, legacy, "/api/v1/users/"+a.ID+"/roles", []logTarget{a.target(), t}), action,
+		return change(admin(msg, legacy, "/api/v1/users/"+a.ID+"/roles", []logTarget{a.target(), t}), "update",
 			sdk.ChangePath{Path: "roles/" + role, Known: true, Op: op}), nil
 	case "group.user_membership.add":
 		g := groupTarget(group)
 		id := g.ID
 		return change(admin("Add user to group membership", "core.user_group_member.user_add", "/api/v1/groups/"+id+"/users/"+a.ID,
-			[]logTarget{a.target(), g}), "add_member", sdk.ChangePath{Path: "groups/" + id, Known: true, Op: "add"}), nil
+			[]logTarget{a.target(), g}), "update", sdk.ChangePath{Path: "groups/" + id, Known: true, Op: "add"}), nil
 	}
 	// application.user_membership.remove
 	inst := appOf(app)
 	o.write, o.provider, o.uri = true, "OKTA_AUTHENTICATION_PROVIDER", "/api/v1/apps/"+inst[0]+"/users/"+a.ID
 	return change(ev(c, ts, f.Actor, f.Action, "Remove user from application membership", "app.user_management.deactivate_user",
-		[]logTarget{appTarget(inst), a.target()}, o), "remove_member", sdk.ChangePath{Path: "apps/" + inst[0], Known: true, Op: "remove"}), nil
+		[]logTarget{appTarget(inst), a.target()}, o), "update", sdk.ChangePath{Path: "apps/" + inst[0], Known: true, Op: "remove"}), nil
 }
