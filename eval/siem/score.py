@@ -5,7 +5,7 @@
         [--scoring scoring.json]
 
 Inputs
-  truth.jsonl     `generate --labels` output: one label per event (event_id, source, scenario, incident, detections).
+  truth.jsonl     `generate --labels` output: one label per event (event_id, source, scenario, incident, detections), joined on event_id.
   scenarios.txt   `simple-events scenarios` output: name, class, source, description, and [detections]. A scenario
                   that lists detections in [brackets] should raise an alert; the others are attribution-only
                   (benign) scenarios. The detection denominator is the set of scenarios that both list detections

@@ -4,7 +4,7 @@ The answer key `generate` writes, the benign lookalikes, poison records, changes
 
 ## Ground truth
 
-`--labels truth.jsonl` writes one line per emitted event, in the same order as the events (plus label-only NoEvent lines: the `auth_rejected` calls of every run, and more when `--no-events` is set, see below). The schema is [docs/label.schema.json](label.schema.json), generated from the `Label` type. Example:
+`--labels truth.jsonl` writes one line per emitted event, plus label-only NoEvent lines with a null `event_id` (the `auth_rejected` calls of every run, and more when `--no-events` is set, see below). Join labels to events on `event_id`, not on line number: the NoEvent lines sit between the others, so from the first one on the line numbers of the two files no longer match, and `--layout bucket` and `http(s)://` outputs split the events over files or requests. The schema is [docs/label.schema.json](label.schema.json), generated from the `Label` type. Example:
 
 ```json
 {"event_id":"3804e65d-8f9d-4e58-acfe-b1d7dcf847c2","source":"aws.cloudtrail","scenario":"console_session_mfa","class":"attribution_case","incident":"console_session_mfa-1","story":null,"write":true,"attribution":{"kind":"person","value":"priya.sharma@example.com","confidence":"low"},"technique":null,"planned_in_code":false,"clickops":true,"actor_is_platform":false,"detections":[]}

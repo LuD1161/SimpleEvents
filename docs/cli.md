@@ -61,7 +61,7 @@ simple-events generate [flags]
 | `--format NAME` | `raw` | record shape for sources that offer several: raw, eventbridge or lookup (AWS) |
 | `-o, --out PATH` | `-` | `-` stdout, file.jsonl or file.jsonl.gz, a directory with --layout bucket, or an http(s):// URL |
 | `--layout NAME` | `jsonl` | jsonl, or bucket for the CloudTrail S3 and GCP log-export folder layouts |
-| `--labels PATH` | none | write ground-truth labels (JSONL) here, one per emitted event, same order |
+| `--labels PATH` | none | write ground-truth labels (JSONL) here: one per emitted event, plus label-only no_event lines (event_id null) for changes that left no record. Join labels to events on event_id, never on line number: the no_event lines sit between them, and --layout bucket and http(s) outputs do not keep one file in emission order. See docs/scoring.md |
 | `--scenario-file PATH` | none | plant the scenario written in this scenario file (repeatable). The file is checked first, as `scenarios check` does, and any error stops the run. Its incidents are planted --per-scenario times next to the --scenarios selection; one that finds no free subject is left out with a warning, and a file that plants none of them fails the run. See docs/scenario-files.md |
 | `--timeline-truth PATH` | none | write the change-timeline ground truth of the planted change stories (scenarios named change.*) here: one JSONL row per entity each of their events changes, for `simple-events score-timeline`. See docs/timeline-truth.md |
 | `--seed N` | `1` | same seed and same arguments give byte-identical output; pin --end (--start with --rate); both default to now |

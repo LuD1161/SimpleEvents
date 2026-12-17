@@ -79,7 +79,8 @@ func (h *harness) goCLI(args ...string) ([]byte, error) {
 	return h.run(h.root, nil, h.goBin, args...)
 }
 
-// gen is one generated data set: events and the labels written next to them, line for line.
+// gen is one generated data set: events and the labels written next to them (one per event plus label-only NoEvent
+// lines; join on event_id).
 type gen struct {
 	Events [][]byte
 	Labels []map[string]any
