@@ -19,8 +19,8 @@ func trailEv(id string, ts float64, name, trail string) *core.Ev {
 }
 
 // other is a delivered event of the account that changes nothing.
-func other(id string, ts float64) *core.Ev {
-	e := ev("aws.cloudtrail", id, "", ts)
+func other(ts float64) *core.Ev {
+	e := ev("aws.cloudtrail", "x", "", ts)
 	e.Account = acct
 	e.Record = map[string]any{"eventName": "ListBuckets", "recipientAccountId": acct}
 	return e
@@ -70,18 +70,18 @@ func TestBeforeAcrossTrailGap(t *testing.T) {
 		t.Fatalf("before the gap: %+v", c)
 	}
 	// 2: an event of the account strictly inside the window clears it; one in the stop's own second does not
-	if !known(append(base(), other("x", t0+60))) || known(append(base(), other("x", t0+20.5))) || known(append(base(), other("x", t0+140.2))) {
+	if !known(append(base(), other(t0+60))) || known(append(base(), other(t0+20.5))) || known(append(base(), other(t0+140.2))) {
 		t.Fatal("evidence 2: delivered events inside the window")
 	}
 	// observed from the stream, not only the planted events
 	evs := base()
 	g := NewGaps(evs)
-	g.Observe(other("x", t0+61))
+	g.Observe(other(t0 + 61))
 	if c := before(t, RowsWithGaps(evs, g), "p2"); !*c.BeforeKnown {
 		t.Fatal("evidence 2 from the stream")
 	}
 	// another account's events are no evidence
-	o := other("x", t0+60)
+	o := other(t0 + 60)
 	o.Account = "222222222222"
 	if known(append(base(), o)) {
 		t.Fatal("another account's event cleared the gap")
@@ -96,7 +96,7 @@ func TestBeforeAcrossTrailGap(t *testing.T) {
 		t.Fatal("evidence 1 with the other trail stopped before the window ends")
 	}
 	// 3: the stopped trail's creation is in the log and the account was recorded before it
-	created := append(base(), other("x", t0-300), trailEv("mk", t0-200, "CreateTrail", "main"))
+	created := append(base(), other(t0-300), trailEv("mk", t0-200, "CreateTrail", "main"))
 	if !known(created) {
 		t.Fatal("evidence 3: events before the trail's creation")
 	}
@@ -105,7 +105,7 @@ func TestBeforeAcrossTrailGap(t *testing.T) {
 	}
 	// an open window (no restart): a write in the stop's own second touches it, and is no evidence itself (a write
 	// strictly inside a window is a delivered event of the account, which clears it)
-	open := append(base()[:3], write("p2", t0+20.7, bucket("update", "L1", policy...)))
+	open := append(slices.Clone(base()[:3]), write("p2", t0+20.7, bucket("update", "L1", policy...)))
 	if known(open) || !known(append(base()[:3], write("p2", t0+21, bucket("update", "L1", policy...)))) {
 		t.Fatal("an open window")
 	}
