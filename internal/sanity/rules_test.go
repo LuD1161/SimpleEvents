@@ -531,15 +531,18 @@ func TestRulesPassGoodAndRejectBad(t *testing.T) {
 }
 
 func TestIncidentOrder(t *testing.T) {
+	// The first incident with two events at different times (single-event incidents cannot be out of order).
 	var a, b core.Ev
+	first := map[string]core.Ev{}
 	for _, e := range samples(t) {
 		if e.Label.Incident == nil {
 			continue
 		}
-		if a.Label.Incident == nil {
-			a = e
-		} else if *e.Label.Incident == *a.Label.Incident && e.TS > a.TS {
-			b = e
+		f, ok := first[*e.Label.Incident]
+		if !ok {
+			first[*e.Label.Incident] = e
+		} else if e.TS > f.TS {
+			a, b = f, e
 			break
 		}
 	}

@@ -71,7 +71,22 @@ var catalogGaps = map[string]string{
 		"a group B action of AWS schema 1, with no file renderer yet",
 	"aws.cloudtrail/AwsApiCall/DeleteRole": "only the Go change story change.iam_role_path_recreated renders it; AWS schema 1 has no " +
 		"aws.iam.DeleteRole action yet",
+	// GCP schema 1 predates these calls, and scenario files cannot render GCP actions yet (generate refuses them).
+	"gcp.audit/google.identity.sts.v1.SecurityTokenService.ExchangeToken": gcpGap,
+	"gcp.audit/GenerateAccessToken":                                       gcpGap,
+	"gcp.audit/SetIamPolicy":                                              gcpGap,
+	"gcp.audit/google.iam.admin.v1.CreateServiceAccount":                  gcpGap,
+	"gcp.audit/google.iam.admin.v1.SetIAMPolicy":                          gcpGap,
+	"gcp.audit/google.iam.admin.v1.DisableServiceAccount":                 gcpGap,
+	"gcp.audit/google.iam.admin.v1.DeleteServiceAccount":                  gcpGap,
+	"gcp.audit/v1.compute.instances.insert":                               gcpGap,
+	"gcp.audit/v1.compute.instances.delete":                               gcpGap,
+	"gcp.audit/v1.compute.firewalls.delete":                               gcpGap,
+	"gcp.audit/storage.buckets.create":                                    gcpGap,
+	"gcp.audit/storage.buckets.delete":                                    gcpGap,
 }
+
+const gcpGap = "only the Go gcp source renders it; GCP schema 1 has no action for it, and scenario files cannot render GCP actions yet"
 
 // TestCatalogRowsHaveActions is the reverse of TestActionsNameCatalogRows: every row the AWS, Okta, GCP and
 // Workspace sources register has an action, or is a known gap with its reason.

@@ -65,8 +65,9 @@ const (
 )
 
 // Change is the ground truth of one change-timeline row: what a perfect change-timeline tool would write for one
-// entity an event changes. Only change stories set it (Ev.Changes); every other event leaves it nil, so nothing
-// else in the output depends on it. One event may change several entities: one Change each.
+// entity an event changes. Change stories, the credential plan and every successful GCP write set it
+// (Ev.Changes); every other event leaves it nil. Nothing else in the output depends on it. One event may change
+// several entities: one Change each.
 type Change struct {
 	Subject      string // the changed entity's identity as this record names it (an ARN, an Okta user id, an email, a login)
 	Entity       string // the entity's canonical key: person:<uuid> for people, aws:<arn> or github:<org>/<repo> for resources

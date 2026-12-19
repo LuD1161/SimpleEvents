@@ -2595,6 +2595,10 @@
           "description": "Workload identity pool CI federates through.",
           "type": "string"
         },
+        "workload_identity_provider": {
+          "description": "Provider in the workload identity pool that trusts GitHub Actions tokens (the token exchange's resourceName). Left out, the pool id is used.",
+          "type": "string"
+        },
         "writes": {
           "additionalProperties": false,
           "description": "What a write does to a resource.",

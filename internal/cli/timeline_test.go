@@ -64,8 +64,11 @@ func TestTimelineTruthEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev, _ := os.ReadFile(events)
-	// Credential lifecycle rows (a cause, or state from before the window) are not change-story rows.
-	storyRows := slices.DeleteFunc(slices.Clone(rows), func(r core.TimelineRow) bool { return r.PreWindow || r.Cause != "" })
+	// Credential lifecycle rows (a cause, or state from before the window) and the rows of GCP writes are not
+	// change-story rows.
+	storyRows := slices.DeleteFunc(slices.Clone(rows), func(r core.TimelineRow) bool {
+		return r.PreWindow || r.Cause != "" || !strings.HasPrefix(r.Scenario, "change.")
+	})
 	for _, r := range storyRows {
 		if !strings.Contains(string(ev), r.SourceEventID[strings.LastIndex(r.SourceEventID, "/")+1:]) {
 			t.Fatalf("truth row on event %s, not in the output", r.SourceEventID)

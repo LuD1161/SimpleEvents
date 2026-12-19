@@ -46,6 +46,11 @@ var gcpMethods = []gcpMethod{
 	{"v1.compute.instances.", regexp.MustCompile(`^projects/([^/]+)/zones/[a-z]+-[a-z]+[0-9]-[a-z]/instances/[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`), "gce_instance"},
 	{"google.iam.admin.v1.", regexp.MustCompile(`^projects/([^/]+)/serviceAccounts/[^/]+(/keys/[^/]+)?$`), "service_account"},
 	{"google.logging.v2.ConfigServiceV2.", regexp.MustCompile(`^projects/([^/]+)/sinks/[A-Za-z0-9_.-]+$`), "logging_sink"},
+	// Workload Identity Federation: the token exchange names the provider (projects/<number>/...: no project id to
+	// capture) on resource type audited_resource; GenerateAccessToken names the service account by unique id
+	// (https://cloud.google.com/iam/docs/audit-logging/examples-workload-identity).
+	{"google.identity.sts.v1.SecurityTokenService.ExchangeToken", regexp.MustCompile(`^projects/[0-9]+/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+$`), "audited_resource"},
+	{"GenerateAccessToken", regexp.MustCompile(`^projects/-/serviceAccounts/[0-9]{21}$`), "service_account"},
 	{"GetIamPolicy", regexp.MustCompile(`^projects/([^/]+)$`), "project"},
 	{"SetIamPolicy", regexp.MustCompile(`^projects/([^/]+)$`), "project"},
 }
@@ -59,8 +64,15 @@ func gcpMethodOf(m string) (gcpMethod, bool) {
 	return gcpMethod{}, false
 }
 
+// gcpDataAccess are methods that are no get or list but are logged in the Data Access log: the token exchange
+// and short-lived credentials (https://cloud.google.com/iam/docs/audit-logging/examples-workload-identity).
+var gcpDataAccess = map[string]bool{"google.identity.sts.v1.SecurityTokenService.ExchangeToken": true, "GenerateAccessToken": true}
+
 // gcpRead reports whether a method only reads (its entries go to the Data Access log).
 func gcpRead(method string) bool {
+	if gcpDataAccess[method] {
+		return true
+	}
 	last := method[strings.LastIndexByte(method, '.')+1:]
 	l := strings.ToLower(last)
 	return strings.HasPrefix(l, "get") || strings.HasPrefix(l, "list") || strings.HasPrefix(l, "testiampermissions")

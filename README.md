@@ -12,7 +12,7 @@
   <a href="https://github.com/LuD1161/SimpleEvents/actions/workflows/ci.yml"><img src="https://github.com/LuD1161/SimpleEvents/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/go-1.27-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.27">
   <img src="https://img.shields.io/badge/log%20sources-5-2443FF" alt="5 log sources">
-  <a href="docs/scenarios.md#scenarios"><img src="https://img.shields.io/badge/scenarios-36-F5A300" alt="36 scenarios"></a>
+  <a href="docs/scenarios.md#scenarios"><img src="https://img.shields.io/badge/scenarios-41-F5A300" alt="41 scenarios"></a>
   <a href="eval/results/accuracy.md"><img src="https://img.shields.io/badge/schema%20violations-0-2ea44f" alt="0 vendor schema violations"></a>
   <img src="https://img.shields.io/badge/data-100%25%20synthetic-57606a" alt="100% synthetic data">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2443FF" alt="Apache-2.0"></a>
@@ -126,7 +126,7 @@ Then point your detector at the logs and let `score` grade it. Before you have a
 ```bash
 # every scenario, three incidents each
 simple-events generate -n 20000 --seed 1 --scenarios all --labels truth.jsonl > events.jsonl
-simple-events: 20,027 events in 0.5s (41,259/s); 333 from 31 scenarios; 10 no-event labels
+simple-events: 20,019 events in 0.6s (32,101/s); 391 from 36 scenarios; 10 no-event labels
 # a fake detector that just repeats the answer key
 jq -c 'select(.event_id != null and .duplicate != true) | {event_id, detections}' truth.jsonl > pred.jsonl
 simple-events score --truth truth.jsonl --predictions pred.jsonl --fail-under detection_f1=0.9
@@ -135,7 +135,7 @@ GATES
   pass  detection_f1 1.000 >= 0.9
 ```
 
-`--scenarios all` plants three incidents in each of the 31 scenarios (GitHub and Workspace join in when you add them to `--sources`). The prediction format and how to get there from a SIEM export are in [docs/scoring.md](docs/scoring.md).
+`--scenarios all` plants three incidents in each of the 36 scenarios (GitHub and Workspace join in when you add them to `--sources`). The prediction format and how to get there from a SIEM export are in [docs/scoring.md](docs/scoring.md).
 
 ## Your first incident
 

@@ -89,15 +89,26 @@ func handPool(w *sdk.World, project string, managed bool) []sdk.Resource {
 }
 
 // deploy is one terraform apply by CI repository repo in project, changing 1 to n resources the repository owns.
+// The run first exchanges its GitHub OIDC token at STS and gets an access token for the deploy service account
+// (actors.go), the two Data Access entries Workload Identity Federation writes before the first change.
 func deploy(repo int, project string, n int) cadence.Next {
 	var a *actor
+	var rp sdk.CIRepo
 	var todo []sdk.Resource
+	step := 0
 	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
 		d := c.World.GCP.Events.Deploy
-		if a == nil {
-			rp := c.World.CIRepos[repo%len(c.World.CIRepos)]
+		step++
+		switch step {
+		case 1:
+			rp = c.World.CIRepos[repo%len(c.World.CIRepos)]
 			x := ciActor(c, project, &rp)
 			a = &x
+			return exchangeToken(c, ts, *a, project, rp, "baseline", ""), cadence.Gap(c, d.GapSeconds), false
+		case 2:
+			return accessToken(c, ts, federatedActor(*a, wifPrincipal(c, project, rp)), deploySA(project), "baseline", ""), cadence.Gap(c, d.GapSeconds), false
+		}
+		if todo == nil {
 			all := managedIn(c.World, project)
 			for _, r := range all {
 				if int(c.Stable("tf-owner", r.Account, r.TFName)%uint64(len(c.World.CIRepos))) == repo%len(c.World.CIRepos) {

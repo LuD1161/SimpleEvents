@@ -448,6 +448,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.projects[].env` | string | yes | none | Environment: prod or staging. |
 | `gcp.regions` | list of string | yes | `[us-central1, europe-west1]` | Regions baseline traffic uses. |
 | `gcp.workload_identity_pool` | string | yes | `github` | Workload identity pool CI federates through. |
+| `gcp.workload_identity_provider` | string | no | `github-actions` | Provider in the workload identity pool that trusts GitHub Actions tokens (the token exchange's resourceName). Left out, the pool id is used. |
 | `gcp.resources` | list of mappings | yes | none | Resources per project. |
 | `gcp.resources[].project` | string | yes | none | Env of the project these resources live in. |
 | `gcp.resources[].buckets` | list of mappings | no | none | google_storage_bucket resources. |
@@ -1353,6 +1354,7 @@ gcp:
     - {id: example-staging-222222, number: "222222222222", env: staging}
   regions: [us-central1, europe-west1]  # regions baseline traffic uses
   workload_identity_pool: github   # workload identity pool CI federates through
+  workload_identity_provider: github-actions  # provider in that pool that trusts GitHub Actions tokens
   # Resources per project. project: an env from projects. terraform: the resource name in Terraform state;
   # left out, the resource is not managed in Terraform.
   resources:
@@ -1447,6 +1449,7 @@ gcp:
     - {method: google.logging.v2.ConfigServiceV2.CreateSink, command: gcloud.logging.sinks.create}
     - {method: google.logging.v2.ConfigServiceV2.DeleteSink, command: gcloud.logging.sinks.delete}
     - {method: google.iam.admin.v1.CreateServiceAccountKey, command: gcloud.iam.service-accounts.keys.create}
+    - {method: SetIamPolicy, command: gcloud.projects.set-iam-policy}
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:

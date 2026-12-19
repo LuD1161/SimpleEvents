@@ -155,7 +155,10 @@ func TestChangeStoriesAreSane(t *testing.T) {
 		}
 	}
 	// Credential lifecycle rows (a cause, or state from before the window) are not change-story rows.
-	rows = slices.DeleteFunc(rows, func(r core.TimelineRow) bool { return r.PreWindow || r.Cause != "" })
+	// Neither are the rows of routine GCP changes, which carry truth for every write.
+	rows = slices.DeleteFunc(rows, func(r core.TimelineRow) bool {
+		return r.PreWindow || r.Cause != "" || !strings.HasPrefix(r.Scenario, "change.")
+	})
 	if planted == 0 || len(rows) != planted {
 		t.Fatalf("%d planted events, %d truth rows", planted, len(rows))
 	}

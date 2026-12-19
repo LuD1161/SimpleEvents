@@ -463,6 +463,9 @@ func (v *validator) validateGCP() {
 	if !nameRe.MatchString(g.WorkloadIdentityPool) {
 		v.addf("gcp.workload_identity_pool", "%q is not a pool id", g.WorkloadIdentityPool)
 	}
+	if g.WorkloadIdentityProvider != "" && !nameRe.MatchString(g.WorkloadIdentityProvider) {
+		v.addf("gcp.workload_identity_provider", "%q is not a provider id", g.WorkloadIdentityProvider)
+	}
 	seenEnv := map[string]bool{}
 	for i, r := range g.Resources {
 		path := fmt.Sprintf("gcp.resources[%d]", i)

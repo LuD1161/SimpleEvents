@@ -355,6 +355,7 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 			gaps.Observe(it.ev) // a read only, and one length check when no trail was stopped
 			return it
 		}
+		routineTruth := false
 		for t := range baselineTimes(c, p.Count-len(injected), p) {
 			for h.Len() > 0 && (*h)[0].due <= t {
 				it := pop()
@@ -382,6 +383,12 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 				e = srcs[k].Baseline(c, t)
 			}
 			if !e.NoEvent {
+				// A routine change that declares its timeline truth (the gcp source declares one for every
+				// write) joins the truth; the rows are built again once the stream is out.
+				if p.Timeline != nil && len(e.Changes) > 0 {
+					truthIn = append(truthIn, &e)
+					routineTruth = true
+				}
 				push(&e)
 			}
 		}
@@ -391,7 +398,7 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 				return
 			}
 		}
-		if gaps.Rebuild() {
+		if gaps.Rebuild() || routineTruth {
 			setTruth()
 		}
 	}, nil

@@ -1,0 +1,197 @@
+package gcp
+
+import (
+	"strings"
+
+	"google.golang.org/protobuf/proto"
+
+	"github.com/LuD1161/SimpleEvents/sdk"
+
+	iampb "google.golang.org/genproto/googleapis/iam/v1" //nolint:staticcheck // see iamAuditData
+	iamlogpb "google.golang.org/genproto/googleapis/iam/v1/logging"
+)
+
+// Timeline truth for GCP (docs/timeline-truth.md). Every successful write the source emits, routine or planted,
+// carries one Change per entity it changes, so --timeline-truth covers every GCP change. Which part of an entity
+// a method changes is the table below; the record itself says whether it carries the new value.
+
+// methodChange is what one write method does to its entity: the verb and, for an update, the changed paths as
+// the request names them. A policy method's paths come from the policy delta it carries (bindings, auditConfigs).
+type methodChange struct {
+	action string
+	paths  []string
+	key    bool // the entity is a service account key, named in the response (create) or the request (delete)
+}
+
+var methodChanges = map[string]methodChange{
+	"storage.buckets.create":                       {action: "create"},
+	"storage.buckets.delete":                       {action: "delete"},
+	"storage.buckets.update":                       {action: "update", paths: []string{"labels"}},
+	"storage.setIamPermissions":                    {action: "update"},
+	"v1.compute.firewalls.insert":                  {action: "create", paths: []string{"sourceRanges", "allowed"}},
+	"v1.compute.firewalls.patch":                   {action: "update", paths: []string{"sourceRanges", "allowed"}},
+	"v1.compute.firewalls.delete":                  {action: "delete"},
+	"v1.compute.instances.insert":                  {action: "create", paths: []string{"machineType", "labels"}},
+	"v1.compute.instances.delete":                  {action: "delete"},
+	"v1.compute.instances.setLabels":               {action: "update", paths: []string{"labels"}},
+	"google.iam.admin.v1.CreateServiceAccount":     {action: "create", paths: []string{"display_name"}},
+	"google.iam.admin.v1.PatchServiceAccount":      {action: "update", paths: []string{"description"}},
+	"google.iam.admin.v1.DisableServiceAccount":    {action: "update", paths: []string{"disabled"}},
+	"google.iam.admin.v1.DeleteServiceAccount":     {action: "delete"},
+	"google.iam.admin.v1.SetIAMPolicy":             {action: "update"},
+	"google.iam.admin.v1.CreateServiceAccountKey":  {action: "create", key: true},
+	"google.iam.admin.v1.DeleteServiceAccountKey":  {action: "delete", key: true},
+	"google.logging.v2.ConfigServiceV2.CreateSink": {action: "create", paths: []string{"destination", "filter"}},
+	"google.logging.v2.ConfigServiceV2.UpdateSink": {action: "update", paths: []string{"filter"}},
+	"google.logging.v2.ConfigServiceV2.DeleteSink": {action: "delete"},
+	"SetIamPolicy":                                 {action: "update"},
+}
+
+// truthChanges is the timeline truth of one successful write x by a.
+func truthChanges(c *sdk.Ctx, a actor, x call) []sdk.Change {
+	m, ok := methodChanges[x.method]
+	if !ok {
+		panic("gcp: no timeline truth for write method " + x.method)
+	}
+	subject, entity := x.resourceName, entityKey(x)
+	var related []string
+	if m.key {
+		subject = keyName(x)
+		entity = "gcp:" + subject
+		related = []string{x.labels["email_id"]}
+	}
+	ch := sdk.Change{Subject: subject, Entity: entity, Action: m.action, SourceAction: x.method,
+		ActorRaw: actorRaw(a), ActorEntity: actorPerson(a), Related: related, Lifetime: lifetime(c, entity, m.action)}
+	switch {
+	case x.serviceData != nil:
+		ch.Paths = deltaPaths(x.serviceData)
+	case m.action == "update" && x.request == nil:
+		ch.Paths = []sdk.ChangePath{{Path: "*"}} // the record says only that something changed
+	case m.action == "create" || m.action == "update":
+		for _, p := range m.paths {
+			if carries(x, p) {
+				ch.Paths = append(ch.Paths, sdk.ChangePath{Path: p, Known: true})
+			}
+		}
+		if m.action == "update" && len(ch.Paths) == 0 {
+			ch.Paths = []sdk.ChangePath{{Path: "*"}}
+		}
+	}
+	return []sdk.Change{ch}
+}
+
+// carries reports whether x's request carries path p, at the top level or one object down (sink.filter,
+// service_account.description).
+func carries(x call, p string) bool {
+	if x.request == nil {
+		return false
+	}
+	f := x.request.GetFields()
+	if _, ok := f[p]; ok {
+		return true
+	}
+	for _, v := range f {
+		if s := v.GetStructValue(); s != nil {
+			if _, ok := s.GetFields()[p]; ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// deltaPaths are the changed paths a policy delta (google.iam.v1.logging.AuditData) states: bindings and
+// auditConfigs, each added or removed one member at a time.
+func deltaPaths(sd proto.Message) []sdk.ChangePath {
+	ad, ok := sd.(*iamlogpb.AuditData)
+	if !ok || ad.GetPolicyDelta() == nil {
+		return []sdk.ChangePath{{Path: "*"}}
+	}
+	var out []sdk.ChangePath
+	seen := map[string]bool{}
+	add := func(path, op string) {
+		if !seen[path+op] {
+			seen[path+op] = true
+			out = append(out, sdk.ChangePath{Path: path, Op: op, Known: true})
+		}
+	}
+	for _, d := range ad.GetPolicyDelta().GetBindingDeltas() {
+		add("bindings", deltaOp(d.GetAction() == iampb.BindingDelta_REMOVE)) //nolint:staticcheck // see iamAuditData
+	}
+	for _, d := range ad.GetPolicyDelta().GetAuditConfigDeltas() {
+		add("auditConfigs", deltaOp(d.GetAction() == iampb.AuditConfigDelta_REMOVE)) //nolint:staticcheck // see iamAuditData
+	}
+	return out
+}
+
+func deltaOp(remove bool) string {
+	if remove {
+		return "remove"
+	}
+	return "add"
+}
+
+// entityKey is the canonical key of the entity x changes. A service account is named two ways in its own
+// entries (projects/<p>/serviceAccounts/<email> and projects/-/serviceAccounts/<unique id>), so its key is built
+// from the email the monitored resource carries; every other resource is keyed by its resourceName.
+func entityKey(x call) string {
+	if x.rtype == "service_account" {
+		return "gcp:projects/" + x.project + "/serviceAccounts/" + x.labels["email_id"]
+	}
+	return "gcp:" + x.resourceName
+}
+
+// keyName is the full name of the service account key a key method changes: the response's name for a create,
+// the request's name for a delete.
+func keyName(x call) string {
+	if n := x.response.GetFields()["name"].GetStringValue(); n != "" {
+		return n
+	}
+	return x.request.GetFields()["name"].GetStringValue()
+}
+
+// actorRaw is the caller as the record states it: the principal email, or the federated subject when the
+// entry carries no email.
+func actorRaw(a actor) string {
+	if e := a.auth.GetPrincipalEmail(); e != "" {
+		return e
+	}
+	return a.auth.GetPrincipalSubject()
+}
+
+// actorPerson is the person the caller links to at high confidence: a Google user named as the principal, or as
+// the first-party principal behind an impersonated service account (AuditLog serviceAccountDelegationInfo,
+// https://cloud.google.com/logging/docs/reference/audit/auditlog/rest/Shared.Types/AuditLog). A service account,
+// a service agent and a federated workload are no person.
+func actorPerson(a actor) string {
+	if e := a.auth.GetPrincipalEmail(); isUser(e) {
+		return sdk.PersonKey(e)
+	}
+	for _, d := range a.auth.GetServiceAccountDelegationInfo() {
+		if e := d.GetFirstPartyPrincipal().GetPrincipalEmail(); isUser(e) {
+			return sdk.PersonKey(e)
+		}
+	}
+	return ""
+}
+
+func isUser(email string) bool {
+	return email != "" && !strings.HasSuffix(email, ".gserviceaccount.com")
+}
+
+// lifetime is the incarnation token of entity: a resource of the configured world (or any entity this run did
+// not create) existed before the window; one this run creates is named by its key, which is unique in the run.
+func lifetime(c *sdk.Ctx, entity, action string) string {
+	created, ok := c.Sessions["gcp.created"].(map[string]bool)
+	if !ok {
+		created = map[string]bool{}
+		c.Sessions["gcp.created"] = created
+	}
+	if action == "create" {
+		created[entity] = true
+	}
+	if created[entity] {
+		return sdk.LifetimeByID + entity
+	}
+	return sdk.LifetimePreWindow
+}

@@ -14,7 +14,7 @@ func init() {
 		Kind:       "gcp.audit",
 		Title:      "Google Cloud Audit Logs",
 		VendorRefs: "[Audit log types](https://cloud.google.com/logging/docs/audit) · [enabling Data Access logs](https://cloud.google.com/logging/docs/audit/configure-data-access) · [long-running operations](https://cloud.google.com/logging/docs/audit/understanding-audit-logs) · [Cloud Storage](https://cloud.google.com/storage/docs/audit-logs) · [Compute Engine](https://cloud.google.com/compute/docs/audit-logging) · [IAM](https://cloud.google.com/iam/docs/audit-logging)",
-		Notes:      "Every row below is an audit log entry. All write rows are **Admin Activity** entries: always written, cannot be disabled. The five read rows (`storage.objects.get`, `storage.objects.list`, `v1.compute.instances.list`, `google.iam.admin.v1.GetServiceAccount`, `GetIamPolicy`) are **Data Access** entries, which are disabled by default for every service except BigQuery and appear only where the project enables them.",
+		Notes:      "Every row below is an audit log entry. All write rows are **Admin Activity** entries: always written, cannot be disabled. The five read rows (`storage.objects.get`, `storage.objects.list`, `v1.compute.instances.list`, `google.iam.admin.v1.GetServiceAccount`, `GetIamPolicy`) are **Data Access** entries, which are disabled by default for every service except BigQuery and appear only where the project enables them. So are the Workload Identity Federation token exchange (`google.identity.sts.v1.SecurityTokenService.ExchangeToken`) and `GenerateAccessToken`.",
 		EventName:  gcpEventID,
 		Rows:       gcpEventRows,
 	})
@@ -98,6 +98,66 @@ var gcpEventRows = []sdk.EventRow{
 		When:       "The `gcp_logging_sink_deleted` scenario: the SIEM export is deleted. Also in the baseline: an engineer deletes a temporary `debug-<hex>` sink (`gcp.lookalikes.debug_sink`). Admin Activity entry (always on).",
 		UI:         "Logging console → Log Router → sink → Delete.",
 		Transitive: "Exported logs stop immediately: the detection is the silence in the SIEM, not a downstream event.",
+	}},
+	{ID: "google.identity.sts.v1.SecurityTokenService.ExchangeToken", Doc: sdk.EventDoc{
+		When:       "Workload Identity Federation: every GitHub Actions deploy (baseline and `gcp_ci_terraform_apply`) first exchanges its OIDC token at STS. A **Data Access** entry on the pool's provider (`audited_resource`); `authenticationInfo.principalSubject` is the token's subject (`repo:<org>/<repo>:ref:<ref>`) and `metadata.mapped_principal` its `principal://` identity.",
+		UI:         "None: the `google-github-actions/auth` step of a workflow, or credentials from `gcloud iam workload-identity-pools create-cred-config`.",
+		Transitive: "Returns a federated token, which the run trades for a service account access token (`GenerateAccessToken`).",
+	}},
+	{ID: "GenerateAccessToken", Doc: sdk.EventDoc{
+		When:       "A short-lived token for a service account: by a GitHub Actions run after the token exchange (caller named by `principalSubject`), and by a person about to impersonate the deploy account (`gcp_impersonated_terraform`, caller in `principalEmail`). A **Data Access** entry of IAM Credentials.",
+		UI:         "None: `gcloud --impersonate-service-account`, Terraform's `impersonate_service_account`, or a workflow's auth step.",
+		Transitive: "The calls made with the token name the service account in `principalEmail` and the real caller in `serviceAccountDelegationInfo`.",
+	}},
+	{ID: "SetIamPolicy", Doc: sdk.EventDoc{
+		When:       "The `gcp_project_iam_changed` scenario: a person grants a group a role on the project, and adds a Data Access audit config. The delta is in `serviceData.policyDelta` (`bindingDeltas`, `auditConfigDeltas`). Admin Activity entry (always on).",
+		UI:         "IAM & Admin console → IAM → Grant access; IAM & Admin → Audit Logs. CLI: `gcloud projects set-iam-policy`.",
+		Transitive: "The grant takes effect within minutes; the audit config makes the service's Data Access entries appear from then on.",
+	}},
+	{ID: "google.iam.admin.v1.CreateServiceAccount", Doc: sdk.EventDoc{
+		When:       "The `gcp_service_account_lifecycle` scenario: a provisioning workload creates a job service account. Admin Activity entry (always on).",
+		UI:         "IAM & Admin console → Service accounts → Create service account.",
+		Transitive: "None until the account gets roles or keys.",
+	}},
+	{ID: "google.iam.admin.v1.SetIAMPolicy", Doc: sdk.EventDoc{
+		When:       "The `gcp_service_account_lifecycle` scenario: the workload grants a person `roles/iam.serviceAccountUser` on the new account (the documented example). Admin Activity entry (always on).",
+		UI:         "IAM & Admin console → Service accounts → account → Permissions → Grant access.",
+		Transitive: "The person can act as the account.",
+	}},
+	{ID: "google.iam.admin.v1.DisableServiceAccount", Doc: sdk.EventDoc{
+		When:       "The `gcp_service_account_lifecycle` scenario disables the job account before deleting it. Admin Activity entry (always on).",
+		UI:         "IAM & Admin console → Service accounts → account → Disable.",
+		Transitive: "The account's tokens and keys stop working until it is enabled again.",
+	}},
+	{ID: "google.iam.admin.v1.DeleteServiceAccount", Doc: sdk.EventDoc{
+		When:       "The `gcp_service_account_lifecycle` scenario deletes the job account. Admin Activity entry (always on).",
+		UI:         "IAM & Admin console → Service accounts → account → Delete.",
+		Transitive: "Role bindings that name the account stay, as `deleted:serviceAccount:` members.",
+	}},
+	{ID: "v1.compute.instances.insert", Doc: sdk.EventDoc{
+		When:       "The `gcp_impersonated_terraform` scenario: a debug VM created as the deploy service account by a person impersonating it. Admin Activity entry (always on).",
+		UI:         "Compute Engine console → VM instances → Create instance.",
+		Transitive: "A long-running operation: a real change writes `operation.first` and `operation.last` entries; ours is one entry without `operation` (not modelled).",
+	}},
+	{ID: "v1.compute.instances.delete", Doc: sdk.EventDoc{
+		When:       "The `gcp_impersonated_terraform` scenario deletes its debug VM. Admin Activity entry (always on).",
+		UI:         "Compute Engine console → VM instances → instance → Delete.",
+		Transitive: "Long-running operation, one entry as for insert.",
+	}},
+	{ID: "v1.compute.firewalls.delete", Doc: sdk.EventDoc{
+		When:       "The `gcp_console_bucket_and_firewall` scenario: a person deletes the leftover unmanaged debug rule from the console. Admin Activity entry (always on).",
+		UI:         "VPC network console → Firewall → rule → Delete.",
+		Transitive: "Traffic the rule allowed is dropped immediately. Long-running operation, one entry as for insert.",
+	}},
+	{ID: "storage.buckets.create", Doc: sdk.EventDoc{
+		When:       "The `gcp_console_bucket_and_firewall` scenario: a scratch bucket created from the console. Admin Activity entry (always on).",
+		UI:         "Cloud Storage browser → Create bucket.",
+		Transitive: "None.",
+	}},
+	{ID: "storage.buckets.delete", Doc: sdk.EventDoc{
+		When:       "The `gcp_console_bucket_and_firewall` scenario deletes the scratch bucket again. Admin Activity entry (always on).",
+		UI:         "Cloud Storage browser → bucket → Delete.",
+		Transitive: "The bucket name can be created again, by anyone.",
 	}},
 }
 

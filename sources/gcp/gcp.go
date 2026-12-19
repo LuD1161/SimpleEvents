@@ -97,7 +97,7 @@ var gcloudMethods = []string{
 	"GetIamPolicy", "storage.buckets.update", "v1.compute.firewalls.patch", "v1.compute.instances.setLabels",
 	"google.iam.admin.v1.PatchServiceAccount", "google.logging.v2.ConfigServiceV2.UpdateSink",
 	"google.logging.v2.ConfigServiceV2.CreateSink", "google.logging.v2.ConfigServiceV2.DeleteSink",
-	"google.iam.admin.v1.CreateServiceAccountKey",
+	"google.iam.admin.v1.CreateServiceAccountKey", "SetIamPolicy",
 }
 
 // gcloudCommand is the gcloud command behind method, from gcp.gcloud_commands (validated to cover gcloudMethods).
@@ -135,10 +135,8 @@ func ciActor(c *sdk.Ctx, project string, repo *sdk.CIRepo) actor {
 		r := sdk.Pick(c, c.World.CIRepos)
 		repo = &r
 	}
-	num := c.World.GCPProjects[project]
-	subject := "principal://iam.googleapis.com/projects/" + num + "/locations/global/workloadIdentityPools/" +
-		c.World.GCPWifPool + "/subject/repo:" + repo.Repo + ":ref:" + repo.Ref
-	email := "terraform@" + project + ".iam.gserviceaccount.com"
+	subject := wifPrincipal(c, project, *repo)
+	email := deploySA(project).Name
 	return actor{"ci",
 		&auditpb.AuthenticationInfo{PrincipalEmail: email, ServiceAccountDelegationInfo: []*auditpb.ServiceAccountDelegationInfo{
 			{PrincipalSubject: subject}}},
@@ -250,13 +248,41 @@ func ev(c *sdk.Ctx, ts float64, a actor, project, service, method, resourceName,
 	rlabels map[string]string, permission string, write bool, managed bool,
 	request, response *structpb.Struct, serviceData proto.Message, denied bool,
 	scenario, incident string, detections []string) sdk.Ev {
+	return emit(c, ts, a, call{project: project, service: service, method: method, resourceName: resourceName,
+		rtype: rtype, labels: rlabels, permission: permission, write: write, managed: managed, request: request,
+		response: response, serviceData: serviceData, denied: denied, scenario: scenario, incident: incident,
+		detections: detections})
+}
 
+// call is everything one audit log entry says besides its actor and time. Fields left zero are left out of the
+// record, as Cloud Logging leaves out empty fields.
+type call struct {
+	project, service, method, resourceName, rtype string
+	labels                                        map[string]string // resource.labels besides project_id
+	permission                                    string
+	// authz replaces the one authorizationInfo entry built from resourceName and permission (STS writes a
+	// sts.identityProviders.checkLogging entry instead).
+	authz       []*auditpb.AuthorizationInfo
+	write       bool // a change: the Admin Activity log. Otherwise the Data Access log.
+	managed     bool // the resource is in Terraform state
+	denied      bool
+	request     *structpb.Struct
+	response    *structpb.Struct
+	metadata    *structpb.Struct // AuditLog.metadata, the successor of serviceData
+	serviceData proto.Message
+	// scenario, incident, story and person label the entry; detections are kept only on a successful write.
+	scenario, incident, story, person string
+	detections                        []string
+}
+
+// emit builds one Cloud Audit Log record from a and x.
+func emit(c *sdk.Ctx, ts float64, a actor, x call) sdk.Ev {
 	ua := a.ua
 	if a.gcloud {
-		ua = GCloudUA(gcloudCommand(c, method))
+		ua = GCloudUA(gcloudCommand(c, x.method))
 	}
 	log := "activity"
-	if !write {
+	if !x.write {
 		log = "data_access"
 	}
 	al := &auditpb.AuditLog{
@@ -268,38 +294,42 @@ func ev(c *sdk.Ctx, ts float64, a actor, project, service, method, resourceName,
 			RequestAttributes:       &attributepb.AttributeContext_Request{Time: timestamppb.New(sdk.FromEpoch(ts)), Auth: &attributepb.AttributeContext_Auth{}},
 			DestinationAttributes:   &attributepb.AttributeContext_Peer{},
 		},
-		ServiceName:  service,
-		MethodName:   method,
-		Request:      request,
-		Response:     response,
-		ResourceName: resourceName,
+		ServiceName:  x.service,
+		MethodName:   x.method,
+		Request:      x.request,
+		Response:     x.response,
+		Metadata:     x.metadata,
+		ResourceName: x.resourceName,
 	}
-	if denied {
+	if x.denied {
 		al.Status = &statuspb.Status{Code: 7, Message: "PERMISSION_DENIED"}
 		al.Response = nil
 	}
-	al.AuthorizationInfo = []*auditpb.AuthorizationInfo{
-		{Resource: resourceName, Permission: permission, Granted: !denied,
-			ResourceAttributes: &attributepb.AttributeContext_Resource{}}}
-	if serviceData != nil {
-		al.ServiceData = mustAny(serviceData) //nolint:staticcheck // real audit logs carry serviceData (the deprecated field); we emit what real records carry
+	al.AuthorizationInfo = x.authz
+	if al.AuthorizationInfo == nil {
+		al.AuthorizationInfo = []*auditpb.AuthorizationInfo{
+			{Resource: x.resourceName, Permission: x.permission, Granted: !x.denied,
+				ResourceAttributes: &attributepb.AttributeContext_Resource{}}}
+	}
+	if x.serviceData != nil {
+		al.ServiceData = mustAny(x.serviceData) //nolint:staticcheck // real audit logs carry serviceData (the deprecated field); we emit what real records carry
 	}
 
 	insert := c.Hex(12)
-	labels := map[string]string{"project_id": project}
-	for k, v := range rlabels {
+	labels := map[string]string{"project_id": x.project}
+	for k, v := range x.labels {
 		labels[k] = v
 	}
 	sev := ltype.LogSeverity_INFO
-	if write {
+	if x.write {
 		sev = ltype.LogSeverity_NOTICE
 	}
-	if denied {
+	if x.denied {
 		sev = ltype.LogSeverity_ERROR
 	}
 	region := "global"
 	for _, k := range []string{"zone", "location"} {
-		if v, ok := rlabels[k]; ok && region == "global" {
+		if v, ok := x.labels[k]; ok && region == "global" {
 			region = v
 		}
 	}
@@ -307,26 +337,30 @@ func ev(c *sdk.Ctx, ts float64, a actor, project, service, method, resourceName,
 	// AuditLog into the entry as well would marshal it twice for the same bytes.
 	entry := &logpb.LogEntry{
 		InsertId:         insert,
-		Resource:         &monrespb.MonitoredResource{Type: rtype, Labels: labels},
+		Resource:         &monrespb.MonitoredResource{Type: x.rtype, Labels: labels},
 		Timestamp:        timestamppb.New(sdk.FromEpoch(ts)),
 		Severity:         sev,
-		LogName:          "projects/" + project + "/logs/cloudaudit.googleapis.com%2F" + log,
+		LogName:          "projects/" + x.project + "/logs/cloudaudit.googleapis.com%2F" + log,
 		ReceiveTimestamp: timestamppb.New(sdk.FromEpoch(ts + cadence.Gap(c, c.World.GCP.Baseline.ReceiveLagSeconds))),
 	}
 	rec := entryRecord(entry)
 	rec["protoPayload"] = payloadJSON(al) // keep the payload as RawMessage so Retime re-marshals it typed
 
-	isWrite := write && !denied
-	dets := detections
+	isWrite := x.write && !x.denied
+	dets := x.detections
 	if !isWrite {
 		dets = nil
 	}
-	lab := sdk.NewLabel(project+"/"+insert, Kind, sdk.LabelOpts{
-		Scenario: scenario, Incident: incident, Write: isWrite, Attribution: a.attribution,
-		Managed: managed, CI: a.kind == "ci", Console: a.console, Platform: a.kind == "platform",
+	lab := sdk.NewLabel(x.project+"/"+insert, Kind, sdk.LabelOpts{
+		Scenario: x.scenario, Incident: x.incident, Story: x.story, Person: x.person, Write: isWrite, Attribution: a.attribution,
+		Managed: x.managed, CI: a.kind == "ci", Console: a.console, Platform: a.kind == "platform",
 		Detections: dets})
-	return sdk.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: project, Region: region,
+	e := sdk.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: x.project, Region: region,
 		Log: "cloudaudit.googleapis.com%2F" + log}
+	if isWrite {
+		e.Changes = truthChanges(c, a, x)
+	}
+	return e
 }
 
 // change builds the write record for one managed/unmanaged resource, per resource kind.
@@ -444,14 +478,14 @@ func iamAuditData(action iampb.BindingDelta_Action, role, member string) proto.M
 }
 
 func (source) Scenarios() []sdk.Scenario {
-	return []sdk.Scenario{
+	return append([]sdk.Scenario{
 		{Name: "gcp_ci_terraform_apply", Source: Kind, Summary: "Terraform in GitHub Actions changes managed resources through Workload Identity Federation (planned in code, attribution high).", GenAt: scCIApply, Class: sdk.ClassAttributionCase},
 		{Name: "gcs_bucket_made_public", Source: Kind, Summary: "A bucket is granted to allUsers from the console. When the bucket is Terraform-managed, the change is also unplanned.", Detections: []string{"gcs_bucket_public"}, Attack: "T1530", GenAt: scBucketPublic, Class: sdk.ClassAttack},
 		{Name: "gcp_service_account_key_created", Source: Kind, Summary: "A user mints a long-lived service account key.", Detections: []string{"gcp_sa_key_created"}, Stratus: "gcp.persistence.create-service-account-key", Attack: "T1098", GenAt: scSAKey, Class: sdk.ClassAttack},
 		{Name: "gcp_firewall_open_to_world", Source: Kind, Summary: "A console-created firewall rule opens SSH/RDP to 0.0.0.0/0.", Detections: []string{"gcp_firewall_open_world"}, Attack: "T1578", GenAt: scFirewallOpen, Class: sdk.ClassMisconfiguration},
 		{Name: "gcp_logging_sink_deleted", Source: Kind, Summary: "The SIEM export sink is deleted.", Detections: []string{"gcp_logging_sink_deleted"}, Stratus: "gcp.defense-evasion.delete-logging-sink", Attack: "T1562.001", GenAt: scSinkDeleted, Class: sdk.ClassAttack},
 		{Name: "gcp_platform_remediation", Source: Kind, Summary: "The remediation tool's own service account removes a public binding; must be tagged actor_is_platform.", GenAt: scPlatform, Class: sdk.ClassBenignControl},
-	}
+	}, actorScenarios()...)
 }
 
 func scBucketPublic(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
@@ -511,8 +545,17 @@ func scSinkDeleted(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 		req, nil, nil, false, "gcp_logging_sink_deleted", inc, []string{"gcp_logging_sink_deleted"})}
 }
 
+// scCIApply is one terraform apply in GitHub Actions through Workload Identity Federation, as the documented
+// sequence (https://cloud.google.com/iam/docs/audit-logging/examples-workload-identity): the run exchanges its
+// OIDC token at STS, gets an access token for the deploy service account, then changes resources as that
+// account with its own identity in serviceAccountDelegationInfo.principalSubject.
 func scCIApply(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
-	a := ciActor(c, prod(c), &c.World.CIRepos[0])
+	repo := c.World.CIRepos[0]
+	a := ciActor(c, prod(c), &repo)
+	fed := federatedActor(a, wifPrincipal(c, prod(c), repo))
+	pre := []sdk.Ev{exchangeToken(c, ts, a, prod(c), repo, "gcp_ci_terraform_apply", inc)}
+	ts += c.Uniform(1, 3)
+	pre = append(pre, accessToken(c, ts, fed, deploySA(prod(c)), "gcp_ci_terraform_apply", inc))
 	var managed []sdk.Resource
 	for _, r := range c.World.Resources {
 		if r.Account == prod(c) && r.Managed {
@@ -521,7 +564,7 @@ func scCIApply(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
 	}
 	// Three distinct resources, in a seed-deterministic order.
 	c.RNG.Shuffle(len(managed), func(i, j int) { managed[i], managed[j] = managed[j], managed[i] })
-	out := make([]sdk.Ev, 0, 3)
+	out := pre
 	for _, r := range managed[:3] {
 		ts += c.Uniform(2, 20)
 		out = append(out, change(c, ts, a, r, "gcp_ci_terraform_apply", inc))

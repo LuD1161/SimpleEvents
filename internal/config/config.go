@@ -234,16 +234,17 @@ type AWSResource struct {
 
 // GCP is the GCP side of the company.
 type GCP struct {
-	Projects             []GCPProject     `yaml:"projects" req:"1" doc:"Projects. Envs prod and staging are both required."`
-	Regions              []string         `yaml:"regions" req:"1" doc:"Regions baseline traffic uses."`
-	WorkloadIdentityPool string           `yaml:"workload_identity_pool" req:"1" doc:"Workload identity pool CI federates through."`
-	Resources            []GCPProjectRes  `yaml:"resources" req:"1" doc:"Resources per project."`
-	Baseline             GCPBaseline      `yaml:"baseline" req:"1" doc:"Routine Cloud Audit Logs traffic."`
-	Schedule             Schedule         `yaml:"schedule" req:"1" doc:"How planned GCP objects fit into the event count."`
-	Events               GCPEventsPlanned `yaml:"events" req:"1" doc:"Planned GCP objects; they follow the clock, not -n."`
-	Writes               GCPWrites        `yaml:"writes" req:"1" doc:"What a write does to a resource."`
-	Lookalikes           GCPLookalikes    `yaml:"lookalikes" req:"1" doc:"Benign, unlabelled sequences that resemble planted attacks; they follow the clock."`
-	GCloudCommands       []GCloudCommand  `yaml:"gcloud_commands" req:"1" doc:"The gcloud command a person runs for each method they call from gcloud. It is the command/<command> part of the gcloud user agent (requestMetadata.callerSuppliedUserAgent). Every method the gcp source lets a person call from gcloud needs an entry."`
+	Projects                 []GCPProject     `yaml:"projects" req:"1" doc:"Projects. Envs prod and staging are both required."`
+	Regions                  []string         `yaml:"regions" req:"1" doc:"Regions baseline traffic uses."`
+	WorkloadIdentityPool     string           `yaml:"workload_identity_pool" req:"1" doc:"Workload identity pool CI federates through."`
+	WorkloadIdentityProvider string           `yaml:"workload_identity_provider,omitempty" doc:"Provider in the workload identity pool that trusts GitHub Actions tokens (the token exchange's resourceName). Left out, the pool id is used."`
+	Resources                []GCPProjectRes  `yaml:"resources" req:"1" doc:"Resources per project."`
+	Baseline                 GCPBaseline      `yaml:"baseline" req:"1" doc:"Routine Cloud Audit Logs traffic."`
+	Schedule                 Schedule         `yaml:"schedule" req:"1" doc:"How planned GCP objects fit into the event count."`
+	Events                   GCPEventsPlanned `yaml:"events" req:"1" doc:"Planned GCP objects; they follow the clock, not -n."`
+	Writes                   GCPWrites        `yaml:"writes" req:"1" doc:"What a write does to a resource."`
+	Lookalikes               GCPLookalikes    `yaml:"lookalikes" req:"1" doc:"Benign, unlabelled sequences that resemble planted attacks; they follow the clock."`
+	GCloudCommands           []GCloudCommand  `yaml:"gcloud_commands" req:"1" doc:"The gcloud command a person runs for each method they call from gcloud. It is the command/<command> part of the gcloud user agent (requestMetadata.callerSuppliedUserAgent). Every method the gcp source lets a person call from gcloud needs an entry."`
 }
 
 // GCloudCommand maps one Cloud Audit Logs method to the gcloud command that calls it.

@@ -755,10 +755,35 @@ func TestScenarioRecords(t *testing.T) {
 					t.Fatalf("platform remediation: %v %+v", p, l)
 				}
 			case "gcp_ci_terraform_apply":
-				seen := map[string]bool{}
-				if len(evs) != 3 {
+				// Workload Identity Federation: STS token exchange and GenerateAccessToken (Data Access, the run named by
+				// principalSubject), then three changes as the deploy service account with the run in the delegation.
+				if len(evs) != 5 {
 					t.Fatalf("CI apply: %d events", len(evs))
 				}
+				x, g := payload(t, evs[0]), payload(t, evs[1])
+				repo := c.World.CIRepos[0]
+				if x["methodName"] != "google.identity.sts.v1.SecurityTokenService.ExchangeToken" || x["serviceName"] != "sts.googleapis.com" ||
+					get(x, "authenticationInfo.principalSubject") != "repo:"+repo.Repo+":ref:"+repo.Ref || get(x, "authenticationInfo.principalEmail") != nil ||
+					!strings.HasPrefix(get(x, "metadata.mapped_principal").(string), "principal://iam.googleapis.com/projects/") ||
+					get(x, "request.grantType") != "urn:ietf:params:oauth:grant-type:token-exchange" ||
+					evs[0].Record.(map[string]any)["resource"].(map[string]any)["type"] != "audited_resource" ||
+					!strings.HasSuffix(evs[0].Record.(map[string]any)["logName"].(string), "%2Fdata_access") || *evs[0].Label.Write {
+					t.Fatalf("CI token exchange: %v %+v", x, evs[0].Label)
+				}
+				if g["methodName"] != "GenerateAccessToken" || g["serviceName"] != "iamcredentials.googleapis.com" ||
+					get(g, "authenticationInfo.principalSubject") != get(x, "metadata.mapped_principal") ||
+					get(g, "request.name") != "projects/-/serviceAccounts/terraform@"+prodP+".iam.gserviceaccount.com" ||
+					!strings.HasSuffix(evs[1].Record.(map[string]any)["logName"].(string), "%2Fdata_access") {
+					t.Fatalf("CI access token: %v", g)
+				}
+				seen := map[string]bool{}
+				for j, e := range evs[2:] {
+					q := payload(t, e)
+					if get(q, "authenticationInfo.serviceAccountDelegationInfo.0.principalSubject") != get(x, "metadata.mapped_principal") {
+						t.Fatalf("CI apply event %d: delegation %v", j, get(q, "authenticationInfo"))
+					}
+				}
+				evs = evs[2:]
 				for j, e := range evs {
 					q := payload(t, e)
 					if seen[q["resourceName"].(string)] || !*e.Label.PlannedInCode || e.Label.Attribution.Kind != "repo" ||
@@ -769,6 +794,50 @@ func TestScenarioRecords(t *testing.T) {
 						t.Fatalf("CI apply gap %.1f s", e.TS-evs[j-1].TS)
 					}
 					seen[q["resourceName"].(string)] = true
+				}
+			case "gcp_project_iam_changed":
+				q := payload(t, evs[1])
+				if len(evs) != 2 || p["methodName"] != "SetIamPolicy" || p["serviceName"] != "cloudresourcemanager.googleapis.com" ||
+					p["resourceName"] != "projects/"+prodP || get(p, "serviceData.policyDelta.bindingDeltas.0.role") != "roles/viewer" ||
+					get(q, "serviceData.policyDelta.auditConfigDeltas.0.service") != "storage.googleapis.com" ||
+					get(q, "serviceData.policyDelta.auditConfigDeltas.0.action") != "ADD" || l.Attribution.Kind != "person" || ua != gcloudUAOf(p) ||
+					evs[0].Record.(map[string]any)["resource"].(map[string]any)["type"] != "project" {
+					t.Fatalf("project IAM: %v %v", p, q)
+				}
+			case "gcp_impersonated_terraform":
+				ins, del := payload(t, evs[1]), payload(t, evs[2])
+				who := get(p, "authenticationInfo.principalEmail")
+				if len(evs) != 3 || p["methodName"] != "GenerateAccessToken" || l.Attribution.Kind != "person" || who != l.Attribution.Value ||
+					ins["methodName"] != "v1.compute.instances.insert" || del["methodName"] != "v1.compute.instances.delete" ||
+					ins["resourceName"] != del["resourceName"] || get(ins, "authenticationInfo.principalEmail") != "terraform@"+prodP+".iam.gserviceaccount.com" ||
+					get(ins, "authenticationInfo.serviceAccountDelegationInfo.0.firstPartyPrincipal.principalEmail") != who ||
+					evs[1].Label.Attribution.Value != who || *evs[1].Label.PlannedInCode || evs[1].Label.Clickops {
+					t.Fatalf("impersonation: %v %v %+v", p, ins, evs[1].Label)
+				}
+			case "gcp_service_account_lifecycle":
+				var methods []string
+				for _, e := range evs {
+					methods = append(methods, payload(t, e)["methodName"].(string))
+					if e.Label.Attribution.Kind != "service" || !strings.HasPrefix(e.Label.Attribution.Value, "provisioner@") {
+						t.Fatalf("SA lifecycle label: %+v", e.Label)
+					}
+				}
+				if !slices.Equal(methods, []string{"google.iam.admin.v1.CreateServiceAccount", "google.iam.admin.v1.SetIAMPolicy",
+					"google.iam.admin.v1.DisableServiceAccount", "google.iam.admin.v1.DeleteServiceAccount"}) ||
+					get(payload(t, evs[1]), "serviceData.policyDelta.bindingDeltas.0.role") != "roles/iam.serviceAccountUser" ||
+					get(p, "response.email") != evs[0].Record.(map[string]any)["resource"].(map[string]any)["labels"].(map[string]any)["email_id"] {
+					t.Fatalf("SA lifecycle: %v", methods)
+				}
+			case "gcp_console_bucket_and_firewall":
+				var methods []string
+				for _, e := range evs {
+					methods = append(methods, payload(t, e)["methodName"].(string))
+					if !e.Label.Clickops || e.Label.Attribution.Kind != "person" {
+						t.Fatalf("console label: %+v", e.Label)
+					}
+				}
+				if !slices.Equal(methods, []string{"storage.buckets.create", "storage.buckets.delete", "v1.compute.firewalls.delete"}) || ua != ConsoleUA {
+					t.Fatalf("console: %v", methods)
 				}
 			default:
 				t.Fatalf("scenario %s has no record test", sc.Name)
