@@ -169,6 +169,11 @@ func RowsWithGaps(evs []*core.Ev, g *Gaps) []core.TimelineRow {
 			if f, ok := first[k]; ok {
 				r.Incarnation = f
 			} else {
+				if at, ok := g.FirstWrite(r.EntityKey); ok && tag[i].preWindow {
+					// ordinary traffic changed the entity before any planted change: the log names the lifetime
+					// by that write
+					r.Incarnation = UnknownStartPrefix + at
+				}
 				first[k] = r.Incarnation
 			}
 		}
@@ -332,7 +337,9 @@ func fillBefore(rows []core.TimelineRow, accts []string, g *Gaps) {
 			c := &r.Changed[j]
 			known, from, cands := false, "", []string(nil)
 			gap := false
+			setterAt := int64(-1) // the second of the latest planted row that set the path, -1 when none did
 			if l, ok := set[k][c.Path]; ok {
+				setterAt = l.at
 				switch {
 				case l.cands != nil:
 					cands = l.cands
@@ -343,6 +350,13 @@ func fillBefore(rows []core.TimelineRow, accts []string, g *Gaps) {
 			} else if m, ok := created[k]; ok {
 				known, from = true, m.id
 				gap = g.Across(accts[i], m.at, at)
+				setterAt = m.at
+			}
+			// Ordinary traffic made the same call on the entity after the last planted row that set the path: that
+			// write set the value this change replaces (the same call writes the same path).
+			if id, s, ok := g.PriorWrite(r.SourceEventID); ok && s >= setterAt {
+				known, from, cands = true, id, nil
+				gap = g.Across(accts[i], s, at)
 			}
 			after[c.Path] = last{id: r.SourceEventID, known: c.Known, at: at, set: true}
 			gk := TieKey(r) + "\x00" + r.Incarnation + "\x00" + c.Path
@@ -372,7 +386,7 @@ func fillBefore(rows []core.TimelineRow, accts []string, g *Gaps) {
 				known, from, cands = false, "", cs
 				after[c.Path] = last{cands: slices.Sorted(slices.Values(t.ids)), at: at, set: true}
 				if t.star {
-					after[c.Path] = last{} // a whole-entity change in the same second: the path is unknown afterwards
+					after[c.Path] = last{at: at} // a whole-entity change in the same second: the path is unknown afterwards
 				}
 			}
 			if gap {

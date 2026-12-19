@@ -391,7 +391,7 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 				return
 			}
 		}
-		if gaps.Any() {
+		if gaps.Rebuild() {
 			setTruth()
 		}
 	}, nil

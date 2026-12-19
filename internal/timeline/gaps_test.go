@@ -145,3 +145,81 @@ func TestTrailGapBeatsTie(t *testing.T) {
 		t.Fatal("Any")
 	}
 }
+
+// unplanned is a write of ordinary traffic (no timeline truth): a successful management call naming the bucket.
+func unplanned(id string, ts float64, name string, extra map[string]any) *core.Ev {
+	e := &core.Ev{TS: ts, Source: "aws.cloudtrail", Account: acct}
+	e.Label.EventID = &id
+	rec := map[string]any{"eventID": id, "eventName": name, "readOnly": false, "managementEvent": true, "recipientAccountId": acct,
+		"resources": []any{map[string]any{"ARN": "arn:aws:s3:::b", "type": "AWS::S3::Bucket"}}}
+	for k, v := range extra {
+		rec[k] = v
+	}
+	e.Record = rec
+	return e
+}
+
+var acl = []core.ChangePath{{Path: "AccessControlPolicy", Known: true}}
+
+func aclChange() core.Change {
+	c := bucket("update", core.LifetimePreWindow, acl...)
+	c.SourceAction = "PutBucketAcl"
+	return c
+}
+
+// revoked_key_used's last call makes a bucket public: a pre-window bucket that ordinary traffic (a Terraform
+// apply, a hand change) also writes. The log names the bucket's lifetime by its first change, and the ACL the
+// change replaces is the one the last earlier PutBucketAcl set, whether or not that write was planted. Reads,
+// failed calls and other buckets' writes are not changes of this bucket.
+func TestPreWindowLifetimeTakesUnplannedWrites(t *testing.T) {
+	planted := []*core.Ev{
+		write("p1", t0+1000, aclChange()),
+		write("p2", t0+2000, aclChange()),
+	}
+	g := NewGaps(planted)
+	stream := []*core.Ev{
+		unplanned("r0", t0+10, "GetBucketAcl", map[string]any{"readOnly": true}),
+		unplanned("f0", t0+20, "PutBucketAcl", map[string]any{"errorCode": "AccessDenied"}),
+		unplanned("o0", t0+30, "PutBucketAcl", map[string]any{"resources": []any{map[string]any{"ARN": "arn:aws:s3:::other"}}}),
+		unplanned("w1", t0+100, "PutBucketTagging", nil),
+		unplanned("w2", t0+500, "PutBucketAcl", nil),
+		planted[0],
+		unplanned("w3", t0+1500, "PutBucketTagging", nil),
+		planted[1],
+	}
+	for _, e := range stream {
+		g.Observe(e)
+	}
+	if !g.Rebuild() {
+		t.Fatal("an unplanned write before a planted pre-window change must rebuild the truth")
+	}
+	rows := RowsWithGaps(planted, g)
+	want := UnknownStartPrefix + OccurredAt(stream[3])
+	for _, r := range rows {
+		if r.Incarnation != want {
+			t.Errorf("%s: incarnation %s, want %s (the first unplanned write)", r.SourceEventID, r.Incarnation, want)
+		}
+	}
+	if b := before(t, rows, "p1"); !*b.BeforeKnown || b.BeforeFrom != "w2" {
+		t.Errorf("p1 before = known %v from %q, want the unplanned PutBucketAcl w2", *b.BeforeKnown, b.BeforeFrom)
+	}
+	if b := before(t, rows, "p2"); !*b.BeforeKnown || b.BeforeFrom != "p1" {
+		t.Errorf("p2 before = known %v from %q, want p1 (a tagging write sets no ACL)", *b.BeforeKnown, b.BeforeFrom)
+	}
+
+	// Without unplanned writes the truth is what the planted events alone give.
+	quiet := NewGaps(planted)
+	for _, e := range planted {
+		quiet.Observe(e)
+	}
+	if quiet.Rebuild() {
+		t.Error("no unplanned write: nothing to rebuild")
+	}
+	rows = RowsWithGaps(planted, quiet)
+	if want := UnknownStartPrefix + OccurredAt(planted[0]); rows[0].Incarnation != want {
+		t.Errorf("incarnation %s, want %s", rows[0].Incarnation, want)
+	}
+	if b := before(t, rows, "p1"); *b.BeforeKnown {
+		t.Errorf("p1 before known from %q, want unknown", b.BeforeFrom)
+	}
+}

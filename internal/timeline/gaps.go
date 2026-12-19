@@ -23,9 +23,38 @@ import (
 // A before across a gap window, or touching it, is unknown, and a gap takes precedence over a same-second tie.
 // The windows and the trail calls come from the planted events; the evidence of 2 and 3 also from every delivered
 // event, which Observe takes as the run streams them out. All times are whole seconds, as CloudTrail records them.
+//
+// Gaps also keeps, for each entity whose lifetime began before the log (core.LifetimePreWindow), the first
+// successful write the stream delivered on it. Ordinary traffic writes to resources without timeline truth (a
+// Terraform apply, a hand change), so such an entity's first change in the log can come before its first truth
+// row, and the lifetime is named by that first change (unknown-start, ADR-0002). See FirstWrite.
 type Gaps struct {
 	windows []*gapWindow
 	byAcct  map[string][]*gapWindow
+	// writes maps the entity key of every pre-window lifetime among the planted changes to the first successful
+	// write delivered on it; earlier is set once a write comes before the entity's first planted change.
+	writes  map[string]*firstWrite
+	earlier bool
+	// prior maps the source_event_id of every planted pre-window change to the latest unplanned write of the same
+	// call on the same entity before it, which set the value the change replaces; byEntity indexes prior.
+	prior    map[string]*priorWrite
+	byEntity map[string][]*priorWrite
+}
+
+// firstWrite is the first successful write the stream delivered on one entity, and the time of the entity's first
+// planted change.
+type firstWrite struct {
+	ts, planted float64 // epoch seconds; ts is +Inf until a write is seen
+	at          string  // ts as the timeline writes it (OccurredAt)
+}
+
+// priorWrite is a planted change (call name and time) and the latest unplanned write of the same call on the same
+// entity before it, when the stream delivered one.
+type priorWrite struct {
+	name   string
+	ts     float64
+	seenTS float64 // -Inf until a write is seen
+	seenID string  // the write's eventID
 }
 
 type gapWindow struct {
@@ -84,6 +113,27 @@ func NewGaps(evs []*core.Ev) *Gaps {
 		}
 	}
 	g := &Gaps{byAcct: map[string][]*gapWindow{}}
+	for _, e := range evs {
+		if e.Label.Duplicate || e.Label.EventID == nil {
+			continue
+		}
+		for _, ch := range e.Changes {
+			if ch.Lifetime != core.LifetimePreWindow {
+				continue
+			}
+			if g.writes == nil {
+				g.writes, g.prior, g.byEntity = map[string]*firstWrite{}, map[string]*priorWrite{}, map[string][]*priorWrite{}
+			}
+			pw := &priorWrite{name: ch.SourceAction, ts: e.TS, seenTS: math.Inf(-1)}
+			g.prior[*e.Label.EventID] = pw
+			g.byEntity[ch.Entity] = append(g.byEntity[ch.Entity], pw)
+			if w, ok := g.writes[ch.Entity]; !ok {
+				g.writes[ch.Entity] = &firstWrite{ts: math.Inf(1), planted: e.TS}
+			} else if e.TS < w.planted {
+				w.planted = e.TS
+			}
+		}
+	}
 	for _, c := range calls {
 		if c.name != "StopLogging" && c.name != "DeleteTrail" {
 			continue
@@ -148,13 +198,94 @@ func lastStart(calls []trailCall, acct, trail string, t int64) int64 {
 	return last
 }
 
+// Rebuild reports whether the truth built from the planted events alone is out of date once the stream is out: a
+// trail stop window needs the stream's evidence, or ordinary traffic wrote to a pre-window entity before one of its
+// planted changes.
+func (g *Gaps) Rebuild() bool { return g.Any() || (g != nil && g.earlier) }
+
+// FirstWrite returns the time (as the timeline writes it) of the first successful write the stream delivered on
+// entity, when entity has a lifetime that began before the log and that write came before its first planted change.
+func (g *Gaps) FirstWrite(entity string) (string, bool) {
+	if g == nil {
+		return "", false
+	}
+	w := g.writes[entity]
+	if w == nil || !(w.ts < w.planted) {
+		return "", false
+	}
+	return w.at, true
+}
+
+// PriorWrite returns the eventID and second of the latest write ordinary traffic made with the same call on the
+// same entity before the planted pre-window change id, when the stream delivered one. That write set the value
+// the change replaces, unless a planted row set it later.
+func (g *Gaps) PriorWrite(id string) (string, int64, bool) {
+	if g == nil {
+		return "", 0, false
+	}
+	pw := g.prior[id]
+	if pw == nil || pw.seenID == "" {
+		return "", 0, false
+	}
+	return pw.seenID, second(pw.seenTS), true
+}
+
+// observeWrite records e as a write on a watched entity when it is one: a successful, non-read-only CloudTrail
+// management event of ordinary traffic (no timeline truth of its own) naming the entity's ARN in resources. Most
+// events are reads, so readOnly is checked first.
+func (g *Gaps) observeWrite(e *core.Ev) {
+	rec, _ := e.Record.(map[string]any)
+	if ro, _ := rec["readOnly"].(bool); ro || e.Label.Duplicate || len(e.Changes) > 0 {
+		return
+	}
+	if _, failed := rec["errorCode"]; failed {
+		return
+	}
+	if m, ok := rec["managementEvent"].(bool); ok && !m {
+		return
+	}
+	res, _ := rec["resources"].([]any)
+	for _, r := range res {
+		m, _ := r.(map[string]any)
+		arn, _ := m["ARN"].(string)
+		if arn == "" {
+			continue
+		}
+		key := "aws:" + arn
+		w := g.writes[key]
+		if w == nil {
+			continue
+		}
+		if e.TS < w.ts {
+			w.ts, w.at = e.TS, OccurredAt(e)
+			if w.ts < w.planted {
+				g.earlier = true
+			}
+		}
+		name, _ := rec["eventName"].(string)
+		id, _ := rec["eventID"].(string)
+		for _, pw := range g.byEntity[key] {
+			if pw.name == name && e.TS < pw.ts && e.TS > pw.seenTS && id != "" {
+				pw.seenTS, pw.seenID = e.TS, id
+				g.earlier = true
+			}
+		}
+	}
+}
+
 // Any reports whether the run has a trail stop window, so the stream needs observing.
 func (g *Gaps) Any() bool { return g != nil && len(g.windows) > 0 }
 
 // Observe takes one delivered event as evidence. It only reads e, and costs one length check when the run stopped
 // no trail.
 func (g *Gaps) Observe(e *core.Ev) {
-	if !g.Any() || e.NoEvent || e.Source != "aws.cloudtrail" {
+	if g == nil || e.NoEvent || e.Source != "aws.cloudtrail" {
+		return
+	}
+	if len(g.writes) > 0 {
+		g.observeWrite(e)
+	}
+	if !g.Any() {
 		return
 	}
 	ws := g.byAcct[account(e)]
