@@ -935,6 +935,9 @@ func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 	out = replaceBound(out, b.region, "\x00{region}\x00")
 	out = specDateAny.ReplaceAllString(out, "\x00{date}\x00")
 	out = b.replacePrefixedIDs(out, key)
+	out = specUUIDAny.ReplaceAllStringFunc(out, func(u string) string {
+		return "\x00" + b.bindID(u, apiSpecID{Kind: "uuid"}, key) + "\x00"
+	})
 	ok := true
 	out = specWord.ReplaceAllStringFunc(out, func(w string) string {
 		if w[0] == 0 || b.isLiteral(w) || b.structural[strings.ToLower(w)] || b.types[w] || b.typeWords[w] {

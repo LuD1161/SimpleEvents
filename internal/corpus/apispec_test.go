@@ -47,6 +47,19 @@ func put(t *testing.T, path, text string) {
 	}
 }
 
+// A UUID inside a string (a KMS key id in an ARN, the deletion task of a service-linked role) is an id, as a
+// whole UUID is: it reads as a made-up value otherwise.
+func TestAPISpecEmbeddedUUID(t *testing.T) {
+	b := newAPISpecBuilder("widget")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	b.literals["task"], b.structural["x"] = true, true
+	const id = "0ceb26db-8f03-495e-8e73-15f5415913da"
+	got, ok := b.template("deletionTaskId", "task/x/"+id)
+	if !ok || got != "task/x/{i1}" || b.idPat[id] != (apiSpecID{Kind: "uuid"}) {
+		t.Fatalf("got %q, %v", got, ok)
+	}
+}
+
 func gzput(t *testing.T, path, text string) {
 	t.Helper()
 	var buf bytes.Buffer
