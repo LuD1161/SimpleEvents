@@ -271,6 +271,16 @@ var cases = []ruleCase{
 		both(set("eventName", "ValidateResourcePolicy"), set("readOnly", false)),
 		both(set("eventName", "RotateSecret"), set("readOnly", true)),
 	}},
+	// EC2's monitoring of an instance, a reboot and a diagnostic interrupt are writes, as the coverage capture
+	// logs them: the rule reads their names now.
+	{rule: "aws.read_only", source: awsK, pick: eq("eventName", "DescribeInstances"),
+		good: both(set("eventName", "MonitorInstances"), set("readOnly", false)),
+		bad: []func(map[string]any){
+			set("readOnly", true),
+			both(set("eventName", "UnmonitorInstances"), set("readOnly", true)),
+			both(set("eventName", "RebootInstances"), set("readOnly", true)),
+			both(set("eventName", "SendDiagnosticInterrupt"), set("readOnly", true)),
+		}},
 	{rule: "aws.error_fields", source: awsK, pick: eq("errorCode", "AccessDenied"), bad: []func(map[string]any){
 		set("responseElements", map[string]any{"x": "y"}), del("errorCode"), del("errorMessage"),
 	}},

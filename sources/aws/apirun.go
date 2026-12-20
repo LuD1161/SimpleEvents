@@ -2,7 +2,10 @@ package aws
 
 import (
 	"embed"
+	"encoding/base64"
+	"fmt"
 	"io/fs"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"sort"
@@ -90,7 +93,8 @@ func apiDeniedRole(service string) string { return service + "-smoke-denied" }
 // the name has an ARN for, else what the member it was read from names (dBSubnetGroupName: subnetgroup); a
 // master user name is dbadmin and three digits. A name that was a DNS name (the URL of an OIDC provider) stays
 // one under the domain it had. A name that extends another (a secret's name in its ARN: the name asked for, a
-// hyphen and six characters) is that name and a suffix, the name it extends drawn first.
+// hyphen and six characters) is that name and a suffix, the name it extends drawn first; one that extends
+// another under a domain (EC2's DNS name of an instance's private address) is that name in a DNS name.
 func apiNames(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 	r := rand.New(rand.NewPCG(c.Stable("aws-api-run", spec.Service, "names"), 0))
 	keys := make([]string, 0, len(spec.Names))
@@ -106,13 +110,17 @@ func apiNames(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 		}
 		out[ph] = "" // a name that extends itself would loop: Parse rejects it, so this is only the recursion's floor
 		n := spec.Names[ph]
-		if n.Of != "" {
+		switch {
+		case n.Of != "" && n.Domain != "":
+			// EC2 names a private address in the DNS name it gives an instance: ip-a-b-c-d under the domain.
+			out[ph] = "ip-" + strings.ReplaceAll(draw(n.Of), ".", "-") + "." + n.Domain
+		case n.Of != "":
 			suffix := make([]byte, apiSuffixChars)
 			for i := range suffix {
 				suffix[i] = apiSuffixAlphabet[r.IntN(len(apiSuffixAlphabet))]
 			}
 			out[ph] = draw(n.Of) + "-" + string(suffix)
-		} else {
+		default:
 			out[ph] = apiDrawName(c, spec, n, r)
 		}
 		return out[ph]
@@ -137,6 +145,9 @@ func apiDrawName(c *sdk.Ctx, spec *apispec.Spec, n apispec.Name, r *rand.Rand) s
 		return c.World.CIRole
 	case "denied-role":
 		return apiDeniedRole(spec.Service)
+	case "private address":
+		// An address of the default VPC of a Region (172.31.0.0/16), as the capture's instances had.
+		return fmt.Sprintf("172.31.%d.%d", r.IntN(256), 1+r.IntN(254))
 	}
 	what := n.What
 	if what == "" {
@@ -163,7 +174,10 @@ func apiDrawName(c *sdk.Ctx, spec *apispec.Spec, n apispec.Name, r *rand.Rand) s
 }
 
 // apiIDs are the opaque ids of a service's run, by placeholder: new in every run, each the captured prefix and
-// random characters of the captured kind and length.
+// random characters of the captured kind and length. A b64 id is the base64 of random bytes, as long with its
+// padding as the captured one (a key pair's fingerprint); a b64url one a token of the base64url alphabet (an
+// EC2 denial's encoded authorization failure message); a hexpairs one N hex pairs (a MAC after its 02:, an MD5
+// fingerprint).
 func apiIDs(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 	keys := make([]string, 0, len(spec.IDs))
 	for ph := range spec.IDs {
@@ -192,11 +206,36 @@ func apiIDs(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 			}
 		case "uuid":
 			s = c.UUID()
+		case "b64":
+			n := id.N / 4 * 3 // the bytes whose base64 has N characters before the padding
+			if id.N%4 == 3 {
+				n += 2
+			} else if id.N%4 == 2 {
+				n++
+			}
+			raw := make([]byte, n)
+			for i := range raw {
+				raw[i] = byte(c.RNG.IntN(256))
+			}
+			s = base64.StdEncoding.EncodeToString(raw)
+		case "b64url":
+			for len(s) < id.N {
+				s += string(apiB64URL[c.RNG.IntN(len(apiB64URL))])
+			}
+		case "hexpairs":
+			pairs := make([]string, id.N)
+			for i := range pairs {
+				pairs[i] = c.Hex(2)
+			}
+			s = strings.Join(pairs, ":")
 		}
 		out[ph] = id.Prefix + s
 	}
 	return out
 }
+
+// apiB64URL is the alphabet of a base64url token.
+const apiB64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
 
 // iamIDTypes are the first four letters of IAM's unique ids: an access key (AKIA), a user (AIDA), a role
 // (AROA), a managed policy (ANPA), a group (AGPA), an instance profile (AIPA), a server certificate (ASCA),
@@ -307,15 +346,22 @@ func (f *apiFill) ref(r apispec.Ref, c *sdk.Ctx, key string) string {
 		return sdk.ISO(c.Uniform(lo, max(lo, hi)), false)
 	case "time-ms":
 		return sdk.FromEpoch(f.ts).Format("2006-01-02 15:04:05")
+	case "epoch-ms":
+		return strconv.FormatInt(f.epochMS(), 10) // inside a longer string; the builder writes it alone
 	case "date":
 		return sdk.FromEpoch(f.ts).Format("2006-01-02")
 	}
 	panic("aws: unknown placeholder " + string(r))
 }
 
+// epochMS is a time the service logs as a JSON number of milliseconds since the epoch (an instance's
+// launchTime): the record's own moment, as the capture shows them within a second of each other.
+func (f *apiFill) epochMS() int64 { return int64(math.Round(f.ts * 1000)) }
+
 // apiValue deep-copies a compiled shape or message with its placeholders filled; key is the member the value
 // sits under, for the time placeholders. The members are filled in a fixed order: a time placeholder draws
-// from the stream, and the same seed must give the same record.
+// from the stream, and the same seed must give the same record. A lone {epoch-ms} is the JSON number the
+// service logged, not text.
 func apiValue(v any, f *apiFill, c *sdk.Ctx, key string) any {
 	switch t := v.(type) {
 	case map[string]any:
@@ -336,6 +382,11 @@ func apiValue(v any, f *apiFill, c *sdk.Ctx, key string) any {
 		}
 		return out
 	case apispec.Parts:
+		if len(t) == 1 {
+			if r, ok := t[0].(apispec.Ref); ok && apispec.RefKind(r) == "epoch-ms" {
+				return f.epochMS()
+			}
+		}
 		return f.render(t, c, key)
 	}
 	return v
@@ -391,7 +442,8 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 	if r, ok := apispec.KeyRef(st.Region); ok { // logged in another Region of the run: a multi-region key's replica
 		f.region = f.ref(r, c, "awsRegion")
 	}
-	k := Call{Source: src, Name: st.Op, Region: f.region, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys]}
+	k := Call{Source: src, Name: st.Op, Region: f.region, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
+		Endpoint: st.Endpoint}
 	switch {
 	case st.RequestID != nil:
 		k.RequestID = f.render(st.RequestID.(apispec.Parts), c, "requestID")
@@ -652,6 +704,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 var apiServiceNames = map[string]string{
 	"iam":            "IAM",
 	"kms":            "AWS KMS",
+	"ec2":            "Amazon EC2",
 	"rds":            "Amazon RDS",
 	"secretsmanager": "AWS Secrets Manager",
 }

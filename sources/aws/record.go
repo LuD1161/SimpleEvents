@@ -34,6 +34,7 @@ type Call struct {
 	Extra                         map[string]any
 	RequestID                     string   // a requestID the service composed (a batch call's children carry its own): used as it is; empty, one is drawn
 	Keyset                        []string // the keys the captured record had (an API run's spec): the record is shaped to them; nil, as record builds it
+	Endpoint                      string   // the vpcEndpointId and vpcEndpointAccountId a record of an API run logs, when the capture's are not the service it came through (AWS Internal)
 	Scenario, Incident            string
 	Story, Person                 string // story events: the story id and the email linking the person across sources
 	Detections                    []string
@@ -133,9 +134,13 @@ func apiRunKeys(c *sdk.Ctx, rec map[string]any, a *Actor, k *Call) {
 		case "sharedEventID":
 			rec[key] = c.UUID() // a record that went through a service's endpoint, as the capture shows with vpcEndpointId
 		case "vpcEndpointId", "vpcEndpointAccountId":
-			// Secrets Manager going to KMS for a function it invoked: the record names the service as the
-			// endpoint the request came through.
-			via, _ := a.Identity["invokedBy"].(string)
+			// A call to KMS that came through a service: the record names the service as the endpoint the request
+			// came through (Secrets Manager), or AWS Internal, as the spec says of a service whose frontend made
+			// the call (EC2's).
+			via := k.Endpoint
+			if via == "" {
+				via, _ = a.Identity["invokedBy"].(string)
+			}
 			if via == "" {
 				panic("aws: " + k.Name + " has vpcEndpointId without a service it came through")
 			}

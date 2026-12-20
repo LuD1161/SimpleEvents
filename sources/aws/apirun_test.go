@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
@@ -139,6 +140,14 @@ func apiShapeError(shape, got any, path string) string {
 			return fmt.Sprintf("%s: want null, got %v", path, got)
 		}
 	case apispec.Parts:
+		if len(s) == 1 {
+			if r, isRef := s[0].(apispec.Ref); isRef && apispec.RefKind(r) == "epoch-ms" { // a JSON number of milliseconds
+				if n, isNum := got.(int64); isNum && n > 1e12 {
+					return ""
+				}
+				return fmt.Sprintf("%s: want a time in milliseconds, got %v", path, got)
+			}
+		}
 		g, ok := got.(string)
 		if !ok {
 			return fmt.Sprintf("%s: want a string, got %v", path, got)
@@ -359,13 +368,27 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		if st.call {
 			lastCallID = rid
 		}
-		if ident := sub(rec, "userIdentity"); st.Api != "" { // the caller's own session, to another service's API through this one
-			// The role is the caller's own (the session may have been renewed since its last record).
-			if str(rec, "eventType") != "AwsApiCall" || str(ident, "invokedBy") != st.Via || str(ident, "arn") != callerARN[st.Caller] {
-				t.Errorf("%s: a call to another service's API under %v", where, ident)
+		if ident := sub(rec, "userIdentity"); st.Api != "" || (st.Via != "" && st.Event == "" && st.Service == "") {
+			// The caller's own session (the role is the caller's own, the session may have been renewed since its
+			// last record), through a name: another service's API through this one (invokedBy is the service), or
+			// this service's own API under AWS Internal or a service of its own (EC2's image service deleting a
+			// snapshot for the caller): invokedBy, the source and the user agent name it, and there is no tlsDetails.
+			if str(rec, "eventType") != "AwsApiCall" || str(ident, "invokedBy") != st.Via || str(ident, "arn") != callerARN[st.Caller] ||
+				str(rec, "sourceIPAddress") != st.Via || str(rec, "userAgent") != st.Via || rec["tlsDetails"] != nil {
+				t.Errorf("%s: a call through %s under %v", where, st.Via, ident)
 			}
 		} else if str(ident, "invokedBy") == "" && str(ident, "type") == "AssumedRole" {
 			callerARN[st.Caller] = str(ident, "arn")
+		}
+		if rec["vpcEndpointId"] != nil { // KMS names the endpoint a call came through: the service, or AWS Internal
+			want := st.Endpoint
+			if want == "" {
+				want = str(sub(rec, "userIdentity"), "invokedBy")
+			}
+			if str(rec, "vpcEndpointId") != want || str(rec, "vpcEndpointAccountId") != want || !uuidRe.MatchString(str0(rec, "sharedEventID")) ||
+				str0(rec, "sharedEventID") == str(rec, "eventID") {
+				t.Errorf("%s: endpoint %v / %v, sharedEventID %v", where, rec["vpcEndpointId"], rec["vpcEndpointAccountId"], rec["sharedEventID"])
+			}
 		}
 		var leaks []string
 		apiLeaksShape(st.Params, rec["requestParameters"], accounts, where, &leaks)
@@ -665,8 +688,10 @@ func TestAPIRunMovesWhenEverySlotIsLate(t *testing.T) {
 }
 
 // A call IAM refuses logs the documented form, with the caller, the action and no request parameters; KMS's texts
-// end with a console link. The role without permissions gets what the capture shows it got: IAM's denial for
-// most of its calls, the service's own refusal for some, and what its policy allowed.
+// end with a console link, and EC2's (Client.UnauthorizedOperation) keep the request's parameters and end with
+// an authorization id or an encoded authorization failure message. The role without permissions gets what the
+// capture shows it got: IAM's denial for most of its calls, the service's own refusal for some, and what its
+// policy allowed.
 func TestAPIRunDenials(t *testing.T) {
 	t.Parallel()
 	for _, service := range apiServices() {
@@ -674,14 +699,14 @@ func TestAPIRunDenials(t *testing.T) {
 		evs := mustDrive(t, service, 5, 1, "100000000001", "us-east-1")
 		refused := 0
 		for _, st := range apiSteps(spec) {
-			if st.Caller == "restricted" && st.Error == "AccessDenied" {
+			if st.Caller == "restricted" && authzError(st.Error) {
 				refused++
 			}
 		}
 		seen := 0
 		for _, e := range evs {
 			rec := rec(e)
-			if str(rec, "errorCode") != "AccessDenied" || str(rec, "eventSource") != spec.Source {
+			if !authzError(str(rec, "errorCode")) || str(rec, "eventSource") != spec.Source {
 				continue
 			}
 			issuer := sub(sub(sub(rec, "userIdentity"), "sessionContext"), "sessionIssuer")
@@ -692,6 +717,15 @@ func TestAPIRunDenials(t *testing.T) {
 			op := str(rec, "eventName")
 			msg := str(rec, "errorMessage")
 			action := hostPrefix(spec.Source) + ":" + op
+			if service == "ec2" {
+				if e := ec2DenialError(msg, action, "arn:aws:sts::100000000001:assumed-role/"+apiDeniedRole(service)+"/APICoverage"); e != "" {
+					t.Errorf("ec2 %s: %s", op, e)
+				}
+				if rec["requestParameters"] == nil {
+					t.Errorf("ec2 %s: an EC2 denial keeps the request parameters, and logs none", op)
+				}
+				continue
+			}
 			// IAM's denial says why: no identity-based policy allows the action, or a resource-based policy denies it
 			// explicitly (a secret whose policy denies the role).
 			if !strings.HasPrefix(msg, "User: arn:aws:sts::100000000001:assumed-role/"+apiDeniedRole(service)+"/APICoverage is not authorized to perform: "+action+" ") ||
@@ -708,6 +742,170 @@ func TestAPIRunDenials(t *testing.T) {
 		}
 	}
 }
+
+// EC2's run logs what the capture shows after its calls: KMS describes the EBS key for the caller in the caller's
+// own session (through EC2's frontend, AWS Internal as the endpoint, under the call's requestID), the service
+// reads the instance back under AWS Internal, its image service deletes a snapshot it deregistered, and it deletes
+// the instance's network interface as its own event, under the TerminateInstances call's requestID.
+func TestAPIRunEC2RecordsAfterCalls(t *testing.T) {
+	t.Parallel()
+	const account = "100000000001"
+	apiSpecSet()
+	evs := mustDrive(t, "ec2", 11, 0, account, "us-east-1")
+	var calls []map[string]any // the run's own calls in order (the caller's records with no invokedBy)
+	// latest is the place in calls of the latest of the operations named, or -1.
+	latest := func(ops ...string) int {
+		for i := len(calls) - 1; i >= 0; i-- {
+			if slices.Contains(ops, str(calls[i], "eventName")) {
+				return i
+			}
+		}
+		return -1
+	}
+	kms, events, internal, images := 0, 0, 0, 0
+	for _, e := range evs {
+		rec := rec(e)
+		ident := sub(rec, "userIdentity")
+		name, arn := str(rec, "eventName"), str(ident, "arn")
+		own := str(ident, "invokedBy") == "" && str(ident, "type") == "AssumedRole" && strings.HasPrefix(arn, "arn:aws:sts::"+account+":assumed-role/")
+		const callerSession = "arn:aws:sts::" + account + ":assumed-role/"
+		switch {
+		case str(rec, "eventSource") == "kms.amazonaws.com":
+			kms++
+			at := latest("ResetEbsDefaultKmsKeyId", "ModifyEbsDefaultKmsKeyId")
+			if name != "DescribeKey" || rec["readOnly"] != true || rec["tlsDetails"] != nil || str(ident, "type") != "AssumedRole" ||
+				!strings.HasPrefix(arn, callerSession) || str(ident, "invokedBy") != "ec2-frontend-api.amazonaws.com" ||
+				str(rec, "sourceIPAddress") != "ec2-frontend-api.amazonaws.com" ||
+				rec["vpcEndpointId"] != "AWS Internal" || rec["vpcEndpointAccountId"] != "AWS Internal" ||
+				!reflect.DeepEqual(rec["requestParameters"], map[string]any{"keyId": "alias/aws/ebs"}) ||
+				str(firstResource(rec), "type") != "AWS::KMS::Key" ||
+				at != len(calls)-1 || str(rec, "requestID") != str(calls[at], "requestID") {
+				t.Errorf("the KMS record after the call %v: %v", at, rec)
+			}
+		case str(rec, "eventType") == "AwsServiceEvent":
+			events++
+			eni, at := str(sub(rec, "serviceEventDetails"), "networkInterfaceId"), latest("TerminateInstances")
+			if name != "DeleteNetworkInterface" || len(ident) != 2 || str(ident, "invokedBy") != "ec2.amazonaws.com" || rec["readOnly"] != false ||
+				rec["requestParameters"] != nil || rec["responseElements"] != nil || !eniIDRe.MatchString(eni) ||
+				str(firstResource(rec), "type") != "AWS::EC2::NetworkInterface" ||
+				str(firstResource(rec), "ARN") != "arn:aws:ec2:us-east-1:"+account+":network-interface/"+eni ||
+				at < 0 || str(rec, "requestID") != str(calls[at], "requestID") { // twenty seconds later, after the caller's own reads of the call
+				t.Errorf("the service event after TerminateInstances %v: %v", at, rec)
+			}
+		case str(ident, "invokedBy") == "AWS Internal":
+			internal++
+			at := latest("GetPasswordData", "GetLaunchTemplateData")
+			if rec["readOnly"] != true || rec["responseElements"] != nil || rec["tlsDetails"] != nil || str(ident, "type") != "AssumedRole" ||
+				str(rec, "sourceIPAddress") != "AWS Internal" || str(rec, "userAgent") != "AWS Internal" ||
+				!map[string]bool{"DescribeVolumes": true, "DescribeInstances": true, "DescribeInstanceAttribute": true, "DescribeInstanceCreditSpecifications": true}[name] ||
+				at != len(calls)-1 || arn != str(sub(calls[at], "userIdentity"), "arn") {
+				t.Errorf("a read under AWS Internal after %v: %v", at, rec)
+			}
+		case str(ident, "invokedBy") == "ec2-images.amazonaws.com":
+			images++
+			at := latest("DeregisterImage")
+			if name != "DeleteSnapshot" || rec["readOnly"] != false || rec["tlsDetails"] != nil || rec["vpcEndpointId"] != "AWS Internal" ||
+				sub(rec, "responseElements")["_return"] != true || str(rec, "sourceIPAddress") != "ec2-images.amazonaws.com" ||
+				!strings.HasPrefix(arn, callerSession) || at != len(calls)-1 {
+				t.Errorf("the image service's record after DeregisterImage %v: %v", at, rec)
+			}
+		}
+		if own {
+			calls = append(calls, rec)
+		}
+	}
+	if kms != 2 || events != 2 || internal != 7 || images != 1 {
+		t.Errorf("KMS %d, service events %d, reads under AWS Internal %d, image service %d: want 2, 2, 7, 1", kms, events, internal, images)
+	}
+}
+
+// firstResource is the first entry of a record's resources array.
+func firstResource(rec map[string]any) map[string]any {
+	list, _ := rec["resources"].([]any)
+	if len(list) == 0 {
+		return nil
+	}
+	first, _ := list[0].(map[string]any)
+	return first
+}
+
+// eniIDRe is an EC2 network interface id.
+var eniIDRe = regexp.MustCompile(`^eni-[0-9a-f]{17}$`)
+
+// ec2DenialError says what is off in an EC2 denial's errorMessage (the service's own text, as the coverage
+// capture shows it): "You are not authorized to perform this operation. User: <caller> is not authorized to
+// perform: <action>[ on resource: <ARN>] because no identity-based policy allows the <action> action." and then
+// a console link with an authorization id (followed or not by the encoded authorization failure message) or the
+// encoded message alone. The id in the link and after "authorization id:" is the same.
+func ec2DenialError(msg, action, caller string) string {
+	const because = " because no identity-based policy allows the "
+	head := "You are not authorized to perform this operation. User: " + caller + " is not authorized to perform: " + action
+	if !strings.HasPrefix(msg, head) {
+		return "the message does not start with the caller and the action"
+	}
+	rest := msg[len(head):]
+	if strings.HasPrefix(rest, " on resource: ") {
+		arn, after, ok := strings.Cut(rest[len(" on resource: "):], because)
+		if !ok || !strings.HasPrefix(arn, "arn:aws:ec2:us-east-1:") || strings.Contains(arn, " ") {
+			return "the resource is not an EC2 ARN of the Region"
+		}
+		rest = after
+	} else if !strings.HasPrefix(rest, because) {
+		return "the message names neither a resource nor the reason"
+	}
+	rest = strings.TrimPrefix(rest, because)
+	if tail, ok := strings.CutPrefix(rest, action+" action."); !ok {
+		return "the reason does not name the action"
+	} else {
+		rest = tail
+	}
+	encoded := " Encoded authorization failure message: "
+	const link = " Go to https://us-east-1.console.aws.amazon.com/iam/home?region=us-east-1#/authorization-details/"
+	const details = " for complete details, or call the GetRequestAuthorizationDetails API with the following authorization id: "
+	switch {
+	case rest == "":
+	case strings.HasPrefix(rest, link):
+		id, after, ok := strings.Cut(rest[len(link):], details)
+		if !ok || !ec2AuthIDRe.MatchString(id) || !strings.HasPrefix(after, id) {
+			return "the console link's authorization id is not repeated after the call to GetRequestAuthorizationDetails"
+		}
+		after = after[len(id):]
+		switch {
+		case after == "":
+		case strings.HasPrefix(after, "."+encoded):
+			if e := ec2EncodedError(after[1:]); e != "" {
+				return e
+			}
+		default:
+			return "text after the authorization id that the capture does not show: " + strconv.Quote(after)
+		}
+	case strings.HasPrefix(rest, encoded):
+		if e := ec2EncodedError(rest); e != "" {
+			return e
+		}
+	default:
+		return "text after the reason that the capture does not show: " + strconv.Quote(rest)
+	}
+	return ""
+}
+
+// ec2EncodedError says what is off in " Encoded authorization failure message: <token>...": the token is a long
+// base64url one.
+func ec2EncodedError(s string) string {
+	token, ok := strings.CutPrefix(s, " Encoded authorization failure message: ")
+	token = strings.TrimSuffix(token, "...")
+	if !ok || !strings.HasSuffix(s, "...") || len(token) > 4096 || !ec2EncodedRe.MatchString(token) {
+		return "the encoded authorization failure message is not a long base64url token"
+	}
+	return ""
+}
+
+// ec2AuthIDRe is an EC2 authorization id in a denial's console link; ec2EncodedRe the encoded authorization
+// failure message the denial ends with.
+var (
+	ec2AuthIDRe  = regexp.MustCompile(`^[a-z2-7]{25}$`)
+	ec2EncodedRe = regexp.MustCompile(`^[A-Za-z0-9_-]{64,}$`)
+)
 
 // The same seed replays the same run, names and ids included; another seed gives other names and ids.
 func TestAPIRunDeterministic(t *testing.T) {
@@ -744,16 +942,52 @@ func TestAPIRunDeterministic(t *testing.T) {
 			if captureRe.MatchString(n) || len(n) > 63 && (spec.Names[ph].Of == "" || len(n) > 512) {
 				t.Errorf("%s: name %s of %s", service, n, ph)
 			}
-			if base := spec.Names[ph].Of; base != "" && (!strings.HasPrefix(n, drawn[base]+"-") || len(n) != len(drawn[base])+7) {
-				t.Errorf("%s: name %s of %s does not extend %s (%s)", service, n, ph, base, drawn[base])
+			if base := spec.Names[ph].Of; base != "" {
+				switch d := spec.Names[ph].Domain; {
+				case d != "": // EC2's DNS name of an instance's private address: the address with hyphens, under the domain
+					if want := "ip-" + strings.ReplaceAll(drawn[base], ".", "-") + "." + d; n != want {
+						t.Errorf("%s: name %s of %s is not the DNS name of %s", service, n, ph, drawn[base])
+					}
+				case !strings.HasPrefix(n, drawn[base]+"-") || len(n) != len(drawn[base])+7:
+					t.Errorf("%s: name %s of %s does not extend %s (%s)", service, n, ph, base, drawn[base])
+				}
 			}
 		}
 		for ph, id := range apiIDs(c1, spec) {
-			if want := spec.IDs[ph]; len(id) != len(want.Prefix)+want.N && want.Kind != "uuid" {
+			if !apiIDForm(spec.IDs[ph], id) {
 				t.Errorf("%s: id %s of %s is not of the captured form", service, id, ph)
 			}
 		}
 	}
+}
+
+// apiIDForm says whether v is an id of the captured form: the prefix and N characters of its kind (hex, base32,
+// lower, digits), the base64 of a digest (N characters and the padding to a multiple of four), a base64url token
+// of N characters, or N colon-separated hex pairs.
+func apiIDForm(id apispec.ID, v string) bool {
+	if id.Kind == "uuid" {
+		return true
+	}
+	v = strings.TrimPrefix(v, id.Prefix)
+	switch id.Kind {
+	case "b64":
+		_, err := base64.StdEncoding.DecodeString(v)
+		return err == nil && len(v)%4 == 0 && len(strings.TrimRight(v, "=")) == id.N
+	case "b64url":
+		return len(v) == id.N && strings.Trim(v, apiB64URL) == ""
+	case "hexpairs":
+		pairs := strings.Split(v, ":")
+		if len(pairs) != id.N {
+			return false
+		}
+		for _, p := range pairs {
+			if len(p) != 2 || strings.Trim(p, "0123456789abcdef") != "" {
+				return false
+			}
+		}
+		return true
+	}
+	return len(v) == id.N
 }
 
 // The embedded specs hold no captured value: no account id, UUID, address or capture name anywhere in the file,

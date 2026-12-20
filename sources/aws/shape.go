@@ -16,7 +16,9 @@ import (
 //     AssumeRole, AssumeRoleWithWebIdentity and GetCallerIdentity in the test-account capture.
 //   - EC2 write responses carry requestId, the record's own requestID (the published AuthorizeSecurityGroupIngress
 //     shape; EC2 API responses all return requestId,
-//     https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_AuthorizeSecurityGroupIngress.html).
+//     https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_AuthorizeSecurityGroupIngress.html). The
+//     maintainer's test-account capture shows EC2 also logging it inside the API's envelope instead
+//     (<Operation>Response: {..., requestId, xmlns}): a record of an API run has the form its capture shows.
 //   - S3 records the user agent of an SDK or CLI call in square brackets, as in the examples at
 //     https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-understanding-s3-entries.html.
 
@@ -84,7 +86,7 @@ func addShape(c *sdk.Ctx, ts float64, a *Actor, k *Call, rec map[string]any) {
 			rec["additionalEventData"] = stsEventData(c, k.Region)
 		}
 	}
-	if k.Source == "ec2.amazonaws.com" && !k.ReadOnly && k.Err == nil && rec["eventType"] == "AwsApiCall" {
+	if k.Source == "ec2.amazonaws.com" && k.Keyset == nil && !k.ReadOnly && k.Err == nil && rec["eventType"] == "AwsApiCall" {
 		if resp, ok := rec["responseElements"].(map[string]any); ok {
 			resp = cloneMap(resp)
 			resp["requestId"] = rec["requestID"]

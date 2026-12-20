@@ -499,6 +499,10 @@ func TestReadOnlyClassification(t *testing.T) {
 		{"secretsmanager.amazonaws.com", "CancelRotateSecret", false, true},
 		{"secretsmanager.amazonaws.com", "ReplicateSecretToRegions", false, true},
 		{"kms.amazonaws.com", "SynchronizeMultiRegionKey", false, true},
+		{"ec2.amazonaws.com", "MonitorInstances", false, true},
+		{"ec2.amazonaws.com", "UnmonitorInstances", false, true},
+		{"ec2.amazonaws.com", "RebootInstances", false, true},
+		{"ec2.amazonaws.com", "SendDiagnosticInterrupt", false, true},
 	}
 	for _, tc := range cases {
 		if ro, ok := awsReadOnly(tc.source, tc.name); ro != tc.ro || ok != tc.ok {

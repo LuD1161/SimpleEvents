@@ -87,7 +87,7 @@ var awsBaseRows = []sdk.EventRow{
 		Transitive: "Security-group and termination-protection changes take effect immediately.",
 	}},
 	{ID: "AwsApiCall/RunInstances", Doc: sdk.EventDoc{
-		When:       "An Auto Scaling group scales out: the service-linked role launches one instance (baseline, the last slice of AWS traffic; a scale-in is not modelled: `TerminateInstances` has no verified shape yet).",
+		When:       "An Auto Scaling group scales out: the service-linked role launches one instance (baseline, the last slice of AWS traffic; a scale-in is not modelled in the baseline, although the API coverage run replays a captured `TerminateInstances`).",
 		UI:         "None directly: the EC2 Auto Scaling service calls EC2 on the customer's behalf; the human action upstream is editing the group's desired capacity (or a scaling policy firing), and the ASG API calls themselves are not in this stream.",
 		Transitive: "The caller is `AssumedRole` under `AWSServiceRoleForAutoScaling` with `invokedBy: autoscaling.amazonaws.com` and no `tlsDetails` (AWS service caller). The launched instance is not in Terraform state, so nothing is `planned_in_code`, and it stays invisible until someone touches it.",
 	}},
@@ -345,27 +345,32 @@ func withAPIRunRows(rows []sdk.EventRow) []sdk.EventRow {
 func apiRunRows() []sdk.EventRow {
 	// way is how a run logs an operation after a call it made, and what that record looks like.
 	type way struct {
-		calls   []string // the calls it follows
-		by      string   // the service whose run logs it so
-		via     bool     // logged as made through the service (userIdentity.invokedBy)
-		viaName string   // that service's DNS name
-		region  bool     // logged in another Region of the run
-		name    string   // the service-linked role's name, the service that assumes a function's role, or another service's API
-		rid     bool     // a service event whose requestID the service composed (Secrets Manager names the secret)
-		extra   bool     // a service event with additionalEventData rather than serviceEventDetails
+		calls    []string // the calls it follows
+		by       string   // the service whose run logs it so
+		via      bool     // logged as made through the service (userIdentity.invokedBy)
+		viaName  string   // that service's DNS name
+		region   bool     // logged in another Region of the run
+		name     string   // the service-linked role's name, the service that assumes a function's role, or another service's API
+		rid      bool     // a service event whose requestID the service composed (Secrets Manager names the secret)
+		call     bool     // a record carrying the call's own requestID (a batch call's children, the KMS read EC2 makes for the caller, the interface EC2 deletes)
+		extra    bool     // a service event with additionalEventData rather than serviceEventDetails
+		endpoint bool     // a call to another service's API whose vpcEndpointId is AWS Internal rather than the service it came through
 	}
 	type seen struct {
 		services []string // the services whose run makes the call or logs it after one
 		called   bool     // by the run itself; else only AWS logs it, after a call
 		denied   []string // the services whose run also makes the call from a role without permissions
+		denials  []string // what each of them logs for it: IAM's AccessDenied with no request parameters, or EC2's Client.UnauthorizedOperation with them
 		user     bool     // or as the IAM user the run created
 		after    []string // records logged after the call, by the caller or an AWS service
 		own      way      // the run's own caller makes it again (in another Region, or through the service)
-		child    way      // a batch call's children: with the call's requestID
-		event    way      // the service's own event (eventType AwsServiceEvent)
-		role     way      // through the service's service-linked role
-		function way      // through a function the service invoked, with its execution role
-		api      way      // in the caller's own session, to another service's API
+		ownHows  []string // how, in order of first appearance: plainly, in another Region, under a name (AWS Internal, a service of the same service)
+		ownByHow map[string][]string
+		child    way // a batch call's children: with the call's requestID
+		event    way // the service's own event (eventType AwsServiceEvent)
+		role     way // through the service's service-linked role
+		function way // through a function the service invoked, with its execution role
+		api      way // in the caller's own session, to another service's API
 	}
 	// logged notes that w's records follow call, in the run of svc.
 	logged := func(w *way, svc, call string) {
@@ -395,6 +400,9 @@ func apiRunRows() []sdk.EventRow {
 			s.called = true
 			if call.Caller == "restricted" && !slices.Contains(s.denied, svc) {
 				s.denied = append(s.denied, svc)
+				if d := apiDenial(call.Step); !slices.Contains(s.denials, d) {
+					s.denials = append(s.denials, d)
+				}
 			}
 			if call.Caller != "" && call.Caller != "ci" && call.Caller != "restricted" {
 				s.user = true
@@ -407,7 +415,7 @@ func apiRunRows() []sdk.EventRow {
 					how = append(how, "to "+a.Api)
 				}
 				if a.Via != "" && a.Event == "" {
-					how = append(how, "through "+a.Via)
+					how = append(how, apiUnder(a.Via))
 				}
 				if a.Region != "" {
 					how = append(how, "in another Region")
@@ -442,10 +450,13 @@ func apiRunRows() []sdk.EventRow {
 				case a.Event != "":
 					w = &x.event
 					w.rid = w.rid || a.RequestID != nil
+					w.call = w.call || child
 					w.extra = w.extra || a.Additional != nil
 				case a.Api != "":
 					w = &x.api
 					w.name = firstNonEmpty(w.name, a.Api)
+					w.call = w.call || child
+					w.endpoint = w.endpoint || a.Endpoint != ""
 				case a.Service != "" && assumedBy != "":
 					w = &x.function
 					w.name = firstNonEmpty(w.name, assumedBy)
@@ -456,6 +467,16 @@ func apiRunRows() []sdk.EventRow {
 					w = &x.child
 				default:
 					w = &x.own
+					again := apiAgain(svc, a)
+					if !slices.Contains(x.ownHows, again) {
+						x.ownHows = append(x.ownHows, again)
+					}
+					if x.ownByHow == nil {
+						x.ownByHow = map[string][]string{}
+					}
+					if !slices.Contains(x.ownByHow[again], call.Op) {
+						x.ownByHow[again] = append(x.ownByHow[again], call.Op)
+					}
 				}
 				logged(w, svc, call.Op)
 				w.via = w.via || a.Via != ""
@@ -481,18 +502,13 @@ func apiRunRows() []sdk.EventRow {
 			When: fmt.Sprintf("A CI job's API coverage run of %s calls it as the capture made it (`aws.events.api_run`: every operation the captures called is in the timeline with its captured record shape).", svcs),
 			UI:   "The " + svcs + " console, AWS CLI or an SDK (here the run's aws-sdk-go-v2 client).",
 		}}
-		// again says how the run's own caller logs the call after another one: in another Region, through the service.
-		again := ""
-		if s.own.via || s.own.region {
-			again = ", " + apiAgain(s.own.via, s.own.region)
-		}
 		event := func(w way) string {
 			details := "serviceEventDetails"
 			if w.extra {
 				details = "additionalEventData"
 			}
-			return fmt.Sprintf("After %s, %s logs `%s` as its own event (eventType AwsServiceEvent: no principal makes it, %s, and %s stands in for the parameters), as the capture showed",
-				apiCalls(w.calls), apiServiceTitle(w.by), op, apiRequestID(w.rid), details)
+			return fmt.Sprintf("After %s, %s logs `%s` as its own event (eventType AwsServiceEvent: no principal makes it, `userIdentity.invokedBy` names %s, %s, and %s stands in for the parameters), as the capture showed",
+				apiCalls(w.calls), apiServiceTitle(w.by), op, w.viaName, apiRequestID(w.call, w.rid), details)
 		}
 		function := func(w way) string {
 			how := "there is no `invokedBy`, as the function's code made the call"
@@ -503,8 +519,15 @@ func apiRunRows() []sdk.EventRow {
 				apiCalls(w.calls), apiServiceTitle(w.by), op, w.name, how, apiRegion(w.region))
 		}
 		api := func(w way) string {
-			return fmt.Sprintf("After %s, %s has %s do `%s` for the caller (the record is in the caller's own session, `userIdentity.invokedBy` names the service and eventSource is %s%s), as the capture showed",
-				apiCalls(w.calls), apiServiceTitle(w.by), apiServiceTitle(w.name), op, w.name, apiRegion(w.region))
+			rid, endpoint := "", ""
+			if w.call {
+				rid = ", the requestID is the call's own"
+			}
+			if w.endpoint {
+				endpoint = " and vpcEndpointId is AWS Internal"
+			}
+			return fmt.Sprintf("After %s, %s has %s do `%s` for the caller (the record is in the caller's own session: `userIdentity.invokedBy` names %s, eventSource is %s%s%s%s), as the capture showed",
+				apiCalls(w.calls), apiServiceTitle(w.by), apiServiceTitle(w.name), op, w.viaName, w.name, rid, endpoint, apiRegion(w.region))
 		}
 		switch {
 		case !s.called && len(s.event.calls) > 0:
@@ -521,24 +544,28 @@ func apiRunRows() []sdk.EventRow {
 			row.Doc.When = fmt.Sprintf("After %s, %s makes `%s` through its service-linked role `%s`: userIdentity is the role in a session and `invokedBy` names the service%s. As the capture showed (`aws.events.api_run`).",
 				apiCalls(s.role.calls), apiServiceTitle(s.role.by), op, s.role.name, apiRegion(s.role.region))
 		case !s.called:
-			row.Doc.When = fmt.Sprintf("After %s, the run's own caller makes `%s` again%s, as the capture showed (`aws.events.api_run`).", apiCalls(s.own.calls), op, again)
+			row.Doc.When = fmt.Sprintf("After %s, the run's own caller makes `%s` again%s, as the capture showed (`aws.events.api_run`).", apiCalls(s.own.calls), op, apiOwnAgain(s.ownHows, s.ownByHow, true))
 		default:
 			if len(s.denied) > 0 {
 				roles := make([]string, len(s.denied))
 				for i, svc := range s.denied {
 					roles[i] = "`" + apiDeniedRole(svc) + "`"
 				}
-				row.Doc.When += " The run also makes the call from a role without permissions (" + apiJoin(roles) + "), which logs an `AccessDenied` with no request parameters."
+				row.Doc.When += " The run also makes the call from a role without permissions (" + apiJoin(roles) + "), which logs " + apiJoin(s.denials) + "."
 			}
 			if s.user {
 				row.Doc.When += " The run also makes the call as the IAM user it created earlier in the run, with that user's own key (`userIdentity.type` IAMUser)."
 			}
-			if len(s.own.calls) > 0 && again != "" {
-				row.Doc.When += " The capture also logs it after " + apiCalls(s.own.calls) + again + ", as the run does."
+			if again := apiOwnAgain(s.ownHows, s.ownByHow, false); again != "" {
+				row.Doc.When += " The capture also logs it " + again + ", as the run does."
 			}
 			if len(s.child.calls) > 0 {
-				row.Doc.When += fmt.Sprintf(" After %s, %s also logs it for each secret that call asked for, with the call's own requestID%s, as the capture showed.",
-					apiCalls(s.child.calls), apiServiceTitle(s.child.by), apiThrough(s.child.via))
+				what := "" // Secrets Manager reads each secret a batch call asked for; KMS logs the replica key a ReplicateKey call made
+				if s.child.by == "secretsmanager" {
+					what = " for each secret that call asked for"
+				}
+				row.Doc.When += fmt.Sprintf(" After %s, %s also logs it%s with the call's own requestID%s%s, as the capture showed.",
+					apiCalls(s.child.calls), apiServiceTitle(s.child.by), what, apiThrough(s.child.via), apiInRegion(s.child.region))
 			}
 			if len(s.event.calls) > 0 {
 				row.Doc.When += " " + event(s.event) + "."
@@ -558,12 +585,33 @@ func apiRunRows() []sdk.EventRow {
 	return rows
 }
 
-// apiRequestID is what a service event's record has in place of a requestID: none, or one the service composed.
-func apiRequestID(composed bool) string {
-	if composed {
+// apiRequestID is what a service event's record has in place of a requestID: none, one the service composed, or
+// the call's own (the network interface EC2 deletes after a TerminateInstances call, under its requestID).
+func apiRequestID(call, composed bool) string {
+	switch {
+	case call:
+		return "the requestID is the call's own"
+	case composed:
 		return "the requestID names the resource it is about"
 	}
 	return "there is no requestID"
+}
+
+// apiDenial is what the role without permissions gets from a call, as the spec lists it: IAM's AccessDenied with
+// no request parameters, or EC2's Client.UnauthorizedOperation, which keeps them.
+func apiDenial(call apispec.Step) string {
+	if call.Error != "" && call.Error != "AccessDenied" && call.Params != nil {
+		return "a `" + call.Error + "` with the request's parameters kept"
+	}
+	return "an `AccessDenied` with no request parameters"
+}
+
+// apiUnder says how a record was made through a name: through the service (its DNS name), or under AWS Internal.
+func apiUnder(via string) string {
+	if via == internalCaller {
+		return "under " + via
+	}
+	return "through " + via
 }
 
 // apiThrough is ", through the service (`userIdentity.invokedBy`)" when the records are logged that way.
@@ -583,17 +631,48 @@ func apiCalls(calls []string) string {
 	return apiJoin(quoted)
 }
 
-// apiAgain says how the capture logs a call again after another one: in another Region of the run (a multi-region
-// key's replica), as made through the service, or both.
-func apiAgain(via, region bool) string {
+// apiAgain says how the capture logs a call again after another one, as the run's own caller makes it: plainly
+// (""), in another Region of the run (a multi-region key's replica), as made through the service or under AWS
+// Internal (EC2 reading an instance back for the caller), or both.
+func apiAgain(by string, a apispec.Step) string {
 	var how []string
-	if region {
+	if a.Region != "" {
 		how = append(how, "in another Region of the run")
 	}
-	if via {
-		how = append(how, "logged as made through the service (`userIdentity.invokedBy`)")
+	if a.Via != "" {
+		if a.Via == by+".amazonaws.com" {
+			how = append(how, "logged as made through the service (`userIdentity.invokedBy`)")
+		} else {
+			how = append(how, "logged as made "+apiUnder(a.Via)+" (`userIdentity.invokedBy`)")
+		}
 	}
-	return strings.Join(how, " and ")
+	if len(how) == 0 {
+		return ""
+	}
+	return ", " + strings.Join(how, " and ")
+}
+
+// apiOwnAgain says after which calls the run's own caller makes a call again, each way it is logged naming the
+// calls after which it is so (plainly, when plain is kept; in another Region; under a name), as "after `X`,
+// in another Region of the run and after `Y`, logged as made under AWS Internal (...)"; "" when there is no
+// such way and plain is not kept.
+func apiOwnAgain(hows []string, byHow map[string][]string, plain bool) string {
+	var parts []string
+	for _, how := range hows {
+		if how == "" && !plain {
+			continue
+		}
+		parts = append(parts, "after "+apiCalls(byHow[how])+how)
+	}
+	return strings.Join(parts, " and after ")
+}
+
+// apiInRegion is ", in another Region of the run" when the record is logged in one.
+func apiInRegion(region bool) string {
+	if region {
+		return ", in another Region of the run"
+	}
+	return ""
 }
 
 // apiServiceTitle is a service's DNS name as prose: what apiServiceNames says, else the name itself.

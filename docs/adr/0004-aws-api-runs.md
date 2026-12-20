@@ -38,9 +38,15 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   `requestParameters`, `responseElements`, `resources`, `serviceEventDetails` and `additionalEventData`
   (lists cut to three items), the `responseElements` a failed call keeps when the service logs one (KMS names
   the key, Secrets Manager the secret), the template of a requestID the service composed (Secrets Manager's own
-  events name the secret and the time; the children of a batch call carry the call's own requestID), the
-  `read_only` of a record that is not one of the spec's own operations (another service's API, a service
-  event's own action), and the template of its error message, when the service logs one. Every string and number of the capture is placed before
+  events name the secret and the time; the children of a batch call, the KMS read EC2's frontend makes for
+  the caller and the network interface EC2 deletes after an instance carry the call's own requestID, and a
+  record carrying it follows that call whatever record comes before it in time), the endpoint a call to
+  another service's API logs when it is not the service it came through (AWS Internal for EC2's frontend),
+  the `read_only` of a record that is not one of the spec's own operations (another service's API, a service
+  event's own action), and the template of its error message, when the service logs one. An id is hex,
+  base32, a UUID, or what the service makes of a digest (the base64 of a key pair's fingerprint, the hex pairs
+  of a MAC, a long base64url token such as EC2's encoded authorization failure message); a time the service
+  logs as a JSON number of milliseconds is `{epoch-ms}`. Every string and number of the capture is placed before
   the file is written: names, ids,
   accounts, Regions and times become placeholders (`{r1}`, `{i2}`, `{account}`, `{region}`, `{time}`, ...),
   the free text of the capture becomes reviewed replacements, and only reviewed public constants stay
@@ -58,12 +64,18 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   its service-linked role, under its own path and in a session named by a UUID; Secrets Manager logging its
   replication, deletion and rotation as its own events with a requestID it composed, invoking its rotation
   function, whose execution role is a role of the account and whose session is the function's name, and
-  having KMS decrypt or generate a data key for the caller in the caller's own session under `invokedBy`; a
-  record logged in another Region than the run's own takes the next Region of the world). Names are
-  drawn from the seed alone and are the same in every run of a seed (the job reuses its resources), a
-  secret's name in its ARN being the name asked for with the suffix AWS adds; ids are
-  new in every run; times are moments of the run. A time placeholder under a member that says when
-  something was created is between the start of the run and the record.
+  having KMS decrypt or generate a data key for the caller in the caller's own session under `invokedBy`;
+  EC2 reading an instance back for the caller under AWS Internal, its image service deleting a snapshot
+  for the caller, KMS describing the EBS key for the caller in the caller's own session through EC2's
+  frontend, and EC2 deleting the instance's network interface as its own event under the
+  `TerminateInstances` call's requestID; a record logged in another Region than the run's own takes the
+  next Region of the world). Names are drawn from the seed alone and are the same in every run of a seed
+  (the job reuses its resources), a secret's name in its ARN being the name asked for with the suffix AWS
+  adds, a private address one of the default VPC (`172.31.x.y`) and the DNS name EC2 gives an instance
+  extending it; ids are new in every run; times are moments of the run. A time placeholder under a member
+  that says when something was created is between the start of the run and the record, and a time logged as
+  a JSON number of milliseconds is the record's own moment. A denial keeps the service's form: IAM's
+  `AccessDenied` with no request parameters, EC2's `Client.UnauthorizedOperation` with them.
 - The spec lives in `sources/aws/apidata/` and not in `corpus/` because the source embeds it, and a source
   cannot import `internal/`. It is still derived data under the corpus rules, and `corpus/SOURCES.md`
   lists it with its capture date.
@@ -78,7 +90,11 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
 - Every logged operation of a captured service is in the timeline in its real record shape, success,
   error and denial alike, and the rows in `docs/events.md` say which ones exist.
 - The records are the captured shapes, not the API models: where CloudTrail logs a shape that differs
-  from the model (S3 and EC2 request parameters, services that log a null response), the capture wins.
+  from the model (S3 and EC2 request parameters, services that log a null response), the capture wins,
+  and a record of a run keeps the form its capture shows even where the baseline writes another (EC2's
+  `requestId` inside the API's envelope rather than at the top level).
+- The world's Regions are not the capture's: a value tied to the capture's Region stays as captured
+  (EC2's `use1-az1` and `ec2.internal` are us-east-1's) while the run's Region is one the world configured.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one
