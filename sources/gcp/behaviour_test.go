@@ -127,7 +127,7 @@ func TestCatalogCoversEmittedEvents(t *testing.T) {
 		emitted[id] = true
 	}
 	rows := map[string]bool{}
-	for _, r := range append(append(append(gcpEventRows, netEventRows...), streamEventRows...), serverlessEventRows...) {
+	for _, r := range slices.Concat(gcpEventRows, netEventRows, streamEventRows, serverlessEventRows, bqEventRows) {
 		if rows[r.ID] {
 			t.Errorf("catalog row %s twice", r.ID)
 		}
@@ -473,7 +473,7 @@ func TestBaselineReadKnobs(t *testing.T) {
 		var out []sdk.Ev
 		for i := range n {
 			e := source{}.Baseline(c, ts0+float64(i))
-			if *e.Label.Write || payload(t, e)["serviceName"] == secretService {
+			if *e.Label.Write || ownReaders(payload(t, e)) {
 				continue // a planned write may take the slot; secret reads have their own readers (secretmanager_test.go)
 			}
 			out = append(out, e)
@@ -536,7 +536,7 @@ func TestBaselineReadKnobs(t *testing.T) {
 
 	// The read mix: one method at weight 1 gives only that method, with its resource form.
 	for _, r := range reads {
-		if r == secretRead {
+		if r == secretRead || r == bqRead {
 			continue // its own readers and resource form: TestSecretRecordShapes
 		}
 		for _, e := range readsOf(worldWith(only(r.method)), 5, 60) {
@@ -573,7 +573,7 @@ func TestPlannedWrites(t *testing.T) {
 		if !*e.Label.Write || e.Label.Lookalike != "" || ephemeralWrite(p) || gkeTemporaryWrite(t, e) { // lookalikes, preview networks and GKE temporary writes create and delete their own resources
 			continue
 		}
-		if p["serviceName"] == secretService || serverlessEntry(p) {
+		if ownReaders(p) || serverlessEntry(p) {
 			continue // Secret Manager's planned writes: TestSecretPlannedWrites
 		}
 		res, ok := byARN[e.Account+"|"+p["resourceName"].(string)]
@@ -662,7 +662,7 @@ func TestWriteKnobs(t *testing.T) {
 	n := map[string]int{}
 	for _, e := range writes(w, 1) {
 		p := payload(t, e)
-		if e.Label.Lookalike != "" || p["serviceName"] == secretService || serverlessEntry(p) || ephemeralWrite(p) || gkeTemporaryWrite(t, e) { // not deploys or hand changes
+		if e.Label.Lookalike != "" || ownReaders(p) || serverlessEntry(p) || ephemeralWrite(p) || gkeTemporaryWrite(t, e) { // not deploys or hand changes
 			continue
 		}
 		kind := e.Label.Attribution.Kind
@@ -686,7 +686,7 @@ func TestWriteKnobs(t *testing.T) {
 	var ws []sdk.Ev
 	for _, e := range writes(w, 1) {
 		// Lookalikes, Secret Manager's planned writes, preview networks and GKE temporary writes follow their own rates, not the deploy and hand-change kinds.
-		if e.Label.Lookalike == "" && payload(t, e)["serviceName"] != secretService && !serverlessEntry(payload(t, e)) && !ephemeralWrite(payload(t, e)) && !gkeTemporaryWrite(t, e) {
+		if e.Label.Lookalike == "" && !ownReaders(payload(t, e)) && !serverlessEntry(payload(t, e)) && !ephemeralWrite(payload(t, e)) && !gkeTemporaryWrite(t, e) {
 			ws = append(ws, e)
 		}
 	}
@@ -725,6 +725,9 @@ func TestScenarioRecords(t *testing.T) {
 	for _, sc := range (source{}).Scenarios() {
 		if sc.Summary == "" || sc.Source != Kind {
 			t.Errorf("%s: summary or source missing", sc.Name)
+		}
+		if sc.Name == scBQPublic || sc.Name == scBQExtract {
+			continue // TestBigQueryScenarioRecords
 		}
 		for range 6 {
 			evs := sdk.GenerateIncident(c, sc, ts0, sc.Name+"-1")

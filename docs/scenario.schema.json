@@ -428,6 +428,26 @@
           },
           "type": "object"
         },
+        "gcp.bigquery.dataset": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.bigquery.dataset"
+          },
+          "description": "A BigQuery dataset, named projects/\u003cproject\u003e/datasets/\u003cdataset id\u003e.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "gcp.bigquery.table": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.bigquery.table"
+          },
+          "description": "A table of a BigQuery dataset.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
         "gcp.compute.firewall": {
           "additionalProperties": {
             "$ref": "#/$defs/entity:gcp.compute.firewall"
@@ -4178,6 +4198,394 @@
         "pick": {
           "minimum": 1,
           "type": "integer"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:gcp.bigquery.dataset": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "managed": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "project": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.bigquery.dataset"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:gcp.bigquery.table": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "dataset": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ref:gcp.bigquery.dataset"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.bigquery.dataset"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "$ref": "#/$defs/ref:gcp.bigquery.dataset"
+                    },
+                    "not_in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.bigquery.dataset"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.bigquery.dataset"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "managed": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.bigquery.table"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
         },
         "set": {
           "$ref": "#/$defs/size"
@@ -10435,6 +10843,116 @@
         }
       ]
     },
+    "field:gcp.bigquery.dataset|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.bigquery.dataset|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.bigquery.dataset|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.bigquery.dataset|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.bigquery.dataset|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:gcp.bigquery.table|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.bigquery.table|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.bigquery.table|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.bigquery.table|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.bigquery.table|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "field:gcp.compute.firewall|||": {
       "anyOf": [
         {
@@ -12252,6 +12770,45 @@
             "by_index": {
               "items": {
                 "$ref": "#/$defs/value:|application||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:|bq_dataset_access||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:|bq_dataset_access||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:|bq_dataset_access||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:|bq_dataset_access||"
               },
               "minItems": 1,
               "type": "array"
@@ -16293,6 +16850,248 @@
               "if": {
                 "properties": {
                   "do": {
+                    "const": "gcp.bigquery.DeleteDataset"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "dataset": {
+                    "$ref": "#/$defs/field:gcp.bigquery.dataset|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "dataset"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.bigquery.DeleteTable"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "table": {
+                    "$ref": "#/$defs/field:gcp.bigquery.table|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "table"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.bigquery.InsertDataset"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "dataset": {
+                    "$ref": "#/$defs/field:gcp.bigquery.dataset|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "dataset"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.bigquery.InsertJob"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "dataset": {
+                    "$ref": "#/$defs/field:gcp.bigquery.dataset|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "dataset"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.bigquery.InsertTable"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "dataset": {
+                    "$ref": "#/$defs/field:gcp.bigquery.dataset|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "table": {
+                    "$ref": "#/$defs/field:gcp.bigquery.table|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "dataset",
+                  "table"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.bigquery.PatchDataset"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "dataset": {
+                    "$ref": "#/$defs/field:gcp.bigquery.dataset|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "dataset"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.bigquery.SetDatasetIamPolicy"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "dataset": {
+                    "$ref": "#/$defs/field:gcp.bigquery.dataset|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "dataset"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.bigquery.SetTableIamPolicy"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "table": {
+                    "$ref": "#/$defs/field:gcp.bigquery.table|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "table"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.bigquery.UpdateDataset"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "access": {
+                    "$ref": "#/$defs/field:|bq_dataset_access||"
+                  },
+                  "dataset": {
+                    "$ref": "#/$defs/field:gcp.bigquery.dataset|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "access",
+                  "dataset"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
                     "const": "gcp.compute.firewalls.insert"
                   }
                 },
@@ -19528,6 +20327,15 @@
                 "aws.sts.GetFederationToken",
                 "aws.sts.GetSessionToken",
                 "gcp.GetIamPolicy",
+                "gcp.bigquery.DeleteDataset",
+                "gcp.bigquery.DeleteTable",
+                "gcp.bigquery.InsertDataset",
+                "gcp.bigquery.InsertJob",
+                "gcp.bigquery.InsertTable",
+                "gcp.bigquery.PatchDataset",
+                "gcp.bigquery.SetDatasetIamPolicy",
+                "gcp.bigquery.SetTableIamPolicy",
+                "gcp.bigquery.UpdateDataset",
                 "gcp.compute.firewalls.insert",
                 "gcp.compute.firewalls.patch",
                 "gcp.compute.instances.list",
@@ -19864,6 +20672,15 @@
                 "aws.sts.GetFederationToken",
                 "aws.sts.GetSessionToken",
                 "gcp.GetIamPolicy",
+                "gcp.bigquery.DeleteDataset",
+                "gcp.bigquery.DeleteTable",
+                "gcp.bigquery.InsertDataset",
+                "gcp.bigquery.InsertJob",
+                "gcp.bigquery.InsertTable",
+                "gcp.bigquery.PatchDataset",
+                "gcp.bigquery.SetDatasetIamPolicy",
+                "gcp.bigquery.SetTableIamPolicy",
+                "gcp.bigquery.UpdateDataset",
                 "gcp.compute.firewalls.insert",
                 "gcp.compute.firewalls.patch",
                 "gcp.compute.instances.list",
@@ -20138,6 +20955,16 @@
     "ref:caller": {
       "description": "a full reference to a caller, such as caller.name",
       "pattern": "^([a-z][a-z0-9_]*\\.)?caller\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:gcp.bigquery.dataset": {
+      "description": "a full reference to a gcp.bigquery.dataset, such as gcp.bigquery.dataset.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.bigquery\\.dataset\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:gcp.bigquery.table": {
+      "description": "a full reference to a gcp.bigquery.table, such as gcp.bigquery.table.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.bigquery\\.table\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
       "type": "string"
     },
     "ref:gcp.compute.firewall": {
@@ -20463,6 +21290,12 @@
     "value:duration|||": {
       "$ref": "#/$defs/duration"
     },
+    "value:gcp.bigquery.dataset|||": {
+      "$ref": "#/$defs/ref:gcp.bigquery.dataset"
+    },
+    "value:gcp.bigquery.table|||": {
+      "$ref": "#/$defs/ref:gcp.bigquery.table"
+    },
     "value:gcp.compute.firewall|||": {
       "$ref": "#/$defs/ref:gcp.compute.firewall"
     },
@@ -20591,6 +21424,13 @@
         "Drive and Docs",
         "Calendar",
         "Gmail"
+      ]
+    },
+    "value:|bq_dataset_access||": {
+      "enum": [
+        "group",
+        "all_authenticated_users",
+        "all_users"
       ]
     },
     "value:|bucket_policy||": {
@@ -20936,6 +21776,8 @@
                 "aws.ssm.parameter",
                 "aws.sts.session",
                 "caller",
+                "gcp.bigquery.dataset",
+                "gcp.bigquery.table",
                 "gcp.compute.firewall",
                 "gcp.compute.instance",
                 "gcp.compute.network",

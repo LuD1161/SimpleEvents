@@ -114,8 +114,10 @@ func TestNoIdenticalWriteRepeats(t *testing.T) {
 			p := gcpPayload(t, r)
 			// The response counts: a create that returns a new key (CreateServiceAccountKey) is a new state.
 			// serviceData carries the change of a storage.setIamPermissions (its policy delta), whose request and
-			// response are empty, so it is part of the state.
-			target, fp = p["resourceName"].(string), fmt.Sprint(p["methodName"], canon(p["request"]), canon(p["response"]), canon(p["serviceData"]))
+			// response are empty, so it is part of the state. A BigQuery entry carries its change in metadata (its
+			// times aside, which differ on every entry).
+			target, fp = p["resourceName"].(string), fmt.Sprint(p["methodName"], canon(p["request"]), canon(p["response"]), canon(p["serviceData"]),
+				canon(untimed(p["metadata"])))
 		default:
 			continue
 		}
@@ -410,4 +412,25 @@ func TestBreakGlass(t *testing.T) {
 	if labelled != 3 {
 		t.Fatalf("%d labelled break-glass uses, want one per incident (3)", labelled)
 	}
+}
+
+// untimed is v without its *Time keys (createTime, updateTime and the like), at every depth.
+func untimed(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := map[string]any{}
+		for k, e := range x {
+			if !strings.HasSuffix(k, "Time") {
+				out[k] = untimed(e)
+			}
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = untimed(e)
+		}
+		return out
+	}
+	return v
 }

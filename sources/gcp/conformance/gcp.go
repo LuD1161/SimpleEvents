@@ -5,6 +5,7 @@ package conformance
 
 import (
 	"encoding/json"
+	"slices"
 
 	logpb "cloud.google.com/go/logging/apiv2/loggingpb"
 	functions "google.golang.org/api/cloudfunctions/v2"
@@ -31,7 +32,7 @@ func GCP(line []byte) []conformance.Violation {
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(line, &le); err != nil {
 		return []conformance.Violation{{Check: "protojson_strict", Detail: conformance.FirstLine(err.Error())}}
 	}
-	return append(GKERequest(line), serverlessRequest(line)...)
+	return slices.Concat(GKERequest(line), serverlessRequest(line), BigQuery(line)) // BigQuery: bigquery.go
 }
 
 // serverlessRequest checks the request body of a Cloud Run or Cloud Functions entry against Google's REST types for

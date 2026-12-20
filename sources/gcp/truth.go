@@ -30,6 +30,8 @@ type methodChange struct {
 	// parent: the entity belongs to the resource its resourceName names without the last two segments (a GKE node
 	// pool's cluster), kept in related.
 	parent bool
+	// meta: the changed paths come from the BigQueryAuditMetadata the entry carries (bigquery.go, bqPaths).
+	meta bool
 }
 
 var methodChanges = map[string]methodChange{
@@ -91,6 +93,14 @@ var methodChanges = map[string]methodChange{
 	fnCreate:  {action: "create", paths: []string{"buildConfig", "serviceConfig"}},
 	fnUpdate:  {action: "update", paths: []string{"buildConfig", "serviceConfig"}},
 	fnDelete:  {action: "delete"},
+	// BigQuery (bigquery.go): a table belongs to its dataset; paths from the metadata (bindingDeltas, accessChanges).
+	bqInsertDataset: {action: "create", meta: true},
+	bqPatchDataset:  {action: "update", meta: true},
+	bqUpdateDataset: {action: "update", meta: true},
+	bqDeleteDataset: {action: "delete"},
+	bqInsertTable:   {action: "create", meta: true, parent: true},
+	bqDeleteTable:   {action: "delete", parent: true},
+	bqSetIam:        {action: "update", meta: true},
 }
 
 // truthChanges is the timeline truth of one successful write x by a.
@@ -117,6 +127,8 @@ func truthChanges(c *sdk.Ctx, a actor, x call) []sdk.Change {
 	ch := sdk.Change{Subject: subject, Entity: entity, Action: m.action, SourceAction: x.method,
 		ActorRaw: actorRaw(a), ActorEntity: actorPerson(a), Related: related, Lifetime: lifetime(c, entity, m.action)}
 	switch {
+	case m.meta:
+		ch.Paths = bqPaths(x)
 	case x.serviceData != nil:
 		ch.Paths = deltaPaths(x.serviceData)
 	case m.op != "":

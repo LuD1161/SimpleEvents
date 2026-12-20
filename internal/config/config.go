@@ -254,6 +254,8 @@ type GCP struct {
 	AuditStreams *GCPAuditStreams `yaml:"audit_streams,omitempty" doc:"The System Event and Policy Denied audit log streams. Left out, the section of the built-in default.yaml applies, so a configuration written before these streams keeps loading; set its rates to 0 to write neither."`
 	// Cloud Run and Cloud Functions (gcp_serverless.go).
 	Serverless *GCPServerless `yaml:"serverless,omitempty" doc:"Cloud Run services and Cloud Run functions: which exist and how they change. Left out, the gcp source writes no Cloud Run or Cloud Functions entries."`
+	// BigQuery (gcp_bigquery.go) is optional: a configuration without it emits no BigQuery entries.
+	BigQuery *GCPBigQuery `yaml:"bigquery,omitempty" doc:"BigQuery: the datasets and tables, the routine jobs, the planned dataset writes, the lookalikes and the planted scenarios' scripts. Left out, the gcp source emits no BigQuery entries."`
 }
 
 // GCloudCommand maps one Cloud Audit Logs method to the gcloud command that calls it.

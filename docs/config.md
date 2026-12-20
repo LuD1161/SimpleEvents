@@ -773,6 +773,79 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.serverless.preview.gap_seconds` | mapping | yes | none | Seconds between two calls of one pipeline run (token exchange, access token, writes). |
 | `gcp.serverless.preview.gap_seconds.min` | number | yes | `2` | Least value, >= 0. |
 | `gcp.serverless.preview.gap_seconds.max` | number | yes | `30` | Greatest value, >= min. |
+| `gcp.bigquery` | mapping | no | none | BigQuery: the datasets and tables, the routine jobs, the planned dataset writes, the lookalikes and the planted scenarios' scripts. Left out, the gcp source emits no BigQuery entries. |
+| `gcp.bigquery.location` | string | yes | `US` | The location jobs run in: resource.labels.location of a job entry (monitored resource bigquery_project), for example US or EU. |
+| `gcp.bigquery.datasets` | list of mappings | yes | none | The BigQuery datasets. Each project in gcp.projects needs at least one dataset with a table. |
+| `gcp.bigquery.datasets[].project` | string | yes | none | Env of the project the dataset lives in. |
+| `gcp.bigquery.datasets[].name` | string | yes | none | Dataset id: 1 to 1024 letters, digits and underscores. |
+| `gcp.bigquery.datasets[].tables` | list of string | yes | none | Table ids in the dataset: 1 to 1024 letters, digits and underscores. |
+| `gcp.bigquery.datasets[].terraform` | string | no | none | Resource name in Terraform state; left out, the dataset and its tables are not managed in Terraform. |
+| `gcp.bigquery.jobs` | mapping | yes | none | Routine jobs (query and extract), Data Access entries. How many there are is the InsertJob weight in gcp.baseline.reads. |
+| `gcp.bigquery.jobs.callers` | mapping | yes | none | Who runs a routine job. Shares that must sum to 1. |
+| `gcp.bigquery.jobs.callers.scheduled` | number | yes | `0.6` | Scheduled queries, as the jobs.scheduler service account. |
+| `gcp.bigquery.jobs.callers.people` | number | yes | `0.4` | Analysts in the BigQuery console, from their usual address. |
+| `gcp.bigquery.jobs.scheduler` | string | yes | `bq-scheduler` | Service account scheduled queries and scheduled exports run as (the part before @<project>.iam.gserviceaccount.com). |
+| `gcp.bigquery.jobs.extract_share` | number | yes | `0.03` | Share of routine jobs that are extract jobs to export_bucket; the rest are queries. |
+| `gcp.bigquery.jobs.query_bytes` | mapping | yes | none | Bytes a routine query processes (jobStats.queryStats.totalProcessedBytes). |
+| `gcp.bigquery.jobs.query_bytes.min` | number | yes | `1.0e+6` | Least value, >= 0. |
+| `gcp.bigquery.jobs.query_bytes.max` | number | yes | `2.0e+10` | Greatest value, >= min. |
+| `gcp.bigquery.jobs.extract_bytes` | mapping | yes | none | Bytes a routine extract job reads (jobStats.extractStats.totalInputBytes). |
+| `gcp.bigquery.jobs.extract_bytes.min` | number | yes | `1.0e+7` | Least value, >= 0. |
+| `gcp.bigquery.jobs.extract_bytes.max` | number | yes | `2.0e+9` | Greatest value, >= min. |
+| `gcp.bigquery.jobs.run_seconds` | mapping | yes | none | Seconds from a job's creation to its completion (jobStats.createTime to endTime). Every job entry is the completion entry, written at endTime. |
+| `gcp.bigquery.jobs.run_seconds.min` | number | yes | `1` | Least value, >= 0. |
+| `gcp.bigquery.jobs.run_seconds.max` | number | yes | `300` | Greatest value, >= min. |
+| `gcp.bigquery.export_bucket` | string | yes | `example-prod-exports` | The company's own export bucket: a buckets entry of the prod project in gcp.resources. Routine extract jobs and the scheduled export lookalike write here. |
+| `gcp.bigquery.dataset_update` | mapping | yes | none | Terraform in CI updates the labels of a Terraform-managed dataset (PatchDataset). |
+| `gcp.bigquery.dataset_update.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.bigquery.dataset_update.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.bigquery.dataset_update.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.bigquery.dataset_update.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.bigquery.access_grant` | mapping | yes | none | Terraform in CI grants a team's Google group roles/bigquery.dataViewer on a managed dataset or one of its tables (SetIamPolicy). |
+| `gcp.bigquery.access_grant.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.bigquery.access_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.bigquery.access_grant.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.bigquery.access_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.bigquery.access_grant.groups` | list of string | yes | `[data-team, analytics-team, finance-team]` | Google groups of the company granted read access: the part before @<company.domain>. |
+| `gcp.bigquery.access_grant.table_share` | number | yes | `0.3` | Share of grants on one table of the dataset (google_bigquery_table_iam_member) rather than on the dataset (google_bigquery_dataset_iam_member). |
+| `gcp.bigquery.ephemeral_dataset` | mapping | yes | none | Terraform in CI creates a short-lived dataset with its tables (InsertDataset, InsertTable) and later destroys them (DeleteTable, DeleteDataset). |
+| `gcp.bigquery.ephemeral_dataset.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.bigquery.ephemeral_dataset.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.bigquery.ephemeral_dataset.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.bigquery.ephemeral_dataset.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.bigquery.ephemeral_dataset.prefix` | string | yes | `preview_` | Dataset ids start with this prefix, then six hex digits. |
+| `gcp.bigquery.ephemeral_dataset.tables` | list of string | yes | `[events, daily_rollup]` | Tables Terraform creates in the dataset, in this order (and deletes in reverse order). |
+| `gcp.bigquery.ephemeral_dataset.keep_hours` | mapping | yes | none | Hours from the apply to the destroy. |
+| `gcp.bigquery.ephemeral_dataset.keep_hours.min` | number | yes | `4` | Least value, >= 0. |
+| `gcp.bigquery.ephemeral_dataset.keep_hours.max` | number | yes | `96` | Greatest value, >= min. |
+| `gcp.bigquery.ephemeral_dataset.gap_seconds` | mapping | yes | none | Seconds between two entries of one apply or one destroy. |
+| `gcp.bigquery.ephemeral_dataset.gap_seconds.min` | number | yes | `2` | Least value, >= 0. |
+| `gcp.bigquery.ephemeral_dataset.gap_seconds.max` | number | yes | `20` | Greatest value, >= min. |
+| `gcp.bigquery.partner_share` | mapping | yes | none | Benign lookalike of gcp_bigquery_dataset_public: a person shares a dataset with a partner group from the console (UpdateDataset, an access entry added), and later removes the entry again. The planted attack adds allAuthenticatedUsers or allUsers. |
+| `gcp.bigquery.partner_share.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.bigquery.partner_share.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.bigquery.partner_share.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.bigquery.partner_share.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.bigquery.partner_share.dataset` | string | yes | `partner_reporting` | The prod dataset shared with the partner. Leave it out of Terraform: a console change to a managed dataset would be drift. |
+| `gcp.bigquery.partner_share.group` | string | yes | `data-partners@example.net` | The partner's Google group (access entry groupByEmail), a full address under a reserved example domain. |
+| `gcp.bigquery.partner_share.keep_hours` | mapping | yes | none | Hours from adding the access entry to removing it. |
+| `gcp.bigquery.partner_share.keep_hours.min` | number | yes | `4` | Least value, >= 0. |
+| `gcp.bigquery.partner_share.keep_hours.max` | number | yes | `72` | Greatest value, >= min. |
+| `gcp.bigquery.scheduled_export` | mapping | yes | none | Benign lookalike of gcp_bigquery_extract_external: the scheduled-query service account exports a large prod table to export_bucket. The planted attack exports to a bucket outside the company. |
+| `gcp.bigquery.scheduled_export.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.bigquery.scheduled_export.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.bigquery.scheduled_export.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.bigquery.scheduled_export.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.bigquery.scheduled_export.bytes` | mapping | yes | none | Bytes the extract reads (jobStats.extractStats.totalInputBytes). |
+| `gcp.bigquery.scheduled_export.bytes.min` | number | yes | `2.0e+10` | Least value, >= 0. |
+| `gcp.bigquery.scheduled_export.bytes.max` | number | yes | `3.0e+11` | Greatest value, >= min. |
+| `gcp.bigquery.public_dataset` | mapping | yes | none | The script of the planted gcp_bigquery_dataset_public scenario. |
+| `gcp.bigquery.public_dataset.all_users_share` | number | yes | `0.3` | Share of incidents that add allUsers (access entry iamMember); the rest add allAuthenticatedUsers (access entry specialGroup). |
+| `gcp.bigquery.exfil_extract` | mapping | yes | none | The script of the planted gcp_bigquery_extract_external scenario. |
+| `gcp.bigquery.exfil_extract.bucket` | string | yes | `example-ext-222222-transfer` | The outside bucket the attacker exports to: a bucket of a project outside the company, never a gcp.resources bucket. |
+| `gcp.bigquery.exfil_extract.bytes` | mapping | yes | none | Bytes the extract reads (jobStats.extractStats.totalInputBytes). |
+| `gcp.bigquery.exfil_extract.bytes.min` | number | yes | `5.0e+10` | Least value, >= 0. |
+| `gcp.bigquery.exfil_extract.bytes.max` | number | yes | `5.0e+11` | Greatest value, >= min. |
 | `okta` | mapping | no | none | Okta System Log. Left out, the okta source is unavailable. |
 | `okta.org` | string | yes | `example.okta.com` | The Okta org host name. |
 | `okta.far_locations` | list of string | yes | `[Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]` | Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify. |
@@ -1669,6 +1742,8 @@ gcp:
       - {call: GetIamPolicy, weight: 1}
       # Secret Manager reads: needs gcp.secret_manager. Low on purpose (docs/decisions.md, GCP Secret Manager).
       - {call: google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion, weight: 0.2}
+      # BigQuery jobs (Data Access): needs gcp.bigquery. Low on purpose (docs/decisions.md, GCP BigQuery).
+      - {call: google.cloud.bigquery.v2.JobService.InsertJob, weight: 0.15}
   schedule: {max_share: 0.1, max_wait_minutes: 120, counts: exact}  # as for aws
   events:                          # planned objects, by the clock as for aws
     deploy:                        # terraform apply by CI through workload identity, per CI repository
@@ -1861,6 +1936,54 @@ gcp:
       per_week: 4  # preview services per week
       keep_hours: {min: 2, max: 72}  # from creating the service to deleting it
       gap_seconds: {min: 2, max: 30}  # between two calls of one pipeline run
+  # BigQuery. Leave it out to emit no BigQuery entries (then gcp.baseline.reads may not name InsertJob). Rates,
+  # sizes and shares are our choice, not measured from a real project (docs/decisions.md, GCP BigQuery).
+  bigquery:
+    location: US                   # where jobs run (resource.labels.location of a job entry)
+    # project: an env from projects; name: the dataset id; tables: its table ids; terraform: the name in Terraform
+    # state (left out, the dataset and its tables are not managed in Terraform).
+    datasets:
+      - {project: prod, name: analytics, tables: [events, sessions, orders], terraform: analytics}
+      - {project: prod, name: finance, tables: [invoices, payments, ledger], terraform: finance}
+      - {project: prod, name: customer_data, tables: [customers, addresses], terraform: customer_data}
+      - {project: prod, name: partner_reporting, tables: [daily_metrics, weekly_summary]}
+      - {project: prod, name: scratch, tables: [adhoc_results]}
+      - {project: staging, name: analytics, tables: [events, sessions, orders], terraform: analytics}
+      - {project: staging, name: scratch, tables: [adhoc_results]}
+    jobs:                          # routine jobs; how many: the InsertJob weight in gcp.baseline.reads
+      callers:                     # who runs a routine job (sum to 1)
+        scheduled: 0.6             # scheduled queries, as the scheduler service account
+        people: 0.4                # analysts in the BigQuery console
+      scheduler: bq-scheduler      # service account scheduled queries and exports run as
+      extract_share: 0.03          # share of routine jobs that export a table to export_bucket
+      query_bytes: {min: 1.0e+6, max: 2.0e+10}    # bytes a routine query processes
+      extract_bytes: {min: 1.0e+7, max: 2.0e+9}   # bytes a routine extract reads
+      run_seconds: {min: 1, max: 300}             # job creation to completion
+    export_bucket: example-prod-exports  # the company's own export bucket (a prod buckets entry)
+    dataset_update: {per_week: 1}  # Terraform in CI updates a managed dataset's labels
+    access_grant:                  # Terraform in CI grants a team group read access on a dataset or table
+      per_week: 1  # occurrences per week
+      groups: [data-team, analytics-team, finance-team]  # group addresses: <group>@<company.domain>
+      table_share: 0.3             # share of grants on one table rather than on the dataset
+    ephemeral_dataset:             # Terraform in CI creates a short-lived dataset with tables, then destroys it
+      per_week: 1  # occurrences per week
+      prefix: preview_             # dataset id prefix (then six hex digits)
+      tables: [events, daily_rollup]  # created in this order, deleted in reverse
+      keep_hours: {min: 4, max: 96}  # hours from the apply to the destroy
+      gap_seconds: {min: 2, max: 20}  # between two entries of one apply or destroy
+    partner_share:                 # lookalike: a person shares the partner dataset with a partner group, then unshares
+      per_week: 3  # occurrences per week (each writes two entries)
+      dataset: partner_reporting   # a prod dataset left out of Terraform
+      group: data-partners@example.net  # the partner's group, outside the company domain
+      keep_hours: {min: 4, max: 72}  # hours until the entry is removed again
+    scheduled_export:              # lookalike: the scheduler exports a large prod table to export_bucket
+      per_week: 2  # occurrences per week
+      bytes: {min: 2.0e+10, max: 3.0e+11}  # bytes the export reads
+    public_dataset:                # the planted gcp_bigquery_dataset_public
+      all_users_share: 0.3         # share that adds allUsers; the rest add allAuthenticatedUsers
+    exfil_extract:                 # the planted gcp_bigquery_extract_external
+      bucket: example-ext-222222-transfer  # a bucket of another project, outside the company
+      bytes: {min: 5.0e+10, max: 5.0e+11}  # bytes the export reads
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:

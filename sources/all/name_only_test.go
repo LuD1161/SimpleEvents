@@ -254,6 +254,24 @@ func init() {
 					return m["action"] == "ADD" && m["member"] == "allUsers"
 				})
 			}, "google.cloud.run.v2.Services.SetIamPolicy")},
+		pair{name: "bq_partner_share", scenario: "gcp_bigquery_dataset_public", detection: "gcp_bigquery_dataset_public", mix: gcp,
+			naive: named("gcp.audit", nil, "google.cloud.bigquery.v2.DatasetService.UpdateDataset"),
+			correct: named("gcp.audit", func(e core.Ev) bool { // an access entry added for allAuthenticatedUsers or allUsers
+				cs, _ := at(gcpReq(e), "metadata.datasetChange.accessChanges").([]any)
+				return slices.ContainsFunc(cs, func(c any) bool {
+					m, _ := c.(map[string]any)
+					a, _ := m["access"].(map[string]any)
+					return m["action"] == "ADD" && (a["specialGroup"] == "allAuthenticatedUsers" || a["iamMember"] == "allUsers")
+				})
+			}, "google.cloud.bigquery.v2.DatasetService.UpdateDataset")},
+		pair{name: "bq_scheduled_export", scenario: "gcp_bigquery_extract_external", detection: "gcp_bigquery_extract_external", mix: gcp,
+			naive: named("gcp.audit", func(e core.Ev) bool { // any extract job
+				return at(gcpReq(e), "metadata.jobChange.job.jobConfig.type") == "EXPORT"
+			}, "google.cloud.bigquery.v2.JobService.InsertJob"),
+			correct: named("gcp.audit", func(e core.Ev) bool { // an extract to a bucket of another project
+				uris, _ := at(gcpReq(e), "metadata.jobChange.job.jobConfig.extractConfig.destinationUris").([]any)
+				return slices.ContainsFunc(uris, func(u any) bool { s, _ := u.(string); return !strings.HasPrefix(s, "gs://example-prod-exports/") })
+			}, "google.cloud.bigquery.v2.JobService.InsertJob")},
 		pair{name: "internal_oauth_app", scenario: "github_oauth_app_created", detection: "github_oauth_app_created", mix: github,
 			naive: named("github.audit", nil, "oauth_application.create"),
 			correct: named("github.audit", func(e core.Ev) bool { // an owner session from an unfamiliar network

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/LuD1161/SimpleEvents/sdk/sanity"
@@ -75,6 +76,11 @@ var gcpMethods = []gcpMethod{
 	{gkeDeleteNodePool, gkeNodePoolRe, "gke_nodepool"},
 	{gkeSetNodePoolSize, gkeNodePoolRe, "gke_nodepool"},
 	{gkeRPC, gkeClusterRe, "gke_cluster"},
+	// BigQuery (bigquery.go): datasets and tables on bigquery_dataset, jobs on bigquery_project.
+	{bqPrefix + "DatasetService.", bqDatasetRe, bqDatasetRType},
+	{bqPrefix + "TableService.", bqTableRe, bqDatasetRType},
+	{bqPrefix + "JobService.", bqJobRe, bqProjectRType},
+	{bqSetIam, bqPolicyRe, bqDatasetRType},
 }
 
 // gcpMethodKey is the gcpMethods key of an entry: its methodName, prefixed with its service where two services log
@@ -104,7 +110,8 @@ func gcpMethodOf(m string) (gcpMethod, bool) {
 
 // gcpDataAccess are methods that are no get or list but are logged in the Data Access log: the token exchange
 // and short-lived credentials (https://cloud.google.com/iam/docs/audit-logging/examples-workload-identity).
-var gcpDataAccess = map[string]bool{"google.identity.sts.v1.SecurityTokenService.ExchangeToken": true, "GenerateAccessToken": true}
+var gcpDataAccess = map[string]bool{"google.identity.sts.v1.SecurityTokenService.ExchangeToken": true, "GenerateAccessToken": true,
+	bqInsertJob: true} // BigQuery jobs are Data Access (https://cloud.google.com/bigquery/docs/reference/auditlogs)
 
 // gcpRead reports whether a method only reads (its entries go to the Data Access log).
 func gcpRead(method string) bool {
@@ -364,5 +371,5 @@ func GCPRules() []sanity.Rule {
 				return nil
 			},
 		},
-	}, append(append(netRules(), gkeRules()...), streamRules()...)...) // VPC networks (network_sanity.go); GKE (gke_catalog.go); System Event and Policy Denied (streams_sanity.go)
+	}, slices.Concat(netRules(), gkeRules(), streamRules(), bqRules())...) // VPC networks (network_sanity.go); GKE (gke_catalog.go); System Event and Policy Denied (streams_sanity.go); BigQuery (bigquery_sanity.go)
 }

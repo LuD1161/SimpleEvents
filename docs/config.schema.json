@@ -2320,6 +2320,455 @@
           ],
           "type": "object"
         },
+        "bigquery": {
+          "additionalProperties": false,
+          "description": "BigQuery: the datasets and tables, the routine jobs, the planned dataset writes, the lookalikes and the planted scenarios' scripts. Left out, the gcp source emits no BigQuery entries.",
+          "properties": {
+            "access_grant": {
+              "additionalProperties": false,
+              "description": "Terraform in CI grants a team's Google group roles/bigquery.dataViewer on a managed dataset or one of its tables (SetIamPolicy).",
+              "properties": {
+                "groups": {
+                  "description": "Google groups of the company granted read access: the part before @<company.domain>.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "table_share": {
+                  "description": "Share of grants on one table of the dataset (google_bigquery_table_iam_member) rather than on the dataset (google_bigquery_dataset_iam_member).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "groups",
+                "table_share"
+              ],
+              "type": "object"
+            },
+            "dataset_update": {
+              "additionalProperties": false,
+              "description": "Terraform in CI updates the labels of a Terraform-managed dataset (PatchDataset).",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "datasets": {
+              "description": "The BigQuery datasets. Each project in gcp.projects needs at least one dataset with a table.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "Dataset id: 1 to 1024 letters, digits and underscores.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "description": "Env of the project the dataset lives in.",
+                    "type": "string"
+                  },
+                  "tables": {
+                    "description": "Table ids in the dataset: 1 to 1024 letters, digits and underscores.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "terraform": {
+                    "description": "Resource name in Terraform state; left out, the dataset and its tables are not managed in Terraform.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project",
+                  "name",
+                  "tables"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "ephemeral_dataset": {
+              "additionalProperties": false,
+              "description": "Terraform in CI creates a short-lived dataset with its tables (InsertDataset, InsertTable) and later destroys them (DeleteTable, DeleteDataset).",
+              "properties": {
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two entries of one apply or one destroy.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "keep_hours": {
+                  "additionalProperties": false,
+                  "description": "Hours from the apply to the destroy.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "prefix": {
+                  "description": "Dataset ids start with this prefix, then six hex digits.",
+                  "type": "string"
+                },
+                "tables": {
+                  "description": "Tables Terraform creates in the dataset, in this order (and deletes in reverse order).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "prefix",
+                "tables",
+                "keep_hours",
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
+            "exfil_extract": {
+              "additionalProperties": false,
+              "description": "The script of the planted gcp_bigquery_extract_external scenario.",
+              "properties": {
+                "bucket": {
+                  "description": "The outside bucket the attacker exports to: a bucket of a project outside the company, never a gcp.resources bucket.",
+                  "type": "string"
+                },
+                "bytes": {
+                  "additionalProperties": false,
+                  "description": "Bytes the extract reads (jobStats.extractStats.totalInputBytes).",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "bucket",
+                "bytes"
+              ],
+              "type": "object"
+            },
+            "export_bucket": {
+              "description": "The company's own export bucket: a buckets entry of the prod project in gcp.resources. Routine extract jobs and the scheduled export lookalike write here.",
+              "type": "string"
+            },
+            "jobs": {
+              "additionalProperties": false,
+              "description": "Routine jobs (query and extract), Data Access entries. How many there are is the InsertJob weight in gcp.baseline.reads.",
+              "properties": {
+                "callers": {
+                  "additionalProperties": false,
+                  "description": "Who runs a routine job. Shares that must sum to 1.",
+                  "properties": {
+                    "people": {
+                      "description": "Analysts in the BigQuery console, from their usual address.",
+                      "type": "number"
+                    },
+                    "scheduled": {
+                      "description": "Scheduled queries, as the jobs.scheduler service account.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "scheduled",
+                    "people"
+                  ],
+                  "type": "object"
+                },
+                "extract_bytes": {
+                  "additionalProperties": false,
+                  "description": "Bytes a routine extract job reads (jobStats.extractStats.totalInputBytes).",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "extract_share": {
+                  "description": "Share of routine jobs that are extract jobs to export_bucket; the rest are queries.",
+                  "type": "number"
+                },
+                "query_bytes": {
+                  "additionalProperties": false,
+                  "description": "Bytes a routine query processes (jobStats.queryStats.totalProcessedBytes).",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "run_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from a job's creation to its completion (jobStats.createTime to endTime). Every job entry is the completion entry, written at endTime.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "scheduler": {
+                  "description": "Service account scheduled queries and scheduled exports run as (the part before @<project>.iam.gserviceaccount.com).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "callers",
+                "scheduler",
+                "extract_share",
+                "query_bytes",
+                "extract_bytes",
+                "run_seconds"
+              ],
+              "type": "object"
+            },
+            "location": {
+              "description": "The location jobs run in: resource.labels.location of a job entry (monitored resource bigquery_project), for example US or EU.",
+              "type": "string"
+            },
+            "partner_share": {
+              "additionalProperties": false,
+              "description": "Benign lookalike of gcp_bigquery_dataset_public: a person shares a dataset with a partner group from the console (UpdateDataset, an access entry added), and later removes the entry again. The planted attack adds allAuthenticatedUsers or allUsers.",
+              "properties": {
+                "dataset": {
+                  "description": "The prod dataset shared with the partner. Leave it out of Terraform: a console change to a managed dataset would be drift.",
+                  "type": "string"
+                },
+                "group": {
+                  "description": "The partner's Google group (access entry groupByEmail), a full address under a reserved example domain.",
+                  "type": "string"
+                },
+                "keep_hours": {
+                  "additionalProperties": false,
+                  "description": "Hours from adding the access entry to removing it.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "dataset",
+                "group",
+                "keep_hours"
+              ],
+              "type": "object"
+            },
+            "public_dataset": {
+              "additionalProperties": false,
+              "description": "The script of the planted gcp_bigquery_dataset_public scenario.",
+              "properties": {
+                "all_users_share": {
+                  "description": "Share of incidents that add allUsers (access entry iamMember); the rest add allAuthenticatedUsers (access entry specialGroup).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "all_users_share"
+              ],
+              "type": "object"
+            },
+            "scheduled_export": {
+              "additionalProperties": false,
+              "description": "Benign lookalike of gcp_bigquery_extract_external: the scheduled-query service account exports a large prod table to export_bucket. The planted attack exports to a bucket outside the company.",
+              "properties": {
+                "bytes": {
+                  "additionalProperties": false,
+                  "description": "Bytes the extract reads (jobStats.extractStats.totalInputBytes).",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "location",
+            "datasets",
+            "jobs",
+            "export_bucket",
+            "dataset_update",
+            "access_grant",
+            "ephemeral_dataset",
+            "partner_share",
+            "scheduled_export",
+            "public_dataset",
+            "exfil_extract"
+          ],
+          "type": "object"
+        },
         "events": {
           "additionalProperties": false,
           "description": "Planned GCP objects; they follow the clock, not -n.",

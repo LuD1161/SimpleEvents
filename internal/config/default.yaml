@@ -632,6 +632,8 @@ gcp:
       - {call: GetIamPolicy, weight: 1}
       # Secret Manager reads: needs gcp.secret_manager. Low on purpose (docs/decisions.md, GCP Secret Manager).
       - {call: google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion, weight: 0.2}
+      # BigQuery jobs (Data Access): needs gcp.bigquery. Low on purpose (docs/decisions.md, GCP BigQuery).
+      - {call: google.cloud.bigquery.v2.JobService.InsertJob, weight: 0.15}
   schedule: {max_share: 0.1, max_wait_minutes: 120, counts: exact}  # as for aws
   events:                          # planned objects, by the clock as for aws
     deploy:                        # terraform apply by CI through workload identity, per CI repository
@@ -824,6 +826,54 @@ gcp:
       per_week: 4  # preview services per week
       keep_hours: {min: 2, max: 72}  # from creating the service to deleting it
       gap_seconds: {min: 2, max: 30}  # between two calls of one pipeline run
+  # BigQuery. Leave it out to emit no BigQuery entries (then gcp.baseline.reads may not name InsertJob). Rates,
+  # sizes and shares are our choice, not measured from a real project (docs/decisions.md, GCP BigQuery).
+  bigquery:
+    location: US                   # where jobs run (resource.labels.location of a job entry)
+    # project: an env from projects; name: the dataset id; tables: its table ids; terraform: the name in Terraform
+    # state (left out, the dataset and its tables are not managed in Terraform).
+    datasets:
+      - {project: prod, name: analytics, tables: [events, sessions, orders], terraform: analytics}
+      - {project: prod, name: finance, tables: [invoices, payments, ledger], terraform: finance}
+      - {project: prod, name: customer_data, tables: [customers, addresses], terraform: customer_data}
+      - {project: prod, name: partner_reporting, tables: [daily_metrics, weekly_summary]}
+      - {project: prod, name: scratch, tables: [adhoc_results]}
+      - {project: staging, name: analytics, tables: [events, sessions, orders], terraform: analytics}
+      - {project: staging, name: scratch, tables: [adhoc_results]}
+    jobs:                          # routine jobs; how many: the InsertJob weight in gcp.baseline.reads
+      callers:                     # who runs a routine job (sum to 1)
+        scheduled: 0.6             # scheduled queries, as the scheduler service account
+        people: 0.4                # analysts in the BigQuery console
+      scheduler: bq-scheduler      # service account scheduled queries and exports run as
+      extract_share: 0.03          # share of routine jobs that export a table to export_bucket
+      query_bytes: {min: 1.0e+6, max: 2.0e+10}    # bytes a routine query processes
+      extract_bytes: {min: 1.0e+7, max: 2.0e+9}   # bytes a routine extract reads
+      run_seconds: {min: 1, max: 300}             # job creation to completion
+    export_bucket: example-prod-exports  # the company's own export bucket (a prod buckets entry)
+    dataset_update: {per_week: 1}  # Terraform in CI updates a managed dataset's labels
+    access_grant:                  # Terraform in CI grants a team group read access on a dataset or table
+      per_week: 1  # occurrences per week
+      groups: [data-team, analytics-team, finance-team]  # group addresses: <group>@<company.domain>
+      table_share: 0.3             # share of grants on one table rather than on the dataset
+    ephemeral_dataset:             # Terraform in CI creates a short-lived dataset with tables, then destroys it
+      per_week: 1  # occurrences per week
+      prefix: preview_             # dataset id prefix (then six hex digits)
+      tables: [events, daily_rollup]  # created in this order, deleted in reverse
+      keep_hours: {min: 4, max: 96}  # hours from the apply to the destroy
+      gap_seconds: {min: 2, max: 20}  # between two entries of one apply or destroy
+    partner_share:                 # lookalike: a person shares the partner dataset with a partner group, then unshares
+      per_week: 3  # occurrences per week (each writes two entries)
+      dataset: partner_reporting   # a prod dataset left out of Terraform
+      group: data-partners@example.net  # the partner's group, outside the company domain
+      keep_hours: {min: 4, max: 72}  # hours until the entry is removed again
+    scheduled_export:              # lookalike: the scheduler exports a large prod table to export_bucket
+      per_week: 2  # occurrences per week
+      bytes: {min: 2.0e+10, max: 3.0e+11}  # bytes the export reads
+    public_dataset:                # the planted gcp_bigquery_dataset_public
+      all_users_share: 0.3         # share that adds allUsers; the rest add allAuthenticatedUsers
+    exfil_extract:                 # the planted gcp_bigquery_extract_external
+      bucket: example-ext-222222-transfer  # a bucket of another project, outside the company
+      bytes: {min: 5.0e+10, max: 5.0e+11}  # bytes the export reads
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:

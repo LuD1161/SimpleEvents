@@ -131,6 +131,25 @@ entity_types:
     terminal: [deleted]
     named: true
     bind_keys: {cluster: gcp.container.cluster, name: string, managed: bool}
+  # BigQuery (sources/gcp/bigquery.go). A dataset is public when an access entry names allAuthenticatedUsers or allUsers.
+  gcp.bigquery.dataset:
+    doc: A BigQuery dataset, named projects/<project>/datasets/<dataset id>.
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys: {project: string, name: string, managed: bool}
+    attributes:
+      public: {values: ["true", "false"], when_created: "false"}
+  gcp.bigquery.table:
+    doc: A table of a BigQuery dataset.
+    parent: gcp.bigquery.dataset
+    parent_key: dataset
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys: {dataset: gcp.bigquery.dataset, name: string, managed: bool}
 
 default_results: [success, permission_denied, auth_rejected]
 results:
@@ -148,6 +167,7 @@ named_values:
   gcs_policy: {values: [all_users_read, project_private], public: [all_users_read], source: "all_users_read from the design; project_private proposed"}
   run_invoker: {values: [all_users, service_account], public: [all_users], source: "roles/run.invoker member, https://cloud.google.com/run/docs/authenticating/public"}
   flow_logs: {values: [enabled, disabled], source: "Subnetwork.logConfig.enable, https://cloud.google.com/compute/docs/reference/rest/v1/subnetworks"}
+  bq_dataset_access: {values: [group, all_authenticated_users, all_users], public: [all_authenticated_users, all_users], source: "AccessChange.access: groupByEmail, specialGroup allAuthenticatedUsers, iamMember allUsers (https://cloud.google.com/bigquery/docs/reference/auditlogs/rest/Shared.Types/BigQueryAuditMetadata)"}
   gke_authorized_networks: {values: [company_ranges, anywhere], public: [anywhere], source: "company_ranges: the VPN and CI ranges Terraform writes; anywhere adds 0.0.0.0/0 (sources/gcp/gke.go)"}
 
 actions:
@@ -278,6 +298,46 @@ actions:
      fields: {node_pool: {type: gcp.container.node_pool, required: true}},
      transitions: [{entity: node_pool, from: [exists], to: deleted}],
      change: {entity: node_pool, action: delete}}
+  # BigQuery: change rows name the metadata field each write states (sources/gcp/bigquery.go); jobs are reads.
+  gcp.bigquery.InsertDataset:
+    {catalog: google.cloud.bigquery.v2.DatasetService.InsertDataset, group: A, write: true,
+     creates: {dataset: {type: gcp.bigquery.dataset, state: exists, required: true}},
+     change: {entity: dataset, action: create}}
+  gcp.bigquery.PatchDataset:
+    {catalog: google.cloud.bigquery.v2.DatasetService.PatchDataset, group: A, write: true,
+     fields: {dataset: {type: gcp.bigquery.dataset, required: true}},
+     change: {entity: dataset, action: update, path: labels}}
+  gcp.bigquery.UpdateDataset:
+    {catalog: google.cloud.bigquery.v2.DatasetService.UpdateDataset, group: A, write: true,
+     fields: {dataset: {type: gcp.bigquery.dataset, required: true}, access: {template: bq_dataset_access, required: true}},
+     sets: [{entity: dataset, attr: public, value: "true", when: {access: [all_authenticated_users, all_users]}}],
+     change: {entity: dataset, action: update, path: access, op: add}}
+  gcp.bigquery.DeleteDataset:
+    {catalog: google.cloud.bigquery.v2.DatasetService.DeleteDataset, group: A, write: true,
+     fields: {dataset: {type: gcp.bigquery.dataset, required: true}},
+     transitions: [{entity: dataset, from: [exists], to: deleted}],
+     change: {entity: dataset, action: delete}}
+  gcp.bigquery.InsertTable:
+    {catalog: google.cloud.bigquery.v2.TableService.InsertTable, group: A, write: true,
+     fields: {dataset: {type: gcp.bigquery.dataset, required: true}},
+     creates: {table: {type: gcp.bigquery.table, state: exists, required: true, parent: dataset}},
+     change: {entity: table, action: create}}
+  gcp.bigquery.DeleteTable:
+    {catalog: google.cloud.bigquery.v2.TableService.DeleteTable, group: A, write: true,
+     fields: {table: {type: gcp.bigquery.table, required: true}},
+     transitions: [{entity: table, from: [exists], to: deleted}],
+     change: {entity: table, action: delete}}
+  gcp.bigquery.SetDatasetIamPolicy:
+    {catalog: google.iam.v1.IAMPolicy.SetIamPolicy, group: A, write: true,
+     fields: {dataset: {type: gcp.bigquery.dataset, required: true}},
+     change: {entity: dataset, action: update, path: bindings, op: add}}
+  gcp.bigquery.SetTableIamPolicy:
+    {catalog: google.iam.v1.IAMPolicy.SetIamPolicy, group: A, write: true,
+     fields: {table: {type: gcp.bigquery.table, required: true}},
+     change: {entity: table, action: update, path: bindings, op: add}}
+  gcp.bigquery.InsertJob:
+    {catalog: google.cloud.bigquery.v2.JobService.InsertJob, group: A,
+     fields: {dataset: {type: gcp.bigquery.dataset, required: true}}}
   # Group B: needs a record shape and a cited catalog row before it ships.
   gcp.iam.DisableServiceAccountKey:
     {group: B, write: true,

@@ -113,7 +113,8 @@ func TestLookalikesAreMarked(t *testing.T) {
 		"archived_repo_delete": "github.audit", "temporary_admin_grant": "okta.system_log", "test_account_cleanup": "okta.system_log",
 		"root_account_check": "aws.cloudtrail", "secret_startup_reads": "gcp.audit", "public_preview_service": "gcp.audit",
 		"gke_authorized_networks": "gcp.audit", "gke_legacy_abac_off": "gcp.audit",
-		"vpc_sc_ci_denial": "gcp.audit"}
+		"vpc_sc_ci_denial": "gcp.audit",
+		"bq_partner_share": "gcp.audit", "bq_scheduled_export": "gcp.audit"}
 	got := map[string]int{}
 	for _, e := range evs {
 		l := e.Label

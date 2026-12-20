@@ -404,6 +404,10 @@ var cases = []ruleCase{
 		set("protoPayload.request.name", "projects/example-prod-111111/locations/us-central1/clusters/other"),
 		set("protoPayload.request.@type", "type.googleapis.com/google.container.v1.SetLabelsRequest"),
 		set("resource.labels.cluster_name", "other")}},
+	{rule: "gcp.bigquery_metadata", source: gcpK, pick: eq("protoPayload.methodName", "google.cloud.bigquery.v2.JobService.InsertJob"), bad: []func(map[string]any){
+		set("protoPayload.metadata.@type", "type.googleapis.com/google.cloud.bigquery.logging.v1.AuditData"),
+		set("protoPayload.metadata.jobChange.job.jobName", "projects/example-prod-111111/jobs/other"),
+		set("resource.labels.location", "")}},
 	{rule: "gcp.caller_ip", source: gcpK, bad: []func(map[string]any){set("protoPayload.requestMetadata.callerIp", "somewhere")}},
 	// Okta
 	{rule: "okta.id_prefix", source: okK, pick: func(m map[string]any) bool { return strVal(m, "target.0.type") == "AppInstance" }, bad: []func(map[string]any){
