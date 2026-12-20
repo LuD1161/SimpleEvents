@@ -244,6 +244,16 @@ func init() {
 				ip, err := netip.ParseAddr(fmt.Sprint(at(gcpReq(e), "requestMetadata.callerIp")))
 				return strings.HasSuffix(e.Log, "%2Fpolicy") && err == nil && unfamiliar.Contains(ip)
 			}, vpcscCalls...)},
+		pair{name: "public_preview_service", scenario: "gcp_cloud_run_public_invoker", detection: "gcp_cloud_run_public", mix: gcp,
+			naive: named("gcp.audit", nil, "google.cloud.run.v2.Services.SetIamPolicy"),
+			correct: named("gcp.audit", func(e core.Ev) bool { // allUsers added by a person, not a pipeline's service account
+				who, _ := at(gcpReq(e), "authenticationInfo.principalEmail").(string)
+				ds, _ := at(gcpReq(e), "serviceData.policyDelta.bindingDeltas").([]any)
+				return !strings.HasSuffix(who, ".gserviceaccount.com") && slices.ContainsFunc(ds, func(d any) bool {
+					m, _ := d.(map[string]any)
+					return m["action"] == "ADD" && m["member"] == "allUsers"
+				})
+			}, "google.cloud.run.v2.Services.SetIamPolicy")},
 		pair{name: "internal_oauth_app", scenario: "github_oauth_app_created", detection: "github_oauth_app_created", mix: github,
 			naive: named("github.audit", nil, "oauth_application.create"),
 			correct: named("github.audit", func(e core.Ev) bool { // an owner session from an unfamiliar network

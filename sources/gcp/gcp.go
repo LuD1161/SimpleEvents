@@ -344,7 +344,7 @@ func emit(c *sdk.Ctx, ts float64, a actor, x call) sdk.Ev {
 		sev = x.severity
 	}
 	region := "global"
-	for _, k := range []string{"zone", "location"} {
+	for _, k := range []string{"zone", "location", "region"} { // region: cloud_function (serverless.go)
 		if v, ok := x.labels[k]; ok && region == "global" {
 			region = v
 		}
@@ -511,7 +511,7 @@ func (source) Scenarios() []sdk.Scenario {
 		{Name: "gcp_logging_sink_deleted", Source: Kind, Summary: "The SIEM export sink is deleted.", Detections: []string{"gcp_logging_sink_deleted"}, Stratus: "gcp.defense-evasion.delete-logging-sink", Attack: "T1562.001", GenAt: scSinkDeleted, Class: sdk.ClassAttack},
 		{Name: "gcp_platform_remediation", Source: Kind, Summary: "The remediation tool's own service account removes a public binding; must be tagged actor_is_platform.", GenAt: scPlatform, Class: sdk.ClassBenignControl},
 	}, append(append(append(actorScenarios(), secretBulkAccessScenario), networkScenarios()...), gkeScenarios()...)...), // Secret Manager: secretmanager.go; VPC networks: network.go; GKE: gke.go
-		perimeterProbeScenario) // Policy Denied: streams.go
+		perimeterProbeScenario, publicInvokerScenario) // Policy Denied: streams.go; Cloud Run: serverless.go
 }
 
 func scBucketPublic(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {

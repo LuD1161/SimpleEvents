@@ -783,6 +783,47 @@ gcp:
       perimeter_probe:             # the planted gcp_vpc_sc_perimeter_probe script
         attempts: {min: 8, max: 15}  # denied calls of one incident
         gap_seconds: {min: 2, max: 30}  # between two calls
+  # Cloud Run services and Cloud Run functions (2nd gen). Leave it out to emit no Cloud Run or Cloud Functions
+  # entries. Rates and sizes are our choice, not measured from a real project (docs/decisions.md).
+  serverless:
+    # project: an env from projects; region: one of regions; terraform: the name in Terraform state (left out, the
+    # service or function is not managed in Terraform).
+    services:
+      - {project: prod, name: api, region: us-central1, terraform: api}
+      - {project: prod, name: checkout, region: us-central1, terraform: checkout}
+      - {project: prod, name: admin-portal, region: europe-west1, terraform: admin_portal}
+      - {project: prod, name: reports-worker, region: us-central1}
+      - {project: staging, name: api, region: us-central1, terraform: api}
+      - {project: staging, name: sandbox, region: us-central1}
+    # Cloud Run functions (2nd gen). runtime and entry_point: buildConfig.runtime and entryPoint.
+    functions:
+      - {project: prod, name: image-resize, region: us-central1, runtime: python312, entry_point: resize, terraform: image_resize}
+      - {project: prod, name: billing-export, region: europe-west1, runtime: go122, entry_point: Export, terraform: billing_export}
+      - {project: prod, name: chat-notify, region: us-central1, runtime: nodejs20, entry_point: notify}
+      - {project: staging, name: image-resize, region: us-central1, runtime: python312, entry_point: resize, terraform: image_resize}
+    runtime_account: app-runtime   # service account revisions and functions run as
+    image_repository: apps         # <region>-docker.pkg.dev/<project>/apps/<service>:<commit>
+    source_bucket: -function-sources  # function source archives go to gs://<project>-function-sources
+    memory: [256Mi, 512Mi, 1Gi, 2Gi]  # limits a hand change moves between
+    deploy:                        # CI deploys a new revision of a managed service or function
+      per_workday: 3  # occurrences per working day
+      gap_seconds: {min: 2, max: 20}  # between the token exchange, the access token and the write
+    hand_change:                   # a person changes a memory limit from the console
+      per_week: 2  # occurrences per week
+      terraform_managed: 0.3       # share made to services or functions in Terraform (drift)
+    invoker_grant:                 # Terraform grants (or, once all are granted, revokes) roles/run.invoker on a managed service
+      per_week: 1  # occurrences per week
+      invokers: [app-runtime]      # service_accounts entries
+    viewer_grant:                  # Terraform grants (or, once all are granted, revokes) roles/cloudfunctions.viewer on a managed function
+      per_week: 1  # occurrences per week
+      groups: [data-team, backend-team, platform-team]  # <group>@<company domain>
+    temp_function:                 # an engineer creates a test function from the console and deletes it
+      per_week: 1  # occurrences per week
+      keep_seconds: {min: 600, max: 14400}  # from creating the function to deleting it
+    preview:                       # lookalike: CI creates a public pull request preview service, deletes it later
+      per_week: 4  # preview services per week
+      keep_hours: {min: 2, max: 72}  # from creating the service to deleting it
+      gap_seconds: {min: 2, max: 30}  # between two calls of one pipeline run
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:

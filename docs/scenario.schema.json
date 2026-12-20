@@ -498,6 +498,16 @@
           },
           "type": "object"
         },
+        "gcp.functions.function": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.functions.function"
+          },
+          "description": "A Cloud Run function (2nd gen), named projects/\u003cproject\u003e/locations/\u003cregion\u003e/functions/\u003cid\u003e.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
         "gcp.iam.service_account": {
           "additionalProperties": {
             "$ref": "#/$defs/entity:gcp.iam.service_account"
@@ -523,6 +533,16 @@
             "$ref": "#/$defs/entity:gcp.logging.sink"
           },
           "description": "entities of type gcp.logging.sink",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "gcp.run.service": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.run.service"
+          },
+          "description": "A Cloud Run service, named projects/\u003cproject\u003e/locations/\u003cregion\u003e/services/\u003cid\u003e. public is whether allUsers holds roles/run.invoker.",
           "propertyNames": {
             "$ref": "#/$defs/entity_name"
           },
@@ -5524,6 +5544,200 @@
         "null"
       ]
     },
+    "entity:gcp.functions.function": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "managed": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "project": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.functions.function"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
     "entity:gcp.iam.service_account": {
       "additionalProperties": false,
       "properties": {
@@ -5977,6 +6191,200 @@
         },
         "from": {
           "$ref": "#/$defs/ref:gcp.logging.sink"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:gcp.run.service": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "managed": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "project": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.run.service"
         },
         "name": {
           "description": "a name template with {hex:N}, N from 4 to 16",
@@ -10412,6 +10820,61 @@
         }
       ]
     },
+    "field:gcp.functions.function|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.functions.function|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.functions.function|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.functions.function|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.functions.function|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "field:gcp.iam.service_account_key|||": {
       "anyOf": [
         {
@@ -10568,6 +11031,61 @@
             },
             "prev": {
               "$ref": "#/$defs/value:gcp.logging.sink|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:gcp.run.service|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.run.service|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.run.service|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.run.service|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.run.service|||"
             }
           },
           "required": [
@@ -12163,6 +12681,45 @@
             "by_index": {
               "items": {
                 "$ref": "#/$defs/value:|review_count||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:|run_invoker||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:|run_invoker||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:|run_invoker||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:|run_invoker||"
               },
               "minItems": 1,
               "type": "array"
@@ -16304,6 +16861,110 @@
               "if": {
                 "properties": {
                   "do": {
+                    "const": "gcp.functions.CreateFunction"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "function": {
+                    "$ref": "#/$defs/field:gcp.functions.function|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "function"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.functions.DeleteFunction"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "function": {
+                    "$ref": "#/$defs/field:gcp.functions.function|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "function"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.functions.SetIamPolicy"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "function": {
+                    "$ref": "#/$defs/field:gcp.functions.function|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "function"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.functions.UpdateFunction"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "function": {
+                    "$ref": "#/$defs/field:gcp.functions.function|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "function"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
                     "const": "gcp.iam.CreateServiceAccountKey"
                   }
                 },
@@ -16511,6 +17172,113 @@
                 "required": [
                   "actor",
                   "sink"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.run.CreateService"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "service": {
+                    "$ref": "#/$defs/field:gcp.run.service|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "service"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.run.DeleteService"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "service": {
+                    "$ref": "#/$defs/field:gcp.run.service|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "service"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.run.SetIamPolicy"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "invoker": {
+                    "$ref": "#/$defs/field:|run_invoker||"
+                  },
+                  "service": {
+                    "$ref": "#/$defs/field:gcp.run.service|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "service"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.run.UpdateService"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "service": {
+                    "$ref": "#/$defs/field:gcp.run.service|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "service"
                 ]
               }
             },
@@ -18780,6 +19548,10 @@
                 "gcp.container.SetLegacyAbac",
                 "gcp.container.SetNodePoolSize",
                 "gcp.container.UpdateCluster",
+                "gcp.functions.CreateFunction",
+                "gcp.functions.DeleteFunction",
+                "gcp.functions.SetIamPolicy",
+                "gcp.functions.UpdateFunction",
                 "gcp.iam.CreateServiceAccountKey",
                 "gcp.iam.DeleteServiceAccountKey",
                 "gcp.iam.DisableServiceAccountKey",
@@ -18788,6 +19560,10 @@
                 "gcp.logging.CreateSink",
                 "gcp.logging.DeleteSink",
                 "gcp.logging.UpdateSink",
+                "gcp.run.CreateService",
+                "gcp.run.DeleteService",
+                "gcp.run.SetIamPolicy",
+                "gcp.run.UpdateService",
                 "gcp.secretmanager.AccessSecretVersion",
                 "gcp.secretmanager.AddSecretVersion",
                 "gcp.secretmanager.CreateSecret",
@@ -19108,6 +19884,10 @@
                 "gcp.container.SetLegacyAbac",
                 "gcp.container.SetNodePoolSize",
                 "gcp.container.UpdateCluster",
+                "gcp.functions.CreateFunction",
+                "gcp.functions.DeleteFunction",
+                "gcp.functions.SetIamPolicy",
+                "gcp.functions.UpdateFunction",
                 "gcp.iam.CreateServiceAccountKey",
                 "gcp.iam.DeleteServiceAccountKey",
                 "gcp.iam.DisableServiceAccountKey",
@@ -19116,6 +19896,10 @@
                 "gcp.logging.CreateSink",
                 "gcp.logging.DeleteSink",
                 "gcp.logging.UpdateSink",
+                "gcp.run.CreateService",
+                "gcp.run.DeleteService",
+                "gcp.run.SetIamPolicy",
+                "gcp.run.UpdateService",
                 "gcp.secretmanager.AccessSecretVersion",
                 "gcp.secretmanager.AddSecretVersion",
                 "gcp.secretmanager.CreateSecret",
@@ -19391,6 +20175,11 @@
       "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.container\\.node_pool\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
       "type": "string"
     },
+    "ref:gcp.functions.function": {
+      "description": "a full reference to a gcp.functions.function, such as gcp.functions.function.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.functions\\.function\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
     "ref:gcp.iam.service_account": {
       "description": "a full reference to a gcp.iam.service_account, such as gcp.iam.service_account.name",
       "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.iam\\.service_account\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
@@ -19404,6 +20193,11 @@
     "ref:gcp.logging.sink": {
       "description": "a full reference to a gcp.logging.sink, such as gcp.logging.sink.name",
       "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.logging\\.sink\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:gcp.run.service": {
+      "description": "a full reference to a gcp.run.service, such as gcp.run.service.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.run\\.service\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
       "type": "string"
     },
     "ref:gcp.secretmanager.secret": {
@@ -19690,6 +20484,9 @@
     "value:gcp.container.node_pool|||": {
       "$ref": "#/$defs/ref:gcp.container.node_pool"
     },
+    "value:gcp.functions.function|||": {
+      "$ref": "#/$defs/ref:gcp.functions.function"
+    },
     "value:gcp.iam.service_account_key|||": {
       "$ref": "#/$defs/ref:gcp.iam.service_account_key"
     },
@@ -19698,6 +20495,9 @@
     },
     "value:gcp.logging.sink|||": {
       "$ref": "#/$defs/ref:gcp.logging.sink"
+    },
+    "value:gcp.run.service|||": {
+      "$ref": "#/$defs/ref:gcp.run.service"
     },
     "value:gcp.secretmanager.secret_version|||": {
       "$ref": "#/$defs/ref:gcp.secretmanager.secret_version"
@@ -19887,6 +20687,12 @@
         "4",
         "5",
         "6"
+      ]
+    },
+    "value:|run_invoker||": {
+      "enum": [
+        "all_users",
+        "service_account"
       ]
     },
     "value:|setting||": {
@@ -20137,9 +20943,11 @@
                 "gcp.compute.subnetwork",
                 "gcp.container.cluster",
                 "gcp.container.node_pool",
+                "gcp.functions.function",
                 "gcp.iam.service_account",
                 "gcp.iam.service_account_key",
                 "gcp.logging.sink",
+                "gcp.run.service",
                 "gcp.secretmanager.secret",
                 "gcp.secretmanager.secret_version",
                 "gcp.storage.bucket",

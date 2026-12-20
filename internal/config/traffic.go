@@ -1150,6 +1150,7 @@ func (v *validator) validateTraffic() {
 		v.gcpSecretManager(g)
 		v.validateGKE(g)
 		v.validateGCPAuditStreams(g)
+		v.gcpServerless(g) // Cloud Run and Cloud Functions (gcp_serverless.go)
 	}
 	if ok := c.Okta; ok != nil {
 		b := ok.Baseline

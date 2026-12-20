@@ -252,6 +252,8 @@ type GCP struct {
 	Network *GCPNetworking `yaml:"network,omitempty" doc:"How VPC networks, subnetworks and routes change. Needed when gcp.resources lists networks or subnetworks; left out, the gcp source writes no network, subnetwork or route entries."`
 	// System Event and Policy Denied streams (gcp_audit_streams.go).
 	AuditStreams *GCPAuditStreams `yaml:"audit_streams,omitempty" doc:"The System Event and Policy Denied audit log streams. Left out, the section of the built-in default.yaml applies, so a configuration written before these streams keeps loading; set its rates to 0 to write neither."`
+	// Cloud Run and Cloud Functions (gcp_serverless.go).
+	Serverless *GCPServerless `yaml:"serverless,omitempty" doc:"Cloud Run services and Cloud Run functions: which exist and how they change. Left out, the gcp source writes no Cloud Run or Cloud Functions entries."`
 }
 
 // GCloudCommand maps one Cloud Audit Logs method to the gcloud command that calls it.

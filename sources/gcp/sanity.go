@@ -56,7 +56,12 @@ var gcpMethods = []gcpMethod{
 	{"google.identity.sts.v1.SecurityTokenService.ExchangeToken", regexp.MustCompile(`^projects/[0-9]+/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+$`), "audited_resource"},
 	{"GenerateAccessToken", regexp.MustCompile(`^projects/-/serviceAccounts/[0-9]{21}$`), "service_account"},
 	{"GetIamPolicy", regexp.MustCompile(`^projects/([^/]+)$`), "project"},
+	// Cloud Run and Cloud Functions (serverless.go). Cloud Functions' SetIamPolicy shares the bare methodName with
+	// the project's, so gcpMethodKey prefixes it with its service.
+	{fnService + "/" + fnSetIam, fnNameRe, fnRType},
 	{"SetIamPolicy", regexp.MustCompile(`^projects/([^/]+)$`), "project"},
+	{runPrefix, runNameRe, runRType},
+	{fnPrefix, fnNameRe, fnRType},
 	// Secret Manager (secretmanager.go).
 	{smList, secretProjectRe, secretRType}, {smCreate, secretProjectRe, secretRType},
 	{smAdd, secretRe, secretRType}, {smDelete, secretRe, secretRType}, {smSetIam, secretRe, secretRType},
@@ -71,6 +76,22 @@ var gcpMethods = []gcpMethod{
 	{gkeSetNodePoolSize, gkeNodePoolRe, "gke_nodepool"},
 	{gkeRPC, gkeClusterRe, "gke_cluster"},
 }
+
+// gcpMethodKey is the gcpMethods key of an entry: its methodName, prefixed with its service where two services log
+// the same bare methodName (Cloud Functions' SetIamPolicy).
+func gcpMethodKey(r *sanity.Rec) string {
+	m := sanity.Str(r.M, "protoPayload.methodName")
+	if s := sanity.Str(r.M, "protoPayload.serviceName"); s == fnService && m == fnSetIam {
+		return s + "/" + m
+	}
+	return m
+}
+
+// Resource names of Cloud Run services and functions (serverless.go): projects/<p>/locations/<region>/services|functions/<id>.
+var (
+	runNameRe = regexp.MustCompile(`^projects/([^/]+)/locations/[a-z]+-[a-z]+[0-9]/services/[a-z]([-a-z0-9]{0,47}[a-z0-9])?$`)
+	fnNameRe  = regexp.MustCompile(`^projects/([^/]+)/locations/[a-z]+-[a-z]+[0-9]/functions/[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`)
+)
 
 func gcpMethodOf(m string) (gcpMethod, bool) {
 	for _, g := range gcpMethods {
@@ -125,7 +146,7 @@ func GCPRules() []sanity.Rule {
 				if isPolicyLog(r) {
 					return nil // a Policy Denied entry names the project the policy guards: gcp.policy_denied
 				}
-				g, ok := gcpMethodOf(m)
+				g, ok := gcpMethodOf(gcpMethodKey(r))
 				if !ok {
 					return []string{fmt.Sprintf("method %q has no known resource form", m)}
 				}
@@ -149,7 +170,7 @@ func GCPRules() []sanity.Rule {
 					return []string{fmt.Sprintf("resource.labels.project_id %q is not a configured project", p)}
 				}
 				var out []string
-				if g, ok := gcpMethodOf(sanity.Str(r.M, "protoPayload.methodName")); ok {
+				if g, ok := gcpMethodOf(gcpMethodKey(r)); ok {
 					if sm := g.name.FindStringSubmatch(sanity.Str(r.M, "protoPayload.resourceName")); len(sm) > 1 && sm[1] != "_" && sm[1] != "-" && sm[1] != p {
 						out = append(out, fmt.Sprintf("resourceName names project %s but project_id is %s", sm[1], p))
 					}

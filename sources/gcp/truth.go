@@ -81,6 +81,16 @@ var methodChanges = map[string]methodChange{
 	gkeCreateNodePool:  {action: "create", paths: []string{"initialNodeCount", "config"}, parent: true},
 	gkeSetNodePoolSize: {action: "update", paths: []string{"nodeCount"}, parent: true},
 	gkeDeleteNodePool:  {action: "delete", parent: true},
+
+	// Cloud Run and Cloud Functions (serverless.go): fields of the Service and Function the request carries;
+	// Cloud Functions' SetIamPolicy is the "SetIamPolicy" row above (its paths come from the policy delta).
+	runCreate: {action: "create", paths: []string{"ingress", "template"}},
+	runUpdate: {action: "update", paths: []string{"template"}},
+	runDelete: {action: "delete"},
+	runSetIam: {action: "update"},
+	fnCreate:  {action: "create", paths: []string{"buildConfig", "serviceConfig"}},
+	fnUpdate:  {action: "update", paths: []string{"buildConfig", "serviceConfig"}},
+	fnDelete:  {action: "delete"},
 }
 
 // truthChanges is the timeline truth of one successful write x by a.

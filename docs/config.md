@@ -711,6 +711,68 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.audit_streams.policy.perimeter_probe.gap_seconds` | mapping | yes | none | Seconds between two calls. |
 | `gcp.audit_streams.policy.perimeter_probe.gap_seconds.min` | number | yes | `2` | Least value, >= 0. |
 | `gcp.audit_streams.policy.perimeter_probe.gap_seconds.max` | number | yes | `30` | Greatest value, >= min. |
+| `gcp.serverless` | mapping | no | none | Cloud Run services and Cloud Run functions: which exist and how they change. Left out, the gcp source writes no Cloud Run or Cloud Functions entries. |
+| `gcp.serverless.services` | list of mappings | yes | none | Cloud Run services (google_cloud_run_v2_service). The prod project needs at least one. |
+| `gcp.serverless.services[].project` | string | yes | none | Env of the project the service runs in. |
+| `gcp.serverless.services[].name` | string | yes | none | Service id: lowercase letters, digits and dashes, starting with a letter, at most 49 characters. |
+| `gcp.serverless.services[].region` | string | yes | none | Region of the service: one of gcp.regions. |
+| `gcp.serverless.services[].terraform` | string | no | none | Resource name in Terraform state; left out, the service is not managed in Terraform. |
+| `gcp.serverless.functions` | list of mappings | yes | none | Cloud Run functions, 2nd gen (google_cloudfunctions2_function). |
+| `gcp.serverless.functions[].project` | string | yes | none | Env of the project the function runs in. |
+| `gcp.serverless.functions[].name` | string | yes | none | Function id: lowercase letters, digits and dashes, starting with a letter, at most 63 characters. |
+| `gcp.serverless.functions[].region` | string | yes | none | Region of the function: one of gcp.regions. |
+| `gcp.serverless.functions[].runtime` | string | yes | none | buildConfig.runtime, for example python312, nodejs22 or go123. |
+| `gcp.serverless.functions[].entry_point` | string | yes | none | buildConfig.entryPoint: the function in the source that runs. |
+| `gcp.serverless.functions[].terraform` | string | no | none | Resource name in Terraform state; left out, the function is not managed in Terraform. |
+| `gcp.serverless.runtime_account` | string | yes | `app-runtime` | Service account revisions and functions run as: a service_accounts entry (the part before @<project>.iam.gserviceaccount.com) of every project that has services or functions. |
+| `gcp.serverless.image_repository` | string | yes | `apps` | Artifact Registry repository a service's container image is pulled from: <region>-docker.pkg.dev/<project>/<this>/<service>:<commit>. |
+| `gcp.serverless.source_bucket` | string | yes | `-function-sources` | Suffix of the Cloud Storage bucket a function's source archive is uploaded to: the bucket is <project><this>. |
+| `gcp.serverless.memory` | list of string | yes | `[256Mi, 512Mi, 1Gi, 2Gi]` | Memory limits a hand change moves a service (containers[].resources.limits.memory) or function (serviceConfig.availableMemory) between, in Mi or Gi. At least two when gcp.writes.repeat_identical is false. |
+| `gcp.serverless.deploy` | mapping | yes | none | CI deploys a new revision: Terraform in GitHub Actions, through Workload Identity Federation (the token exchange and GenerateAccessToken first), updates a managed service's image (UpdateService) or a managed function's source (UpdateFunction). |
+| `gcp.serverless.deploy.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.serverless.deploy.per_workday` | number | no | `3` | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.serverless.deploy.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.serverless.deploy.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.serverless.deploy.gap_seconds` | mapping | yes | none | Seconds between two calls of one deploy (token exchange, access token, write). |
+| `gcp.serverless.deploy.gap_seconds.min` | number | yes | `2` | Least value, >= 0. |
+| `gcp.serverless.deploy.gap_seconds.max` | number | yes | `20` | Greatest value, >= min. |
+| `gcp.serverless.hand_change` | mapping | yes | none | A person changes a service's or function's memory limit from the console (UpdateService, UpdateFunction). |
+| `gcp.serverless.hand_change.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.serverless.hand_change.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.serverless.hand_change.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.serverless.hand_change.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.serverless.hand_change.terraform_managed` | number | yes | `0.3` | Share of hand changes made to a service or function in Terraform (drift), in [0, 1]; the rest go to ones outside Terraform. |
+| `gcp.serverless.invoker_grant` | mapping | yes | none | Terraform in CI grants a service account roles/run.invoker on a managed service (Services.SetIamPolicy), or revokes one once every pair is granted. |
+| `gcp.serverless.invoker_grant.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.serverless.invoker_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.serverless.invoker_grant.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.serverless.invoker_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.serverless.invoker_grant.invokers` | list of string | yes | `[app-runtime]` | Service accounts granted roles/run.invoker: service_accounts entries of every project that has services or functions. |
+| `gcp.serverless.viewer_grant` | mapping | yes | none | Terraform in CI grants a team's Google group roles/cloudfunctions.viewer on a managed function (SetIamPolicy), or revokes one once every pair is granted. |
+| `gcp.serverless.viewer_grant.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.serverless.viewer_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.serverless.viewer_grant.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.serverless.viewer_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.serverless.viewer_grant.groups` | list of string | yes | `[data-team, backend-team, platform-team]` | Google groups granted roles/cloudfunctions.viewer: the part before @<company domain>. |
+| `gcp.serverless.temp_function` | mapping | yes | none | An engineer creates a test function from the console (CreateFunction) and deletes it again (DeleteFunction). |
+| `gcp.serverless.temp_function.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.serverless.temp_function.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.serverless.temp_function.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.serverless.temp_function.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.serverless.temp_function.keep_seconds` | mapping | yes | none | Seconds from creating the function to deleting it. |
+| `gcp.serverless.temp_function.keep_seconds.min` | number | yes | `600` | Least value, >= 0. |
+| `gcp.serverless.temp_function.keep_seconds.max` | number | yes | `14400` | Greatest value, >= min. |
+| `gcp.serverless.preview` | mapping | yes | none | Benign lookalike of gcp_cloud_run_public_invoker: Terraform in CI creates a pull request's preview service (CreateService), makes it public (allUsers roles/run.invoker, Services.SetIamPolicy) and deletes it later (DeleteService). The planted attack is a person granting allUsers on an existing service. |
+| `gcp.serverless.preview.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.serverless.preview.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.serverless.preview.per_week` | number | no | `4` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.serverless.preview.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.serverless.preview.keep_hours` | mapping | yes | none | Hours from creating the preview service to deleting it. |
+| `gcp.serverless.preview.keep_hours.min` | number | yes | `2` | Least value, >= 0. |
+| `gcp.serverless.preview.keep_hours.max` | number | yes | `72` | Greatest value, >= min. |
+| `gcp.serverless.preview.gap_seconds` | mapping | yes | none | Seconds between two calls of one pipeline run (token exchange, access token, writes). |
+| `gcp.serverless.preview.gap_seconds.min` | number | yes | `2` | Least value, >= 0. |
+| `gcp.serverless.preview.gap_seconds.max` | number | yes | `30` | Greatest value, >= min. |
 | `okta` | mapping | no | none | Okta System Log. Left out, the okta source is unavailable. |
 | `okta.org` | string | yes | `example.okta.com` | The Okta org host name. |
 | `okta.far_locations` | list of string | yes | `[Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]` | Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify. |
@@ -1758,6 +1820,47 @@ gcp:
       perimeter_probe:             # the planted gcp_vpc_sc_perimeter_probe script
         attempts: {min: 8, max: 15}  # denied calls of one incident
         gap_seconds: {min: 2, max: 30}  # between two calls
+  # Cloud Run services and Cloud Run functions (2nd gen). Leave it out to emit no Cloud Run or Cloud Functions
+  # entries. Rates and sizes are our choice, not measured from a real project (docs/decisions.md).
+  serverless:
+    # project: an env from projects; region: one of regions; terraform: the name in Terraform state (left out, the
+    # service or function is not managed in Terraform).
+    services:
+      - {project: prod, name: api, region: us-central1, terraform: api}
+      - {project: prod, name: checkout, region: us-central1, terraform: checkout}
+      - {project: prod, name: admin-portal, region: europe-west1, terraform: admin_portal}
+      - {project: prod, name: reports-worker, region: us-central1}
+      - {project: staging, name: api, region: us-central1, terraform: api}
+      - {project: staging, name: sandbox, region: us-central1}
+    # Cloud Run functions (2nd gen). runtime and entry_point: buildConfig.runtime and entryPoint.
+    functions:
+      - {project: prod, name: image-resize, region: us-central1, runtime: python312, entry_point: resize, terraform: image_resize}
+      - {project: prod, name: billing-export, region: europe-west1, runtime: go122, entry_point: Export, terraform: billing_export}
+      - {project: prod, name: chat-notify, region: us-central1, runtime: nodejs20, entry_point: notify}
+      - {project: staging, name: image-resize, region: us-central1, runtime: python312, entry_point: resize, terraform: image_resize}
+    runtime_account: app-runtime   # service account revisions and functions run as
+    image_repository: apps         # <region>-docker.pkg.dev/<project>/apps/<service>:<commit>
+    source_bucket: -function-sources  # function source archives go to gs://<project>-function-sources
+    memory: [256Mi, 512Mi, 1Gi, 2Gi]  # limits a hand change moves between
+    deploy:                        # CI deploys a new revision of a managed service or function
+      per_workday: 3  # occurrences per working day
+      gap_seconds: {min: 2, max: 20}  # between the token exchange, the access token and the write
+    hand_change:                   # a person changes a memory limit from the console
+      per_week: 2  # occurrences per week
+      terraform_managed: 0.3       # share made to services or functions in Terraform (drift)
+    invoker_grant:                 # Terraform grants (or, once all are granted, revokes) roles/run.invoker on a managed service
+      per_week: 1  # occurrences per week
+      invokers: [app-runtime]      # service_accounts entries
+    viewer_grant:                  # Terraform grants (or, once all are granted, revokes) roles/cloudfunctions.viewer on a managed function
+      per_week: 1  # occurrences per week
+      groups: [data-team, backend-team, platform-team]  # <group>@<company domain>
+    temp_function:                 # an engineer creates a test function from the console and deletes it
+      per_week: 1  # occurrences per week
+      keep_seconds: {min: 600, max: 14400}  # from creating the function to deleting it
+    preview:                       # lookalike: CI creates a public pull request preview service, deletes it later
+      per_week: 4  # preview services per week
+      keep_hours: {min: 2, max: 72}  # from creating the service to deleting it
+      gap_seconds: {min: 2, max: 30}  # between two calls of one pipeline run
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:

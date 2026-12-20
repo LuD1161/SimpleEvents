@@ -78,6 +78,23 @@ entity_types:
     terminal: [deleted]
     named: true
     bind_keys: {project: string, name: string, managed: bool}
+  # Cloud Run and Cloud Functions (sources/gcp/serverless.go).
+  gcp.run.service:
+    doc: A Cloud Run service, named projects/<project>/locations/<region>/services/<id>. public is whether allUsers holds roles/run.invoker.
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys: {project: string, name: string, managed: bool}
+    attributes:
+      public: {values: ["true", "false"], when_created: "false"}
+  gcp.functions.function:
+    doc: A Cloud Run function (2nd gen), named projects/<project>/locations/<region>/functions/<id>.
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys: {project: string, name: string, managed: bool}
   # Secret Manager (sources/gcp/secretmanager.go).
   gcp.secretmanager.secret:
     doc: A Secret Manager secret, named projects/<project>/secrets/<secret id>.
@@ -129,6 +146,7 @@ visibility:
 
 named_values:
   gcs_policy: {values: [all_users_read, project_private], public: [all_users_read], source: "all_users_read from the design; project_private proposed"}
+  run_invoker: {values: [all_users, service_account], public: [all_users], source: "roles/run.invoker member, https://cloud.google.com/run/docs/authenticating/public"}
   flow_logs: {values: [enabled, disabled], source: "Subnetwork.logConfig.enable, https://cloud.google.com/compute/docs/reference/rest/v1/subnetworks"}
   gke_authorized_networks: {values: [company_ranges, anywhere], public: [anywhere], source: "company_ranges: the VPN and CI ranges Terraform writes; anywhere adds 0.0.0.0/0 (sources/gcp/gke.go)"}
 
@@ -295,3 +313,40 @@ actions:
      fields: {secret: {type: gcp.secretmanager.secret, required: true}}}
   gcp.secretmanager.ListSecrets:
     {catalog: google.cloud.secretmanager.v1.SecretManagerService.ListSecrets, group: A}
+  # Cloud Run and Cloud Functions (sources/gcp/serverless.go). Methods and ADMIN_WRITE type:
+  # https://cloud.google.com/run/docs/audit-logging, https://cloud.google.com/functions/docs/monitoring/audit-logging.
+  gcp.run.CreateService:
+    {catalog: google.cloud.run.v2.Services.CreateService, group: A, write: true,
+     creates: {service: {type: gcp.run.service, state: exists, required: true}},
+     change: {entity: service, action: create}}
+  gcp.run.UpdateService:
+    {catalog: google.cloud.run.v2.Services.UpdateService, group: A, write: true,
+     fields: {service: {type: gcp.run.service, required: true}},
+     change: {entity: service, action: update, path: template}}
+  gcp.run.DeleteService:
+    {catalog: google.cloud.run.v2.Services.DeleteService, group: A, write: true,
+     fields: {service: {type: gcp.run.service, required: true}},
+     transitions: [{entity: service, from: [exists], to: deleted}],
+     change: {entity: service, action: delete}}
+  gcp.run.SetIamPolicy:
+    {catalog: google.cloud.run.v2.Services.SetIamPolicy, group: A, write: true,
+     fields: {service: {type: gcp.run.service, required: true}, invoker: {template: run_invoker}},
+     sets: [{entity: service, attr: public, value: "true", when: {invoker: [all_users]}}],
+     change: {entity: service, action: update, path: bindings}}
+  gcp.functions.CreateFunction:
+    {catalog: google.cloud.functions.v2.FunctionService.CreateFunction, group: A, write: true,
+     creates: {function: {type: gcp.functions.function, state: exists, required: true}},
+     change: {entity: function, action: create}}
+  gcp.functions.UpdateFunction:
+    {catalog: google.cloud.functions.v2.FunctionService.UpdateFunction, group: A, write: true,
+     fields: {function: {type: gcp.functions.function, required: true}},
+     change: {entity: function, action: update}}
+  gcp.functions.DeleteFunction:
+    {catalog: google.cloud.functions.v2.FunctionService.DeleteFunction, group: A, write: true,
+     fields: {function: {type: gcp.functions.function, required: true}},
+     transitions: [{entity: function, from: [exists], to: deleted}],
+     change: {entity: function, action: delete}}
+  gcp.functions.SetIamPolicy:
+    {catalog: SetIamPolicy, group: A, write: true,
+     fields: {function: {type: gcp.functions.function, required: true}},
+     change: {entity: function, action: update, path: bindings}}

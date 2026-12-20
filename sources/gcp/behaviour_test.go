@@ -127,7 +127,7 @@ func TestCatalogCoversEmittedEvents(t *testing.T) {
 		emitted[id] = true
 	}
 	rows := map[string]bool{}
-	for _, r := range append(append(gcpEventRows, netEventRows...), streamEventRows...) {
+	for _, r := range append(append(append(gcpEventRows, netEventRows...), streamEventRows...), serverlessEventRows...) {
 		if rows[r.ID] {
 			t.Errorf("catalog row %s twice", r.ID)
 		}
@@ -573,7 +573,7 @@ func TestPlannedWrites(t *testing.T) {
 		if !*e.Label.Write || e.Label.Lookalike != "" || ephemeralWrite(p) || gkeTemporaryWrite(t, e) { // lookalikes, preview networks and GKE temporary writes create and delete their own resources
 			continue
 		}
-		if p["serviceName"] == secretService {
+		if p["serviceName"] == secretService || serverlessEntry(p) {
 			continue // Secret Manager's planned writes: TestSecretPlannedWrites
 		}
 		res, ok := byARN[e.Account+"|"+p["resourceName"].(string)]
@@ -662,7 +662,7 @@ func TestWriteKnobs(t *testing.T) {
 	n := map[string]int{}
 	for _, e := range writes(w, 1) {
 		p := payload(t, e)
-		if e.Label.Lookalike != "" || p["serviceName"] == secretService || ephemeralWrite(p) || gkeTemporaryWrite(t, e) { // not deploys or hand changes
+		if e.Label.Lookalike != "" || p["serviceName"] == secretService || serverlessEntry(p) || ephemeralWrite(p) || gkeTemporaryWrite(t, e) { // not deploys or hand changes
 			continue
 		}
 		kind := e.Label.Attribution.Kind
@@ -686,7 +686,7 @@ func TestWriteKnobs(t *testing.T) {
 	var ws []sdk.Ev
 	for _, e := range writes(w, 1) {
 		// Lookalikes, Secret Manager's planned writes, preview networks and GKE temporary writes follow their own rates, not the deploy and hand-change kinds.
-		if e.Label.Lookalike == "" && payload(t, e)["serviceName"] != secretService && !ephemeralWrite(payload(t, e)) && !gkeTemporaryWrite(t, e) {
+		if e.Label.Lookalike == "" && payload(t, e)["serviceName"] != secretService && !serverlessEntry(payload(t, e)) && !ephemeralWrite(payload(t, e)) && !gkeTemporaryWrite(t, e) {
 			ws = append(ws, e)
 		}
 	}
@@ -862,6 +862,8 @@ func TestScenarioRecords(t *testing.T) {
 				}
 			case "gcp_gke_control_plane_open_to_world", "gcp_gke_legacy_abac_enabled":
 				continue // TestGKEScenarioRecords
+			case "gcp_cloud_run_public_invoker":
+				continue // TestPublicInvokerScenario
 			case "gcp_vpc_sc_perimeter_probe": // TestPerimeterProbeScenario checks every step
 				if !strings.HasSuffix(evs[0].Log, "%2Fpolicy") || get(p, "status.code") != float64(7) || *l.Write ||
 					l.Attribution.Kind != "service" || !slices.Equal(l.Detections, []string{"gcp_vpc_sc_perimeter_probe"}) {

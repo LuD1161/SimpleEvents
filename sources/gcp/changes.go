@@ -61,10 +61,11 @@ func plan(w *sdk.World) []cadence.Spec {
 			return &cadence.Seq{Next: cadence.Lookalike("bucket_group_grant", bucketGroupGrant(pickProject(r)))}
 		}},
 	}
-	specs = append(specs, networkSpecs(w, pickProject)...) // VPC networks (network.go)
-	specs = append(specs, gkeSpecs(w)...)                  // GKE (gke.go)
-	specs = append(specs, streamSpecs(w, pickProject)...)  // System Event and Policy Denied (streams.go)
-	return append(specs, secretSpecs(w, pickProject)...)   // Secret Manager (secretmanager.go)
+	specs = append(specs, networkSpecs(w, pickProject)...)    // VPC networks (network.go)
+	specs = append(specs, gkeSpecs(w)...)                     // GKE (gke.go)
+	specs = append(specs, serverlessSpecs(w, pickProject)...) // Cloud Run and Cloud Functions (serverless.go)
+	specs = append(specs, streamSpecs(w, pickProject)...)     // System Event and Policy Denied (streams.go)
+	return append(specs, secretSpecs(w, pickProject)...)      // Secret Manager (secretmanager.go)
 }
 
 // inKinds reports whether kind is one of kinds, or kinds is empty (every kind).

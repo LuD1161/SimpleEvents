@@ -3609,6 +3609,369 @@
           ],
           "type": "object"
         },
+        "serverless": {
+          "additionalProperties": false,
+          "description": "Cloud Run services and Cloud Run functions: which exist and how they change. Left out, the gcp source writes no Cloud Run or Cloud Functions entries.",
+          "properties": {
+            "deploy": {
+              "additionalProperties": false,
+              "description": "CI deploys a new revision: Terraform in GitHub Actions, through Workload Identity Federation (the token exchange and GenerateAccessToken first), updates a managed service's image (UpdateService) or a managed function's source (UpdateFunction).",
+              "properties": {
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two calls of one deploy (token exchange, access token, write).",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
+            "functions": {
+              "description": "Cloud Run functions, 2nd gen (google_cloudfunctions2_function).",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "entry_point": {
+                    "description": "buildConfig.entryPoint: the function in the source that runs.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Function id: lowercase letters, digits and dashes, starting with a letter, at most 63 characters.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "description": "Env of the project the function runs in.",
+                    "type": "string"
+                  },
+                  "region": {
+                    "description": "Region of the function: one of gcp.regions.",
+                    "type": "string"
+                  },
+                  "runtime": {
+                    "description": "buildConfig.runtime, for example python312, nodejs22 or go123.",
+                    "type": "string"
+                  },
+                  "terraform": {
+                    "description": "Resource name in Terraform state; left out, the function is not managed in Terraform.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project",
+                  "name",
+                  "region",
+                  "runtime",
+                  "entry_point"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "hand_change": {
+              "additionalProperties": false,
+              "description": "A person changes a service's or function's memory limit from the console (UpdateService, UpdateFunction).",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "terraform_managed": {
+                  "description": "Share of hand changes made to a service or function in Terraform (drift), in [0, 1]; the rest go to ones outside Terraform.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "terraform_managed"
+              ],
+              "type": "object"
+            },
+            "image_repository": {
+              "description": "Artifact Registry repository a service's container image is pulled from: <region>-docker.pkg.dev/<project>/<this>/<service>:<commit>.",
+              "type": "string"
+            },
+            "invoker_grant": {
+              "additionalProperties": false,
+              "description": "Terraform in CI grants a service account roles/run.invoker on a managed service (Services.SetIamPolicy), or revokes one once every pair is granted.",
+              "properties": {
+                "invokers": {
+                  "description": "Service accounts granted roles/run.invoker: service_accounts entries of every project that has services or functions.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "invokers"
+              ],
+              "type": "object"
+            },
+            "memory": {
+              "description": "Memory limits a hand change moves a service (containers[].resources.limits.memory) or function (serviceConfig.availableMemory) between, in Mi or Gi. At least two when gcp.writes.repeat_identical is false.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "preview": {
+              "additionalProperties": false,
+              "description": "Benign lookalike of gcp_cloud_run_public_invoker: Terraform in CI creates a pull request's preview service (CreateService), makes it public (allUsers roles/run.invoker, Services.SetIamPolicy) and deletes it later (DeleteService). The planted attack is a person granting allUsers on an existing service.",
+              "properties": {
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two calls of one pipeline run (token exchange, access token, writes).",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "keep_hours": {
+                  "additionalProperties": false,
+                  "description": "Hours from creating the preview service to deleting it.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "keep_hours",
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
+            "runtime_account": {
+              "description": "Service account revisions and functions run as: a service_accounts entry (the part before @<project>.iam.gserviceaccount.com) of every project that has services or functions.",
+              "type": "string"
+            },
+            "services": {
+              "description": "Cloud Run services (google_cloud_run_v2_service). The prod project needs at least one.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "Service id: lowercase letters, digits and dashes, starting with a letter, at most 49 characters.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "description": "Env of the project the service runs in.",
+                    "type": "string"
+                  },
+                  "region": {
+                    "description": "Region of the service: one of gcp.regions.",
+                    "type": "string"
+                  },
+                  "terraform": {
+                    "description": "Resource name in Terraform state; left out, the service is not managed in Terraform.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project",
+                  "name",
+                  "region"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "source_bucket": {
+              "description": "Suffix of the Cloud Storage bucket a function's source archive is uploaded to: the bucket is <project><this>.",
+              "type": "string"
+            },
+            "temp_function": {
+              "additionalProperties": false,
+              "description": "An engineer creates a test function from the console (CreateFunction) and deletes it again (DeleteFunction).",
+              "properties": {
+                "keep_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from creating the function to deleting it.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "keep_seconds"
+              ],
+              "type": "object"
+            },
+            "viewer_grant": {
+              "additionalProperties": false,
+              "description": "Terraform in CI grants a team's Google group roles/cloudfunctions.viewer on a managed function (SetIamPolicy), or revokes one once every pair is granted.",
+              "properties": {
+                "groups": {
+                  "description": "Google groups granted roles/cloudfunctions.viewer: the part before @<company domain>.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "groups"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "services",
+            "functions",
+            "runtime_account",
+            "image_repository",
+            "source_bucket",
+            "memory",
+            "deploy",
+            "hand_change",
+            "invoker_grant",
+            "viewer_grant",
+            "temp_function",
+            "preview"
+          ],
+          "type": "object"
+        },
         "workload_identity_pool": {
           "description": "Workload identity pool CI federates through.",
           "type": "string"
