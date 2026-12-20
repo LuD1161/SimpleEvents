@@ -247,6 +247,8 @@ type GCP struct {
 	GCloudCommands           []GCloudCommand  `yaml:"gcloud_commands" req:"1" doc:"The gcloud command a person runs for each method they call from gcloud. It is the command/<command> part of the gcloud user agent (requestMetadata.callerSuppliedUserAgent). Every method the gcp source lets a person call from gcloud needs an entry; a method left out gets the entry of the built-in default.yaml, so a configuration written before the source learned a method keeps loading, and an entry given here always wins."`
 	// SecretManager is optional: a configuration without it emits no Secret Manager entries.
 	SecretManager *GCPSecretManager `yaml:"secret_manager,omitempty" doc:"Secret Manager: the secrets, who reads them and the planned secret writes. Left out, the gcp source emits no Secret Manager entries."`
+	// VPC networks (gcp_network.go).
+	Network *GCPNetworking `yaml:"network,omitempty" doc:"How VPC networks, subnetworks and routes change. Needed when gcp.resources lists networks or subnetworks; left out, the gcp source writes no network, subnetwork or route entries."`
 }
 
 // GCloudCommand maps one Cloud Audit Logs method to the gcloud command that calls it.
@@ -270,6 +272,9 @@ type GCPProjectRes struct {
 	Instances       []GCPInstance `yaml:"instances,omitempty" doc:"google_compute_instance resources."`
 	ServiceAccounts []GCPResource `yaml:"service_accounts,omitempty" doc:"google_service_account resources; name is the part before @<project>.iam.gserviceaccount.com."`
 	LogSinks        []GCPResource `yaml:"log_sinks,omitempty" doc:"google_logging_project_sink resources."`
+	// VPC networks (gcp_network.go).
+	Networks    []GCPNetwork    `yaml:"networks,omitempty" doc:"google_compute_network resources (global VPC networks)."`
+	Subnetworks []GCPSubnetwork `yaml:"subnetworks,omitempty" doc:"google_compute_subnetwork resources (regional)."`
 }
 
 // GCPResource is a global GCP resource.

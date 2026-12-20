@@ -469,6 +469,16 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.resources[].log_sinks` | list of mappings | no | none | google_logging_project_sink resources. |
 | `gcp.resources[].log_sinks[].name` | string | yes | none | Resource name. |
 | `gcp.resources[].log_sinks[].terraform` | string | no | none | Resource name in Terraform state; left out, the resource is not managed in Terraform. |
+| `gcp.resources[].networks` | list of mappings | no | none | google_compute_network resources (global VPC networks). |
+| `gcp.resources[].networks[].name` | string | yes | none | Network name. |
+| `gcp.resources[].networks[].peer` | string | yes | none | Another network of the same project this one peers with. A deploy or hand change of the network adds the peering when it is absent and removes it when present (v1.compute.networks.addPeering / removePeering). |
+| `gcp.resources[].networks[].terraform` | string | no | none | Resource name in Terraform state; left out, the network is not managed in Terraform. |
+| `gcp.resources[].subnetworks` | list of mappings | no | none | google_compute_subnetwork resources (regional). |
+| `gcp.resources[].subnetworks[].name` | string | yes | none | Subnetwork name. |
+| `gcp.resources[].subnetworks[].network` | string | yes | none | The networks entry of the same project the subnetwork belongs to. |
+| `gcp.resources[].subnetworks[].region` | string | yes | none | Region of the subnetwork: one of gcp.regions. |
+| `gcp.resources[].subnetworks[].cidr` | string | yes | none | Primary IPv4 range (ipCidrRange), a private (RFC 1918) prefix. |
+| `gcp.resources[].subnetworks[].terraform` | string | no | none | Resource name in Terraform state; left out, the subnetwork is not managed in Terraform. |
 | `gcp.baseline` | mapping | yes | none | Routine Cloud Audit Logs traffic. |
 | `gcp.baseline.prod_share` | number | yes | `0.7` | Share of events in the prod project; the rest go to staging. In [0, 1]. |
 | `gcp.baseline.readers` | mapping | yes | none | Who makes a read (every routine event is a data access read). Shares that must sum to 1. |
@@ -600,6 +610,24 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.secret_manager.bulk_access.gap_seconds` | mapping | yes | none | Seconds from ListSecrets to the first read, and between two reads. |
 | `gcp.secret_manager.bulk_access.gap_seconds.min` | number | yes | `1` | Least value, >= 0. |
 | `gcp.secret_manager.bulk_access.gap_seconds.max` | number | yes | `8` | Greatest value, >= min. |
+| `gcp.network` | mapping | no | none | How VPC networks, subnetworks and routes change. Needed when gcp.resources lists networks or subnetworks; left out, the gcp source writes no network, subnetwork or route entries. |
+| `gcp.network.flow_logs` | list of mappings | yes | none | The VPC flow log settings (logConfig) a subnetwork moves between when a deploy or hand change patches it (v1.compute.subnetworks.patch). Every setting keeps flow logs on: turning them off is the gcp_vpc_flow_logs_disabled scenario. At least two when gcp.writes.repeat_identical is false. |
+| `gcp.network.flow_logs[].aggregation_interval` | string | yes | none | logConfig.aggregationInterval: INTERVAL_5_SEC, INTERVAL_30_SEC, INTERVAL_1_MIN, INTERVAL_5_MIN, INTERVAL_10_MIN or INTERVAL_15_MIN. |
+| `gcp.network.flow_logs[].flow_sampling` | number | yes | none | logConfig.flowSampling: the share of flows logged, in (0, 1]. |
+| `gcp.network.flow_logs[].metadata` | string | yes | none | logConfig.metadata: INCLUDE_ALL_METADATA or EXCLUDE_ALL_METADATA. |
+| `gcp.network.ephemeral` | mapping | yes | none | Terraform in CI creates a short-lived network with one subnetwork and one route (a preview or test environment), and destroys all three again. |
+| `gcp.network.ephemeral.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.network.ephemeral.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.network.ephemeral.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.network.ephemeral.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.network.ephemeral.keep_hours` | mapping | yes | none | Hours from creating the network to destroying it. |
+| `gcp.network.ephemeral.keep_hours.min` | number | yes | `2` | Least value, >= 0. |
+| `gcp.network.ephemeral.keep_hours.max` | number | yes | `48` | Greatest value, >= min. |
+| `gcp.network.ephemeral.gap_seconds` | mapping | yes | none | Seconds between two writes of one apply or destroy (network, subnetwork, route; then route, subnetwork, network). |
+| `gcp.network.ephemeral.gap_seconds.min` | number | yes | `5` | Least value, >= 0. |
+| `gcp.network.ephemeral.gap_seconds.max` | number | yes | `40` | Greatest value, >= min. |
+| `gcp.network.ephemeral.cidrs` | list of string | yes | `[10.100.0.0/24, 10.101.0.0/24, 10.102.0.0/24]` | Primary ranges the subnetwork is created with, private (RFC 1918) prefixes; one is drawn per network. |
+| `gcp.network.ephemeral.route_dest_ranges` | list of string | yes | `[0.0.0.0/0, 198.51.100.0/24, 192.0.2.0/24]` | Destination ranges of the route (destRange, next hop the default internet gateway): 0.0.0.0/0, private (RFC 1918) or documentation (RFC 5737) prefixes; one is drawn per network. |
 | `okta` | mapping | no | none | Okta System Log. Left out, the okta source is unavailable. |
 | `okta.org` | string | yes | `example.okta.com` | The Okta org host name. |
 | `okta.far_locations` | list of string | yes | `[Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]` | Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify. |
@@ -1429,6 +1457,16 @@ gcp:
         - {name: etl, terraform: etl}
       log_sinks:                   # google_logging_project_sink
         - {name: siem-export, terraform: siem_export}
+      # google_compute_network (global). peer: another network of the project it peers with; deploys and hand
+      # changes add or remove that peering.
+      networks:
+        - {name: prod-vpc, peer: prod-mgmt, terraform: prod_vpc}
+        - {name: prod-mgmt, peer: prod-vpc, terraform: prod_mgmt}
+      # google_compute_subnetwork. network: a networks entry; region: one of regions; cidr: RFC 1918 range.
+      subnetworks:
+        - {name: prod-vpc-us-central1, network: prod-vpc, region: us-central1, cidr: 10.10.0.0/20, terraform: prod_vpc_us_central1}
+        - {name: prod-vpc-europe-west1, network: prod-vpc, region: europe-west1, cidr: 10.10.16.0/20, terraform: prod_vpc_europe_west1}
+        - {name: prod-mgmt-us-central1, network: prod-mgmt, region: us-central1, cidr: 10.20.0.0/24}
     - project: staging             # the same shapes in the staging project
       buckets:
         - {name: example-staging-media, location: us, terraform: media}
@@ -1446,6 +1484,12 @@ gcp:
         - {name: etl, terraform: etl}
       log_sinks:
         - {name: siem-export, terraform: siem_export}
+      networks:
+        - {name: staging-vpc, peer: staging-mgmt, terraform: staging_vpc}
+        - {name: staging-mgmt, peer: staging-vpc, terraform: staging_mgmt}
+      subnetworks:
+        - {name: staging-vpc-us-central1, network: staging-vpc, region: us-central1, cidr: 10.30.0.0/20, terraform: staging_vpc_us_central1}
+        - {name: staging-mgmt-us-central1, network: staging-mgmt, region: us-central1, cidr: 10.40.0.0/24}
   # Routine Cloud Audit Logs traffic. Groups marked "sum to 1" must add up to 1.
   baseline:
     prod_share: 0.7                # share of events in the prod project; the rest go to staging
@@ -1509,6 +1553,9 @@ gcp:
     - {method: google.cloud.secretmanager.v1.SecretManagerService.CreateSecret, command: gcloud.secrets.create}
     - {method: google.cloud.secretmanager.v1.SecretManagerService.AddSecretVersion, command: gcloud.secrets.create}
     - {method: google.cloud.secretmanager.v1.SecretManagerService.DeleteSecret, command: gcloud.secrets.delete}
+    - {method: v1.compute.networks.addPeering, command: gcloud.compute.networks.peerings.create}
+    - {method: v1.compute.networks.removePeering, command: gcloud.compute.networks.peerings.delete}
+    - {method: v1.compute.subnetworks.patch, command: gcloud.compute.networks.subnets.update}
   # Secret Manager. Leave it out to emit no Secret Manager entries (then gcp.baseline.reads may not name
   # AccessSecretVersion). Rates and sizes are our choice, not measured from a real project (docs/decisions.md).
   secret_manager:
@@ -1549,6 +1596,21 @@ gcp:
     bulk_access:                   # the planted gcp_secrets_bulk_access script
       secrets: {min: 6, max: 9}    # distinct prod secrets read
       gap_seconds: {min: 1, max: 8}  # from ListSecrets to the first read, and between reads
+  # VPC networks, subnetworks and routes (needed because resources lists networks and subnetworks).
+  network:
+    # logConfig settings a subnetwork patch moves between; all keep flow logs on (turning them off is the
+    # gcp_vpc_flow_logs_disabled scenario). Values from the Subnetwork reference; the mix is our choice.
+    flow_logs:
+      - {aggregation_interval: INTERVAL_5_SEC, flow_sampling: 0.5, metadata: INCLUDE_ALL_METADATA}
+      - {aggregation_interval: INTERVAL_30_SEC, flow_sampling: 0.5, metadata: INCLUDE_ALL_METADATA}
+      - {aggregation_interval: INTERVAL_5_SEC, flow_sampling: 1, metadata: INCLUDE_ALL_METADATA}
+      - {aggregation_interval: INTERVAL_1_MIN, flow_sampling: 0.25, metadata: EXCLUDE_ALL_METADATA}
+    ephemeral:                     # Terraform in CI creates a preview network, subnetwork and route, then destroys them
+      per_week: 2  # occurrences per week (our choice)
+      keep_hours: {min: 2, max: 48}  # from creating the network to destroying it
+      gap_seconds: {min: 5, max: 40}  # between two writes of one apply or destroy
+      cidrs: [10.100.0.0/24, 10.101.0.0/24, 10.102.0.0/24]  # subnetwork primary ranges
+      route_dest_ranges: [0.0.0.0/0, 198.51.100.0/24, 192.0.2.0/24]  # route destinations, next hop the internet gateway
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:

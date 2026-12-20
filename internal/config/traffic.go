@@ -1004,7 +1004,8 @@ func (v *validator) mistyped(path string, m MistypedPassword) {
 var AWSChangeKinds = []string{"aws_s3_bucket", "aws_security_group", "aws_iam_role", "aws_lambda_function", "aws_ssm_parameter", "aws_instance"}
 
 // GCPChangeKinds are the Terraform kinds a GCP deploy or hand change can write.
-var GCPChangeKinds = []string{"google_storage_bucket", "google_compute_firewall", "google_compute_instance", "google_service_account", "google_logging_project_sink"}
+var GCPChangeKinds = []string{"google_storage_bucket", "google_compute_firewall", "google_compute_instance", "google_service_account", "google_logging_project_sink",
+	"google_compute_network", "google_compute_subnetwork"}
 
 func (v *validator) owner(path string, o NetworkOwner) {
 	if o.ASNs < 1 || o.ASNs > 16 {

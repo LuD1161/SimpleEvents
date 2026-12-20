@@ -1,6 +1,7 @@
 package gcp
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
@@ -95,7 +96,16 @@ func saKeyRotation(project string) cadence.Next {
 func bucketGroupGrant(project string) cadence.Next {
 	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
 		b := sdk.Pick(c, c.World.Res("google_storage_bucket", sdk.Query{Account: project, Managed: sdk.Managed(true)}))
-		group := "group:" + sdk.Pick(c, []string{"data", "backend", "platform", "analytics"}) + "-team@" + c.World.ActivePeople[0].Domain
+		// A bucket never gets the same grant twice in a row: the second would change nothing.
+		last, _ := c.Sessions["gcp.bucket.grant"].(map[string]string)
+		if last == nil {
+			last = map[string]string{}
+			c.Sessions["gcp.bucket.grant"] = last
+		}
+		teams := slices.DeleteFunc([]string{"data", "backend", "platform", "analytics"}, func(t string) bool { return t == last[b.ARN] })
+		team := sdk.Pick(c, teams)
+		last[b.ARN] = team
+		group := "group:" + team + "-team@" + c.World.ActivePeople[0].Domain
 		return ev(c, ts, ciActor(c, project, nil), project, "storage.googleapis.com", "storage.setIamPermissions", b.ARN, "gcs_bucket",
 			map[string]string{"bucket_name": b.Name, "location": "us"}, "storage.buckets.setIamPolicy", true, b.Managed,
 			nil, nil, iamAuditData(iampb.BindingDelta_ADD, "roles/storage.objectViewer", group), false, //nolint:staticcheck // see iamAuditData

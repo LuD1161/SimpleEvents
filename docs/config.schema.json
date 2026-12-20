@@ -2396,6 +2396,125 @@
           ],
           "type": "object"
         },
+        "network": {
+          "additionalProperties": false,
+          "description": "How VPC networks, subnetworks and routes change. Needed when gcp.resources lists networks or subnetworks; left out, the gcp source writes no network, subnetwork or route entries.",
+          "properties": {
+            "ephemeral": {
+              "additionalProperties": false,
+              "description": "Terraform in CI creates a short-lived network with one subnetwork and one route (a preview or test environment), and destroys all three again.",
+              "properties": {
+                "cidrs": {
+                  "description": "Primary ranges the subnetwork is created with, private (RFC 1918) prefixes; one is drawn per network.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two writes of one apply or destroy (network, subnetwork, route; then route, subnetwork, network).",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "keep_hours": {
+                  "additionalProperties": false,
+                  "description": "Hours from creating the network to destroying it.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "route_dest_ranges": {
+                  "description": "Destination ranges of the route (destRange, next hop the default internet gateway): 0.0.0.0/0, private (RFC 1918) or documentation (RFC 5737) prefixes; one is drawn per network.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "keep_hours",
+                "gap_seconds",
+                "cidrs",
+                "route_dest_ranges"
+              ],
+              "type": "object"
+            },
+            "flow_logs": {
+              "description": "The VPC flow log settings (logConfig) a subnetwork moves between when a deploy or hand change patches it (v1.compute.subnetworks.patch). Every setting keeps flow logs on: turning them off is the gcp_vpc_flow_logs_disabled scenario. At least two when gcp.writes.repeat_identical is false.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "aggregation_interval": {
+                    "description": "logConfig.aggregationInterval: INTERVAL_5_SEC, INTERVAL_30_SEC, INTERVAL_1_MIN, INTERVAL_5_MIN, INTERVAL_10_MIN or INTERVAL_15_MIN.",
+                    "type": "string"
+                  },
+                  "flow_sampling": {
+                    "description": "logConfig.flowSampling: the share of flows logged, in (0, 1].",
+                    "type": "number"
+                  },
+                  "metadata": {
+                    "description": "logConfig.metadata: INCLUDE_ALL_METADATA or EXCLUDE_ALL_METADATA.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "aggregation_interval",
+                  "flow_sampling",
+                  "metadata"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "flow_logs",
+            "ephemeral"
+          ],
+          "type": "object"
+        },
         "projects": {
           "description": "Projects. Envs prod and staging are both required.",
           "items": {
@@ -2534,6 +2653,32 @@
                 },
                 "type": "array"
               },
+              "networks": {
+                "description": "google_compute_network resources (global VPC networks).",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Network name.",
+                      "type": "string"
+                    },
+                    "peer": {
+                      "description": "Another network of the same project this one peers with. A deploy or hand change of the network adds the peering when it is absent and removes it when present (v1.compute.networks.addPeering / removePeering).",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the network is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "peer"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "project": {
                 "description": "Env of the project these resources live in.",
                 "type": "string"
@@ -2554,6 +2699,42 @@
                   },
                   "required": [
                     "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "subnetworks": {
+                "description": "google_compute_subnetwork resources (regional).",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "cidr": {
+                      "description": "Primary IPv4 range (ipCidrRange), a private (RFC 1918) prefix.",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "Subnetwork name.",
+                      "type": "string"
+                    },
+                    "network": {
+                      "description": "The networks entry of the same project the subnetwork belongs to.",
+                      "type": "string"
+                    },
+                    "region": {
+                      "description": "Region of the subnetwork: one of gcp.regions.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the subnetwork is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "network",
+                    "region",
+                    "cidr"
                   ],
                   "type": "object"
                 },

@@ -448,6 +448,36 @@
           },
           "type": "object"
         },
+        "gcp.compute.network": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.compute.network"
+          },
+          "description": "A VPC network.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "gcp.compute.route": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.compute.route"
+          },
+          "description": "A custom route of a VPC network. Routes have no update method.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "gcp.compute.subnetwork": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.compute.subnetwork"
+          },
+          "description": "A regional subnetwork of a VPC network. flow_logs is whether its VPC flow logs are on (logConfig.enable).",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
         "gcp.iam.service_account": {
           "additionalProperties": {
             "$ref": "#/$defs/entity:gcp.iam.service_account"
@@ -4484,6 +4514,588 @@
         },
         "from": {
           "$ref": "#/$defs/ref:gcp.compute.instance"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:gcp.compute.network": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "managed": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "project": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.compute.network"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:gcp.compute.route": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "managed": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "project": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.compute.route"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:gcp.compute.subnetwork": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "managed": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "project": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.compute.subnetwork"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
         },
         "pick": {
           "minimum": 1,
@@ -9117,6 +9729,171 @@
         }
       ]
     },
+    "field:gcp.compute.network|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.compute.network|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.compute.network|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.compute.network|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.compute.network|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:gcp.compute.route|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.compute.route|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.compute.route|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.compute.route|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.compute.route|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:gcp.compute.subnetwork|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.compute.subnetwork|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.compute.subnetwork|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.compute.subnetwork|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.compute.subnetwork|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "field:gcp.iam.service_account_key|||": {
       "anyOf": [
         {
@@ -10478,6 +11255,45 @@
             "by_index": {
               "items": {
                 "$ref": "#/$defs/value:|enforcement_level||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:|flow_logs||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:|flow_logs||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:|flow_logs||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:|flow_logs||"
               },
               "minItems": 1,
               "type": "array"
@@ -14436,6 +15252,264 @@
               "if": {
                 "properties": {
                   "do": {
+                    "const": "gcp.compute.networks.addPeering"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "network": {
+                    "$ref": "#/$defs/field:gcp.compute.network|||"
+                  },
+                  "peer": {
+                    "$ref": "#/$defs/field:gcp.compute.network|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "network",
+                  "peer"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.compute.networks.delete"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "network": {
+                    "$ref": "#/$defs/field:gcp.compute.network|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "network"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.compute.networks.insert"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "network": {
+                    "$ref": "#/$defs/field:gcp.compute.network|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "network"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.compute.networks.removePeering"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "network": {
+                    "$ref": "#/$defs/field:gcp.compute.network|||"
+                  },
+                  "peer": {
+                    "$ref": "#/$defs/field:gcp.compute.network|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "network"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.compute.routes.delete"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "route": {
+                    "$ref": "#/$defs/field:gcp.compute.route|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "route"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.compute.routes.insert"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "cidr": {
+                    "$ref": "#/$defs/field:cidr|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "network": {
+                    "$ref": "#/$defs/field:gcp.compute.network|||"
+                  },
+                  "route": {
+                    "$ref": "#/$defs/field:gcp.compute.route|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "network",
+                  "route"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.compute.subnetworks.delete"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "subnetwork": {
+                    "$ref": "#/$defs/field:gcp.compute.subnetwork|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "subnetwork"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.compute.subnetworks.insert"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "cidr": {
+                    "$ref": "#/$defs/field:cidr|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "network": {
+                    "$ref": "#/$defs/field:gcp.compute.network|||"
+                  },
+                  "subnetwork": {
+                    "$ref": "#/$defs/field:gcp.compute.subnetwork|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "network",
+                  "subnetwork"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.compute.subnetworks.patch"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "flow_logs": {
+                    "$ref": "#/$defs/field:|flow_logs||"
+                  },
+                  "subnetwork": {
+                    "$ref": "#/$defs/field:gcp.compute.subnetwork|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "subnetwork"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
                     "const": "gcp.iam.CreateServiceAccountKey"
                   }
                 },
@@ -16896,6 +17970,15 @@
                 "gcp.compute.firewalls.patch",
                 "gcp.compute.instances.list",
                 "gcp.compute.instances.setLabels",
+                "gcp.compute.networks.addPeering",
+                "gcp.compute.networks.delete",
+                "gcp.compute.networks.insert",
+                "gcp.compute.networks.removePeering",
+                "gcp.compute.routes.delete",
+                "gcp.compute.routes.insert",
+                "gcp.compute.subnetworks.delete",
+                "gcp.compute.subnetworks.insert",
+                "gcp.compute.subnetworks.patch",
                 "gcp.iam.CreateServiceAccountKey",
                 "gcp.iam.DeleteServiceAccountKey",
                 "gcp.iam.DisableServiceAccountKey",
@@ -17208,6 +18291,15 @@
                 "gcp.compute.firewalls.patch",
                 "gcp.compute.instances.list",
                 "gcp.compute.instances.setLabels",
+                "gcp.compute.networks.addPeering",
+                "gcp.compute.networks.delete",
+                "gcp.compute.networks.insert",
+                "gcp.compute.networks.removePeering",
+                "gcp.compute.routes.delete",
+                "gcp.compute.routes.insert",
+                "gcp.compute.subnetworks.delete",
+                "gcp.compute.subnetworks.insert",
+                "gcp.compute.subnetworks.patch",
                 "gcp.iam.CreateServiceAccountKey",
                 "gcp.iam.DeleteServiceAccountKey",
                 "gcp.iam.DisableServiceAccountKey",
@@ -17464,6 +18556,21 @@
     "ref:gcp.compute.instance": {
       "description": "a full reference to a gcp.compute.instance, such as gcp.compute.instance.name",
       "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.compute\\.instance\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:gcp.compute.network": {
+      "description": "a full reference to a gcp.compute.network, such as gcp.compute.network.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.compute\\.network\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:gcp.compute.route": {
+      "description": "a full reference to a gcp.compute.route, such as gcp.compute.route.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.compute\\.route\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:gcp.compute.subnetwork": {
+      "description": "a full reference to a gcp.compute.subnetwork, such as gcp.compute.subnetwork.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.compute\\.subnetwork\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
       "type": "string"
     },
     "ref:gcp.iam.service_account": {
@@ -17750,6 +18857,15 @@
     "value:gcp.compute.instance|||": {
       "$ref": "#/$defs/ref:gcp.compute.instance"
     },
+    "value:gcp.compute.network|||": {
+      "$ref": "#/$defs/ref:gcp.compute.network"
+    },
+    "value:gcp.compute.route|||": {
+      "$ref": "#/$defs/ref:gcp.compute.route"
+    },
+    "value:gcp.compute.subnetwork|||": {
+      "$ref": "#/$defs/ref:gcp.compute.subnetwork"
+    },
     "value:gcp.iam.service_account_key|||": {
       "$ref": "#/$defs/ref:gcp.iam.service_account_key"
     },
@@ -17854,6 +18970,12 @@
         "off",
         "non_admins",
         "everyone"
+      ]
+    },
+    "value:|flow_logs||": {
+      "enum": [
+        "enabled",
+        "disabled"
       ]
     },
     "value:|gcs_policy||": {
@@ -18170,6 +19292,9 @@
                 "caller",
                 "gcp.compute.firewall",
                 "gcp.compute.instance",
+                "gcp.compute.network",
+                "gcp.compute.route",
+                "gcp.compute.subnetwork",
                 "gcp.iam.service_account",
                 "gcp.iam.service_account_key",
                 "gcp.logging.sink",

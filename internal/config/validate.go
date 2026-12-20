@@ -115,6 +115,7 @@ func (v *validator) validate() {
 	}
 	if c.GCP != nil {
 		v.validateGCP()
+		v.validateGCPNetwork()
 	}
 	if c.Okta != nil {
 		v.validateOkta()

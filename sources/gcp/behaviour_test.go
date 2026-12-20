@@ -127,7 +127,7 @@ func TestCatalogCoversEmittedEvents(t *testing.T) {
 		emitted[id] = true
 	}
 	rows := map[string]bool{}
-	for _, r := range gcpEventRows {
+	for _, r := range append(gcpEventRows, netEventRows...) {
 		if rows[r.ID] {
 			t.Errorf("catalog row %s twice", r.ID)
 		}
@@ -259,7 +259,7 @@ func TestSanityRulesRejectBad(t *testing.T) {
 		kv         []any
 		want       string // substring of a message; "" means the record must pass
 	}{
-		{"gcp.resource_name_method", "unknown method", []any{method, "v1.compute.networks.insert"}, "no known resource form"},
+		{"gcp.resource_name_method", "unknown method", []any{method, "v1.compute.targetPools.insert"}, "no known resource form"},
 		{"gcp.resource_name_method", "firewall named like an instance", []any{rname, "projects/" + project + "/zones/us-central1-b/instances/x"}, "on resourceName"},
 		{"gcp.resource_name_method", "wrong monitored resource", []any{"resource.type", "gce_instance"}, `want "gce_firewall_rule"`},
 		{"gcp.resource_name_method", "object read names an object", []any{method, "storage.objects.get", rname, "projects/_/buckets/b-1/objects/a.csv", "resource.type", "gcs_bucket"}, ""},
@@ -569,10 +569,10 @@ func TestPlannedWrites(t *testing.T) {
 	last := map[string]string{}
 	methods := map[string]bool{}
 	for _, e := range weeks(sdk.NewCtx(9, w), 20000, 240) {
-		if !*e.Label.Write || e.Label.Lookalike != "" { // lookalikes create and delete their own resources
+		p := payload(t, e)
+		if !*e.Label.Write || e.Label.Lookalike != "" || ephemeralWrite(p) { // lookalikes and preview networks create and delete their own resources
 			continue
 		}
-		p := payload(t, e)
 		if p["serviceName"] == secretService {
 			continue // Secret Manager's planned writes: TestSecretPlannedWrites
 		}
@@ -612,6 +612,9 @@ func TestPlannedWrites(t *testing.T) {
 			cur = get(p, "request.sink.filter").(string)
 		case "google.iam.admin.v1.PatchServiceAccount":
 			cur = get(p, "request.service_account.description").(string)
+		case "v1.compute.subnetworks.patch":
+			b, _ := json.Marshal(get(p, "request.logConfig"))
+			cur = string(b)
 		default:
 			continue
 		}
@@ -625,7 +628,8 @@ func TestPlannedWrites(t *testing.T) {
 		t.Fatalf("deploys %d, hand changes %d (%d managed)", deploys, hands, handManaged)
 	}
 	for _, m := range []string{"storage.buckets.update", "v1.compute.firewalls.patch", "v1.compute.instances.setLabels",
-		"google.iam.admin.v1.PatchServiceAccount", "google.logging.v2.ConfigServiceV2.UpdateSink"} {
+		"google.iam.admin.v1.PatchServiceAccount", "google.logging.v2.ConfigServiceV2.UpdateSink",
+		"v1.compute.networks.addPeering", "v1.compute.networks.removePeering", "v1.compute.subnetworks.patch"} {
 		if !methods[m] {
 			t.Errorf("no baseline write %s in eight weeks", m)
 		}
@@ -658,7 +662,7 @@ func TestWriteKnobs(t *testing.T) {
 	n := map[string]int{}
 	for _, e := range writes(w, 1) {
 		p := payload(t, e)
-		if e.Label.Lookalike != "" || p["serviceName"] == secretService { // not deploys or hand changes
+		if e.Label.Lookalike != "" || p["serviceName"] == secretService || ephemeralWrite(p) { // not deploys or hand changes
 			continue
 		}
 		kind := e.Label.Attribution.Kind
@@ -681,8 +685,8 @@ func TestWriteKnobs(t *testing.T) {
 	})
 	var ws []sdk.Ev
 	for _, e := range writes(w, 1) {
-		// Lookalikes and Secret Manager's planned writes follow their own rates, not the deploy and hand-change kinds.
-		if e.Label.Lookalike == "" && payload(t, e)["serviceName"] != secretService {
+		// Lookalikes, Secret Manager's planned writes and preview networks follow their own rates, not the deploy and hand-change kinds.
+		if e.Label.Lookalike == "" && payload(t, e)["serviceName"] != secretService && !ephemeralWrite(payload(t, e)) {
 			ws = append(ws, e)
 		}
 	}
@@ -850,6 +854,11 @@ func TestScenarioRecords(t *testing.T) {
 				if p["methodName"] != smList || len(evs) < 2 || payload(t, evs[1])["methodName"] != smAccess || *l.Write ||
 					l.Attribution.Kind != "person" || ua != gcloudUAOf(p) {
 					t.Fatalf("bulk secret access: %v %+v", p, l)
+				}
+			case "gcp_vpc_flow_logs_disabled":
+				if p["methodName"] != "v1.compute.subnetworks.patch" || get(p, "request.logConfig.enable") != false || ua != ConsoleUA ||
+					!strings.HasPrefix(p["resourceName"].(string), "projects/"+prodP+"/regions/") || !l.Clickops || *l.PlannedInCode {
+					t.Fatalf("flow logs off: %v %+v", p, l)
 				}
 			default:
 				t.Fatalf("scenario %s has no record test", sc.Name)

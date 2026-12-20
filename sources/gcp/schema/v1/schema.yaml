@@ -54,6 +54,30 @@ entity_types:
     named: true
     bound_state: exists
     bind_keys: {project: string, name: string, managed: bool}
+  # VPC networks (sources/gcp/network.go).
+  gcp.compute.network:
+    doc: A VPC network.
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys: {project: string, name: string, managed: bool}
+  gcp.compute.subnetwork:
+    doc: A regional subnetwork of a VPC network. flow_logs is whether its VPC flow logs are on (logConfig.enable).
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys: {project: string, name: string, managed: bool}
+    attributes:
+      flow_logs: {values: ["true", "false"], when_created: "true"}
+  gcp.compute.route:
+    doc: A custom route of a VPC network. Routes have no update method.
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys: {project: string, name: string, managed: bool}
   # Secret Manager (sources/gcp/secretmanager.go).
   gcp.secretmanager.secret:
     doc: A Secret Manager secret, named projects/<project>/secrets/<secret id>.
@@ -85,6 +109,7 @@ visibility:
 
 named_values:
   gcs_policy: {values: [all_users_read, project_private], public: [all_users_read], source: "all_users_read from the design; project_private proposed"}
+  flow_logs: {values: [enabled, disabled], source: "Subnetwork.logConfig.enable, https://cloud.google.com/compute/docs/reference/rest/v1/subnetworks"}
 
 actions:
   gcp.iam.CreateServiceAccountKey:
@@ -133,6 +158,51 @@ actions:
     {catalog: google.logging.v2.ConfigServiceV2.DeleteSink, group: A, write: true,
      fields: {sink: {type: gcp.logging.sink, required: true}},
      transitions: [{entity: sink, from: [exists], to: deleted}]}
+  # VPC networks (sources/gcp/network.go). Request bodies: https://cloud.google.com/compute/docs/reference/rest/v1/networks,
+  # .../subnetworks and .../routes; methods and ADMIN_WRITE type: https://cloud.google.com/compute/docs/logging/audit-logging.
+  gcp.compute.networks.insert:
+    {catalog: v1.compute.networks.insert, group: A, write: true,
+     creates: {network: {type: gcp.compute.network, state: exists, required: true}},
+     change: {entity: network, action: create}}
+  gcp.compute.networks.delete:
+    {catalog: v1.compute.networks.delete, group: A, write: true,
+     fields: {network: {type: gcp.compute.network, required: true}},
+     transitions: [{entity: network, from: [exists], to: deleted}],
+     change: {entity: network, action: delete}}
+  gcp.compute.networks.addPeering:
+    {catalog: v1.compute.networks.addPeering, group: A, write: true,
+     fields: {network: {type: gcp.compute.network, required: true}, peer: {type: gcp.compute.network, required: true}},
+     change: {entity: network, action: update, path: peerings, op: add}}
+  gcp.compute.networks.removePeering:
+    {catalog: v1.compute.networks.removePeering, group: A, write: true,
+     fields: {network: {type: gcp.compute.network, required: true}, peer: {type: gcp.compute.network}},
+     change: {entity: network, action: update, path: peerings, op: remove}}
+  gcp.compute.subnetworks.insert:
+    {catalog: v1.compute.subnetworks.insert, group: A, write: true,
+     fields: {network: {type: gcp.compute.network, required: true}, cidr: {type: cidr}},
+     creates: {subnetwork: {type: gcp.compute.subnetwork, state: exists, required: true}},
+     change: {entity: subnetwork, action: create}}
+  gcp.compute.subnetworks.patch:
+    {catalog: v1.compute.subnetworks.patch, group: A, write: true,
+     fields: {subnetwork: {type: gcp.compute.subnetwork, required: true}, flow_logs: {template: flow_logs}},
+     sets: [{entity: subnetwork, attr: flow_logs, value: "true", when: {flow_logs: [enabled]}},
+            {entity: subnetwork, attr: flow_logs, value: "false", when: {flow_logs: [disabled]}}],
+     change: {entity: subnetwork, action: update, path: logConfig}}
+  gcp.compute.subnetworks.delete:
+    {catalog: v1.compute.subnetworks.delete, group: A, write: true,
+     fields: {subnetwork: {type: gcp.compute.subnetwork, required: true}},
+     transitions: [{entity: subnetwork, from: [exists], to: deleted}],
+     change: {entity: subnetwork, action: delete}}
+  gcp.compute.routes.insert:
+    {catalog: v1.compute.routes.insert, group: A, write: true,
+     fields: {network: {type: gcp.compute.network, required: true}, cidr: {type: cidr}},
+     creates: {route: {type: gcp.compute.route, state: exists, required: true}},
+     change: {entity: route, action: create}}
+  gcp.compute.routes.delete:
+    {catalog: v1.compute.routes.delete, group: A, write: true,
+     fields: {route: {type: gcp.compute.route, required: true}},
+     transitions: [{entity: route, from: [exists], to: deleted}],
+     change: {entity: route, action: delete}}
   # Group B: needs a record shape and a cited catalog row before it ships.
   gcp.iam.DisableServiceAccountKey:
     {group: B, write: true,

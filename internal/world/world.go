@@ -373,6 +373,7 @@ func gcpResources(g *config.GCP, envIDs map[string]string) []Resource {
 		for _, s := range set.LogSinks {
 			out = append(out, Resource{"google_logging_project_sink", s.Name, fmt.Sprintf("projects/%s/sinks/%s", proj, s.Name), "global", proj, s.Terraform != "", s.Terraform, nil})
 		}
+		out = append(out, gcpNetworkResources(set, proj)...)
 	}
 	return out
 }

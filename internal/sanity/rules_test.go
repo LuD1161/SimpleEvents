@@ -332,6 +332,15 @@ var cases = []ruleCase{
 	{rule: "gcp.resource_ids", source: gcpK, pick: eq("resource.type", "gce_firewall_rule"), bad: []func(map[string]any){
 		set("resource.labels.firewall_rule_id", "a1b2c3d4e5f60718"),
 	}},
+	{rule: "gcp.subnetwork_log_config", source: gcpK, pick: eq("protoPayload.methodName", "v1.compute.subnetworks.patch"), bad: []func(map[string]any){
+		del("protoPayload.request.fingerprint"), del("protoPayload.request.logConfig"), set("protoPayload.request.logConfig.enable", "off"),
+	}},
+	{rule: "gcp.network_peering", source: gcpK, pick: eq("protoPayload.methodName", "v1.compute.networks.addPeering"), bad: []func(map[string]any){
+		set("protoPayload.request.name", ""), del("protoPayload.request.networkPeering.exchangeSubnetRoutes"),
+	}},
+	{rule: "gcp.resource_ids", source: gcpK, pick: eq("resource.type", "gce_subnetwork"), bad: []func(map[string]any){
+		set("resource.labels.subnetwork_id", "x1"), set("resource.labels.location", "us-east1"),
+	}},
 	{rule: "gcp.gcloud_command", source: gcpK, pick: func(m map[string]any) bool {
 		return strings.Contains(strVal(m, "protoPayload.requestMetadata.callerSuppliedUserAgent"), " command/gcloud.") &&
 			!eq("protoPayload.methodName", "v1.compute.instances.list")(m)

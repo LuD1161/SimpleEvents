@@ -42,6 +42,10 @@ var gcpMethods = []gcpMethod{
 	{"storage.", regexp.MustCompile(`^projects/_/buckets/[a-z0-9][a-z0-9._-]{1,220}$`), "gcs_bucket"},
 	{"v1.compute.firewalls.list", regexp.MustCompile(`^projects/([^/]+)/global/firewalls$`), "gce_firewall_rule"},
 	{"v1.compute.firewalls.", regexp.MustCompile(`^projects/([^/]+)/global/firewalls/[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`), "gce_firewall_rule"},
+	// VPC networks (network.go): networks and routes are global, subnetworks regional.
+	{"v1.compute.networks.", regexp.MustCompile(`^projects/([^/]+)/global/networks/[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`), "gce_network"},
+	{"v1.compute.subnetworks.", regexp.MustCompile(`^projects/([^/]+)/regions/[a-z]+-[a-z]+[0-9]/subnetworks/[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`), "gce_subnetwork"},
+	{"v1.compute.routes.", regexp.MustCompile(`^projects/([^/]+)/global/routes/[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`), "gce_route"},
 	{"v1.compute.instances.list", regexp.MustCompile(`^projects/([^/]+)/zones/[a-z]+-[a-z]+[0-9]-[a-z]/instances$`), "gce_instance"},
 	{"v1.compute.instances.", regexp.MustCompile(`^projects/([^/]+)/zones/[a-z]+-[a-z]+[0-9]-[a-z]/instances/[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`), "gce_instance"},
 	{"google.iam.admin.v1.", regexp.MustCompile(`^projects/([^/]+)/serviceAccounts/[^/]+(/keys/[^/]+)?$`), "service_account"},
@@ -103,7 +107,7 @@ func gcpProject(r *sanity.Rec) string { return sanity.Str(r.M, "resource.labels.
 func init() { sanity.Register(Kind, GCPRules) }
 
 func GCPRules() []sanity.Rule {
-	return []sanity.Rule{
+	return append([]sanity.Rule{
 		{
 			ID: "gcp.resource_name_method", Source: Kind, Citation: citeAuditLog,
 			Description: "protoPayload.resourceName has the form of the resource or collection the method acts on (AuditLog.resourceName: a list names the collection, so objects.list names the bucket; a bucket for bucket methods and objects.list, an object for object reads, projects/<p>/global/firewalls/<name>, projects/<p>/zones/<zone>/instances[/<name>], projects/<p>/serviceAccounts/<email>, projects/<p>/sinks/<name>, projects/<p>), and resource.type is that resource's monitored-resource type.",
@@ -259,7 +263,7 @@ func GCPRules() []sanity.Rule {
 		},
 		{
 			ID: "gcp.resource_ids", Source: Kind, Citation: citeResources,
-			Description: "Numeric resource ids are numeric: a service_account's unique_id is 21 digits (documented example 113948692397867021414), and a gce_firewall_rule's firewall_rule_id is the rule's uint64 id in decimal (Firewall.id, " + citeFirewall + ").",
+			Description: "Numeric resource ids are numeric: a service_account's unique_id is 21 digits (documented example 113948692397867021414), and a gce_firewall_rule's firewall_rule_id is the rule's uint64 id in decimal (Firewall.id, " + citeFirewall + "), and so are gce_network network_id, gce_subnetwork subnetwork_id and gce_route route_id (Network.id, Subnetwork.id, Route.id); a gce_subnetwork's subnetwork_name and location are the name and region in resourceName.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				var out []string
 				switch sanity.Str(r.M, "resource.type") {
@@ -271,6 +275,8 @@ func GCPRules() []sanity.Rule {
 					if id := sanity.Str(r.M, "resource.labels.firewall_rule_id"); sanity.Has(r.M, "resource.labels.firewall_rule_id") && !gcpDecimalRe.MatchString(id) {
 						out = append(out, fmt.Sprintf("firewall_rule_id %q is not a decimal uint64", id))
 					}
+				default:
+					out = append(out, netResourceIDs(r)...) // VPC networks (network_sanity.go)
 				}
 				return out
 			},
@@ -325,5 +331,5 @@ func GCPRules() []sanity.Rule {
 				return nil
 			},
 		},
-	}
+	}, netRules()...) // VPC networks (network_sanity.go)
 }

@@ -98,6 +98,8 @@ var gcloudMethods = append([]string{
 	"google.iam.admin.v1.PatchServiceAccount", "google.logging.v2.ConfigServiceV2.UpdateSink",
 	"google.logging.v2.ConfigServiceV2.CreateSink", "google.logging.v2.ConfigServiceV2.DeleteSink",
 	"google.iam.admin.v1.CreateServiceAccountKey", "SetIamPolicy",
+	// VPC networks (network.go)
+	"v1.compute.networks.addPeering", "v1.compute.networks.removePeering", "v1.compute.subnetworks.patch",
 }, secretGCloudMethods...)
 
 // gcloudCommand is the gcloud command behind method, from gcp.gcloud_commands (validated to cover gcloudMethods).
@@ -365,6 +367,9 @@ func emit(c *sdk.Ctx, ts float64, a actor, x call) sdk.Ev {
 
 // change builds the write record for one managed/unmanaged resource, per resource kind.
 func change(c *sdk.Ctx, ts float64, a actor, r sdk.Resource, scenario, incident string) sdk.Ev {
+	if e, ok := netWrite(c, ts, a, r, scenario, incident); ok { // VPC networks (network.go)
+		return e
+	}
 	p := r.Account
 	managed := r.Managed
 	switch r.Kind {
@@ -489,7 +494,7 @@ func (source) Scenarios() []sdk.Scenario {
 		{Name: "gcp_firewall_open_to_world", Source: Kind, Summary: "A console-created firewall rule opens SSH/RDP to 0.0.0.0/0.", Detections: []string{"gcp_firewall_open_world"}, Attack: "T1578", GenAt: scFirewallOpen, Class: sdk.ClassMisconfiguration},
 		{Name: "gcp_logging_sink_deleted", Source: Kind, Summary: "The SIEM export sink is deleted.", Detections: []string{"gcp_logging_sink_deleted"}, Stratus: "gcp.defense-evasion.delete-logging-sink", Attack: "T1562.001", GenAt: scSinkDeleted, Class: sdk.ClassAttack},
 		{Name: "gcp_platform_remediation", Source: Kind, Summary: "The remediation tool's own service account removes a public binding; must be tagged actor_is_platform.", GenAt: scPlatform, Class: sdk.ClassBenignControl},
-	}, append(actorScenarios(), secretBulkAccessScenario)...) // Secret Manager scenario: secretmanager.go
+	}, append(append(actorScenarios(), secretBulkAccessScenario), networkScenarios()...)...) // Secret Manager: secretmanager.go; VPC networks: network.go
 }
 
 func scBucketPublic(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {

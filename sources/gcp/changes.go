@@ -61,7 +61,8 @@ func plan(w *sdk.World) []cadence.Spec {
 			return &cadence.Seq{Next: cadence.Lookalike("bucket_group_grant", bucketGroupGrant(pickProject(r)))}
 		}},
 	}
-	return append(specs, secretSpecs(w, pickProject)...) // Secret Manager (secretmanager.go)
+	specs = append(specs, networkSpecs(w, pickProject)...) // VPC networks (network.go)
+	return append(specs, secretSpecs(w, pickProject)...)   // Secret Manager (secretmanager.go)
 }
 
 // inKinds reports whether kind is one of kinds, or kinds is empty (every kind).
@@ -191,6 +192,9 @@ func toAny(xs []string) []any {
 
 // stateful is one baseline write to r by a: a real change from r's current state.
 func stateful(c *sdk.Ctx, ts float64, a actor, r sdk.Resource) sdk.Ev {
+	if e, ok := netWrite(c, ts, a, r, "baseline", ""); ok { // VPC networks (network.go)
+		return e
+	}
 	s := stateOf(c, r)
 	p := r.Account
 	commit := c.Hex(7)

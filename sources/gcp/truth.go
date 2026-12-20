@@ -24,6 +24,9 @@ type methodChange struct {
 	// child: the entry names the parent the entity is created in, and the response names the entity (Secret
 	// Manager's CreateSecret on the project, AddSecretVersion on the secret).
 	child bool
+	// op, when set, is the op of every path: the method adds or removes one member of the collection the path
+	// names, which the record identifies whatever its request field is called (networks.addPeering, removePeering).
+	op string
 }
 
 var methodChanges = map[string]methodChange{
@@ -55,6 +58,16 @@ var methodChanges = map[string]methodChange{
 	smDestroy: {action: "delete"},
 	smDelete:  {action: "delete"},
 	smSetIam:  {action: "update"},
+	// VPC networks (network.go)
+	"v1.compute.networks.insert":        {action: "create", paths: []string{"autoCreateSubnetworks", "routingConfig"}},
+	"v1.compute.networks.delete":        {action: "delete"},
+	"v1.compute.networks.addPeering":    {action: "update", paths: []string{"peerings"}, op: "add"},
+	"v1.compute.networks.removePeering": {action: "update", paths: []string{"peerings"}, op: "remove"},
+	"v1.compute.subnetworks.insert":     {action: "create", paths: []string{"ipCidrRange", "privateIpGoogleAccess", "logConfig"}},
+	"v1.compute.subnetworks.patch":      {action: "update", paths: []string{"logConfig"}},
+	"v1.compute.subnetworks.delete":     {action: "delete"},
+	"v1.compute.routes.insert":          {action: "create", paths: []string{"destRange", "priority", "nextHopGateway", "tags"}},
+	"v1.compute.routes.delete":          {action: "delete"},
 }
 
 // truthChanges is the timeline truth of one successful write x by a.
@@ -79,6 +92,10 @@ func truthChanges(c *sdk.Ctx, a actor, x call) []sdk.Change {
 	switch {
 	case x.serviceData != nil:
 		ch.Paths = deltaPaths(x.serviceData)
+	case m.op != "":
+		for _, p := range m.paths {
+			ch.Paths = append(ch.Paths, sdk.ChangePath{Path: p, Op: m.op, Known: true})
+		}
 	case m.action == "update" && x.request == nil:
 		ch.Paths = []sdk.ChangePath{{Path: "*"}} // the record says only that something changed
 	case m.action == "create" || m.action == "update":
