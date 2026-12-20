@@ -434,13 +434,13 @@ func (m *apiSpecModel) member(cur, k string) (string, bool) {
 	return "", false
 }
 
-// entry is the shape of an entry of the list or map cur.
-func (m *apiSpecModel) entry(cur string) (string, bool) {
+// entry is the shape of an entry of the list or map cur, nothing when cur is neither.
+func (m *apiSpecModel) entry(cur string) string {
 	s, ok := m.shape(cur)
 	if !ok || (s.Type != "list" && s.Type != "map") {
-		return "", false
+		return ""
 	}
-	return s.Value.Shape, true
+	return s.Value.Shape
 }
 
 func (m *apiSpecModel) shape(cur string) (apiSpecShape, bool) {
@@ -1262,7 +1262,7 @@ func (b *apiSpecBuilder) shape(cur, key string, v any) any {
 		sort.Strings(keys)
 		for _, k := range keys {
 			if entries { // the key of an entry is a value of the capture (see mapKey); the value sits under the member
-				member, _ := b.model.entry(cur)
+				member := b.model.entry(cur)
 				out[b.mapKey(k, key)] = b.shape(member, key, t[k])
 				continue
 			}
@@ -1271,7 +1271,7 @@ func (b *apiSpecBuilder) shape(cur, key string, v any) any {
 		}
 		return out
 	case []any:
-		entry, _ := b.model.entry(cur)
+		entry := b.model.entry(cur)
 		n := min(len(t), 3)
 		out := make([]any, 0, n)
 		for _, x := range t[:n] {
