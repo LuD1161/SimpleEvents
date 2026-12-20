@@ -17,17 +17,21 @@ var (
 	uuidRe      = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	accessKeyRe = regexp.MustCompile(`^(AKIA|ASIA)[A-Z2-7]{16}$`)
 	// Email: a practical subset of RFC 5322 addr-spec, the form directories and audit logs carry.
-	emailRe    = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+/=?^_{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_{|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$`)
-	gcpProjRe  = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
-	gcpNumRe   = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
-	bucketRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
-	iamNameRe  = regexp.MustCompile(`^[\w+=,.@-]{1,128}$`)
-	iamPathRe  = regexp.MustCompile(`^(/[\x21-\x7e]+)*$`)
-	sgIDRe     = regexp.MustCompile(`^sg-([0-9a-f]{8}|[0-9a-f]{17})$`)
-	instanceRe = regexp.MustCompile(`^i-([0-9a-f]{8}|[0-9a-f]{17})$`)
-	lambdaRe   = regexp.MustCompile(`^function:[A-Za-z0-9_-]{1,64}(:(\$LATEST|[A-Za-z0-9_-]+))?$`)
-	secretRe   = regexp.MustCompile(`^secret:[A-Za-z0-9/_+=.@-]+-[A-Za-z0-9]{6}$`)
-	kmsRe      = regexp.MustCompile(`^(key/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|key/mrk-[0-9a-f]{32}|alias/[A-Za-z0-9/_-]+)$`)
+	emailRe   = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+/=?^_{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_{|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$`)
+	gcpProjRe = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
+	gcpNumRe  = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
+	bucketRe  = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+	iamNameRe = regexp.MustCompile(`^[\w+=,.@-]{1,128}$`)
+	iamPathRe = regexp.MustCompile(`^(/[\x21-\x7e]+)*$`)
+	// ec2InstanceRole is the role EC2 names in the credentials of an instance profile, as CloudTrail logs them: an
+	// AssumedRole under it (assumed-role/aws:ec2-instance/<instance id>) whose sessionIssuer is a role of that name.
+	ec2InstanceRole      = "aws:ec2-instance"
+	sgIDRe               = regexp.MustCompile(`^sg-([0-9a-f]{8}|[0-9a-f]{17})$`)
+	instanceRe           = regexp.MustCompile(`^i-([0-9a-f]{8}|[0-9a-f]{17})$`)
+	managedInstanceHexRe = regexp.MustCompile(`^[0-9a-f]{17}$`)
+	lambdaRe             = regexp.MustCompile(`^function:[A-Za-z0-9_-]{1,64}(:(\$LATEST|[A-Za-z0-9_-]+))?$`)
+	secretRe             = regexp.MustCompile(`^secret:[A-Za-z0-9/_+=.@-]+-[A-Za-z0-9]{6}$`)
+	kmsRe                = regexp.MustCompile(`^(key/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|key/mrk-[0-9a-f]{32}|alias/[A-Za-z0-9/_-]+)$`)
 )
 
 // awsRegions are the AWS commercial, China and GovCloud Regions
@@ -146,7 +150,8 @@ func ParseARN(s string) (ARN, error) {
 // ValidARN checks an ARN against the documented resource syntax of the services the generator emits: IAM
 // (role, user, group, policy including AWS managed policies under account "aws", instance-profile, mfa,
 // oidc-provider, saml-provider, root), STS (assumed-role, federated-user), S3 (bucket, object), Lambda
-// (function), SSM (parameter), EC2 (instance, security-group), KMS (key, alias), Secrets Manager (secret) and
+// (function), SSM (parameter, document, managed-instance, association, maintenance window, ...), EC2 (instance,
+// security-group), KMS (key, alias), Secrets Manager (secret) and
 // CloudTrail (trail). Global services (IAM, STS, S3) carry no Region; regional ones need a valid Region and an
 // account id. An ARN of another service is checked only in outline.
 // Sources: https://docs.aws.amazon.com/service-authorization/latest/reference/reference_policies_actions-resources-contextkeys.html
@@ -209,6 +214,9 @@ func ValidARN(s string) error {
 			if rest == "" {
 				return bad("%s needs a name", typ)
 			}
+			if typ == "role" && rest == ec2InstanceRole {
+				return nil
+			}
 			return pathName(rest)
 		case "oidc-provider", "saml-provider":
 			if rest == "" {
@@ -226,7 +234,7 @@ func ValidARN(s string) error {
 		}
 		parts := strings.Split(a.Resource, "/")
 		switch {
-		case parts[0] == "assumed-role" && len(parts) == 3 && iamNameRe.MatchString(parts[1]) && parts[2] != "":
+		case parts[0] == "assumed-role" && len(parts) == 3 && (iamNameRe.MatchString(parts[1]) || parts[1] == ec2InstanceRole) && parts[2] != "":
 			return nil
 		case parts[0] == "federated-user" && len(parts) == 2 && iamNameRe.MatchString(parts[1]):
 			return nil
@@ -250,11 +258,38 @@ func ValidARN(s string) error {
 		}
 		return nil
 	case "ssm":
+		if a.Account == "" && strings.HasPrefix(a.Resource, "parameter/aws/") { // a public parameter of AWS's (aws/service/...), shared by every account: its ARN names none
+			if err := ValidRegion(a.Region); err != nil {
+				return bad("%v", err)
+			}
+			return nil
+		}
 		if err := regional(); err != nil {
 			return err
 		}
-		if !strings.HasPrefix(a.Resource, "parameter/") || len(a.Resource) == len("parameter/") || strings.HasPrefix(a.Resource, "parameter//") {
-			return bad("SSM parameter ARN must be parameter/<name>, the leading slash of a hierarchical name dropped")
+		if a.Resource == "*" { // every resource of the service in the account, as a list call's record names them
+			return nil
+		}
+		typ, rest, _ := strings.Cut(a.Resource, "/")
+		switch typ {
+		case "parameter":
+			if rest == "" || strings.HasPrefix(rest, "/") {
+				return bad("SSM parameter ARN must be parameter/<name>, the leading slash of a hierarchical name dropped")
+			}
+		case "managed-instance":
+			if !strings.HasPrefix(rest, "mi-") || !managedInstanceHexRe.MatchString(strings.TrimPrefix(rest, "mi-")) {
+				return bad("SSM managed instance ARN must be managed-instance/mi-<17 hex digits>")
+			}
+		case "managed-instance-inventory":
+			if (!strings.HasPrefix(rest, "mi-") || !managedInstanceHexRe.MatchString(strings.TrimPrefix(rest, "mi-"))) && !instanceRe.MatchString(rest) {
+				return bad("SSM inventory ARN must be managed-instance-inventory/<instance id>")
+			}
+		case "document", "opsmetadata", "opsitem", "resource-data-sync", "servicesetting", "cloud-connector", "association", "maintenancewindow", "patchbaseline", "automation-execution", "session":
+			if rest == "" {
+				return bad("SSM %s ARN must be %s/<name or id>", typ, typ)
+			}
+		default:
+			return bad("unknown SSM resource type %q", typ)
 		}
 		return nil
 	case "ec2":

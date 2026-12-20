@@ -263,6 +263,17 @@ var cases = []ruleCase{
 			both(set("eventSource", "kms.amazonaws.com"), set("requestID", "Rotation-arn:aws:secretsmanager:us-east-1:111111111111:secret:app-AbCdEf-1f2e3d4c-5b6a-7890-abcd-ef1234567890")),
 			both(set("eventType", "AwsApiCall"), set("requestID", "c6f55930-6bea-47ca-915c-6dbe4daa8db1:app:1")),
 		}},
+	// The scope alone as an identity: an instance agent's OpenDataChannel, under the credentials issued to the
+	// instance, with no session.
+	{rule: "aws.user_identity_type", source: awsK, pick: eq("userIdentity.type", "AssumedRole"),
+		good: both(del("userIdentity.arn"), del("userIdentity.principalId"), del("userIdentity.sessionContext"), del("userIdentity.accessKeyId"),
+			set("userIdentity.inScopeOf", map[string]any{})),
+		bad: []func(map[string]any){
+			set("userIdentity.arn", "arn:aws:sts::111111111111:assumed-role/app/session"),
+			set("userIdentity.principalId", "AROAEXAMPLE:s"),
+			set("userIdentity.inScopeOf", map[string]any{"credentialsIssuedTo": "arn:aws:ec2:us-east-1:111111111111:instance/i-0123456789abcdef0"}),
+			del("userIdentity.inScopeOf"),
+		}},
 	{rule: "aws.read_only", source: awsK, pick: eq("eventName", "DescribeInstances"), bad: []func(map[string]any){
 		set("readOnly", false), set("readOnly", "true"),
 		both(set("eventName", "AssumeRole"), set("readOnly", false)),
@@ -271,6 +282,16 @@ var cases = []ruleCase{
 		both(set("eventName", "ValidateResourcePolicy"), set("readOnly", false)),
 		both(set("eventName", "RotateSecret"), set("readOnly", true)),
 	}},
+	// SSM's coverage run: a data channel opened, a session resumed and a parameter labelled are writes, and the patch
+	// snapshot of an instance is logged readOnly false.
+	{rule: "aws.read_only", source: awsK, pick: eq("eventName", "DescribeInstances"),
+		good: both(set("eventSource", "ssm.amazonaws.com"), set("eventName", "GetDeployablePatchSnapshotForInstance"), set("readOnly", false)),
+		bad: []func(map[string]any){
+			set("readOnly", true),
+			both(set("eventName", "OpenDataChannel"), set("readOnly", true)),
+			both(set("eventName", "ResumeSession"), set("readOnly", true)),
+			both(set("eventName", "LabelParameterVersion"), set("readOnly", true)),
+		}},
 	// EC2's monitoring of an instance, a reboot and a diagnostic interrupt are writes, as the coverage capture
 	// logs them: the rule reads their names now.
 	{rule: "aws.read_only", source: awsK, pick: eq("eventName", "DescribeInstances"),
@@ -284,6 +305,13 @@ var cases = []ruleCase{
 	{rule: "aws.error_fields", source: awsK, pick: eq("errorCode", "AccessDenied"), bad: []func(map[string]any){
 		set("responseElements", map[string]any{"x": "y"}), del("errorCode"), del("errorMessage"),
 	}},
+	// SSM logs some failures with the code alone; a denial still has IAM's text.
+	{rule: "aws.error_fields", source: awsK, pick: eq("errorCode", "AccessDenied"),
+		good: both(set("eventSource", "ssm.amazonaws.com"), set("errorCode", "ParameterNotFound"), set("errorMessage", nil), set("responseElements", nil)),
+		bad: []func(map[string]any){
+			set("eventSource", "s3.amazonaws.com"),
+			set("errorCode", "AccessDenied"),
+		}},
 	// A Secrets Manager failure names the secret in responseElements; its RotationFailed event has the message alone.
 	{rule: "aws.error_fields", source: awsK, pick: eq("errorCode", "AccessDenied"),
 		good: both(set("eventSource", "secretsmanager.amazonaws.com"), set("errorCode", "ResourceExistsException"),

@@ -266,8 +266,39 @@ func apiKeys(rec map[string]any) []string {
 	return keys
 }
 
+// apiIDShape says whether s is an id of the spec's kind: the captured prefix and N characters of the captured
+// kind (hex, a UUID, base32, lowercase, digits).
+func apiIDShape(id apispec.ID, s string) bool {
+	if !strings.HasPrefix(s, id.Prefix) {
+		return false
+	}
+	s = s[len(id.Prefix):]
+	switch id.Kind {
+	case "hex":
+		return len(s) == id.N && strings.Trim(s, "0123456789abcdef") == ""
+	case "uuid":
+		return uuidRe.MatchString(s)
+	case "base32":
+		return len(s) == id.N && strings.Trim(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") == ""
+	case "lower":
+		return len(s) == id.N && strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789") == ""
+	case "digits":
+		return len(s) == id.N && strings.Trim(s, "0123456789") == ""
+	}
+	return len(s) == id.N || id.N == 0
+}
+
+// apiWantHost is the clientProvidedHostHeader of a step's record: the host the spec names (Step.Host, the Region
+// filled), else the eventSource's own endpoint.
+func apiWantHost(st apiStep, source, region string) string {
+	if st.Host != nil {
+		return apiMessage(st.Host, &apiFill{region: region}, sdktest.Ctx(11))
+	}
+	return apiHost(source, region)
+}
+
 // apiRunRecords checks each record of a run against the step of the spec it replays: the top-level keys, the
-// error code, the shape of both blocks and the message template.
+// error code, the shape of both blocks, the message template and the host tlsDetails names.
 func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.Ev, account string) map[string]int {
 	t.Helper()
 	w := sdktest.World()
@@ -368,17 +399,44 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		if st.call {
 			lastCallID = rid
 		}
-		if ident := sub(rec, "userIdentity"); st.Api != "" || (st.Via != "" && st.Event == "" && st.Service == "") {
-			// The caller's own session (the role is the caller's own, the session may have been renewed since its
-			// last record), through a name: another service's API through this one (invokedBy is the service), or
-			// this service's own API under AWS Internal or a service of its own (EC2's image service deleting a
-			// snapshot for the caller): invokedBy, the source and the user agent name it, and there is no tlsDetails.
-			if str(rec, "eventType") != "AwsApiCall" || str(ident, "invokedBy") != st.Via || str(ident, "arn") != callerARN[st.Caller] ||
-				str(rec, "sourceIPAddress") != st.Via || str(rec, "userAgent") != st.Via || rec["tlsDetails"] != nil {
-				t.Errorf("%s: a call through %s under %v", where, st.Via, ident)
+		if ident := sub(rec, "userIdentity"); st.Event == "" && st.Service == "" { // a record of a caller's own session
+			if st.Via != "" {
+				// Through a name (the role is the caller's own, the session may have been renewed since its last
+				// record): another service's API through this one (invokedBy is the service), this service's own API
+				// under AWS Internal or a service of its own (EC2's image service deleting a snapshot for the caller):
+				// invokedBy, the source and the user agent name it, and there is no tlsDetails.
+				if str(rec, "eventType") != "AwsApiCall" || str(ident, "invokedBy") != st.Via || str(ident, "arn") != callerARN[st.Caller] ||
+					str(rec, "sourceIPAddress") != st.Via || str(rec, "userAgent") != st.Via || rec["tlsDetails"] != nil {
+					t.Errorf("%s: a call through %s under %v", where, st.Via, ident)
+				}
+			} else if str(ident, "invokedBy") == "" && str(ident, "type") == "AssumedRole" {
+				callerARN[st.Caller] = str(ident, "arn")
 			}
-		} else if str(ident, "invokedBy") == "" && str(ident, "type") == "AssumedRole" {
-			callerARN[st.Caller] = str(ident, "arn")
+		}
+		if ident := sub(rec, "userIdentity"); st.Identity != "" {
+			// The scope alone as the identity: the type, the account and an empty inScopeOf, without a session; the
+			// service as the user agent, from the role's address, no tlsDetails (SSM's OpenDataChannel).
+			scope := sub(ident, "inScopeOf")
+			if len(ident) != 3 || str(ident, "type") != "AssumedRole" || str(ident, "accountId") != account || scope == nil || len(scope) != 0 ||
+				str(rec, "userAgent") != str(rec, "eventSource") || rec["tlsDetails"] != nil {
+				t.Errorf("%s: the scope alone is not the identity: %v", where, rec)
+			}
+		}
+		if st.Source != "" && (str(rec, "sourceIPAddress") != st.Source || str(rec, "userAgent") != st.Source) {
+			t.Errorf("%s: not made from %s: source %q, agent %q", where, st.Source, str(rec, "sourceIPAddress"), str(rec, "userAgent"))
+		}
+		if host := str(sub(rec, "tlsDetails"), "clientProvidedHostHeader"); host != "" && host != apiWantHost(st, str(rec, "eventSource"), str(rec, "awsRegion")) {
+			t.Errorf("%s: tlsDetails names %s", where, host)
+		}
+		if st.Issuer != nil { // the issuer the spec names, and the session under it
+			ident := sub(rec, "userIdentity")
+			is := sub(sub(ident, "sessionContext"), "sessionIssuer")
+			principal, name := str(is, "principalId"), str(is, "userName")
+			_, session, _ := strings.Cut(str(ident, "principalId"), principal+":") // the session follows the issuer's principalId, colons and all
+			if str(is, "type") != "Role" || principal != account+":"+name || str(is, "arn") != "arn:aws:iam::"+account+":role/"+name ||
+				str(ident, "principalId") != principal+":"+session || str(ident, "arn") != "arn:aws:sts::"+account+":assumed-role/"+name+"/"+session {
+				t.Errorf("%s: the issuer of the registration: %v", where, ident)
+			}
 		}
 		if rec["vpcEndpointId"] != nil { // KMS names the endpoint a call came through: the service, or AWS Internal
 			want := st.Endpoint
@@ -441,33 +499,57 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				t.Errorf("%s: %s is logged but never emitted", service, op)
 			}
 		}
-		ci, denied, user := 0, 0, 0
+		names := apiNames(sdktest.Ctx(11), spec)
+		sessions := map[string]map[string]bool{} // a service's role: the sessions its steps name, its own included
+		for _, st := range apiSteps(spec) {
+			if st.Service != "" && st.Session != "" {
+				if sessions[st.Service] == nil {
+					sessions[st.Service] = map[string]bool{}
+				}
+				sessions[st.Service][st.Session] = true
+			}
+		}
+		ci, denied, user, scoped, issued := 0, 0, 0, 0, 0
 		for _, e := range evs[1:] {
 			rec := rec(e)
 			if str(rec, "eventSource") != spec.Source {
 				continue
 			}
-			issuer := sub(sub(sub(rec, "userIdentity"), "sessionContext"), "sessionIssuer")
+			ident := sub(rec, "userIdentity")
+			issuer := sub(sub(ident, "sessionContext"), "sessionIssuer")
 			switch {
 			case str(issuer, "userName") == w.CIRole:
 				ci++
 			case str(issuer, "userName") == apiDeniedRole(service):
 				denied++
-			case str(sub(rec, "userIdentity"), "type") == "IAMUser":
+			case str(ident, "type") == "IAMUser":
 				user++
 			case str(rec, "eventType") == "AwsServiceEvent":
 				// the service's own event, by no caller: checked record by record in apiRunRecords
+			case str(ident, "arn") == "" && str(ident, "type") == "AssumedRole":
+				scoped++ // the scope alone as the identity (identity: scope): checked record by record in apiRunRecords
 			default:
-				ident := sub(rec, "userIdentity")
 				svc := str(ident, "invokedBy")
 				s, ok := spec.Services[svc]
-				names := apiNames(sdktest.Ctx(11), spec)
 				if !ok && svc == "" {
-					// A function the service invoked calls directly: under the service it called, by its role,
-					// which is a name of the run (the same role stands under each service it called).
+					// A role another service assumes calls directly: under the service the spec keys it by, by its
+					// role, which is a name of the run (the same role stands under each service it called).
 					for name, cand := range spec.Services {
 						if cand.AssumedBy != "" && names[strings.Trim(cand.Role, "{}")] == str(issuer, "userName") {
 							svc, s, ok = name, cand, true
+							break
+						}
+					}
+					if !ok {
+						// An instance's agent registering the instance under the issuer the spec names rather than a
+						// role of the run: checked in the service's own test.
+						for _, st := range apiSteps(spec) {
+							if st.Issuer != nil && st.Op == str(rec, "eventName") {
+								issued++
+								break
+							}
+						}
+						if issued > 0 {
 							break
 						}
 					}
@@ -476,21 +558,22 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 					t.Errorf("%s: caller %v", service, issuer)
 					break
 				}
-				// The role's session is the name the spec gives, a name of the run (a function's), or a UUID the
-				// run drew for its placeholder; a service-linked role is under aws-service-role/<path>, the
-				// service's DNS name unless the spec says otherwise, and a function's execution role under role/.
+				// The role's session is the name the spec gives, a name of the run (a function's), or the id the
+				// run drew for its placeholder (a UUID, an instance's id); a service-linked role is under
+				// aws-service-role/<path>, the service's DNS name unless the spec says otherwise, and a role another
+				// service assumes under role/.
 				_, session, _ := strings.Cut(str(ident, "principalId"), ":")
 				switch {
 				case strings.HasPrefix(s.Session, "{i"):
-					if !uuidRe.MatchString(session) {
-						t.Errorf("%s: service session %q", service, session)
+					if !apiIDShape(spec.IDs[strings.Trim(s.Session, "{}")], session) {
+						t.Errorf("%s: service session %q, want an id of the shape of %s", service, session, s.Session)
 					}
 				case strings.HasPrefix(s.Session, "{r"):
 					if session != names[strings.Trim(s.Session, "{}")] {
 						t.Errorf("%s: function session %q, want %q", service, session, names[strings.Trim(s.Session, "{}")])
 					}
-				case session != s.Session:
-					t.Errorf("%s: service session %q, want %q", service, session, s.Session)
+				case session != s.Session && !sessions[svc][session]:
+					t.Errorf("%s: service session %q, want %q or a step's", service, session, s.Session)
 				}
 				path := svc
 				if s.Path != "" {
@@ -511,6 +594,15 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 		if denied != countCaller(spec, "restricted") || ci != countCaller(spec, "ci") || user != countCaller(spec, "user") {
 			t.Errorf("%s: %d records from the denied role, %d from the CI role and %d from the user, want %d, %d and %d", service, denied, ci, user,
 				countCaller(spec, "restricted"), countCaller(spec, "ci"), countCaller(spec, "user"))
+		}
+		wantScoped := 0
+		for _, st := range apiSteps(spec) {
+			if st.Identity != "" {
+				wantScoped++
+			}
+		}
+		if scoped != wantScoped {
+			t.Errorf("%s: %d records with the scope alone as the identity, want %d", service, scoped, wantScoped)
 		}
 
 		// The records pass the source's own sanity rules and are plain JSON.
@@ -727,9 +819,15 @@ func TestAPIRunDenials(t *testing.T) {
 				continue
 			}
 			// IAM's denial says why: no identity-based policy allows the action, or a resource-based policy denies it
-			// explicitly (a secret whose policy denies the role).
-			if !strings.HasPrefix(msg, "User: arn:aws:sts::100000000001:assumed-role/"+apiDeniedRole(service)+"/APICoverage is not authorized to perform: "+action+" ") ||
-				!strings.Contains(msg, " because no identity-based policy allows the "+action+" action") &&
+			// explicitly (a secret whose policy denies the role). A call that passes a role is refused iam:PassRole
+			// (SSM's CreateAssociation with the instance profile's role): the message names that action instead.
+			head := "User: arn:aws:sts::100000000001:assumed-role/" + apiDeniedRole(service) + "/APICoverage is not authorized to perform: "
+			refused := action
+			if strings.HasPrefix(msg, head+"iam:PassRole ") {
+				refused = "iam:PassRole"
+			}
+			if !strings.HasPrefix(msg, head+refused+" ") ||
+				!strings.Contains(msg, " because no identity-based policy allows the "+refused+" action") &&
 					!strings.HasSuffix(msg, " with an explicit deny in a resource-based policy") {
 				t.Errorf("%s %s: message %q", service, op, msg)
 			}
@@ -1037,17 +1135,20 @@ func TestAPISpecsSynthetic(t *testing.T) {
 
 // The names of a run follow the spec: what a name is comes from what the review says it names, else the kind of
 // resource its ARN shows, else the member it was read from; a DNS name stays one under its domain; a master
-// user name is dbadmin and three digits. They are drawn from the seed alone, so two draws of one seed agree.
+// user name is dbadmin and three digits; a name that is a path (an SSM parameter's) starts with a slash. They are
+// drawn from the seed alone, so two draws of one seed agree.
 func TestAPINamesFollowTheSpec(t *testing.T) {
 	t.Parallel()
 	spec := &apispec.Spec{Service: "widget", Names: map[string]apispec.Name{
 		"r1": {Key: "dBSubnetGroupName", Type: "subnet"}, "r2": {Key: "url", What: "oidc", Domain: "example.com"},
 		"r3": {Key: "masterUsername"}, "r4": {Key: "userName", Type: "user"}, "r5": {Key: "arn", Type: "user", What: "denied"},
+		"r6": {Key: "name", Type: "parameter", Hierarchical: true},
 	}}
 	names := apiNames(sdktest.Ctx(3), spec)
 	for ph, re := range map[string]*regexp.Regexp{
 		"r1": regexp.MustCompile(`^widget-smoke-subnet-[a-z0-9]{4}$`), "r2": regexp.MustCompile(`^widget-smoke-oidc-[a-z0-9]{4}\.example\.com$`),
 		"r3": regexp.MustCompile(`^dbadmin[0-9]{3}$`), "r4": regexp.MustCompile(`^widget-smoke-user-[a-z0-9]{4}$`), "r5": regexp.MustCompile(`^widget-smoke-denied-[a-z0-9]{4}$`),
+		"r6": regexp.MustCompile(`^/widget-smoke-parameter-[a-z0-9]{4}$`),
 	} {
 		if !re.MatchString(names[ph]) {
 			t.Errorf("%s: %q", ph, names[ph])
@@ -1126,13 +1227,161 @@ func TestAPIRecordKeepsAResponseWithError(t *testing.T) {
 		Attribution: sdk.Attribution{Kind: "repo", Value: "example/widgets@refs/heads/main", Confidence: "high"},
 		Identity:    map[string]any{"type": "AssumedRole", "accountId": "100000000001", "arn": "arn:aws:sts::100000000001:assumed-role/ci/api-coverage"}}
 	names, ids := apiNames(c, spec), apiIDs(c, spec)
-	failed := rec(apiRecord(c, apiSweepStart+60, spec, apiStep{Step: spec.Calls[0].Step, call: true}, a, "us-east-1", apiSweepStart, names, ids, ""))
+	failed := rec(apiRecord(c, apiSweepStart+60, spec, apiStep{Step: spec.Calls[0].Step, call: true}, a, "us-east-1", apiSweepStart, names, ids, "", ""))
 	if resp, _ := failed["responseElements"].(map[string]any); failed["errorCode"] != "AlreadyExistsException" ||
 		resp["keyId"] != "arn:aws:kms:us-east-1:100000000001:key/"+ids["i1"] || failed["readOnly"] != false {
 		t.Fatalf("failed call: %v", failed)
 	}
-	null := rec(apiRecord(c, apiSweepStart+70, spec, apiStep{Step: spec.Calls[1].Step, call: true}, a, "us-east-1", apiSweepStart, names, ids, ""))
+	null := rec(apiRecord(c, apiSweepStart+70, spec, apiStep{Step: spec.Calls[1].Step, call: true}, a, "us-east-1", apiSweepStart, names, ids, "", ""))
 	if response, set := null["responseElements"]; !set || response != nil || null["errorCode"] != "NotFoundException" {
 		t.Fatalf("a failed call the capture shows with no response: %v", null)
+	}
+}
+
+// An EC2 instance's agent acts in SSM's run as the capture shows it. It registers the instance before the
+// run's first call, under the issuer aws:ec2-instance (the pseudo-role the agent uses before the instance
+// profile's credentials reach it), then reports the instance under the profile's role, a role of the account (a
+// name of the run) that EC2 assumes for it, in a session named after the instance (the id the run drew):
+// userIdentity is AssumedRole with inScopeOf naming the instance and ec2RoleDelivery 2.0, no invokedBy;
+// one actor for the run (one key, one address), labelled as EC2's. The records are SSM's: the profile is keyed
+// by the service that assumes it, and the spec names SSM as the records' eventSource. On a session's data
+// channel the identity is the scope alone, with the service as the user agent and no tlsDetails
+// (OpenDataChannel); CreateControlChannel comes from AWS Internal, and the records that open the agent's
+// channels name SSM's message gateway (ssmmessages) in tlsDetails. SSM names a session's id after the caller's
+// own session ({caller-session}), in StartSession's response and in the agent's OpenDataChannel. SSM's
+// service-linked role acts in two sessions: StateManagerService, and OrchestrationService for one SendCommand.
+func TestAPIRunSSMInstanceAgent(t *testing.T) {
+	t.Parallel()
+	const account = "100000000001"
+	w := sdktest.World()
+	spec := apiSpecSet()["ssm"]
+	profile, slr := spec.Services["ec2.amazonaws.com"], spec.Services["ssm.amazonaws.com"]
+	if profile.AssumedBy != "ec2.amazonaws.com" || profile.Source != spec.Source || profile.InScopeOf == "" || profile.RoleDelivery == "" || len(spec.Before) == 0 {
+		t.Fatalf("the spec's instance profile %+v, %d records before the first call", profile, len(spec.Before))
+	}
+	c := sdktest.Ctx(11)
+	names := apiNames(c, spec)
+	role := names[strings.Trim(profile.Role, "{}")]
+	evs := mustDrive(t, "ssm", 11, 0, account, "us-east-1")
+	instance := "" // the instance's id as the run drew it: the agent's session
+	for _, e := range evs {
+		ident := sub(rec(e), "userIdentity")
+		if str(sub(sub(ident, "sessionContext"), "sessionIssuer"), "userName") == role {
+			_, instance, _ = strings.Cut(str(ident, "principalId"), ":")
+		}
+	}
+	if !apiIDShape(spec.IDs[strings.Trim(profile.Session, "{}")], instance) {
+		t.Fatalf("the agent's session %q is not an id of the shape of %s", instance, profile.Session)
+	}
+	want := map[string]int{}
+	for _, st := range apiSteps(spec) {
+		switch st.Service {
+		case "ec2.amazonaws.com":
+			switch {
+			case st.Issuer != nil:
+				want["registered"]++
+			case st.Identity != "":
+				want["scoped"]++
+			case st.Source != "":
+				want["from AWS Internal"]++
+			default:
+				want["agent"]++
+			}
+		case "ssm.amazonaws.com":
+			want["service-linked role as "+firstNonEmpty(st.Session, slr.Session)]++
+		}
+	}
+	if len(want) == 0 {
+		t.Fatal("the spec has the agent in no form")
+	}
+	got := map[string]int{}
+	var ciSession, sessionID string
+	var agent map[string]any // the agent's key, address, principal and session start as first met
+	for i, e := range evs {
+		rec := rec(e)
+		ident := sub(rec, "userIdentity")
+		issuer := sub(sub(ident, "sessionContext"), "sessionIssuer")
+		name := str(rec, "eventName")
+		if ciSession == "" && str(issuer, "userName") == w.CIRole { // the caller's session name, as its first record's ARN says it
+			if _, s, ok := strings.Cut(str(ident, "arn"), ":assumed-role/"); ok {
+				ciSession = s[strings.LastIndexByte(s, '/')+1:]
+			}
+		}
+		if name == "StartSession" && str(issuer, "userName") == w.CIRole && rec["responseElements"] != nil { // the session the caller started: its id is its session name and an id
+			sessionID = str(sub(rec, "responseElements"), "sessionId")
+			id, ok := strings.CutPrefix(sessionID, ciSession+"-")
+			if !ok || !apiIDShape(spec.IDs["i34"], id) {
+				t.Errorf("StartSession's session id %q, want the caller's session and an id of the shape of {i34}", sessionID)
+			}
+		}
+		switch {
+		case str(issuer, "userName") == role, str(issuer, "userName") == "aws:ec2-instance", str(ident, "arn") == "" && str(ident, "type") == "AssumedRole":
+			if e.Label.Attribution == nil || e.Label.Attribution.Kind != "aws_service" || e.Label.Attribution.Value != "ec2.amazonaws.com" {
+				t.Errorf("%s: attribution %v, want the service that assumes the profile", name, e.Label.Attribution)
+			}
+			if str(rec, "eventSource") != spec.Source {
+				t.Errorf("%s: eventSource %q, want %q", name, str(rec, "eventSource"), spec.Source)
+			}
+		}
+		switch {
+		case str(issuer, "userName") == "aws:ec2-instance":
+			got["registered"]++
+			if i != 1 || name != spec.Before[0].Op || str(issuer, "type") != "Role" || str(issuer, "principalId") != account+":aws:ec2-instance" ||
+				str(issuer, "arn") != "arn:aws:iam::"+account+":role/aws:ec2-instance" || str(ident, "principalId") != account+":aws:ec2-instance:"+instance ||
+				str(ident, "arn") != "arn:aws:sts::"+account+":assumed-role/aws:ec2-instance/"+instance || str(ident, "invokedBy") != "" || rec["tlsDetails"] == nil ||
+				str(sub(ident, "sessionContext"), "ec2RoleDelivery") != profile.RoleDelivery {
+				t.Errorf("the registration, record %d: %v", i, rec)
+			}
+		case str(ident, "arn") == "" && str(ident, "type") == "AssumedRole":
+			got["scoped"]++
+			scope := sub(ident, "inScopeOf")
+			if len(ident) != 3 || scope == nil || len(scope) != 0 || str(ident, "accountId") != account || str(rec, "userAgent") != spec.Source ||
+				rec["tlsDetails"] != nil || !uuidRe.MatchString(str(rec, "requestID")) || agent == nil || str(rec, "sourceIPAddress") != agent["address"] ||
+				str(sub(rec, "requestParameters"), "sessionId") != sessionID || name != "OpenDataChannel" {
+				t.Errorf("the record with the scope alone, %d (%s): %v", i, name, rec)
+			}
+		case str(issuer, "userName") == role:
+			wantHost := apiHost(spec.Source, "us-east-1")
+			if name == "CreateDataChannel" || name == "CreateControlChannel" { // the agent's channels open on SSM's message gateway
+				wantHost = "ssmmessages.us-east-1.amazonaws.com"
+			}
+			internal := str(rec, "sourceIPAddress") == internalCaller // from AWS's network: the address says so, no invokedBy
+			if internal {
+				got["from AWS Internal"]++
+			} else {
+				got["agent"]++
+			}
+			scope := sub(ident, "inScopeOf")
+			if str(issuer, "type") != "Role" || str(issuer, "arn") != "arn:aws:iam::"+account+":role/"+role || !strings.Contains(str(issuer, "principalId"), "EXAMPLE") ||
+				str(ident, "principalId") != str(issuer, "principalId")+":"+instance || str(ident, "arn") != "arn:aws:sts::"+account+":assumed-role/"+role+"/"+instance ||
+				!strings.HasPrefix(str(ident, "accessKeyId"), "ASIA") || !strings.Contains(str(ident, "accessKeyId"), "EXAMPLE") ||
+				str(sub(ident, "sessionContext"), "ec2RoleDelivery") != profile.RoleDelivery ||
+				!reflect.DeepEqual(scope, map[string]any{"credentialsIssuedTo": "arn:aws:ec2:us-east-1:" + account + ":instance/" + instance, "issuerType": "AWS::EC2::Instance"}) ||
+				str(ident, "invokedBy") != "" || internal != (name == "CreateControlChannel") || rec["tlsDetails"] == nil ||
+				str(sub(rec, "tlsDetails"), "clientProvidedHostHeader") != wantHost {
+				t.Errorf("the agent's %s: %v", name, rec)
+			}
+			same := map[string]any{"key": ident["accessKeyId"], "principalId": str(ident, "principalId"),
+				"created": str(sub(sub(ident, "sessionContext"), "attributes"), "creationDate")}
+			same["address"] = rec["sourceIPAddress"]
+			if internal && agent != nil {
+				same["address"] = agent["address"] // from AWS's network the record does not name the instance's address
+			}
+			if agent == nil {
+				agent = same
+			} else if !reflect.DeepEqual(same, agent) {
+				t.Errorf("%s: the agent's session changed from %v to %v", name, agent, same)
+			}
+		case str(issuer, "userName") == slr.Role:
+			_, session, _ := strings.Cut(str(ident, "principalId"), ":")
+			got["service-linked role as "+session]++
+			if str(issuer, "arn") != "arn:aws:iam::"+account+":role/aws-service-role/ssm.amazonaws.com/"+slr.Role || name != "SendCommand" ||
+				str(ident, "invokedBy") != "ssm.amazonaws.com" || str(rec, "sourceIPAddress") != "ssm.amazonaws.com" || str(rec, "userAgent") != "ssm.amazonaws.com" || rec["tlsDetails"] != nil {
+				t.Errorf("the service-linked role's %s: %v", name, rec)
+			}
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the agent's records %v, want %v", got, want)
 	}
 }

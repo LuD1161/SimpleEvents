@@ -265,9 +265,10 @@ func ownFailure(source, code string) bool {
 }
 
 // codeAloneService is a failure the service logs with the code alone: KMS's own exceptions
-// (InvalidCiphertextException, UnsupportedOperationException, ...). Secrets Manager always adds the message.
+// (InvalidCiphertextException, UnsupportedOperationException, ...), and SSM's (ParameterNotFound, InvalidInstanceId,
+// AssociationDoesNotExist, ...). Secrets Manager always adds the message.
 func codeAloneService(source, code string) bool {
-	return code != "AccessDenied" && source == "kms.amazonaws.com"
+	return code != "AccessDenied" && (source == "kms.amazonaws.com" || source == "ssm.amazonaws.com")
 }
 
 // eventFailure is a service event that says why it failed with the message alone: Secrets Manager's
@@ -281,6 +282,9 @@ func eventFailure(source, eventType string) bool {
 // are logged readOnly true, and KMS cryptographic operations (Decrypt, Encrypt, GenerateDataKey*, Sign, Verify)
 // are reads; a console sign-in is logged readOnly false. EC2's MonitorInstances and UnmonitorInstances change
 // the instance's detailed monitoring, RebootInstances reboots it and SendDiagnosticInterrupt interrupts it: writes.
+// SSM's ResumeSession, LabelParameterVersion, UnlabelParameterVersion and OpenDataChannel are writes as its coverage
+// run logs them, and it logs GetDeployablePatchSnapshotForInstance readOnly false: the instance's patch snapshot
+// lands in its inventory.
 func awsReadOnly(source, name string) (readOnly, ok bool) {
 	switch {
 	case stsCredentialCalls[name] || name == "GetCallerIdentity":
@@ -288,7 +292,7 @@ func awsReadOnly(source, name string) (readOnly, ok bool) {
 	case source == "kms.amazonaws.com" && (name == "Decrypt" || name == "Encrypt" || strings.HasPrefix(name, "GenerateDataKey") ||
 		name == "Sign" || name == "Verify" || name == "ReEncrypt"):
 		return true, true
-	case name == "ConsoleLogin":
+	case name == "ConsoleLogin", source == "ssm.amazonaws.com" && name == "GetDeployablePatchSnapshotForInstance":
 		return false, true
 	}
 	for _, p := range []string{"Describe", "List", "Get", "Head", "Lookup", "Filter", "Validate", "BatchGet"} {
@@ -299,7 +303,7 @@ func awsReadOnly(source, name string) (readOnly, ok bool) {
 	for _, p := range []string{"Create", "Delete", "Put", "Update", "Attach", "Detach", "Authorize", "Revoke", "Modify",
 		"Run", "Stop", "Start", "Terminate", "Tag", "Untag", "Enable", "Disable", "Set", "Add", "Remove", "Associate",
 		"Disassociate", "Replace", "Reset", "Upload", "Restore", "Import", "Copy", "Register", "Deregister",
-		"Cancel", "Rotate", "Replicate", "Synchronize", "Monitor", "Unmonitor", "Reboot", "Send"} {
+		"Cancel", "Rotate", "Replicate", "Synchronize", "Monitor", "Unmonitor", "Reboot", "Send", "Resume", "Label", "Unlabel", "Open"} {
 		if strings.HasPrefix(name, p) {
 			return false, true
 		}
@@ -449,7 +453,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.user_identity_type", Source: Kind, Citation: citeUserID,
-			Description: "userIdentity fields agree with its type: AssumedRole has an sts assumed-role ARN, a sessionIssuer of type Role naming the same role and principalId <issuer principalId>:<session>; Root has an arn ending :root and no userName; IAMUser has an iam :user/ ARN whose name is userName; FederatedUser has an sts federated-user ARN and an IAMUser issuer; AWSService has invokedBy and no ARN; AWSAccount has principalId and accountId and no ARN; no type only on AwsServiceEvent records with invokedBy.",
+			Description: "userIdentity fields agree with its type: AssumedRole has an sts assumed-role ARN, a sessionIssuer of type Role naming the same role and principalId <issuer principalId>:<session>; Root has an arn ending :root and no userName; IAMUser has an iam :user/ ARN whose name is userName; FederatedUser has an sts federated-user ARN and an IAMUser issuer; AWSService has invokedBy and no ARN; AWSAccount has principalId and accountId and no ARN; no type only on AwsServiceEvent records with invokedBy; an AssumedRole with no ARN is the scope alone (type, accountId and an empty inScopeOf), as SSM logs an instance agent's OpenDataChannel.",
 			Event:       awsIdentity,
 		},
 		{
@@ -507,7 +511,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.error_fields", Source: Kind, Citation: citeRecord,
-			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null. IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone; KMS logs its own exceptions with the code alone, and some name the key in responseElements; Secrets Manager's own exceptions name the secret in responseElements, and its RotationFailed service event has the message alone. EC2's codes are Client.* with the message, a null response and the request's parameters kept. An AccessDenied (EC2's Client.UnauthorizedOperation is one) always has IAM's text and no response.",
+			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null. IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone; KMS logs its own exceptions with the code alone, and some name the key in responseElements; Secrets Manager's own exceptions name the secret in responseElements, and its RotationFailed service event has the message alone; SSM logs some failures with the code alone (ParameterNotFound, InvalidInstanceId, ...). EC2's codes are Client.* with the message, a null response and the request's parameters kept. An AccessDenied (EC2's Client.UnauthorizedOperation is one) always has IAM's text and no response.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				code, msg, source := sanity.Str(r.M, "errorCode"), sanity.Str(r.M, "errorMessage"), sanity.Str(r.M, "eventSource")
 				var out []string
@@ -665,6 +669,15 @@ func awsIdentity(x *sanity.Env, r *sanity.Rec) []string {
 	a, _ := sanity.ParseARN(arn)
 	switch typ {
 	case "AssumedRole":
+		if arn == "" {
+			// The scope alone: SSM's agent opens a session's data channel under the credentials issued to its instance,
+			// and the record's userIdentity is their type, the account and an empty inScopeOf, with no session.
+			scope := sanity.Obj(u, "inScopeOf")
+			if len(u) != 3 || sanity.Str(u, "accountId") == "" || scope == nil || len(scope) != 0 {
+				return []string{fmt.Sprintf("AssumedRole without an arn is the scope alone (type, accountId and an empty inScopeOf): %v", u)}
+			}
+			return nil
+		}
 		parts := strings.Split(a.Resource, "/")
 		if a.Service != "sts" || len(parts) != 3 || parts[0] != "assumed-role" {
 			return []string{fmt.Sprintf("AssumedRole arn %q is not arn:aws:sts::<account>:assumed-role/<role>/<session>", arn)}

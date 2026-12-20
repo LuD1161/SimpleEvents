@@ -42,6 +42,14 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   the caller and the network interface EC2 deletes after an instance carry the call's own requestID, and a
   record carrying it follows that call whatever record comes before it in time), the endpoint a call to
   another service's API logs when it is not the service it came through (AWS Internal for EC2's frontend),
+  the host a record's `tlsDetails` names when it is not its service's own endpoint (an instance agent's
+  channels open on SSM's message gateway, `host`), the service that assumes a role for a record of another
+  service (an EC2 instance profile, `assumed_by`, with the instance's `inScopeOf` and `ec2RoleDelivery` in
+  the identity, the source a record comes from, and the issuer the agent registers the instance under before
+  the profile's credentials reach it), the records logged before the run's first call (`before`: the
+  registration and the agent's first reports), a session's name per record (`session`: a constant, the
+  caller's own, or an id the run draws), the identity that is the scope alone (`identity: scope`), a name
+  that is a path (a hierarchical name behind a slash, `hierarchical`; its ARN drops the slash),
   the `read_only` of a record that is not one of the spec's own operations (another service's API, a service
   event's own action), and the template of its error message, when the service logs one. An id is hex,
   base32, a UUID, or what the service makes of a digest (the base64 of a key pair's fingerprint, the hex pairs
@@ -68,14 +76,22 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   EC2 reading an instance back for the caller under AWS Internal, its image service deleting a snapshot
   for the caller, KMS describing the EBS key for the caller in the caller's own session through EC2's
   frontend, and EC2 deleting the instance's network interface as its own event under the
-  `TerminateInstances` call's requestID; a record logged in another Region than the run's own takes the
-  next Region of the world). Names are drawn from the seed alone and are the same in every run of a seed
-  (the job reuses its resources), a secret's name in its ARN being the name asked for with the suffix AWS
-  adds, a private address one of the default VPC (`172.31.x.y`) and the DNS name EC2 gives an instance
-  extending it; ids are new in every run; times are moments of the run. A time placeholder under a member
-  that says when something was created is between the start of the run and the record, and a time logged as
-  a JSON number of milliseconds is the record's own moment. A denial keeps the service's form: IAM's
-  `AccessDenied` with no request parameters, EC2's `Client.UnauthorizedOperation` with them.
+  `TerminateInstances` call's requestID; the agent of an EC2 instance registering the instance before the
+  run's first call under the pseudo-role `aws:ec2-instance` and reporting on it under the instance profile
+  EC2 assumes for it (one actor for the run, `inScopeOf` naming the instance, `ec2RoleDelivery` 2.0, the
+  instance's id as the session; its control channel from AWS's network, its channels' `tlsDetails` naming
+  SSM's message gateway, a data channel's identity the scope alone); SSM's service-linked role sending
+  commands in two sessions; KMS generating a data key, encrypting and decrypting for the caller under AWS
+  Internal; the caller reading a document and updating a setting through the service, and making its own
+  KMS key; a record logged in another Region than the run's own takes the next Region of the world).
+  Names are drawn from the seed alone and are the same in every run of a seed (the job reuses its
+  resources), a secret's name in its ARN being the name asked for with the suffix AWS adds, a private
+  address one of the default VPC (`172.31.x.y`) and the DNS name EC2 gives an instance extending it, a
+  hierarchical name (an SSM parameter's) behind a slash; ids are new in every run; times are moments of the
+  run. A time placeholder under a member that says when something was created is between the start of the
+  run and the record, and a time logged as a JSON number of milliseconds is the record's own moment. A
+  denial keeps the service's form: IAM's `AccessDenied` with no request parameters, EC2's
+  `Client.UnauthorizedOperation` with them.
 - The spec lives in `sources/aws/apidata/` and not in `corpus/` because the source embeds it, and a source
   cannot import `internal/`. It is still derived data under the corpus rules, and `corpus/SOURCES.md`
   lists it with its capture date.
@@ -95,6 +111,19 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   `requestId` inside the API's envelope rather than at the top level).
 - The world's Regions are not the capture's: a value tied to the capture's Region stays as captured
   (EC2's `use1-az1` and `ec2.internal` are us-east-1's) while the run's Region is one the world configured.
+- A record of a run attaches to the call whose record precedes it in the capture, where the service does not
+  say that the call caused it: SSM's service-linked role sends its commands on its own schedule (after a
+  document is created, a resource policy is deleted and an automation execution started) and KMS generates
+  the data key just before the `PutParameter` it serves. The records of an instance's agent carry the Go
+  SDK's user agent as the engine configures it (the capture's is the SDK's, with `amazon-ssm-agent/<version>`
+  on most of them), `tlsDetails` as every external call's (TLSv1.3 in the engine; the capture has TLSv1.2 on
+  25 of the agent's 26 TLS records) and one access key for the instance (the capture's: one session, two
+  keys); the registration's session creationDate is drawn on its own; a maintenance window's schedule is
+  `at({time})` in place of the capture's, and the made-up setting id drops the harness's folder. The sanity
+  rules read SSM's capture as it logs itself: `aws.read_only` writes `Resume`, `Label`, `Unlabel` and `Open`
+  and logs `GetDeployablePatchSnapshotForInstance` readOnly false, `aws.error_fields` accepts SSM's codes
+  alone, `aws.user_identity_type` the scope alone, and the ARN syntax SSM's other resource types, AWS's
+  public parameters and the pseudo-role `aws:ec2-instance`.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one
