@@ -18,9 +18,14 @@ import (
 	"github.com/LuD1161/SimpleEvents/internal/world"
 )
 
-// minBaselineSameName is the fewest baseline events a labelled event name must have in a default week at seed 1.
-// Three is as many as a default run plants incidents of one scenario (--per-scenario 3).
+// minBaselineSameName is the fewest baseline events a labelled event name must have in a default week, on average
+// over baselineSeeds. Three is as many as a default run plants incidents of one scenario (--per-scenario 3).
 const minBaselineSameName = 3
+
+// baselineSeeds are the seeds whose default weeks TestEveryDetectionNameOccursInBaseline averages. Sources share
+// one random stream in a mixed run, so any change to one source moves the rare counts of another; one seed of one
+// week is too thin a sample for a rare event, and an average over several is not.
+var baselineSeeds = []int64{1, 2, 3, 4, 5}
 
 // readmeMix is the five-source mix of the README and the SIEM harness.
 var readmeMix = []core.Weighted{{Name: "aws", Weight: 0.4}, {Name: "gcp", Weight: 0.2}, {Name: "okta", Weight: 0.2},
@@ -38,30 +43,35 @@ func TestEveryDetectionNameOccursInBaseline(t *testing.T) {
 			declared[d] = true
 		}
 	}
-	// generate -n 100000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=0.4,gcp=0.2,okta=0.2,github=0.1,workspace=0.1
-	evs := run(t, 1, 100000, 1, readmeMix, names)
-	labelled := map[string]map[string]bool{} // detection -> event names it is labelled on
-	baseline := map[string]int{}             // source|event name -> baseline events
-	for i := range evs {
-		e := &evs[i]
-		name, ok := core.EventName(e)
-		if !ok {
-			t.Fatalf("%s record has no event name", e.Source)
-		}
-		key := e.Source + "|" + name
-		if e.Label.Scenario == "baseline" {
-			baseline[key]++
-		}
-		for _, d := range e.Label.Detections {
-			if labelled[d] == nil {
-				labelled[d] = map[string]bool{}
+	labelled := map[string]map[string]bool{} // detection -> event names it is labelled on, in any seed's week
+	baseline := map[string][]int{}           // source|event name -> baseline events, per seed
+	for i, seed := range baselineSeeds {
+		// generate -n 100000 --seed <seed> --end 2026-11-01T00:00:00Z --sources aws=0.4,gcp=0.2,okta=0.2,github=0.1,workspace=0.1
+		evs := run(t, seed, 100000, 1, readmeMix, names)
+		for j := range evs {
+			e := &evs[j]
+			name, ok := core.EventName(e)
+			if !ok {
+				t.Fatalf("%s record has no event name", e.Source)
 			}
-			labelled[d][key] = true
+			key := e.Source + "|" + name
+			if e.Label.Scenario == "baseline" {
+				if baseline[key] == nil {
+					baseline[key] = make([]int, len(baselineSeeds))
+				}
+				baseline[key][i]++
+			}
+			for _, d := range e.Label.Detections {
+				if labelled[d] == nil {
+					labelled[d] = map[string]bool{}
+				}
+				labelled[d][key] = true
+			}
 		}
 	}
 	for d := range declared {
 		if len(labelled[d]) == 0 {
-			t.Errorf("detection %s is declared but no event of the default week carries it", d)
+			t.Errorf("detection %s is declared but no event of the default weeks carries it", d)
 		}
 	}
 	var dets []string
@@ -71,11 +81,19 @@ func TestEveryDetectionNameOccursInBaseline(t *testing.T) {
 	sort.Strings(dets)
 	for _, d := range dets {
 		for key := range labelled[d] {
-			if n := baseline[key]; n < minBaselineSameName {
-				t.Errorf("%s is labelled on %s, which occurs %d times in the baseline of a default week (want at least %d): "+
-					"a rule on the event name alone scores precision 1.0; add a lookalike (docs/scoring.md, Lookalikes)", d, key, n, minBaselineSameName)
+			sum := 0
+			for _, n := range baseline[key] {
+				sum += n
+			}
+			if sum < minBaselineSameName*len(baselineSeeds) {
+				t.Errorf("%s is labelled on %s, which occurs %v times in the baselines of default weeks at seeds %v (want at least %d a week on average): "+
+					"a rule on the event name alone scores precision 1.0; add a lookalike (docs/scoring.md, Lookalikes)",
+					d, key, baseline[key], baselineSeeds, minBaselineSameName)
 			}
 		}
+	}
+	if testing.Verbose() {
+		t.Logf("aws.cloudtrail|AwsApiCall/AttachRolePolicy per seed %v: %v", baselineSeeds, baseline["aws.cloudtrail|AwsApiCall/AttachRolePolicy"])
 	}
 }
 
