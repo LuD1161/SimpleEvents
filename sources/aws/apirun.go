@@ -512,7 +512,7 @@ func apiInternal(account, svc, via string) *Actor {
 // (AssumedRole, no invokedBy: the function's code made the call). The address is a stable one in
 // networks.servers per role, the key an ASIA one, the user agent the SDK's. The run keeps one actor for the
 // function, so its session lasts the run as the capture's does.
-func apiFunction(c *sdk.Ctx, account, svc string, s apispec.Service, names, ids map[string]string) *Actor {
+func apiFunction(c *sdk.Ctx, account string, s apispec.Service, names, ids map[string]string) *Actor {
 	role, session := apiRef(s.Role, names, ids), apiRef(s.Session, names, ids)
 	rid, k := "AROA"+"EXAMPLE"+c.StableB32(10, "api-function-role-id", account, role), "ASIA"+"EXAMPLE"+c.StableB32(9, "api-function-key", account, role)
 	return &Actor{Kind: "workload", IP: c.StableIPIn(c.World.Net.Servers, "api-function-ip", account, role), UA: sdkUA, AccessKey: k,
@@ -613,7 +613,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 			a = apiInternal(account, st.Service, st.Via)
 		case st.Service != "" && spec.Services[st.Service].AssumedBy != "":
 			if functions[st.Service] == nil {
-				functions[st.Service] = apiFunction(c, account, st.Service, spec.Services[st.Service], names, ids)
+				functions[st.Service] = apiFunction(c, account, spec.Services[st.Service], names, ids)
 			}
 			a = functions[st.Service]
 		case st.Service != "":

@@ -694,8 +694,8 @@ func TestAPIRunDenials(t *testing.T) {
 			// IAM's denial says why: no identity-based policy allows the action, or a resource-based policy denies it
 			// explicitly (a secret whose policy denies the role).
 			if !strings.HasPrefix(msg, "User: arn:aws:sts::100000000001:assumed-role/"+apiDeniedRole(service)+"/APICoverage is not authorized to perform: "+action+" ") ||
-				!(strings.Contains(msg, " because no identity-based policy allows the "+action+" action") ||
-					strings.HasSuffix(msg, " with an explicit deny in a resource-based policy")) {
+				!strings.Contains(msg, " because no identity-based policy allows the "+action+" action") &&
+					!strings.HasSuffix(msg, " with an explicit deny in a resource-based policy") {
 				t.Errorf("%s %s: message %q", service, op, msg)
 			}
 			if rec["requestParameters"] != nil {
