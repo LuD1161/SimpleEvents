@@ -437,6 +437,203 @@ func TestBuildAPISpecPlacesAUserARecordViaTheServiceAndReviewedNames(t *testing.
 	}
 }
 
+// A coverage run shaped like KMS's, in the harness layout: calls.jsonl alone matches records to calls (there is
+// no calls-vs-cloudtrail.csv), a multi-region widget's replica is created in another Region under the caller's
+// request id, before the call's own record; a service-linked role under its own path reads the widget in a
+// session named by a UUID; the service rotates the widget as its own event; and the key of a map (an encryption
+// context) is a name. Two sessions of the role are one session of the run.
+func widgetCaptureWide(t *testing.T) (capture, botocore string) {
+	t.Helper()
+	capture, botocore = t.TempDir(), t.TempDir()
+	gzput(t, filepath.Join(botocore, "widget", widgetModel, "service-2.json.gz"),
+		`{"metadata":{"endpointPrefix":"widget","signingName":"widget"},
+		  "operations":{"CreateWidget":{"input":{"shape":"CreateWidgetRequest"},"output":{"shape":"CreateWidgetResult"}},
+		                "ReplicateWidget":{"input":{"shape":"ReplicateWidgetRequest"},"output":{"shape":"ReplicateWidgetResult"}}},
+		  "shapes":{"EncryptionContextMap":{"type":"map","key":{"shape":"String"},"value":{"shape":"String"}},
+		            "CreateWidgetRequest":{"type":"structure","members":{"widgetName":{"shape":"String"},"encryptionContext":{"shape":"EncryptionContextMap"}}},
+		            "CreateWidgetResult":{"type":"structure","members":{"widgetArn":{"shape":"String"},"widgetId":{"shape":"String"}}},
+		            "ReplicateWidgetRequest":{"type":"structure","members":{"widgetName":{"shape":"String"}}},
+		            "ReplicateWidgetResult":{"type":"structure","members":{"replicaArn":{"shape":"String"}}}}}`)
+	put(t, filepath.Join(capture, "operations.csv"), "operation,called,read_only,cloudtrail_logged\nCreateWidget,yes,false,yes\nReplicateWidget,yes,false,yes\n")
+	put(t, filepath.Join(capture, "raw", "calls.jsonl"),
+		`{"op":"CreateWidget","variant":"valid","who":"admin","outcome":"","request_id":"req-1","region":"eu-west-1"}`+"\n"+
+			`{"op":"ReplicateWidget","variant":"valid","who":"admin-usw2","outcome":"","request_id":"req-2","region":"eu-west-1"}`+"\n")
+	look := map[string]any{"widgetName": widgetName}
+	create := widgetRecord("CreateWidget", 1, "req-1", "2026-11-20T10:00:00Z", widgetCID, widgetCIARN)
+	create["requestParameters"] = map[string]any{"widgetName": widgetName, "encryptionContext": map[string]any{widgetLabel: "on", "re": "1"}}
+	create["responseElements"] = map[string]any{"widgetArn": widgetARN, "widgetId": widgetID}
+	create["additionalEventData"] = map[string]any{"widgetMaterialId": "wmat-" + strings.Repeat("0123456789abcdef", 4)}
+	sync1, sync2 := widgetServiceRead(widgetSession1, 2, "2026-11-20T10:00:03Z"), widgetServiceRead(widgetSession2, 3, "2026-11-20T10:00:06Z")
+	rotate := widgetRecord("RotateWidget", 4, "", "2026-11-20T10:00:08Z", "", "")
+	rotate["userIdentity"] = map[string]any{"accountId": widgetAccount, "invokedBy": "AWS Internal"}
+	rotate["sourceIPAddress"], rotate["userAgent"] = "AWS Internal", "AWS Internal"
+	rotate["requestParameters"], rotate["responseElements"] = nil, nil
+	rotate["eventType"] = "AwsServiceEvent"
+	rotate["resources"] = []any{map[string]any{"accountId": widgetAccount, "type": "AWS::Widget::Widget", "ARN": widgetARN}}
+	rotate["serviceEventDetails"] = map[string]any{"rotation": "ON_DEMAND", "widgetId": widgetID}
+	replica := widgetRecord("CreateWidget", 6, "req-2", "2026-11-20T10:00:59Z", widgetCID, widgetCIARN)
+	replica["awsRegion"] = "us-west-2"
+	replica["requestParameters"], replica["responseElements"] = look, map[string]any{"widgetArn": widgetReplicaARN, "widgetId": widgetID}
+	replicate := widgetRecord("ReplicateWidget", 7, "req-2", "2026-11-20T10:01:00Z", widgetCID, widgetCIARN)
+	replicate["requestParameters"], replicate["responseElements"] = look, map[string]any{"replicaArn": widgetReplicaARN}
+	for _, rec := range []map[string]any{create, sync1, sync2, rotate, replica, replicate} {
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", rec["eventName"].(string)+"-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	return capture, botocore
+}
+
+// widgetServiceRead is a record the service's role made: invokedBy, source and user agent name the service, the
+// session issuer is the role under its own path, and the session is named by a UUID.
+func widgetServiceRead(session string, n int, at string) map[string]any {
+	rec := widgetRecord("SynchronizeWidget", n, fmt.Sprintf("req-s%d", n), at, widgetSLRID+":"+session, "arn:aws:sts::"+widgetAccount+":assumed-role/"+widgetSLR+"/"+session)
+	rec["userIdentity"].(map[string]any)["invokedBy"] = "widget.amazonaws.com"
+	rec["userIdentity"].(map[string]any)["sessionContext"] = map[string]any{
+		"sessionIssuer": map[string]any{"type": "Role", "principalId": widgetSLRID, "accountId": widgetAccount, "userName": widgetSLR,
+			"arn": "arn:aws:iam::" + widgetAccount + ":role/aws-service-role/mrk.widget.amazonaws.com/" + widgetSLR},
+		"attributes": map[string]any{"creationDate": at, "mfaAuthenticated": "false"}}
+	rec["sourceIPAddress"], rec["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
+	rec["requestParameters"] = map[string]any{"widgetName": widgetName}
+	return rec
+}
+
+const (
+	widgetLabel      = "team1-ctcov-label"
+	widgetSLR        = "AWSServiceRoleForWidgetReplicas"
+	widgetSLRID      = "AROAEXAMPLE4444444444"
+	widgetSession1   = "0ceb26db-8f03-495e-8e73-15f5415913da"
+	widgetSession2   = "6d1d3f5e-8b0e-4a3a-9a2f-1c0f4a6b7c8d"
+	widgetReplicaARN = "arn:aws:widget:us-west-2:" + widgetAccount + ":widget/" + widgetName
+)
+
+// The builder places another Region, a service-linked role under its own path with one session for the run, a
+// service event with its details, and the key of a map as a name; nothing is written before the review places
+// the literals, and the spec holds none of the captured values.
+func TestBuildAPISpecPlacesAnotherRegionAServiceAndAServiceEvent(t *testing.T) {
+	capture, botocore := widgetCaptureWide(t)
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", "", report, out); err == nil {
+		t.Fatal("the first pass wrote a spec with nothing reviewed")
+	}
+	raw, _ := os.ReadFile(report)
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(r.Literals, widgetSLR) || !slices.Contains(r.Literals, "ON_DEMAND") {
+		t.Fatalf("the report does not list the service's constants: %q", r.Literals)
+	}
+	// The key of the map is bound as a name of the run, as the records bind theirs; the report shows it for the
+	// review to say what it names.
+	if names := strings.Join(r.Names, "\n"); !strings.Contains(names, "key=encryptionContext  "+widgetLabel) {
+		t.Fatalf("the report does not list the map's key as a name: %q", r.Names)
+	}
+	approved := APISpecReview{Literals: []string{widgetSLR, "ON_DEMAND", "on"}, Names: map[string]string{widgetLabel: "context", "re": "context"}}
+	raw, _ = json.Marshal(approved)
+	put(t, review, string(raw))
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err != nil {
+		t.Fatalf("%v", err)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"ctcov", widgetID, widgetName, widgetLabel, widgetSLRID, widgetSession1, widgetSession2, "us-west-2"} {
+		if strings.Contains(string(raw), s) {
+			t.Errorf("the spec keeps %q", s)
+		}
+	}
+	for what, re := range leaks {
+		if what == "arn" {
+			continue // the shapes keep the ARN's service and resource type
+		}
+		if loc := re.FindStringIndex(string(raw)); loc != nil {
+			t.Errorf("the spec contains a %s: %q", what, raw[loc[0]:loc[1]])
+		}
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(spec.Services, map[string]apispec.Service{"widget.amazonaws.com": {Role: widgetSLR, Session: "{i3}", Path: "mrk.widget.amazonaws.com"}}) ||
+		!reflect.DeepEqual(spec.Names, map[string]apispec.Name{"r1": {Key: "widgetName", Type: "widget"}, "r2": {Key: "encryptionContext", What: "context"},
+			"r3": {Key: "encryptionContext", What: "context"}}) ||
+		!reflect.DeepEqual(spec.IDs, map[string]apispec.ID{"i1": {Prefix: "wid-", Kind: "hex", N: 32}, "i2": {Prefix: "wmat-", Kind: "hex", N: 64}, "i3": {Kind: "uuid"}}) ||
+		!reflect.DeepEqual(spec.Operations, map[string]apispec.Op{"CreateWidget": {Logged: "yes"}, "ReplicateWidget": {Logged: "yes"}}) || len(spec.Calls) != 2 {
+		t.Fatalf("spec: services %+v, names %+v, ids %+v, operations %+v, %d calls", spec.Services, spec.Names, spec.IDs, spec.Operations, len(spec.Calls))
+	}
+	arn := apispec.Parts{"arn:aws:widget:", apispec.Ref("region"), ":", apispec.Ref("account"), ":widget/", apispec.Ref("r1")}
+	replicaARN := apispec.Parts{"arn:aws:widget:", apispec.Ref("region2"), ":", apispec.Ref("account"), ":widget/", apispec.Ref("r1")}
+	name, id := map[string]any{"widgetName": apispec.Parts{apispec.Ref("r1")}}, apispec.Parts{apispec.Ref("i1")}
+	create := spec.Calls[0]
+	if create.Op != "CreateWidget" || create.Caller != "ci" || create.Region != "" ||
+		!reflect.DeepEqual(create.Params, map[string]any{"widgetName": name["widgetName"], "encryptionContext": map[string]any{"{r2}": "1", "{r3}": "on"}}) ||
+		!reflect.DeepEqual(create.Additional, map[string]any{"widgetMaterialId": apispec.Parts{apispec.Ref("i2")}}) ||
+		!reflect.DeepEqual(create.Response, map[string]any{"widgetArn": arn, "widgetId": id}) || len(create.After) != 3 {
+		t.Fatalf("CreateWidget: %+v", create)
+	}
+	sync, rotate, replica := create.After[0], create.After[1], create.After[2]
+	if !reflect.DeepEqual(sync, apispec.Step{Op: "SynchronizeWidget", Service: "widget.amazonaws.com", Count: 2, Params: name, Keys: sync.Keys}) ||
+		!slices.Contains(spec.Keysets[sync.Keys], "requestID") || slices.Contains(spec.Keysets[sync.Keys], "tlsDetails") {
+		t.Errorf("the service's two reads as one session of the run: %+v, keys %v", sync, spec.Keysets[sync.Keys])
+	}
+	if !reflect.DeepEqual(rotate, apispec.Step{Op: "RotateWidget", Service: "widget.amazonaws.com", Event: "AwsServiceEvent", Count: 1, Keys: rotate.Keys,
+		Resources: []any{map[string]any{"accountId": apispec.Parts{apispec.Ref("account")}, "type": "AWS::Widget::Widget", "ARN": arn}},
+		Details:   map[string]any{"rotation": "ON_DEMAND", "widgetId": id}}) ||
+		slices.Contains(spec.Keysets[rotate.Keys], "requestID") || !slices.Contains(spec.Keysets[rotate.Keys], "serviceEventDetails") {
+		t.Errorf("the service event: %+v, keys %v", rotate, spec.Keysets[rotate.Keys])
+	}
+	if !reflect.DeepEqual(replica, apispec.Step{Op: "CreateWidget", Region: "{region2}", Pause: 50, Count: 1, Keys: replica.Keys, Params: name,
+		Response: map[string]any{"widgetArn": replicaARN, "widgetId": id}}) {
+		t.Errorf("the replica the caller's request id created in another Region: %+v", replica)
+	}
+	replicate := spec.Calls[1]
+	if !reflect.DeepEqual(replicate.Step, apispec.Step{Op: "ReplicateWidget", Caller: "ci", Keys: replicate.Keys, Params: name, Response: map[string]any{"replicaArn": replicaARN}}) {
+		t.Errorf("ReplicateWidget, made from the job's session in another Region: %+v", replicate)
+	}
+}
+
+// The harness's marker in what would read as an id (the run's own label) keeps it out of the ids, for the review
+// to place as a name; a job's session from another Region is the ci caller.
+func TestAPISpecMarkerIsNoID(t *testing.T) {
+	for _, v := range []string{"ctcov-wid-" + widgetID[len("wid-"):], "ctcov-kms-" + widgetAccount} {
+		if id, ok := wholeID(v); ok {
+			t.Errorf("%s is placed as the id %+v", v, id)
+		}
+	}
+	b := newAPISpecBuilder("widget")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	if got := b.replacePrefixedIDs("alias/ctcov-wid-0123456789abcdef", "aliasName"); got != "alias/ctcov-wid-0123456789abcdef" || len(b.ids) != 0 {
+		t.Errorf("a prefixed id with the marker: %q, ids %v", got, b.ids)
+	}
+	if got := b.replacePrefixedIDs("alias/wid-0123456789abcdef", "aliasName"); got != "alias/\x00{i1}\x00" {
+		t.Errorf("a prefixed id without the marker: %q", got)
+	}
+	for who, want := range map[string]string{"admin": "ci", "admin-usw2": "ci", "denied": "restricted", "actor": "user", "nobody": ""} {
+		if got := specCaller(who); got != want {
+			t.Errorf("specCaller(%q) = %q, want %q", who, got, want)
+		}
+	}
+}
+
+// A captured name is left in the spec where it stands as a whole word: a short name (the label of an encryption
+// context) is not left in a longer word of a text (record), and is left next to punctuation.
+func TestAPISpecLeakFindsANameAsAWholeWord(t *testing.T) {
+	b := newAPISpecBuilder("widget")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	b.nameBound = []string{"re"}
+	for text, leak := range map[string]bool{"each call's CloudTrail record": false, "xre1": false, "alias/re": true, "re, then": true, "re-encrypt": true} {
+		if err := b.leak(text); (err != nil) != leak {
+			t.Errorf("leak(%q) = %v, want a leak: %v", text, err, leak)
+		}
+	}
+}
+
 // A UUID inside an errorMessage is an id too, bound whole before the account it ends with: RDS names an
 // integration as a zero UUID whose last group is an account id, and the template keeps it one id.
 func TestAPISpecEmbeddedUUIDInMessage(t *testing.T) {

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -76,42 +78,50 @@ type specOp struct {
 }
 
 type specCall struct {
-	Op        string      `json:"op"`
-	Caller    string      `json:"caller"`            // ci, restricted or a user (a key of the spec's users)
-	Outcome   string      `json:"outcome,omitempty"` // empty for a success, error, denied
-	Error     string      `json:"error,omitempty"`
-	Params    *string     `json:"params"`              // the id of a shape, or null
-	Response  *string     `json:"response"`            // the id of a shape, or null
-	Resources *string     `json:"resources,omitempty"` // the id of the shape of the resources array, when the record has one
-	Message   string      `json:"message,omitempty"`
-	Pause     int         `json:"pause,omitempty"` // seconds after the previous record: nothing under ten
-	Via       string      `json:"via,omitempty"`   // the record is logged as made by this AWS service (userIdentity.invokedBy, its host as source and user agent, no tlsDetails)
-	Keys      int         `json:"keys"`            // index into the spec's keysets: the record's top-level keys
-	After     []specAfter `json:"after,omitempty"`
+	Op         string      `json:"op"`
+	Caller     string      `json:"caller"`            // ci, restricted or a user (a key of the spec's users)
+	Outcome    string      `json:"outcome,omitempty"` // empty for a success, error, denied
+	Error      string      `json:"error,omitempty"`
+	Params     *string     `json:"params"`              // the id of a shape, or null
+	Response   *string     `json:"response"`            // the id of a shape, or null
+	Resources  *string     `json:"resources,omitempty"` // the id of the shape of the resources array, when the record has one
+	Message    string      `json:"message,omitempty"`
+	Region     string      `json:"region,omitempty"`     // {regionN} when the record is logged in another region than the run's own
+	Additional *string     `json:"additional,omitempty"` // the shape of additionalEventData (KMS names the key material a cryptographic call used)
+	Pause      int         `json:"pause,omitempty"`      // seconds after the previous record: nothing under ten
+	Via        string      `json:"via,omitempty"`        // the record is logged as made by this AWS service (userIdentity.invokedBy, its host as source and user agent, no tlsDetails)
+	Keys       int         `json:"keys"`                 // index into the spec's keysets: the record's top-level keys
+	After      []specAfter `json:"after,omitempty"`
 }
 
 // specAfter is a record logged between a call and the next one: the caller's own read that calls.jsonl does not
-// list (a waiter polling, a look before a change), a read by an AWS service the call brought about, or a change
-// the service made through the caller's own session.
+// list (a waiter polling, a look before a change), a read by an AWS service the call brought about, the
+// service's own event, or a change the service made through the caller's own session; a multi-region key's
+// replica is logged in another Region.
 type specAfter struct {
-	Op        string  `json:"op"`
-	Caller    string  `json:"caller,omitempty"`  // when it is not the call's own caller: another caller of the run
-	Service   string  `json:"service,omitempty"` // the AWS service that made the call through its service-linked role (a key of the spec's services)
-	Via       string  `json:"via,omitempty"`     // logged as made by this AWS service through the caller's own session
-	Params    *string `json:"params"`
-	Response  *string `json:"response"`
-	Resources *string `json:"resources,omitempty"`
-	Error     string  `json:"error,omitempty"`
-	Message   string  `json:"message,omitempty"`
-	Pause     int     `json:"pause,omitempty"` // seconds after the previous record
-	Count     int     `json:"count"`           // times in a row it repeated
-	Keys      int     `json:"keys"`
+	Op         string  `json:"op"`
+	Caller     string  `json:"caller,omitempty"`     // when it is not the call's own caller: another caller of the run
+	Service    string  `json:"service,omitempty"`    // the DNS name of the AWS service that made it: a key of the spec's services, or the service a service event names
+	Event      string  `json:"event,omitempty"`      // AwsServiceEvent: the service's own action, logged as made by no principal
+	Details    *string `json:"details,omitempty"`    // the shape of a service event's serviceEventDetails
+	Additional *string `json:"additional,omitempty"` // the shape of additionalEventData
+	Via        string  `json:"via,omitempty"`        // logged as made by this AWS service through the caller's own session
+	Params     *string `json:"params"`
+	Response   *string `json:"response"`
+	Resources  *string `json:"resources,omitempty"`
+	Error      string  `json:"error,omitempty"`
+	Message    string  `json:"message,omitempty"`
+	Region     string  `json:"region,omitempty"` // {regionN} when it is logged in another region than the run's own
+	Pause      int     `json:"pause,omitempty"`  // seconds after the previous record
+	Count      int     `json:"count"`            // times in a row it repeated
+	Keys       int     `json:"keys"`
 }
 
 // specService is an AWS service that reads the account's resources after a call, through its service-linked role.
 type specService struct {
-	Role    string `json:"role"`    // under aws-service-role/<service>/
-	Session string `json:"session"` // its session name
+	Role    string `json:"role"`           // under aws-service-role/<path>/
+	Session string `json:"session"`        // its session name, or the placeholder of the id it is drawn as
+	Path    string `json:"path,omitempty"` // when the role is not under aws-service-role/<service>: the service's part that acts (mrk.kms.amazonaws.com)
 }
 
 type apiSpec struct {
@@ -162,12 +172,19 @@ var (
 		"route53": true, "organizations": true, "signin": true, "sso": true, "identitycenter": true, "states": true,
 		"elasticloadbalancing": true, "bedrock": true, "guardduty": true, "securityhub": true, "accessanalyzer": true,
 		"cloudformation": true, "ec2-instance-connect": true, "vpc": true, "root": true, "aws-service-role": true,
+		"alias": true, "mrk": true,
 	}
 	// specHidden is the value CloudTrail writes for a member the service does not log.
 	specHidden = "HIDDEN_DUE_TO_SECURITY_REASONS"
+	// specMarker is the harness's mark on everything of its own in a capture (tags, descriptions, roles): the
+	// review places it, and the spec never keeps it.
+	specMarker = "ctcov"
 	// specCallers maps the harness's name of a caller to the spec's: the job's own session, a role without
-	// permissions, or an IAM user (see specUsers). Any other label is unplaced.
-	specCallers     = map[string]string{"admin": "ci", "denied": "restricted", "actor": "user"}
+	// permissions, or an IAM user (see specUsers). The job's own session from another region (admin-w2) is the
+	// job's own session too (see specCaller). Any other label is unplaced.
+	specCallers = map[string]string{"admin": "ci", "denied": "restricted", "actor": "user"}
+	// specRegion is an AWS Region code, as a record's awsRegion and an ARN name it.
+	specRegion      = regexp.MustCompile(`^(af|ap|ca|cn|eu|il|me|mx|sa|us)(-(gov|iso[a-z]))?-[a-z]+-[1-9]$`)
 	specRoleCallers = map[string]bool{"ci": true, "restricted": true}
 	specDNSName     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 	specAboutText   = "API run spec: the calls of one coverage run of a test account, in order, with the shape of each call's CloudTrail record. Derived data built by corpus-tools api-spec; see corpus/SOURCES.md."
@@ -176,6 +193,8 @@ var (
 type apiSpecBuilder struct {
 	service, source, region, account string
 	review                           APISpecReview
+	model                            *apiSpecModel
+	regions                          map[string]string // another region of the capture -> {regionN}
 	literals, enum, numbers          map[string]bool
 	structural, types, typeWords     map[string]bool
 	accounts                         map[string]string // another 12-digit account of the capture -> {accountN}
@@ -206,7 +225,7 @@ func newAPISpecBuilder(service string) *apiSpecBuilder {
 		service:  service,
 		literals: map[string]bool{}, enum: map[string]bool{}, numbers: map[string]bool{},
 		structural: map[string]bool{}, types: map[string]bool{}, typeWords: map[string]bool{},
-		accounts: map[string]string{}, names: map[string]string{}, nameInfo: map[string]apiSpecName{},
+		accounts: map[string]string{}, regions: map[string]string{}, names: map[string]string{}, nameInfo: map[string]apiSpecName{},
 		ids: map[string]string{}, idPat: map[string]apiSpecID{}, idKey: map[string]string{},
 		shapes: map[string]string{}, freeText: map[string]bool{}, messages: map[string]bool{},
 		keysets: map[string]int{}, services: map[string]specService{}, users: map[string]specUser{}, principals: map[string]string{},
@@ -337,6 +356,101 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	return os.WriteFile(out, append(raw, '\n'), 0o644)
 }
 
+// apiSpecModel is what the builder keeps of the botocore model: the enum values, and the shape tree of every
+// operation's input and output, to tell the entries of a map from the members of a structure (the label of an
+// encryption context is a value of the capture, a member name is not).
+type apiSpecModel struct {
+	Metadata struct {
+		EndpointPrefix string `json:"endpointPrefix"`
+		SigningName    string `json:"signingName"`
+	} `json:"metadata"`
+	Operations map[string]struct {
+		Input struct {
+			Shape string `json:"shape"`
+		} `json:"input"`
+		Output struct {
+			Shape string `json:"shape"`
+		} `json:"output"`
+	} `json:"operations"`
+	Shapes map[string]apiSpecShape `json:"shapes"`
+}
+
+// apiSpecShape is one shape of the model.
+type apiSpecShape struct {
+	Type    string `json:"type"`
+	Enum    []any  `json:"enum"`
+	Members map[string]struct {
+		Shape string `json:"shape"`
+	} `json:"members"`
+	Key struct {
+		Shape string `json:"shape"`
+	} `json:"key"`
+	Value struct {
+		Shape string `json:"shape"`
+	} `json:"value"`
+}
+
+// cursor is the shape a block of a record of op is logged after: requestParameters follows the operation's
+// input and responseElements its output; resources, serviceEventDetails and additionalEventData follow nothing
+// the model knows.
+func (m *apiSpecModel) cursor(op, block string) string {
+	if m == nil {
+		return ""
+	}
+	o, ok := m.Operations[op]
+	if !ok {
+		return ""
+	}
+	switch block {
+	case "requestParameters":
+		return o.Input.Shape
+	case "responseElements":
+		return o.Output.Shape
+	}
+	return ""
+}
+
+// isMap says whether the shape cur is a map, whose keys are values.
+func (m *apiSpecModel) isMap(cur string) bool {
+	s, ok := m.shape(cur)
+	return ok && s.Type == "map"
+}
+
+// member is the shape under the member k of the structure cur, as CloudTrail logs it (aWSAccountId stands for
+// AWSAccountId); ok is false when the model has no such member.
+func (m *apiSpecModel) member(cur, k string) (string, bool) {
+	s, ok := m.shape(cur)
+	if !ok || s.Type != "structure" {
+		return "", false
+	}
+	if mm, ok := s.Members[k]; ok {
+		return mm.Shape, true
+	}
+	for name, mm := range s.Members {
+		if strings.EqualFold(name, k) {
+			return mm.Shape, true
+		}
+	}
+	return "", false
+}
+
+// entry is the shape of an entry of the list or map cur.
+func (m *apiSpecModel) entry(cur string) (string, bool) {
+	s, ok := m.shape(cur)
+	if !ok || (s.Type != "list" && s.Type != "map") {
+		return "", false
+	}
+	return s.Value.Shape, true
+}
+
+func (m *apiSpecModel) shape(cur string) (apiSpecShape, bool) {
+	if m == nil || cur == "" {
+		return apiSpecShape{}, false
+	}
+	s, ok := m.Shapes[cur]
+	return s, ok
+}
+
 // loadModel reads the newest botocore model of the service: its version, its enum values and the names of its
 // endpoints.
 func (b *apiSpecBuilder) loadModel(dir string) (string, error) {
@@ -362,18 +476,11 @@ func (b *apiSpecBuilder) loadModel(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var model struct {
-		Metadata struct {
-			EndpointPrefix string `json:"endpointPrefix"`
-			SigningName    string `json:"signingName"`
-		} `json:"metadata"`
-		Shapes map[string]struct {
-			Enum []any `json:"enum"`
-		} `json:"shapes"`
-	}
+	var model apiSpecModel
 	if err := json.NewDecoder(zr).Decode(&model); err != nil {
 		return "", err
 	}
+	b.model = &model
 	for _, s := range model.Shapes {
 		for _, e := range s.Enum {
 			if v, ok := e.(string); ok && v != "" {
@@ -393,6 +500,7 @@ type specRawCall struct {
 	Op      string `json:"op"`
 	Variant string `json:"variant"`
 	Who     string `json:"who"`
+	Region  string `json:"region"`
 	Outcome string `json:"outcome"`
 	Request string `json:"request_id"`
 }
@@ -426,8 +534,14 @@ type specMatch struct {
 	EventIDs string
 }
 
+// readSpecMatch is what raw/calls-vs-cloudtrail.csv states per call: whether CloudTrail logged it and the ids
+// of its records. The captures before RDS have no such file (nil, no error): their calls.jsonl names the
+// request id of each call, and the record with that requestID is the call's own (see loadRecords).
 func readSpecMatch(path string) (map[string]specMatch, error) {
 	rows, err := readSpecCSV(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -446,23 +560,26 @@ func readSpecOps(path string) (map[string]specOp, error) {
 		return nil, err
 	}
 	out := map[string]specOp{}
+	// The columns say yes, partial (at times with a note) or no; the earlier captures capitalise True and
+	// count the calls after yes.
 	for _, r := range rows {
-		if r["called"] != "yes" {
+		if !strings.HasPrefix(r["called"], "yes") {
 			continue
 		}
 		o := out[r["operation"]]
 		if o.Logged == "" {
 			o.Logged = "no"
 		}
-		if r["read_only"] == "true" {
+		if strings.EqualFold(r["read_only"], "true") {
 			o.ReadOnly = true
 		}
+		logged := r["cloudtrail_logged"]
 		switch {
-		case r["cloudtrail_logged"] == "yes" && o.Logged == "no":
+		case strings.HasPrefix(logged, "yes") && o.Logged == "no":
 			o.Logged = "yes"
-		case r["cloudtrail_logged"] == "partial" && o.Logged == "no":
+		case strings.HasPrefix(logged, "partial") && o.Logged == "no":
 			o.Logged = "partial"
-		case r["cloudtrail_logged"] != "yes" && o.Logged == "yes":
+		case !strings.HasPrefix(logged, "yes") && o.Logged == "yes":
 			o.Logged = "partial"
 		}
 		out[r["operation"]] = o
@@ -525,6 +642,61 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 			files[n[len(n)-36:]] = filepath.Join(dir, e.Name())
 		}
 	}
+	// Every record in time order (same second: by event id), whatever order the files were read in.
+	type loaded struct {
+		id  string
+		at  float64
+		rec map[string]any
+	}
+	var all []loaded
+	for id, path := range files {
+		rec, err := readSpecRecord(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		at, err := time.Parse(time.RFC3339, str(rec["eventTime"]))
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: eventTime: %w", path, err)
+		}
+		all = append(all, loaded{id, float64(at.UnixMilli()) / 1000, rec})
+	}
+	sort.Slice(all, func(i, j int) bool {
+		if all[i].at != all[j].at {
+			return all[i].at < all[j].at
+		}
+		return all[i].id < all[j].id
+	})
+	if match == nil {
+		// A capture without calls-vs-cloudtrail.csv: the call's own record is the earliest with its requestID
+		// that names the call's operation in the call's region (a multi-region key's replica is created under
+		// the caller's request id, in another region, as another operation); the other records with that
+		// requestID follow the call.
+		byRequest := map[string][]loaded{}
+		for _, r := range all {
+			if rid := str(r.rec["requestID"]); rid != "" {
+				byRequest[rid] = append(byRequest[rid], r)
+			}
+		}
+		match = map[string]specMatch{}
+		for _, c := range calls {
+			own, best := "", -1
+			for _, r := range byRequest[c.Request] {
+				score := 0
+				if str(r.rec["eventName"]) == c.Op {
+					score += 2
+				}
+				if str(r.rec["awsRegion"]) == c.Region {
+					score++
+				}
+				if score > best {
+					own, best = r.id, score
+				}
+			}
+			if own != "" {
+				match[c.Request] = specMatch{Logged: "yes", EventIDs: own}
+			}
+		}
+	}
 	owner := map[string]int{} // event id -> call
 	out := make([]map[string]any, len(calls))
 	for i, c := range calls {
@@ -535,31 +707,17 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 		}
 		owner[strings.TrimSpace(strings.Split(m.EventIDs, "|")[0])] = i
 	}
-	var events []specEvent
-	for id, path := range files {
-		rec, err := readSpecRecord(path)
-		if err != nil {
-			return nil, nil, err
-		}
-		at, err := time.Parse(time.RFC3339, str(rec["eventTime"]))
-		if err != nil {
-			return nil, nil, fmt.Errorf("%s: eventTime: %w", path, err)
-		}
-		i, ok := owner[id]
-		events = append(events, specEvent{rec: rec, call: -1, at: float64(at.UnixMilli()) / 1000})
-		if ok {
-			events[len(events)-1].call = i
-			out[i] = rec
-			if b.source == "" {
-				b.source, _ = rec["eventSource"].(string)
-				b.region, _ = rec["awsRegion"].(string)
-				b.account, _ = rec["recipientAccountId"].(string)
-			}
+	events := make([]specEvent, len(all))
+	for i, r := range all {
+		events[i] = specEvent{rec: r.rec, call: -1, at: r.at}
+		if c, ok := owner[r.id]; ok {
+			events[i].call = c
+			out[c] = r.rec
 		}
 		if b.source == "" {
-			b.source, _ = rec["eventSource"].(string)
-			b.region, _ = rec["awsRegion"].(string)
-			b.account, _ = rec["recipientAccountId"].(string)
+			b.source, _ = r.rec["eventSource"].(string)
+			b.region, _ = r.rec["awsRegion"].(string)
+			b.account, _ = r.rec["recipientAccountId"].(string)
 		}
 	}
 	if b.source == "" || b.region == "" || !specAcct.MatchString(b.account) {
@@ -600,6 +758,57 @@ func str(v any) string {
 func sub(m map[string]any, key string) map[string]any {
 	s, _ := m[key].(map[string]any)
 	return s
+}
+
+// specCaller is the spec's caller of a harness label: the job's own session (from the region of the run or from
+// another one, as admin-w2), a role without permissions, or an IAM user. Any other label is unplaced.
+func specCaller(who string) string {
+	if c, ok := specCallers[who]; ok {
+		return c
+	}
+	if strings.HasPrefix(who, "admin-") {
+		return "ci"
+	}
+	return ""
+}
+
+// regionRef is the placeholder of a region of the capture: {region} for the capture's own, {region2}, ... for
+// another one, numbered as the build first meets them (a multi-region key's replica region).
+func (b *apiSpecBuilder) regionRef(v string) string {
+	if v == b.region {
+		return "{region}"
+	}
+	if r, ok := b.regions[v]; ok {
+		return r
+	}
+	r := fmt.Sprintf("{region%d}", 2+len(b.regions))
+	b.regions[v] = r
+	return r
+}
+
+// replaceRegions swaps every region of the capture met so far in s for its placeholder, the longest first.
+func (b *apiSpecBuilder) replaceRegions(s string) string {
+	rs := append([]string{b.region}, slices.Sorted(maps.Keys(b.regions))...)
+	slices.SortFunc(rs, func(a, c string) int { return len(c) - len(a) })
+	for _, r := range rs {
+		if r != "" {
+			s = replaceBound(s, r, "\x00"+b.regionRef(r)+"\x00")
+		}
+	}
+	return s
+}
+
+// stepRegion is the placeholder of the region a record is logged in, when it is not the capture's own.
+func (b *apiSpecBuilder) stepRegion(rec map[string]any) string {
+	reg := str(rec["awsRegion"])
+	if reg == b.region {
+		return ""
+	}
+	if !specRegion.MatchString(reg) {
+		b.fail(reg, "awsRegion")
+		return ""
+	}
+	return b.regionRef(reg)
 }
 
 // specPrincipal is who a record says made the call: the role behind an AssumedRole session, else the principalId.
@@ -684,7 +893,12 @@ func (b *apiSpecBuilder) collectNames(records []map[string]any) {
 						return
 					}
 					v, typ = t, ty
-				case specNameKey.MatchString(key), b.named[s]:
+				case specNameKey.MatchString(key):
+					v = s
+					for head, rest, slash := strings.Cut(v, "/"); slash && b.structural[head]; head, rest, slash = strings.Cut(v, "/") {
+						v = rest // alias/<name>, alias/aws/<name>: the path is structure, the tail is the name
+					}
+				case b.named[s]:
 					v = s
 				default:
 					return
@@ -776,7 +990,7 @@ func (b *apiSpecBuilder) skipName(v string) bool {
 	}
 	_, text := b.review.Text[v]
 	_, az := b.az(v)
-	if v == "" || text || az || b.isLiteral(v) || v == b.account || v == b.region || specTS.MatchString(v) || specDate.MatchString(v) {
+	if v == "" || text || az || b.isLiteral(v) || v == b.account || v == b.region || specRegion.MatchString(v) || specTS.MatchString(v) || specDate.MatchString(v) {
 		return true
 	}
 	_, isID := wholeID(v)
@@ -803,7 +1017,7 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 			continue
 		}
 		rec := e.rec
-		sc := specCall{Op: calls[e.call].Op, Caller: specCallers[calls[e.call].Who], Keys: b.keyset(rec)}
+		sc := specCall{Op: calls[e.call].Op, Caller: specCaller(calls[e.call].Who), Keys: b.keyset(rec), Region: b.stepRegion(rec)}
 		if last > 0 {
 			sc.Pause = specPause(e.at - last)
 		}
@@ -820,8 +1034,10 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 				sc.Outcome = "denied"
 			}
 		}
-		sc.Params, sc.Response, sc.Resources = b.shapeRef(rec["requestParameters"]), b.shapeRef(rec["responseElements"]), b.shapeRef(rec["resources"])
+		sc.Params, sc.Response, sc.Resources = b.shapeRef(rec["requestParameters"], sc.Op, "requestParameters"),
+			b.shapeRef(rec["responseElements"], sc.Op, "responseElements"), b.shapeRef(rec["resources"], sc.Op, "resources")
 		sc.Message = b.recordMessage(rec, sc.Op)
+		sc.Additional = b.shapeRef(rec["additionalEventData"], sc.Op, "additionalEventData")
 		if via := str(sub(rec, "userIdentity")["invokedBy"]); via != "" {
 			if rec["sourceIPAddress"] != via || rec["userAgent"] != via {
 				b.fail(via, "invokedBy")
@@ -885,20 +1101,26 @@ func (b *apiSpecBuilder) recordMessage(rec map[string]any, op string) string {
 func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64) {
 	rec := e.rec
 	ident := sub(rec, "userIdentity")
-	a := specAfter{Op: str(rec["eventName"]), Pause: specPause(e.at - last), Keys: b.keyset(rec), Count: 1}
+	a := specAfter{Op: str(rec["eventName"]), Pause: specPause(e.at - last), Keys: b.keyset(rec), Count: 1, Region: b.stepRegion(rec)}
 	a.Error = str(rec["errorCode"])
-	a.Params, a.Response, a.Resources = b.shapeRef(rec["requestParameters"]), b.shapeRef(rec["responseElements"]), b.shapeRef(rec["resources"])
+	a.Params, a.Response, a.Resources = b.shapeRef(rec["requestParameters"], a.Op, "requestParameters"),
+		b.shapeRef(rec["responseElements"], a.Op, "responseElements"), b.shapeRef(rec["resources"], a.Op, "resources")
 	a.Message = b.recordMessage(rec, a.Op)
+	a.Additional = b.shapeRef(rec["additionalEventData"], a.Op, "additionalEventData")
 	if svc := str(ident["invokedBy"]); svc != "" {
-		if rec["sourceIPAddress"] != svc || rec["userAgent"] != svc {
+		p := b.principals[specPrincipal(rec)]
+		switch {
+		case str(ident["type"]) == "": // the service's own event: no principal, the service's name alone
+			a.Service, a.Event = b.placeInternal(rec), str(rec["eventType"])
+			a.Details = b.shapeRef(rec["serviceEventDetails"], a.Op, "serviceEventDetails")
+		case rec["sourceIPAddress"] != svc || rec["userAgent"] != svc:
 			b.fail(svc, "invokedBy")
-		}
-		if p := b.principals[specPrincipal(rec)]; p != "" {
+		case p != "":
 			a.Via, a.Caller = svc, p
 			if p == sc.Caller {
 				a.Caller = ""
 			}
-		} else {
+		default:
 			a.Service = b.placeService(rec, svc)
 		}
 	} else if a.Caller = b.principals[specPrincipal(rec)]; a.Caller == "" {
@@ -917,7 +1139,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64) {
 // polling repeats the same one.
 func (b *apiSpecBuilder) newRead(p, a specAfter) bool {
 	return p.Op != a.Op || p.Service != a.Service || p.Via != a.Via || p.Error != a.Error || p.Message != a.Message ||
-		!sameShapeRef(p.Params, a.Params) || !sameShapeRef(p.Response, a.Response)
+		!sameShapeRef(p.Params, a.Params) || !sameShapeRef(p.Response, a.Response) || !sameShapeRef(p.Additional, a.Additional)
 }
 
 func sameShapeRef(p, a *string) bool {
@@ -935,29 +1157,80 @@ func (b *apiSpecBuilder) placeService(rec map[string]any, svc string) string {
 	role, arn := str(issuer["userName"]), str(issuer["arn"])
 	_, session, _ := strings.Cut(str(ident["principalId"]), ":")
 	partition := strings.Join(strings.SplitN(arn, ":", 3)[:2], ":")
-	if str(ident["type"]) != "AssumedRole" || rec["sourceIPAddress"] != svc || rec["userAgent"] != svc ||
-		arn != partition+":iam::"+b.account+":role/aws-service-role/"+svc+"/"+role {
+	rest := strings.TrimPrefix(arn, partition+":iam::"+b.account+":role/aws-service-role/")
+	path, name, slash := strings.Cut(rest, "/")
+	if str(ident["type"]) != "AssumedRole" || rec["sourceIPAddress"] != svc || rec["userAgent"] != svc || role == "" || session == "" ||
+		!slash || name != role || !specDNSName.MatchString(path) {
 		b.fail(str(ident["arn"]), "service-linked role")
 	}
-	if !b.literals[role] || !b.literals[session] {
-		b.fail(role+" "+session, "service role and session")
+	if !b.literals[role] {
+		b.fail(role, "service role")
 	}
-	b.services[svc] = specService{Role: role, Session: session}
+	s := specService{Role: role, Session: session}
+	if path != svc { // the service's part that acts: KMS's multi-region keys through mrk.kms.amazonaws.com
+		s.Path = path
+	}
+	old, placed := b.services[svc]
+	switch {
+	case !specUUID.MatchString(session):
+		if !b.literals[session] {
+			b.fail(session, "service session")
+		}
+	case placed && strings.HasPrefix(old.Session, "{i"):
+		s.Session = old.Session // the run draws one session a service, whatever sessions the capture saw
+	default: // a session named by a UUID is drawn as one
+		s.Session = b.bindID(session, apiSpecID{Kind: "uuid"}, "session")
+	}
+	b.services[svc] = s
 	return svc
 }
 
+// placeInternal places a service event: the service's own action after the call (KMS rotating a key on demand),
+// logged as made by AWS Internal under no principal, with no request id and with serviceEventDetails. It returns
+// the service the record names in eventSource: a service event is made by no role, so the spec's services (its
+// service-linked roles) are left as they are.
+func (b *apiSpecBuilder) placeInternal(rec map[string]any) string {
+	ident := sub(rec, "userIdentity")
+	svc := str(rec["eventSource"])
+	if str(rec["eventType"]) != "AwsServiceEvent" || svc == "" || str(ident["type"]) != "" || str(ident["arn"]) != "" ||
+		str(ident["accountId"]) != b.account || str(ident["invokedBy"]) != "AWS Internal" ||
+		rec["sourceIPAddress"] != "AWS Internal" || rec["userAgent"] != "AWS Internal" || rec["requestID"] != nil || rec["serviceEventDetails"] == nil {
+		b.fail(str(ident["invokedBy"]), "service event")
+	}
+	return svc
+}
+
+// mapKey places the key of an entry of the map under member (the label of an encryption context): a reviewed
+// replacement, a literal, or a name of the run, bound as the names of the records are. The key of a structure
+// is a member name and stays as it is; a key the review must place fails the build, so the leak check refuses
+// the capture's own.
+func (b *apiSpecBuilder) mapKey(k, member string) string {
+	if r, ok := b.review.Text[k]; ok {
+		return strings.ReplaceAll(b.placement(r), "\x00", "")
+	}
+	if b.isLiteral(k) {
+		return k
+	}
+	if b.skipName(k) {
+		b.fail(k, member)
+		return k
+	}
+	return b.bindName(k, apiSpecName{Key: member})
+}
+
 // shapeRef stores the shape of a request, response or resources block once and returns the id of the shape, or
-// nil for a block the record has as null.
-func (b *apiSpecBuilder) shapeRef(v any) *string {
+// nil for a block the record has as null. block is requestParameters or responseElements when the block follows
+// the operation's model shape.
+func (b *apiSpecBuilder) shapeRef(v any, op, block string) *string {
 	if v == nil {
 		return nil
 	}
 	shaped := v
 	switch t := v.(type) {
 	case map[string]any:
-		shaped = b.shape("", t)
+		shaped = b.shape(b.model.cursor(op, block), "", t)
 	case []any:
-		shaped = b.shape("", t)
+		shaped = b.shape("", "", t)
 	}
 	raw, err := json.Marshal(shaped)
 	if err != nil {
@@ -973,11 +1246,14 @@ func (b *apiSpecBuilder) shapeRef(v any) *string {
 }
 
 // shape keeps the keys and JSON types of a captured block, with every identifying value replaced: a list keeps
-// its first three items. The members are visited by name, as the ids a block binds are numbered in the order
-// they are met: two builds of one capture give the same spec.
-func (b *apiSpecBuilder) shape(key string, v any) any {
+// its first three items. cur is the model shape the block follows and key the member the value sits under; the
+// members are visited by name, as the ids a block binds are numbered in the order they are met (two builds of
+// one capture give the same spec). The keys of a map are placed too (see mapKey); the member names of a
+// structure stay.
+func (b *apiSpecBuilder) shape(cur, key string, v any) any {
 	switch t := v.(type) {
 	case map[string]any:
+		entries := b.model.isMap(cur)
 		out := make(map[string]any, len(t))
 		keys := make([]string, 0, len(t))
 		for k := range t {
@@ -985,14 +1261,21 @@ func (b *apiSpecBuilder) shape(key string, v any) any {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			out[k] = b.shape(k, t[k])
+			if entries { // the key of an entry is a value of the capture (see mapKey); the value sits under the member
+				member, _ := b.model.entry(cur)
+				out[b.mapKey(k, key)] = b.shape(member, key, t[k])
+				continue
+			}
+			member, _ := b.model.member(cur, k)
+			out[k] = b.shape(member, k, t[k])
 		}
 		return out
 	case []any:
+		entry, _ := b.model.entry(cur)
 		n := min(len(t), 3)
 		out := make([]any, 0, n)
 		for _, x := range t[:n] {
-			out = append(out, b.shape(key, x))
+			out = append(out, b.shape(entry, key, x))
 		}
 		return out
 	case json.Number:
@@ -1027,8 +1310,8 @@ func (b *apiSpecBuilder) string(key, v string) any {
 	if specAcct.MatchString(v) {
 		return b.accountRef(v)
 	}
-	if v == b.region {
-		return "{region}"
+	if specRegion.MatchString(v) {
+		return b.regionRef(v)
 	}
 	if id, ok := b.names[v]; ok {
 		return id
@@ -1052,7 +1335,7 @@ func (b *apiSpecBuilder) string(key, v string) any {
 func (b *apiSpecBuilder) placement(r string) string {
 	r = b.replaceNames(r)
 	r = b.replaceAccountsAny(r)
-	r = replaceBound(r, b.region, "\x00{region}\x00")
+	r = b.replaceRegions(r)
 	r = b.replacePrefixedIDs(r, "text")
 	return specUUIDAny.ReplaceAllStringFunc(r, func(u string) string {
 		return b.bindID(u, apiSpecID{Kind: "uuid"}, "text")
@@ -1095,13 +1378,13 @@ func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 	}
 	out := b.replaceNames(v)
 	out = b.replaceText(out)
-	out = b.replaceAccounts(out)
-	out = replaceBound(out, b.region, "\x00{region}\x00")
-	out = specDateAny.ReplaceAllString(out, "\x00{date}\x00")
-	out = b.replacePrefixedIDs(out, key)
 	out = specUUIDAny.ReplaceAllStringFunc(out, func(u string) string {
 		return "\x00" + b.bindID(u, apiSpecID{Kind: "uuid"}, key) + "\x00"
 	})
+	out = b.replaceAccounts(out)
+	out = b.replaceRegions(out)
+	out = specDateAny.ReplaceAllString(out, "\x00{date}\x00")
+	out = b.replacePrefixedIDs(out, key)
 	ok := true
 	out = specWord.ReplaceAllStringFunc(out, func(w string) string {
 		if w[0] == 0 || b.isLiteral(w) || b.structural[strings.ToLower(w)] || b.types[w] || b.typeWords[w] || b.textWords[w] {
@@ -1109,6 +1392,9 @@ func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 		}
 		if specAcct.MatchString(w) {
 			return "\x00" + b.accountRef(w) + "\x00"
+		}
+		if specRegion.MatchString(w) {
+			return "\x00" + b.regionRef(w) + "\x00"
 		}
 		if p, isID := wholeID(w); isID {
 			return "\x00" + b.bindID(w, p, key) + "\x00"
@@ -1242,7 +1528,7 @@ func (b *apiSpecBuilder) replacePrefixedIDs(s, key string) string {
 			continue
 		}
 		kind, ok := idKind(m[hy+1:])
-		if !ok {
+		if !ok || strings.Contains(m[:hy], specMarker) {
 			continue
 		}
 		sb.WriteString(s[last:loc[0]])
@@ -1270,7 +1556,7 @@ func wholeID(v string) (apiSpecID, bool) {
 		}
 		return p, true
 	}
-	if i := strings.LastIndexByte(v, '-'); i > 0 && i+1 < len(v) && specPrefix.MatchString(v[:i]) {
+	if i := strings.LastIndexByte(v, '-'); i > 0 && i+1 < len(v) && specPrefix.MatchString(v[:i]) && !strings.Contains(v[:i], specMarker) {
 		if k, ok := idKind(v[i+1:]); ok {
 			return apiSpecID{Prefix: v[:i+1], Kind: k, N: len(v) - i - 1}, true
 		}
@@ -1305,8 +1591,10 @@ func lowerRun(s string) bool {
 
 // az is the placeholder of an Availability Zone of the capture's region, such as us-east-1b.
 func (b *apiSpecBuilder) az(v string) (string, bool) {
-	if len(v) == len(b.region)+1 && strings.HasPrefix(v, b.region) && v[len(v)-1] >= 'a' && v[len(v)-1] <= 'f' {
-		return "{region}" + v[len(v)-1:], true
+	for _, r := range append([]string{b.region}, slices.Sorted(maps.Keys(b.regions))...) {
+		if len(v) == len(r)+1 && strings.HasPrefix(v, r) && v[len(v)-1] >= 'a' && v[len(v)-1] <= 'f' {
+			return b.regionRef(r) + v[len(v)-1:], true
+		}
 	}
 	return "", false
 }
@@ -1331,10 +1619,10 @@ func (b *apiSpecBuilder) arn(v string) string {
 		b.fail(v, "arn")
 		return v
 	}
-	switch parts[3] {
-	case "":
-	case b.region:
-		parts[3] = "{region}"
+	switch {
+	case parts[3] == "":
+	case specRegion.MatchString(parts[3]):
+		parts[3] = b.regionRef(parts[3])
 	default:
 		b.fail(v, "arn region")
 	}
@@ -1378,7 +1666,7 @@ func (b *apiSpecBuilder) message(msg, caller, op string) string {
 		return "\x00" + b.bindID(u, apiSpecID{Kind: "uuid"}, "errorMessage") + "\x00"
 	})
 	out = b.replaceAccounts(out)
-	out = replaceBound(out, b.region, "\x00{region}\x00")
+	out = b.replaceRegions(out)
 	out = b.replacePrefixedIDs(out, "errorMessage")
 	out = specWord.ReplaceAllStringFunc(out, func(w string) string {
 		if w[0] == 0 {
@@ -1487,15 +1775,22 @@ func (b *apiSpecBuilder) leak(s string) error {
 		return fmt.Errorf("a 12-digit number is left in the spec: %s", mask(context(s, specAny12)))
 	case specUUIDAny.MatchString(s):
 		return fmt.Errorf("a UUID is left in the spec: %s", context(s, specUUIDAny))
-	case strings.Contains(s, "ctcov"):
-		return fmt.Errorf("the capture's own marker is left in the spec: %s", context(s, regexp.MustCompile(`ctcov`)))
+	case strings.Contains(s, specMarker):
+		return fmt.Errorf("the capture's own marker is left in the spec: %s", context(s, regexp.MustCompile(specMarker)))
 	}
 	for _, n := range b.nameBound {
-		if strings.Contains(s, n) {
-			return fmt.Errorf("a captured name is left in the spec: %s", mask(context(s, regexp.MustCompile(regexp.QuoteMeta(n)))))
+		if re := nameWord(n); re.MatchString(s) {
+			return fmt.Errorf("a captured name is left in the spec: %s", mask(context(s, re)))
 		}
 	}
 	return nil
+}
+
+// nameWord finds a captured name where it stands as a whole word. A short name (the label re of an encryption
+// context) is not left in a longer word of the service's own texts (record); glued to other letters or digits
+// it would be another name, bound on its own.
+func nameWord(n string) *regexp.Regexp {
+	return regexp.MustCompile(`(^|[^A-Za-z0-9_])` + regexp.QuoteMeta(n) + `([^A-Za-z0-9_]|$)`)
 }
 
 func context(s string, re *regexp.Regexp) string {

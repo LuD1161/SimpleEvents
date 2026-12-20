@@ -11,7 +11,8 @@ func TestCompileString(t *testing.T) {
 	if got := compileString("must match [0-9]{12}: ok"); got != "must match [0-9]{12}: ok" {
 		t.Fatalf("literal braces changed: %v", got)
 	}
-	for r, want := range map[string]string{"r12": "r", "i3": "i", "account": "account", "account4": "account", "time-ms": "time-ms", "action": "action"} {
+	for r, want := range map[string]string{"r12": "r", "i3": "i", "account": "account", "account4": "account", "region": "region", "region2": "region",
+		"time-ms": "time-ms", "action": "action"} {
 		if got := RefKind(Ref(r)); got != want {
 			t.Errorf("RefKind(%s) = %s, want %s", r, got, want)
 		}
