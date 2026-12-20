@@ -121,7 +121,8 @@ func scDeactivated(c *sdk.Ctx, sl sdk.Slot, h sdk.Handles) []sdk.Ev {
 }
 
 func scMFAReset(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
-	p := pickNonAdmin(c)
+	// The person enrols and signs in up to 900 s after the reset, so they must not have left by then.
+	p := sdk.PickPresent(c, nonAdmins(c.World), ts+900)
 	admin := sdk.Pick(c, admins(c.World))
 	sess := away(c, p, attackNetwork(c, c.World.Attackers.MFAEnrolNetworks))
 	factor := logTarget{ID: sdk.OktaID("pfd", "factor:"+p.Handle), Type: "AuthenticatorEnrollment",
