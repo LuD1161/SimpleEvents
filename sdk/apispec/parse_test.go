@@ -45,7 +45,7 @@ const full = `{"about":"a","service":"svc","source":"svc.amazonaws.com","model":
              "request_id":"Deletion-arn:aws:svc:{region}:{account}:x/{r1} at {time}","message":"The deletion of {r1} failed"},
             {"op":"GenerateKey","api":"kms.amazonaws.com","via":"svc.amazonaws.com","endpoint":"AWS Internal","read_only":true,"pause":1,"keys":1},
             {"op":"CreateKey","api":"kms.amazonaws.com","params":"s1","pause":1,"keys":1},
-            {"op":"Control","service":"ec2.amazonaws.com","session":"{i3}","source":"AWS Internal","response":"s1","pause":2,"keys":0},
+            {"op":"Control","service":"ec2.amazonaws.com","session":"{i3}","source":"AWS Internal","host":"svcmessages.{region}.amazonaws.com","response":"s1","pause":2,"keys":0},
             {"op":"Open","service":"ec2.amazonaws.com","identity":"scope","params":"s1","pause":2,"keys":0},
             {"op":"Send","service":"svc.amazonaws.com","session":"{caller-session}","pause":5,"keys":0},
             {"op":"Send","service":"svc.amazonaws.com","session":"StateManagerService","pause":5,"keys":0}]},
@@ -148,6 +148,9 @@ func TestParseCompilesEveryEntry(t *testing.T) {
 		caller.Session != "{caller-session}" || own.Session != "StateManagerService" || own.Service != "svc.amazonaws.com" || own.Issuer != nil {
 		t.Errorf("a role with several sessions, the scope alone, AWS Internal: %+v %+v %+v %+v", ctl, open, caller, own)
 	}
+	if want := (Parts{"svcmessages.", Ref("region"), ".amazonaws.com"}); !reflect.DeepEqual(ctl.Host, want) || open.Host != nil {
+		t.Errorf("the host tlsDetails names, on the record from AWS Internal alone: %+v, %+v", ctl.Host, open.Host)
+	}
 	// A service whose session is the caller's own.
 	if s, err := Parse([]byte(strings.Replace(full, `"role":"Role","session":"{i2}"`, `"role":"Role","session":"{caller-session}"`, 1))); err != nil || s.Services["svc.amazonaws.com"].Session != "{caller-session}" {
 		t.Errorf("a service in the caller's session: %v", err)
@@ -206,6 +209,10 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"name no bound", replace(`"s1":{"name":"{r1}"`, `"s1":{"name":"{r7}"`), "r7 names no bound name"},
 		{"id no bound", replace(`"y":"{i2}"`, `"y":"{i9}"`), "i9 names no bound id"},
 		{"an endpoint that is not AWS Internal", replace(`"endpoint":"AWS Internal"`, `"endpoint":"svc.amazonaws.com"`), `endpoint "svc.amazonaws.com" is not AWS Internal`},
+		{"a host that is not a name under amazonaws.com", replace(`"host":"svcmessages.{region}.amazonaws.com"`, `"host":"svcmessages.example.org"`), `host "svcmessages.example.org" is a name under amazonaws.com`},
+		{"a host without the Region", replace(`"host":"svcmessages.{region}.amazonaws.com"`, `"host":"svcmessages.amazonaws.com"`), `host "svcmessages.amazonaws.com" is a name under amazonaws.com`},
+		{"a host on a record logged through a service", replace(`"op":"GenerateKey","api":"kms.amazonaws.com","via":"svc.amazonaws.com","endpoint":"AWS Internal",`,
+			`"op":"GenerateKey","api":"kms.amazonaws.com","via":"svc.amazonaws.com","endpoint":"AWS Internal","host":"svcmessages.{region}.amazonaws.com",`), "host is for a record with tlsDetails"},
 		{"an endpoint on a service event", replace(`"op":"Rotate","service":"svc.amazonaws.com","event":"AwsServiceEvent","via":"AWS Internal",`,
 			`"op":"Rotate","service":"svc.amazonaws.com","event":"AwsServiceEvent","via":"AWS Internal","endpoint":"AWS Internal",`),
 			"endpoint is for a record logged through a service"},
@@ -249,7 +256,7 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"an identity that is not the scope", replace(`"identity":"scope"`, `"identity":"account"`), `identity "account"`},
 		{"an identity on a caller's record", replace(`"caller":"user","message"`, `"caller":"user","identity":"scope","message"`), "identity is for a record of a service's role"},
 		{"a source that is not AWS Internal", replace(`"source":"AWS Internal"`, `"source":"AWS Anything"`), `source "AWS Anything" is not AWS Internal`},
-		{"a source with a via", replace(`"source":"AWS Internal","response"`, `"source":"AWS Internal","via":"svc.amazonaws.com","response"`), "source and via both say where the call came from"},
+		{"a source with a via", replace(`"source":"AWS Internal","host"`, `"source":"AWS Internal","via":"svc.amazonaws.com","host"`), "source and via both say where the call came from"},
 		{"a source on a caller's record", replace(`"op":"CreateKey","api"`, `"op":"CreateKey","source":"AWS Internal","api"`), "source is for a record of a service's role"},
 		{"an issuer on a caller's record", replace(`"caller":"user","message"`, `"caller":"user","issuer":"{account}","message"`), "issuer is for a record of a service's role"},
 		{"an issuer naming no id", replace(`"issuer":"{account}:aws:ec2-instance"`, `"issuer":"{i9}:aws:ec2-instance"`), "issuer: i9 names no bound id"},

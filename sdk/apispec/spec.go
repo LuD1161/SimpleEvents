@@ -22,11 +22,12 @@ type Op struct {
 
 // Name is a name a person chose in the capture (a resource identifier), and what kind of resource it names.
 type Name struct {
-	Key    string `json:"key"`              // the first request or response member it was read from
-	Type   string `json:"type,omitempty"`   // resource type of its ARN (db, subgrp, role, ...), when it has one
-	What   string `json:"what,omitempty"`   // what it names, when the review says so (else its type, else the member)
-	Domain string `json:"domain,omitempty"` // the parent of a name that is a DNS name (login.example.com: example.com)
-	Of     string `json:"of,omitempty"`     // the name this one extends with a suffix of its own ({r1}): a secret's name in its ARN is the name asked for, a hyphen and six characters
+	Key          string `json:"key"`                    // the first request or response member it was read from
+	Type         string `json:"type,omitempty"`         // resource type of its ARN (db, subgrp, role, ...), when it has one
+	What         string `json:"what,omitempty"`         // what it names, when the review says so (else its type, else the member)
+	Domain       string `json:"domain,omitempty"`       // the parent of a name that is a DNS name (login.example.com: example.com)
+	Of           string `json:"of,omitempty"`           // the name this one extends with a suffix of its own ({r1}): a secret's name in its ARN is the name asked for, a hyphen and six characters
+	Hierarchical bool   `json:"hierarchical,omitempty"` // the name is a path that starts with a slash, as a hierarchical name does (an SSM parameter's; its ARN drops the slash)
 }
 
 // User is a caller that is an IAM user: the placeholders of its name and of the ids of the user and of its key.
@@ -70,6 +71,7 @@ type Step struct {
 	Session    string `json:"session,omitempty"`    // the session name of the service's role for this record, when the service has several: a constant, {caller-session} (the caller's own), or the placeholder of a name or an id
 	Identity   string `json:"identity,omitempty"`   // scope: userIdentity is the type, the account and an empty inScopeOf alone, without the session (the agent's OpenDataChannel on a session's data channel)
 	Source     string `json:"source,omitempty"`     // AWS Internal: sourceIPAddress and userAgent, when AWS's network made the call for a service's role (the agent's CreateControlChannel)
+	Host       any    `json:"host,omitempty"`       // the clientProvidedHostHeader of tlsDetails as a template when it is not the eventSource's own endpoint: an instance's agent opens its channels on SSM's message gateway (ssmmessages), whose records SSM logs as ssm
 	Issuer     any    `json:"issuer,omitempty"`     // the template of the session issuer's principalId, when it is not the role's id ({account}:aws:ec2-instance: the instance's RegisterManagedInstance)
 	ReadOnly   bool   `json:"read_only,omitempty"`  // read only as the service logs it: an operation of another service's API (api) or a service event's own action, else the operation's
 	Params     any    `json:"params,omitempty"`     // the shape of requestParameters, nil for null
@@ -138,6 +140,8 @@ var (
 	dnsName     = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 	// sessionRef is a session of a service's role on a step: a constant, the caller's session, or a placeholder.
 	sessionRef = regexp.MustCompile(`^(?:[^{]+|\{(?:caller-session|r[1-9][0-9]*|i[1-9][0-9]*)\})$`)
+	// hostRef is the host a step's tlsDetails names when it is not the eventSource's own endpoint: labels, the Region's placeholder, amazonaws.com.
+	hostRef = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)*\.\{region[0-9]*\}\.amazonaws\.com$`)
 )
 
 // file is a spec as its file holds it: shapes by id, and each record naming its shapes and its message template.
@@ -165,6 +169,7 @@ type fileStep struct {
 	Session    string  `json:"session"`
 	Identity   string  `json:"identity"`
 	Source     string  `json:"source"`
+	Host       string  `json:"host"`
 	Issuer     string  `json:"issuer"`
 	Params     *string `json:"params"`
 	Response   *string `json:"response"`
@@ -374,6 +379,15 @@ func Parse(data []byte) (*Spec, error) {
 		}
 		if st.Source != "" && st.Via != "" {
 			errs = append(errs, fmt.Sprintf("%s: source and via both say where the call came from", where))
+		}
+		if fs.Host != "" {
+			if !hostRef.MatchString(fs.Host) {
+				errs = append(errs, fmt.Sprintf("%s: host %q is a name under amazonaws.com with the Region's placeholder", where, fs.Host))
+			}
+			if st.Via != "" || st.Identity != "" || st.Event != "" {
+				errs = append(errs, fmt.Sprintf("%s: host is for a record with tlsDetails: not one logged through a service, in the scope alone or a service event", where))
+			}
+			st.Host = compileString(fs.Host)
 		}
 		switch st.Caller {
 		case "", "ci", "restricted":

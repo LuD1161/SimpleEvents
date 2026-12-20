@@ -94,6 +94,11 @@ func widgetEventID(n int) string { return fmt.Sprintf("%08x-1111-4111-8111-11111
 // as Secrets Manager does, has a template in the spec).
 func widgetRequestID(n int) string { return fmt.Sprintf("%08x-2222-4222-8222-222222222222", n) }
 
+// widgetTLS is the tlsDetails of a record an external client made, naming the host it called.
+func widgetTLS(host string) map[string]any {
+	return map[string]any{"tlsVersion": "TLSv1.2", "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256", "clientProvidedHostHeader": host}
+}
+
 // widgetRecord is a CloudTrail record of the capture; requestID is empty for a record no call lists.
 func widgetRecord(event string, n int, requestID, at, principal, arn string) map[string]any {
 	rec := map[string]any{
@@ -832,6 +837,7 @@ func widgetCaptureAgent(t *testing.T) (capture, botocore string) {
 	}
 	ping := profiled("UpdateInstanceInformation", 12, "2026-11-20T09:59:30Z", agent)
 	ping["userAgent"] = widgetAgentUA
+	ping["tlsDetails"] = widgetTLS("widget.eu-west-1.amazonaws.com")
 	ping["requestParameters"] = map[string]any{"instanceId": widgetInstance, "agentStatus": "Active"}
 	create := widgetRecord("PutParameter", 1, widgetRequestID(1), "2026-11-20T10:00:00Z", widgetCID, widgetCIARN)
 	create["requestParameters"] = map[string]any{"name": widgetParam, "type": "SecureString"}
@@ -859,7 +865,8 @@ func widgetCaptureAgent(t *testing.T) (capture, botocore string) {
 	open["userIdentity"] = map[string]any{"type": "AssumedRole", "accountId": widgetAccount, "inScopeOf": map[string]any{}}
 	open["sourceIPAddress"], open["userAgent"] = agent, "widget.amazonaws.com"
 	open["requestParameters"] = map[string]any{"requireAcknowledgement": false, "sessionId": sessionID, "clientInstanceId": widgetInstance}
-	control := profiled("CreateControlChannel", 17, "2026-11-20T10:01:03Z", "AWS Internal")
+	control := profiled("CreateControlChannel", 17, "2026-11-20T10:01:03Z", "AWS Internal") // over the message gateway, whose host tlsDetails names
+	control["tlsDetails"] = widgetTLS("widgetmessages.eu-west-1.amazonaws.com")
 	control["responseElements"] = map[string]any{"url": "wss://ssmmessages.eu-west-1.amazonaws.com/v1/control-channel/" + widgetInstance + "?role=subscribe&stream=input"}
 	key := widgetRecord("CreateKey", 18, "", "2026-11-20T10:01:05Z", widgetCID, widgetCIARN) // the caller's own call to KMS
 	key["eventSource"] = "kms.amazonaws.com"
@@ -1003,7 +1010,7 @@ func TestBuildAPISpecPlacesAnInstanceProfileAndTheCallersSession(t *testing.T) {
 	open, control, key := start.After[0], start.After[1], start.After[2]
 	if !reflect.DeepEqual(open, apispec.Step{Op: "OpenDataChannel", Service: "ec2.amazonaws.com", Identity: "scope", Count: 1, Keys: open.Keys,
 		Params: map[string]any{"requireAcknowledgement": false, "sessionId": sid, "clientInstanceId": apispec.Parts{apispec.Ref("i1")}}}) ||
-		!reflect.DeepEqual(control, apispec.Step{Op: "CreateControlChannel", Service: "ec2.amazonaws.com", Source: "AWS Internal", Count: 1, Keys: control.Keys,
+		!reflect.DeepEqual(control, apispec.Step{Op: "CreateControlChannel", Service: "ec2.amazonaws.com", Source: "AWS Internal", Host: apispec.Parts{"widgetmessages.", apispec.Ref("region"), ".amazonaws.com"}, Count: 1, Keys: control.Keys,
 			Response: map[string]any{"url": apispec.Parts{"wss://ssmmessages.", apispec.Ref("region"), ".amazonaws.com/v1/control-channel/",
 				apispec.Ref("i1"), "?role=subscribe&stream=input"}}}) ||
 		!reflect.DeepEqual(key, apispec.Step{Op: "CreateKey", Api: "kms.amazonaws.com", Count: 1, Keys: key.Keys}) {
@@ -1133,6 +1140,20 @@ func TestAPISpecDNSNameOfAnAddress(t *testing.T) {
 	c.account, c.region = widgetAccount, "eu-west-1"
 	if got := c.bindName("10.0.1.5", apiSpecName{Key: "privateIpAddress"}); got != "{r1}" || c.nameInfo["{r1}"].Domain != "" {
 		t.Fatalf("an address is no DNS name: %q %+v", got, c.nameInfo["{r1}"])
+	}
+}
+
+// A name met as it was asked for, with the slash a hierarchical name starts with (an SSM parameter's), is placed
+// as hierarchical: the engine draws it behind a slash. One met in its ARN, without the slash, is not: its shapes
+// carry the slash where the name was asked for.
+func TestAPISpecHierarchicalName(t *testing.T) {
+	b := newAPISpecBuilder("ssm")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	if got := b.bindName("/"+widgetName+"/param", apiSpecName{Key: "name"}); got != "{r1}" || b.nameInfo["{r1}"] != (apiSpecName{Key: "name", Hierarchical: true}) {
+		t.Fatalf("a name asked for with its slash: %q %+v", got, b.nameInfo["{r1}"])
+	}
+	if got := b.bindName(widgetName+"-param", apiSpecName{Key: "arn", Type: "parameter"}); got != "{r2}" || b.nameInfo["{r2}"] != (apiSpecName{Key: "arn", Type: "parameter"}) {
+		t.Fatalf("a name met in its ARN, without the slash: %q %+v", got, b.nameInfo["{r2}"])
 	}
 }
 

@@ -52,11 +52,12 @@ type APISpecReport struct {
 }
 
 type apiSpecName struct {
-	Key    string `json:"key"`              // the first member the name was read from
-	Type   string `json:"type,omitempty"`   // resource type of its ARN (db, subgrp, role, ...)
-	What   string `json:"what,omitempty"`   // what the review says it names
-	Domain string `json:"domain,omitempty"` // the parent of a name that is a DNS name
-	Of     string `json:"of,omitempty"`     // the name this one extends: a secret's name in its ARN is the name asked for, a hyphen and six characters
+	Key          string `json:"key"`                    // the first member the name was read from
+	Type         string `json:"type,omitempty"`         // resource type of its ARN (db, subgrp, role, ...)
+	What         string `json:"what,omitempty"`         // what the review says it names
+	Domain       string `json:"domain,omitempty"`       // the parent of a name that is a DNS name
+	Of           string `json:"of,omitempty"`           // the name this one extends: a secret's name in its ARN is the name asked for, a hyphen and six characters
+	Hierarchical bool   `json:"hierarchical,omitempty"` // the name is a path that starts with a slash (an SSM parameter's hierarchical name, whose ARN drops it)
 }
 
 // specUser is a caller that is an IAM user: the placeholders of its name and of the ids of the user and its key.
@@ -112,6 +113,7 @@ type specAfter struct {
 	Session    string  `json:"session,omitempty"`    // the session of the service's role for this record, when the service has several: a constant, {caller-session} or a placeholder
 	Identity   string  `json:"identity,omitempty"`   // scope: userIdentity is the type, the account and an empty inScopeOf alone (an instance agent's OpenDataChannel)
 	Source     string  `json:"source,omitempty"`     // AWS Internal: sourceIPAddress and userAgent, when AWS's network made the call for the role (the agent's CreateControlChannel)
+	Host       string  `json:"host,omitempty"`       // the host tlsDetails names when it is not the eventSource's own endpoint (the agent's channels: ssmmessages), the Region as {region}
 	Issuer     any     `json:"issuer,omitempty"`     // the template of the session issuer's principalId, when it is not the role's id ({account}:aws:ec2-instance: an instance's registration)
 	ReadOnly   bool    `json:"read_only,omitempty"`  // read only as logged, for an operation of another service's API or a service event's own action (the spec's own operations carry theirs)
 	Event      string  `json:"event,omitempty"`      // AwsServiceEvent: the service's own action, logged as made by no principal
@@ -1111,6 +1113,7 @@ func (b *apiSpecBuilder) bindName(v string, i apiSpecName) string {
 		}
 		i.Domain = d
 	}
+	i.Hierarchical = strings.HasPrefix(v, "/") // met as it was asked for, slash and all: a hierarchical name (an SSM parameter's); met in its ARN, the shapes carry the slash
 	id := fmt.Sprintf("{r%d}", len(b.names)+1)
 	b.names[v] = id
 	b.nameInfo[id] = i
@@ -1312,8 +1315,9 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 		a.ReadOnly = rec["readOnly"] == true
 	}
 	a.Endpoint = b.endpoint(rec)
-	if svc := str(ident["invokedBy"]); svc != "" {
-		p := b.principals[specPrincipal(rec)]
+	a.Host = b.tlsHost(rec)
+	switch svc, p := str(ident["invokedBy"]), b.principals[specPrincipal(rec)]; {
+	case svc != "":
 		switch {
 		case str(ident["type"]) == "": // the service's own event: no principal, the service's name alone
 			a.Service, a.Via = b.placeInternal(rec)
@@ -1332,17 +1336,17 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 		default:
 			a.Via, a.Service = svc, b.placeFunction(rec, &a) // the service made the call for a role of the account
 		}
-	} else if p := b.principals[specPrincipal(rec)]; p != "" {
+	case p != "":
 		a.Caller, a.Api = p, b.otherAPI(rec) // the caller's own read, or its call to another service's API (the key it made for a parameter)
 		if p == caller {
 			a.Caller = ""
 		}
 		b.noteSession(ident)
-	} else if scopeOnly(ident) {
+	case scopeOnly(ident):
 		b.placeScope(rec, &a)
-	} else if accountRole(rec, b.account) {
+	case accountRole(rec, b.account):
 		a.Service = b.placeFunction(rec, &a) // a function the service invoked, or an instance's agent, makes its own calls
-	} else {
+	default:
 		b.fail(a.Op, "record by another principal"+after)
 	}
 	if n := len(*list); n > 0 && !b.newRead((*list)[n-1], a) {
@@ -1357,7 +1361,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 func (b *apiSpecBuilder) newRead(p, a specAfter) bool {
 	return p.Op != a.Op || p.Service != a.Service || p.Api != a.Api || p.Via != a.Via || p.Endpoint != a.Endpoint || p.Error != a.Error || p.Message != a.Message ||
 		fmt.Sprint(p.RequestID) != fmt.Sprint(a.RequestID) || fmt.Sprint(p.Issuer) != fmt.Sprint(a.Issuer) ||
-		p.Identity != a.Identity || p.Source != a.Source || p.session != a.session || p.role != a.role ||
+		p.Identity != a.Identity || p.Source != a.Source || p.Host != a.Host || p.session != a.session || p.role != a.role ||
 		!sameShapeRef(p.Params, a.Params) || !sameShapeRef(p.Response, a.Response) || !sameShapeRef(p.Additional, a.Additional)
 }
 
@@ -1382,6 +1386,25 @@ func (b *apiSpecBuilder) endpoint(rec map[string]any) string {
 		return ""
 	}
 	return v
+}
+
+// tlsHost is the host a record's tlsDetails names when it is not the eventSource's own endpoint: the agent of an
+// instance opens its channels on SSM's message gateway (ssmmessages), whose records SSM logs as ssm. The
+// capture's Region becomes {region}; the engine fills the service's own host itself.
+func (b *apiSpecBuilder) tlsHost(rec map[string]any) string {
+	host := str(sub(rec, "tlsDetails")["clientProvidedHostHeader"])
+	if host == "" {
+		return ""
+	}
+	own := strings.TrimSuffix(str(rec["eventSource"]), ".amazonaws.com") + "." + str(rec["awsRegion"]) + ".amazonaws.com"
+	if host == own || host == str(rec["eventSource"]) {
+		return ""
+	}
+	if !specDNSName.MatchString(host) || !strings.HasSuffix(host, ".amazonaws.com") {
+		b.fail(host, "clientProvidedHostHeader")
+		return ""
+	}
+	return strings.ReplaceAll(b.replaceRegions(host), "\x00", "") // a plain string of the file, not a shape: the placeholder bare
 }
 
 // otherAPI is the service whose API a record in a caller's own session went to through this one: its eventSource,
