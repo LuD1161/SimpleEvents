@@ -375,6 +375,7 @@ func gcpResources(g *config.GCP, envIDs map[string]string) []Resource {
 		}
 		out = append(out, gcpNetworkResources(set, proj)...)
 		out = append(out, gkeResources(set.GKEClusters, proj)...)
+		out = append(out, gcpSQLResources(set, proj)...)
 	}
 	return out
 }

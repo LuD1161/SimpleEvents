@@ -32,7 +32,7 @@ func GCP(line []byte) []conformance.Violation {
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(line, &le); err != nil {
 		return []conformance.Violation{{Check: "protojson_strict", Detail: conformance.FirstLine(err.Error())}}
 	}
-	return slices.Concat(GKERequest(line), serverlessRequest(line), BigQuery(line)) // BigQuery: bigquery.go
+	return slices.Concat(GKERequest(line), serverlessRequest(line), BigQuery(line), CloudSQLRequest(line)) // BigQuery: bigquery.go; Cloud SQL: cloudsql.go
 }
 
 // serverlessRequest checks the request body of a Cloud Run or Cloud Functions entry against Google's REST types for

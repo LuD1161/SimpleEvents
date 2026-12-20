@@ -585,6 +585,11 @@ gcp:
             - {name: default-pool, nodes: 3, terraform: prod_main_default}
             - {name: workers, nodes: 6, terraform: prod_main_workers}
             - {name: spot-pool, nodes: 2}   # added by hand, not in Terraform
+      # google_sql_database_instance (Cloud SQL). region: one of regions; database_version: databaseVersion.
+      sql_instances:
+        - {name: prod-app-db, region: us-central1, database_version: POSTGRES_15, terraform: app_db}
+        - {name: prod-billing-db, region: us-central1, database_version: MYSQL_8_0, terraform: billing_db}
+        - {name: prod-analytics-scratch, region: europe-west1, database_version: POSTGRES_15}
     - project: staging             # the same shapes in the staging project
       buckets:
         - {name: example-staging-media, location: us, terraform: media}
@@ -615,6 +620,9 @@ gcp:
           node_pools:
             - {name: default-pool, nodes: 2, terraform: staging_main_default}
             - {name: spot-pool, nodes: 1}
+      sql_instances:
+        - {name: staging-app-db, region: us-central1, database_version: POSTGRES_15, terraform: app_db}
+        - {name: staging-scratch, region: us-central1, database_version: MYSQL_8_0}
   # Routine Cloud Audit Logs traffic. Groups marked "sum to 1" must add up to 1.
   baseline:
     prod_share: 0.7                # share of events in the prod project; the rest go to staging
@@ -703,6 +711,10 @@ gcp:
     - {method: google.container.v1.ClusterManager.SetNodePoolSize, command: gcloud.container.clusters.resize}
     - {method: google.container.v1.ClusterManager.CreateNodePool, command: gcloud.container.node-pools.create}
     - {method: google.container.v1.ClusterManager.DeleteNodePool, command: gcloud.container.node-pools.delete}
+    - {method: cloudsql.instances.update, command: gcloud.sql.instances.patch}
+    - {method: cloudsql.backupRuns.create, command: gcloud.sql.backups.create}
+    - {method: cloudsql.users.create, command: gcloud.sql.users.create}
+    - {method: cloudsql.users.delete, command: gcloud.sql.users.delete}
   # Secret Manager. Leave it out to emit no Secret Manager entries (then gcp.baseline.reads may not name
   # AccessSecretVersion). Rates and sizes are our choice, not measured from a real project (docs/decisions.md).
   secret_manager:
@@ -874,6 +886,29 @@ gcp:
     exfil_extract:                 # the planted gcp_bigquery_extract_external
       bucket: example-ext-222222-transfer  # a bucket of another project, outside the company
       bytes: {min: 5.0e+10, max: 5.0e+11}  # bytes the export reads
+  # Cloud SQL (needed because resources lists sql_instances). Values follow the Cloud SQL Admin API reference;
+  # the mix and the rates are our choice, not measured from a real project (docs/decisions.md).
+  cloud_sql:
+    tiers: [db-custom-2-7680, db-custom-4-15360, db-custom-8-30720]  # settings.tier a deploy or hand change moves between
+    backup_start_times: ["02:00", "03:00", "04:00"]  # settings.backupConfiguration.startTime (UTC) moved between
+    office_networks:               # authorized networks the office_network lookalike adds and removes (RFC 5737)
+      - {name: office-hq, cidr: 203.0.113.0/28}
+      - {name: office-eu, cidr: 198.51.100.64/28}
+    office_network:                # lookalike: Terraform in CI adds or removes an office range on a managed instance
+      per_week: 3  # occurrences per week
+    backups:                       # a person takes an on-demand backup with gcloud
+      per_week: 2  # occurrences per week
+    temp_user:                     # an engineer creates a temporary database user and deletes it again
+      per_week: 1  # occurrences per week
+      keep_seconds: {min: 900, max: 14400}  # from creating the user to deleting it
+    ephemeral:                     # Terraform in CI creates a preview instance and its app user, then destroys them
+      per_week: 1  # occurrences per week
+      keep_hours: {min: 2, max: 48}  # from creating the instance to destroying it
+      gap_seconds: {min: 5, max: 40}  # between two writes of one apply or destroy
+      database_version: POSTGRES_15  # databaseVersion of the preview instance
+      user: app                    # the application user Terraform creates on it
+    open_to_world:                 # the planted gcp_cloudsql_open_to_world script
+      console: 0.5                 # share made from the Cloud Console; the rest with gcloud sql instances patch
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:

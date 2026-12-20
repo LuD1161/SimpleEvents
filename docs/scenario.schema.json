@@ -588,6 +588,36 @@
           },
           "type": "object"
         },
+        "gcp.sql.backup_run": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.sql.backup_run"
+          },
+          "description": "An on-demand backup run of a Cloud SQL instance, named by the backupId of its Operation.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "gcp.sql.instance": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.sql.instance"
+          },
+          "description": "A Cloud SQL instance, named projects/\u003cproject\u003e/instances/\u003cinstance\u003e.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "gcp.sql.user": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.sql.user"
+          },
+          "description": "A database user of a Cloud SQL instance (users.create and users.delete are DATA_WRITE, in the Data Access log).",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
         "gcp.storage.bucket": {
           "additionalProperties": {
             "$ref": "#/$defs/entity:gcp.storage.bucket"
@@ -7137,6 +7167,396 @@
         "null"
       ]
     },
+    "entity:gcp.sql.backup_run": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "instance": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ref:gcp.sql.instance"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.sql.instance"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "$ref": "#/$defs/ref:gcp.sql.instance"
+                    },
+                    "not_in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.sql.instance"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.sql.instance"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.sql.backup_run"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:gcp.sql.instance": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "managed": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "project": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.sql.instance"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:gcp.sql.user": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "instance": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ref:gcp.sql.instance"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.sql.instance"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "$ref": "#/$defs/ref:gcp.sql.instance"
+                    },
+                    "not_in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.sql.instance"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.sql.instance"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.sql.user"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
     "entity:gcp.storage.bucket": {
       "additionalProperties": false,
       "properties": {
@@ -11723,6 +12143,171 @@
         }
       ]
     },
+    "field:gcp.sql.backup_run|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.sql.backup_run|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.sql.backup_run|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.sql.backup_run|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.sql.backup_run|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:gcp.sql.instance|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.sql.instance|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.sql.instance|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.sql.instance|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.sql.instance|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:gcp.sql.user|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.sql.user|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.sql.user|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.sql.user|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.sql.user|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "field:gcp.storage.bucket|||": {
       "anyOf": [
         {
@@ -13316,6 +13901,45 @@
             "by_index": {
               "items": {
                 "$ref": "#/$defs/value:|setting||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:|sql_authorized_networks||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:|sql_authorized_networks||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:|sql_authorized_networks||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:|sql_authorized_networks||"
               },
               "minItems": 1,
               "type": "array"
@@ -18270,6 +18894,173 @@
               "if": {
                 "properties": {
                   "do": {
+                    "const": "gcp.sql.backupRuns.create"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "backup_run": {
+                    "$ref": "#/$defs/field:gcp.sql.backup_run|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "instance": {
+                    "$ref": "#/$defs/field:gcp.sql.instance|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "instance",
+                  "backup_run"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.sql.instances.create"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "instance": {
+                    "$ref": "#/$defs/field:gcp.sql.instance|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "instance"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.sql.instances.delete"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "instance": {
+                    "$ref": "#/$defs/field:gcp.sql.instance|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "instance"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.sql.instances.update"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "authorized_networks": {
+                    "$ref": "#/$defs/field:|sql_authorized_networks||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "instance": {
+                    "$ref": "#/$defs/field:gcp.sql.instance|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "instance"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.sql.users.create"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "instance": {
+                    "$ref": "#/$defs/field:gcp.sql.instance|||"
+                  },
+                  "user": {
+                    "$ref": "#/$defs/field:gcp.sql.user|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "instance",
+                  "user"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.sql.users.delete"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "user": {
+                    "$ref": "#/$defs/field:gcp.sql.user|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "user"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
                     "const": "gcp.storage.buckets.update"
                   }
                 },
@@ -20379,6 +21170,12 @@
                 "gcp.secretmanager.DestroySecretVersion",
                 "gcp.secretmanager.ListSecrets",
                 "gcp.secretmanager.SetIamPolicy",
+                "gcp.sql.backupRuns.create",
+                "gcp.sql.instances.create",
+                "gcp.sql.instances.delete",
+                "gcp.sql.instances.update",
+                "gcp.sql.users.create",
+                "gcp.sql.users.delete",
                 "gcp.storage.buckets.update",
                 "gcp.storage.objects.get",
                 "gcp.storage.objects.list",
@@ -20724,6 +21521,12 @@
                 "gcp.secretmanager.DestroySecretVersion",
                 "gcp.secretmanager.ListSecrets",
                 "gcp.secretmanager.SetIamPolicy",
+                "gcp.sql.backupRuns.create",
+                "gcp.sql.instances.create",
+                "gcp.sql.instances.delete",
+                "gcp.sql.instances.update",
+                "gcp.sql.users.create",
+                "gcp.sql.users.delete",
                 "gcp.storage.buckets.update",
                 "gcp.storage.objects.get",
                 "gcp.storage.objects.list",
@@ -21037,6 +21840,21 @@
       "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.secretmanager\\.secret_version\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
       "type": "string"
     },
+    "ref:gcp.sql.backup_run": {
+      "description": "a full reference to a gcp.sql.backup_run, such as gcp.sql.backup_run.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.sql\\.backup_run\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:gcp.sql.instance": {
+      "description": "a full reference to a gcp.sql.instance, such as gcp.sql.instance.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.sql\\.instance\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:gcp.sql.user": {
+      "description": "a full reference to a gcp.sql.user, such as gcp.sql.user.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.sql\\.user\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
     "ref:gcp.storage.bucket": {
       "description": "a full reference to a gcp.storage.bucket, such as gcp.storage.bucket.name",
       "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.storage\\.bucket\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
@@ -21338,6 +22156,15 @@
     "value:gcp.secretmanager.secret|||": {
       "$ref": "#/$defs/ref:gcp.secretmanager.secret"
     },
+    "value:gcp.sql.backup_run|||": {
+      "$ref": "#/$defs/ref:gcp.sql.backup_run"
+    },
+    "value:gcp.sql.instance|||": {
+      "$ref": "#/$defs/ref:gcp.sql.instance"
+    },
+    "value:gcp.sql.user|||": {
+      "$ref": "#/$defs/ref:gcp.sql.user"
+    },
     "value:gcp.storage.bucket|||": {
       "$ref": "#/$defs/ref:gcp.storage.bucket"
     },
@@ -21540,6 +22367,12 @@
         "Allow users to publish files on the web",
         "External sharing options for primary calendars",
         "Enable automatic forwarding"
+      ]
+    },
+    "value:|sql_authorized_networks||": {
+      "enum": [
+        "office_ranges",
+        "anywhere"
       ]
     },
     "value:|trust||": {
@@ -21792,6 +22625,9 @@
                 "gcp.run.service",
                 "gcp.secretmanager.secret",
                 "gcp.secretmanager.secret_version",
+                "gcp.sql.backup_run",
+                "gcp.sql.instance",
+                "gcp.sql.user",
                 "gcp.storage.bucket",
                 "github.bot.app",
                 "github.oauth_application.app",

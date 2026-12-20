@@ -408,6 +408,13 @@ var cases = []ruleCase{
 		set("protoPayload.metadata.@type", "type.googleapis.com/google.cloud.bigquery.logging.v1.AuditData"),
 		set("protoPayload.metadata.jobChange.job.jobName", "projects/example-prod-111111/jobs/other"),
 		set("resource.labels.location", "")}},
+	{rule: "gcp.cloudsql_resource", source: gcpK, pick: eq("resource.type", "cloudsql_database"), bad: []func(map[string]any){
+		set("resource.labels.database_id", "other"), del("resource.labels.region"), set("protoPayload.request.instance", "other")}},
+	{rule: "gcp.cloudsql_authorized_networks", source: gcpK, pick: func(m map[string]any) bool {
+		return strVal(m, "protoPayload.request.body.settings.ipConfiguration.authorizedNetworks.0.value") != ""
+	}, bad: []func(map[string]any){
+		set("protoPayload.request.body.settings.ipConfiguration.authorizedNetworks.0.value", "anywhere"),
+		set("protoPayload.request.body.settings.ipConfiguration.authorizedNetworks.0.kind", "acl")}},
 	{rule: "gcp.caller_ip", source: gcpK, bad: []func(map[string]any){set("protoPayload.requestMetadata.callerIp", "somewhere")}},
 	// Okta
 	{rule: "okta.id_prefix", source: okK, pick: func(m map[string]any) bool { return strVal(m, "target.0.type") == "AppInstance" }, bad: []func(map[string]any){

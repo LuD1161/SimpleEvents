@@ -2769,6 +2769,241 @@
           ],
           "type": "object"
         },
+        "cloud_sql": {
+          "additionalProperties": false,
+          "description": "How Cloud SQL instances, their users and backups change. Needed when gcp.resources lists sql_instances; left out, the gcp source writes no Cloud SQL entries.",
+          "properties": {
+            "backup_start_times": {
+              "description": "Daily backup windows (settings.backupConfiguration.startTime, HH:MM in UTC) a deploy or hand change moves an instance between. At least two when gcp.writes.repeat_identical is false.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "backups": {
+              "additionalProperties": false,
+              "description": "A person takes an on-demand backup of an instance with gcloud (cloudsql.backupRuns.create).",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "ephemeral": {
+              "additionalProperties": false,
+              "description": "Terraform in CI creates a short-lived preview instance with an application user, and destroys both again.",
+              "properties": {
+                "database_version": {
+                  "description": "databaseVersion of the preview instance.",
+                  "type": "string"
+                },
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two writes of one apply or destroy (instance, then user; then user, then instance).",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "keep_hours": {
+                  "additionalProperties": false,
+                  "description": "Hours from creating the instance to destroying it.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "user": {
+                  "description": "Name of the application user Terraform creates on it (google_sql_user).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "keep_hours",
+                "gap_seconds",
+                "database_version",
+                "user"
+              ],
+              "type": "object"
+            },
+            "office_network": {
+              "additionalProperties": false,
+              "description": "Benign lookalike of gcp_cloudsql_open_to_world: Terraform in CI adds an office range to a managed instance's authorized networks (cloudsql.instances.update), or removes it again.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "office_networks": {
+              "description": "Office ranges the office_network lookalike adds to or removes from an instance's authorized networks: documentation (RFC 5737) prefixes, never 0.0.0.0/0.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "cidr": {
+                    "description": "AclEntry.value, a documentation (RFC 5737) prefix.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "AclEntry.name, a label for the entry.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "cidr"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "open_to_world": {
+              "additionalProperties": false,
+              "description": "The script of the planted gcp_cloudsql_open_to_world scenario.",
+              "properties": {
+                "console": {
+                  "description": "Share of incidents made from the Cloud Console; the rest use gcloud sql instances patch.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "console"
+              ],
+              "type": "object"
+            },
+            "temp_user": {
+              "additionalProperties": false,
+              "description": "An engineer creates a temporary database user with gcloud (cloudsql.users.create) and deletes it again (cloudsql.users.delete).",
+              "properties": {
+                "keep_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from creating the user to deleting it.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "keep_seconds"
+              ],
+              "type": "object"
+            },
+            "tiers": {
+              "description": "Machine tiers (settings.tier) a deploy or hand change moves an instance between. At least two when gcp.writes.repeat_identical is false.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "tiers",
+            "backup_start_times",
+            "office_networks",
+            "office_network",
+            "backups",
+            "temp_user",
+            "ephemeral",
+            "open_to_world"
+          ],
+          "type": "object"
+        },
         "events": {
           "additionalProperties": false,
           "description": "Planned GCP objects; they follow the clock, not -n.",
@@ -3663,6 +3898,37 @@
                   },
                   "required": [
                     "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "sql_instances": {
+                "description": "google_sql_database_instance resources (Cloud SQL instances).",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "database_version": {
+                      "description": "DatabaseInstance.databaseVersion, for example POSTGRES_15 or MYSQL_8_0.",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "Instance id: lowercase letters, digits and hyphens, starting with a letter.",
+                      "type": "string"
+                    },
+                    "region": {
+                      "description": "Region of the instance: one of gcp.regions.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the instance is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "region",
+                    "database_version"
                   ],
                   "type": "object"
                 },

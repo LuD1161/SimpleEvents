@@ -2,6 +2,7 @@ package gcp
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -200,8 +201,8 @@ func TestPerimeterProbeScenario(t *testing.T) {
 	}
 }
 
-// Only a successful Admin Activity write is a change: every one carries exactly one timeline truth row, and no Data
-// Access read, System Event or Policy Denied entry, and no refused call, carries any.
+// Only a successful Admin Activity write (or a DATA_WRITE change: Cloud SQL users) is a change: every one carries
+// exactly one timeline truth row, and no Data Access read, System Event or Policy Denied entry, and no refused call, carries any.
 func TestOnlyWritesHaveTruth(t *testing.T) {
 	t.Parallel()
 	c := sdk.NewCtx(47, busyStreams(nil))
@@ -214,12 +215,14 @@ func TestOnlyWritesHaveTruth(t *testing.T) {
 		lt := streamLog(e)
 		n[lt]++
 		write := *e.Label.Write
+		dataWrite := sqlDataWrite[fmt.Sprint(payload(t, e)["methodName"])]
+		changeLog := lt == "activity" || dataWrite && lt == "data_access"
 		switch {
-		case write && (lt != "activity" || len(e.Changes) != 1):
+		case write && (!changeLog || len(e.Changes) != 1):
 			t.Fatalf("write in %s with %d truth rows: %v", lt, len(e.Changes), payload(t, e)["methodName"])
 		case !write && len(e.Changes) != 0:
 			t.Fatalf("%s entry %v that is no write has truth rows %v", lt, payload(t, e)["methodName"], e.Changes)
-		case lt == "data_access" && write:
+		case lt == "data_access" && write && !dataWrite:
 			t.Fatalf("a Data Access read labelled a write: %v", payload(t, e)["methodName"])
 		}
 	}

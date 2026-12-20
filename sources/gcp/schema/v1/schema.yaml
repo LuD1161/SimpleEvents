@@ -151,6 +151,34 @@ entity_types:
     named: true
     bind_keys: {dataset: gcp.bigquery.dataset, name: string, managed: bool}
 
+  # Cloud SQL (sources/gcp/cloudsql.go). An instance is open to the internet when its authorized networks include
+  # 0.0.0.0/0. Users and backup runs belong to an instance; the entry names the instance.
+  gcp.sql.instance:
+    doc: A Cloud SQL instance, named projects/<project>/instances/<instance>.
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys: {project: string, name: string, managed: bool}
+    attributes:
+      open_to_world: {values: ["true", "false"], when_created: "false"}
+  gcp.sql.user:
+    doc: A database user of a Cloud SQL instance (users.create and users.delete are DATA_WRITE, in the Data Access log).
+    parent: gcp.sql.instance
+    parent_key: instance
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys: {instance: gcp.sql.instance, name: string}
+  gcp.sql.backup_run:
+    doc: An on-demand backup run of a Cloud SQL instance, named by the backupId of its Operation.
+    parent: gcp.sql.instance
+    parent_key: instance
+    states: [absent, exists]
+    live: [exists]
+    bind_keys: {instance: gcp.sql.instance}
+
 default_results: [success, permission_denied, auth_rejected]
 results:
   success: {logged: true}
@@ -168,6 +196,7 @@ named_values:
   run_invoker: {values: [all_users, service_account], public: [all_users], source: "roles/run.invoker member, https://cloud.google.com/run/docs/authenticating/public"}
   flow_logs: {values: [enabled, disabled], source: "Subnetwork.logConfig.enable, https://cloud.google.com/compute/docs/reference/rest/v1/subnetworks"}
   bq_dataset_access: {values: [group, all_authenticated_users, all_users], public: [all_authenticated_users, all_users], source: "AccessChange.access: groupByEmail, specialGroup allAuthenticatedUsers, iamMember allUsers (https://cloud.google.com/bigquery/docs/reference/auditlogs/rest/Shared.Types/BigQueryAuditMetadata)"}
+  sql_authorized_networks: {values: [office_ranges, anywhere], public: [anywhere], source: "office_ranges: gcp.cloud_sql.office_networks (RFC 5737); anywhere adds 0.0.0.0/0 (sources/gcp/cloudsql.go)"}
   gke_authorized_networks: {values: [company_ranges, anywhere], public: [anywhere], source: "company_ranges: the VPN and CI ranges Terraform writes; anywhere adds 0.0.0.0/0 (sources/gcp/gke.go)"}
 
 actions:
@@ -338,6 +367,38 @@ actions:
   gcp.bigquery.InsertJob:
     {catalog: google.cloud.bigquery.v2.JobService.InsertJob, group: A,
      fields: {dataset: {type: gcp.bigquery.dataset, required: true}}}
+  # Cloud SQL (sources/gcp/cloudsql.go). Methods and permission types: https://cloud.google.com/sql/docs/mysql/audit-logging;
+  # request bodies: https://cloud.google.com/sql/docs/mysql/admin-api/rest/v1/instances, .../users, .../backupRuns.
+  gcp.sql.instances.create:
+    {catalog: cloudsql.instances.create, group: A, write: true,
+     creates: {instance: {type: gcp.sql.instance, state: exists, required: true}},
+     change: {entity: instance, action: create}}
+  gcp.sql.instances.update:
+    {catalog: cloudsql.instances.update, group: A, write: true,
+     fields: {instance: {type: gcp.sql.instance, required: true}, authorized_networks: {template: sql_authorized_networks}},
+     sets: [{entity: instance, attr: open_to_world, value: "true", when: {authorized_networks: [anywhere]}},
+            {entity: instance, attr: open_to_world, value: "false", when: {authorized_networks: [office_ranges]}}],
+     change: {entity: instance, action: update, path: settings.ipConfiguration}}
+  gcp.sql.instances.delete:
+    {catalog: cloudsql.instances.delete, group: A, write: true,
+     fields: {instance: {type: gcp.sql.instance, required: true}},
+     transitions: [{entity: instance, from: [exists], to: deleted}],
+     change: {entity: instance, action: delete}}
+  gcp.sql.users.create:
+    {catalog: cloudsql.users.create, group: A, write: true,
+     fields: {instance: {type: gcp.sql.instance, required: true}},
+     creates: {user: {type: gcp.sql.user, state: exists, required: true, parent: instance}},
+     change: {entity: user, action: create}}
+  gcp.sql.users.delete:
+    {catalog: cloudsql.users.delete, group: A, write: true,
+     fields: {user: {type: gcp.sql.user, required: true}},
+     transitions: [{entity: user, from: [exists], to: deleted}],
+     change: {entity: user, action: delete}}
+  gcp.sql.backupRuns.create:
+    {catalog: cloudsql.backupRuns.create, group: A, write: true,
+     fields: {instance: {type: gcp.sql.instance, required: true}},
+     creates: {backup_run: {type: gcp.sql.backup_run, state: exists, required: true, parent: instance}},
+     change: {entity: backup_run, action: create}}
   # Group B: needs a record shape and a cited catalog row before it ships.
   gcp.iam.DisableServiceAccountKey:
     {group: B, write: true,

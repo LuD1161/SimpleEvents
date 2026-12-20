@@ -570,7 +570,7 @@ func TestPlannedWrites(t *testing.T) {
 	methods := map[string]bool{}
 	for _, e := range weeks(sdk.NewCtx(9, w), 20000, 240) {
 		p := payload(t, e)
-		if !*e.Label.Write || e.Label.Lookalike != "" || ephemeralWrite(p) || gkeTemporaryWrite(t, e) { // lookalikes, preview networks and GKE temporary writes create and delete their own resources
+		if !*e.Label.Write || e.Label.Lookalike != "" || ephemeralWrite(p) || gkeTemporaryWrite(t, e) || sqlPlannedWrite(p) { // lookalikes, preview networks, GKE temporary writes and Cloud SQL's planned writes create and delete their own resources
 			continue
 		}
 		if ownReaders(p) || serverlessEntry(p) {
@@ -614,6 +614,9 @@ func TestPlannedWrites(t *testing.T) {
 			cur = get(p, "request.service_account.description").(string)
 		case "v1.compute.subnetworks.patch":
 			b, _ := json.Marshal(get(p, "request.logConfig"))
+			cur = string(b)
+		case sqlUpdate:
+			b, _ := json.Marshal(get(p, "request.body.settings"))
 			cur = string(b)
 		default:
 			continue
@@ -662,7 +665,7 @@ func TestWriteKnobs(t *testing.T) {
 	n := map[string]int{}
 	for _, e := range writes(w, 1) {
 		p := payload(t, e)
-		if e.Label.Lookalike != "" || ownReaders(p) || serverlessEntry(p) || ephemeralWrite(p) || gkeTemporaryWrite(t, e) { // not deploys or hand changes
+		if e.Label.Lookalike != "" || ownReaders(p) || serverlessEntry(p) || ephemeralWrite(p) || gkeTemporaryWrite(t, e) || sqlPlannedWrite(p) { // not deploys or hand changes
 			continue
 		}
 		kind := e.Label.Attribution.Kind
@@ -686,7 +689,7 @@ func TestWriteKnobs(t *testing.T) {
 	var ws []sdk.Ev
 	for _, e := range writes(w, 1) {
 		// Lookalikes, Secret Manager's planned writes, preview networks and GKE temporary writes follow their own rates, not the deploy and hand-change kinds.
-		if e.Label.Lookalike == "" && !ownReaders(payload(t, e)) && !serverlessEntry(payload(t, e)) && !ephemeralWrite(payload(t, e)) && !gkeTemporaryWrite(t, e) {
+		if e.Label.Lookalike == "" && !ownReaders(payload(t, e)) && !serverlessEntry(payload(t, e)) && !ephemeralWrite(payload(t, e)) && !gkeTemporaryWrite(t, e) && !sqlPlannedWrite(payload(t, e)) {
 			ws = append(ws, e)
 		}
 	}
@@ -872,6 +875,8 @@ func TestScenarioRecords(t *testing.T) {
 					l.Attribution.Kind != "service" || !slices.Equal(l.Detections, []string{"gcp_vpc_sc_perimeter_probe"}) {
 					t.Fatalf("perimeter probe: %v %+v", p, l)
 				}
+			case "gcp_cloudsql_open_to_world":
+				continue // TestSQLOpenToWorldScenario
 			default:
 				t.Fatalf("scenario %s has no record test", sc.Name)
 			}

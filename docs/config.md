@@ -487,6 +487,11 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.resources[].gke_clusters[].node_pools[].name` | string | yes | none | Node pool name. |
 | `gcp.resources[].gke_clusters[].node_pools[].nodes` | integer | yes | none | Node count at the start of the run, >= 1. |
 | `gcp.resources[].gke_clusters[].node_pools[].terraform` | string | no | none | Resource name in Terraform state (google_container_node_pool); left out, the node pool is not managed in Terraform. |
+| `gcp.resources[].sql_instances` | list of mappings | no | none | google_sql_database_instance resources (Cloud SQL instances). |
+| `gcp.resources[].sql_instances[].name` | string | yes | none | Instance id: lowercase letters, digits and hyphens, starting with a letter. |
+| `gcp.resources[].sql_instances[].region` | string | yes | none | Region of the instance: one of gcp.regions. |
+| `gcp.resources[].sql_instances[].database_version` | string | yes | none | DatabaseInstance.databaseVersion, for example POSTGRES_15 or MYSQL_8_0. |
+| `gcp.resources[].sql_instances[].terraform` | string | no | none | Resource name in Terraform state; left out, the instance is not managed in Terraform. |
 | `gcp.baseline` | mapping | yes | none | Routine Cloud Audit Logs traffic. |
 | `gcp.baseline.prod_share` | number | yes | `0.7` | Share of events in the prod project; the rest go to staging. In [0, 1]. |
 | `gcp.baseline.readers` | mapping | yes | none | Who makes a read (every routine event is a data access read). Shares that must sum to 1. |
@@ -846,6 +851,45 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.bigquery.exfil_extract.bytes` | mapping | yes | none | Bytes the extract reads (jobStats.extractStats.totalInputBytes). |
 | `gcp.bigquery.exfil_extract.bytes.min` | number | yes | `5.0e+10` | Least value, >= 0. |
 | `gcp.bigquery.exfil_extract.bytes.max` | number | yes | `5.0e+11` | Greatest value, >= min. |
+| `gcp.cloud_sql` | mapping | no | none | How Cloud SQL instances, their users and backups change. Needed when gcp.resources lists sql_instances; left out, the gcp source writes no Cloud SQL entries. |
+| `gcp.cloud_sql.tiers` | list of string | yes | `[db-custom-2-7680, db-custom-4-15360, db-custom-8-30720]` | Machine tiers (settings.tier) a deploy or hand change moves an instance between. At least two when gcp.writes.repeat_identical is false. |
+| `gcp.cloud_sql.backup_start_times` | list of string | yes | `[02:00, 03:00, 04:00]` | Daily backup windows (settings.backupConfiguration.startTime, HH:MM in UTC) a deploy or hand change moves an instance between. At least two when gcp.writes.repeat_identical is false. |
+| `gcp.cloud_sql.office_networks` | list of mappings | yes | none | Office ranges the office_network lookalike adds to or removes from an instance's authorized networks: documentation (RFC 5737) prefixes, never 0.0.0.0/0. |
+| `gcp.cloud_sql.office_networks[].name` | string | yes | none | AclEntry.name, a label for the entry. |
+| `gcp.cloud_sql.office_networks[].cidr` | string | yes | none | AclEntry.value, a documentation (RFC 5737) prefix. |
+| `gcp.cloud_sql.office_network` | mapping | yes | none | Benign lookalike of gcp_cloudsql_open_to_world: Terraform in CI adds an office range to a managed instance's authorized networks (cloudsql.instances.update), or removes it again. |
+| `gcp.cloud_sql.office_network.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.cloud_sql.office_network.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.cloud_sql.office_network.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.cloud_sql.office_network.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.cloud_sql.backups` | mapping | yes | none | A person takes an on-demand backup of an instance with gcloud (cloudsql.backupRuns.create). |
+| `gcp.cloud_sql.backups.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.cloud_sql.backups.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.cloud_sql.backups.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.cloud_sql.backups.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.cloud_sql.temp_user` | mapping | yes | none | An engineer creates a temporary database user with gcloud (cloudsql.users.create) and deletes it again (cloudsql.users.delete). |
+| `gcp.cloud_sql.temp_user.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.cloud_sql.temp_user.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.cloud_sql.temp_user.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.cloud_sql.temp_user.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.cloud_sql.temp_user.keep_seconds` | mapping | yes | none | Seconds from creating the user to deleting it. |
+| `gcp.cloud_sql.temp_user.keep_seconds.min` | number | yes | `900` | Least value, >= 0. |
+| `gcp.cloud_sql.temp_user.keep_seconds.max` | number | yes | `14400` | Greatest value, >= min. |
+| `gcp.cloud_sql.ephemeral` | mapping | yes | none | Terraform in CI creates a short-lived preview instance with an application user, and destroys both again. |
+| `gcp.cloud_sql.ephemeral.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.cloud_sql.ephemeral.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.cloud_sql.ephemeral.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.cloud_sql.ephemeral.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.cloud_sql.ephemeral.keep_hours` | mapping | yes | none | Hours from creating the instance to destroying it. |
+| `gcp.cloud_sql.ephemeral.keep_hours.min` | number | yes | `2` | Least value, >= 0. |
+| `gcp.cloud_sql.ephemeral.keep_hours.max` | number | yes | `48` | Greatest value, >= min. |
+| `gcp.cloud_sql.ephemeral.gap_seconds` | mapping | yes | none | Seconds between two writes of one apply or destroy (instance, then user; then user, then instance). |
+| `gcp.cloud_sql.ephemeral.gap_seconds.min` | number | yes | `5` | Least value, >= 0. |
+| `gcp.cloud_sql.ephemeral.gap_seconds.max` | number | yes | `40` | Greatest value, >= min. |
+| `gcp.cloud_sql.ephemeral.database_version` | string | yes | `POSTGRES_15` | databaseVersion of the preview instance. |
+| `gcp.cloud_sql.ephemeral.user` | string | yes | `app` | Name of the application user Terraform creates on it (google_sql_user). |
+| `gcp.cloud_sql.open_to_world` | mapping | yes | none | The script of the planted gcp_cloudsql_open_to_world scenario. |
+| `gcp.cloud_sql.open_to_world.console` | number | yes | `0.5` | Share of incidents made from the Cloud Console; the rest use gcloud sql instances patch. |
 | `okta` | mapping | no | none | Okta System Log. Left out, the okta source is unavailable. |
 | `okta.org` | string | yes | `example.okta.com` | The Okta org host name. |
 | `okta.far_locations` | list of string | yes | `[Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]` | Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify. |
@@ -1695,6 +1739,11 @@ gcp:
             - {name: default-pool, nodes: 3, terraform: prod_main_default}
             - {name: workers, nodes: 6, terraform: prod_main_workers}
             - {name: spot-pool, nodes: 2}   # added by hand, not in Terraform
+      # google_sql_database_instance (Cloud SQL). region: one of regions; database_version: databaseVersion.
+      sql_instances:
+        - {name: prod-app-db, region: us-central1, database_version: POSTGRES_15, terraform: app_db}
+        - {name: prod-billing-db, region: us-central1, database_version: MYSQL_8_0, terraform: billing_db}
+        - {name: prod-analytics-scratch, region: europe-west1, database_version: POSTGRES_15}
     - project: staging             # the same shapes in the staging project
       buckets:
         - {name: example-staging-media, location: us, terraform: media}
@@ -1725,6 +1774,9 @@ gcp:
           node_pools:
             - {name: default-pool, nodes: 2, terraform: staging_main_default}
             - {name: spot-pool, nodes: 1}
+      sql_instances:
+        - {name: staging-app-db, region: us-central1, database_version: POSTGRES_15, terraform: app_db}
+        - {name: staging-scratch, region: us-central1, database_version: MYSQL_8_0}
   # Routine Cloud Audit Logs traffic. Groups marked "sum to 1" must add up to 1.
   baseline:
     prod_share: 0.7                # share of events in the prod project; the rest go to staging
@@ -1813,6 +1865,10 @@ gcp:
     - {method: google.container.v1.ClusterManager.SetNodePoolSize, command: gcloud.container.clusters.resize}
     - {method: google.container.v1.ClusterManager.CreateNodePool, command: gcloud.container.node-pools.create}
     - {method: google.container.v1.ClusterManager.DeleteNodePool, command: gcloud.container.node-pools.delete}
+    - {method: cloudsql.instances.update, command: gcloud.sql.instances.patch}
+    - {method: cloudsql.backupRuns.create, command: gcloud.sql.backups.create}
+    - {method: cloudsql.users.create, command: gcloud.sql.users.create}
+    - {method: cloudsql.users.delete, command: gcloud.sql.users.delete}
   # Secret Manager. Leave it out to emit no Secret Manager entries (then gcp.baseline.reads may not name
   # AccessSecretVersion). Rates and sizes are our choice, not measured from a real project (docs/decisions.md).
   secret_manager:
@@ -1984,6 +2040,29 @@ gcp:
     exfil_extract:                 # the planted gcp_bigquery_extract_external
       bucket: example-ext-222222-transfer  # a bucket of another project, outside the company
       bytes: {min: 5.0e+10, max: 5.0e+11}  # bytes the export reads
+  # Cloud SQL (needed because resources lists sql_instances). Values follow the Cloud SQL Admin API reference;
+  # the mix and the rates are our choice, not measured from a real project (docs/decisions.md).
+  cloud_sql:
+    tiers: [db-custom-2-7680, db-custom-4-15360, db-custom-8-30720]  # settings.tier a deploy or hand change moves between
+    backup_start_times: ["02:00", "03:00", "04:00"]  # settings.backupConfiguration.startTime (UTC) moved between
+    office_networks:               # authorized networks the office_network lookalike adds and removes (RFC 5737)
+      - {name: office-hq, cidr: 203.0.113.0/28}
+      - {name: office-eu, cidr: 198.51.100.64/28}
+    office_network:                # lookalike: Terraform in CI adds or removes an office range on a managed instance
+      per_week: 3  # occurrences per week
+    backups:                       # a person takes an on-demand backup with gcloud
+      per_week: 2  # occurrences per week
+    temp_user:                     # an engineer creates a temporary database user and deletes it again
+      per_week: 1  # occurrences per week
+      keep_seconds: {min: 900, max: 14400}  # from creating the user to deleting it
+    ephemeral:                     # Terraform in CI creates a preview instance and its app user, then destroys them
+      per_week: 1  # occurrences per week
+      keep_hours: {min: 2, max: 48}  # from creating the instance to destroying it
+      gap_seconds: {min: 5, max: 40}  # between two writes of one apply or destroy
+      database_version: POSTGRES_15  # databaseVersion of the preview instance
+      user: app                    # the application user Terraform creates on it
+    open_to_world:                 # the planted gcp_cloudsql_open_to_world script
+      console: 0.5                 # share made from the Cloud Console; the rest with gcloud sql instances patch
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:

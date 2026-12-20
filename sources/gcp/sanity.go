@@ -81,6 +81,8 @@ var gcpMethods = []gcpMethod{
 	{bqPrefix + "TableService.", bqTableRe, bqDatasetRType},
 	{bqPrefix + "JobService.", bqJobRe, bqProjectRType},
 	{bqSetIam, bqPolicyRe, bqDatasetRType},
+	// Cloud SQL (cloudsql.go): every method names the instance.
+	{"cloudsql.", sqlInstanceRe, sqlRType},
 }
 
 // gcpMethodKey is the gcpMethods key of an entry: its methodName, prefixed with its service where two services log
@@ -246,7 +248,7 @@ func GCPRules() []sanity.Rule {
 				}
 				m := sanity.Str(r.M, "protoPayload.methodName")
 				want := "activity"
-				if gcpRead(m) {
+				if gcpRead(m) || sqlDataWrite[m] { // Cloud SQL users: DATA_WRITE (cloudsql.go)
 					want = "data_access"
 				}
 				if sm[2] != want && sm[2] != "system_event" && sm[2] != "policy" {
@@ -371,5 +373,5 @@ func GCPRules() []sanity.Rule {
 				return nil
 			},
 		},
-	}, slices.Concat(netRules(), gkeRules(), streamRules(), bqRules())...) // VPC networks (network_sanity.go); GKE (gke_catalog.go); System Event and Policy Denied (streams_sanity.go); BigQuery (bigquery_sanity.go)
+	}, slices.Concat(netRules(), gkeRules(), streamRules(), bqRules(), sqlRules())...) // VPC networks (network_sanity.go); GKE (gke_catalog.go); System Event and Policy Denied (streams_sanity.go); BigQuery (bigquery_sanity.go); Cloud SQL (cloudsql_sanity.go)
 }

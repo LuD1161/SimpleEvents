@@ -32,6 +32,11 @@ type methodChange struct {
 	parent bool
 	// meta: the changed paths come from the BigQueryAuditMetadata the entry carries (bigquery.go, bqPaths).
 	meta bool
+	// name, when set, names the entity from the entry, which names a resource it belongs to (a Cloud SQL user or
+	// backup run, on its instance).
+	name func(x call) string
+	// pathsOf, when set, reads the paths a create or update sets from its request (Cloud SQL's REST body).
+	pathsOf func(x call) []string
 }
 
 var methodChanges = map[string]methodChange{
@@ -101,6 +106,14 @@ var methodChanges = map[string]methodChange{
 	bqInsertTable:   {action: "create", meta: true, parent: true},
 	bqDeleteTable:   {action: "delete", parent: true},
 	bqSetIam:        {action: "update", meta: true},
+	// Cloud SQL (cloudsql.go): instances.update covers the REST patch and update methods; users.create and
+	// .delete are DATA_WRITE (Data Access log) but still changes.
+	sqlCreate:     {action: "create", pathsOf: sqlPaths},
+	sqlUpdate:     {action: "update", pathsOf: sqlPaths},
+	sqlDelete:     {action: "delete"},
+	sqlUserCreate: {action: "create", name: sqlEntity},
+	sqlUserDelete: {action: "delete", name: sqlEntity},
+	sqlBackup:     {action: "create", name: sqlEntity},
 }
 
 // truthChanges is the timeline truth of one successful write x by a.
@@ -120,6 +133,10 @@ func truthChanges(c *sdk.Ctx, a actor, x call) []sdk.Change {
 		subject = x.response.GetFields()["name"].GetStringValue()
 		entity = "gcp:" + subject
 	}
+	if m.name != nil {
+		subject = m.name(x)
+		entity = "gcp:" + subject
+	}
 	if m.parent {
 		parts := strings.Split(x.resourceName, "/")
 		related = []string{"gcp:" + strings.Join(parts[:len(parts)-2], "/")}
@@ -134,6 +151,13 @@ func truthChanges(c *sdk.Ctx, a actor, x call) []sdk.Change {
 	case m.op != "":
 		for _, p := range m.paths {
 			ch.Paths = append(ch.Paths, sdk.ChangePath{Path: p, Op: m.op, Known: true})
+		}
+	case m.pathsOf != nil:
+		for _, p := range m.pathsOf(x) {
+			ch.Paths = append(ch.Paths, sdk.ChangePath{Path: p, Known: true})
+		}
+		if m.action == "update" && len(ch.Paths) == 0 {
+			ch.Paths = []sdk.ChangePath{{Path: "*"}}
 		}
 	case m.action == "update" && x.request == nil:
 		ch.Paths = []sdk.ChangePath{{Path: "*"}} // the record says only that something changed

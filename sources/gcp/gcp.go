@@ -272,6 +272,8 @@ type call struct {
 	response    *structpb.Struct
 	metadata    *structpb.Struct // AuditLog.metadata, the successor of serviceData
 	serviceData proto.Message
+	// dataWrite: a change whose permission is DATA_WRITE, logged in the Data Access log (Cloud SQL users).
+	dataWrite bool
 	// scenario, incident, story and person label the entry; detections are kept only on a successful write.
 	scenario, incident, story, person string
 	detections                        []string
@@ -289,7 +291,7 @@ func emit(c *sdk.Ctx, ts float64, a actor, x call) sdk.Ev {
 		ua = GCloudUA(gcloudCommand(c, x.method))
 	}
 	log := "activity"
-	if !x.write {
+	if !x.write || x.dataWrite {
 		log = "data_access"
 	}
 	if x.stream != "" {
@@ -334,7 +336,7 @@ func emit(c *sdk.Ctx, ts float64, a actor, x call) sdk.Ev {
 		labels[k] = v
 	}
 	sev := ltype.LogSeverity_INFO
-	if x.write {
+	if x.write && !x.dataWrite { // a Data Access entry is INFO, a DATA_WRITE change too (Cloud SQL users)
 		sev = ltype.LogSeverity_NOTICE
 	}
 	if x.denied {
@@ -411,6 +413,8 @@ func change(c *sdk.Ctx, ts float64, a actor, r sdk.Resource, scenario, incident 
 			"iam.serviceAccounts.update", true, managed, req, nil, nil, false, scenario, incident, nil)
 	case gkeClusterKind, gkeNodePoolKind:
 		return gkeStateful(c, ts, a, r, scenario, incident)
+	case sqlKind: // Cloud SQL (cloudsql.go)
+		return sqlWrite(c, ts, a, r, scenario, incident)
 	default: // google_logging_project_sink
 		return ev(c, ts, a, p, "logging.googleapis.com", "google.logging.v2.ConfigServiceV2.UpdateSink", r.ARN,
 			"logging_sink", map[string]string{"name": r.Name}, "logging.sinks.update", true, managed,
@@ -514,7 +518,7 @@ func (source) Scenarios() []sdk.Scenario {
 		{Name: "gcp_firewall_open_to_world", Source: Kind, Summary: "A console-created firewall rule opens SSH/RDP to 0.0.0.0/0.", Detections: []string{"gcp_firewall_open_world"}, Attack: "T1578", GenAt: scFirewallOpen, Class: sdk.ClassMisconfiguration},
 		{Name: "gcp_logging_sink_deleted", Source: Kind, Summary: "The SIEM export sink is deleted.", Detections: []string{"gcp_logging_sink_deleted"}, Stratus: "gcp.defense-evasion.delete-logging-sink", Attack: "T1562.001", GenAt: scSinkDeleted, Class: sdk.ClassAttack},
 		{Name: "gcp_platform_remediation", Source: Kind, Summary: "The remediation tool's own service account removes a public binding; must be tagged actor_is_platform.", GenAt: scPlatform, Class: sdk.ClassBenignControl},
-	}, append(append(append(actorScenarios(), secretBulkAccessScenario), networkScenarios()...), append(gkeScenarios(), bqScenarios()...)...)...), // Secret Manager: secretmanager.go; VPC networks: network.go; GKE: gke.go; BigQuery: bigquery.go
+	}, append(append(append(actorScenarios(), secretBulkAccessScenario), networkScenarios()...), append(append(gkeScenarios(), bqScenarios()...), sqlScenarios()...)...)...), // Secret Manager: secretmanager.go; VPC networks: network.go; GKE: gke.go; BigQuery: bigquery.go; Cloud SQL: cloudsql.go
 		perimeterProbeScenario, publicInvokerScenario) // Policy Denied: streams.go; Cloud Run: serverless.go
 }
 

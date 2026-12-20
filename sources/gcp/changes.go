@@ -66,6 +66,7 @@ func plan(w *sdk.World) []cadence.Spec {
 	specs = append(specs, serverlessSpecs(w, pickProject)...) // Cloud Run and Cloud Functions (serverless.go)
 	specs = append(specs, streamSpecs(w, pickProject)...)     // System Event and Policy Denied (streams.go)
 	specs = append(specs, bqSpecs(w, pickProject)...)         // BigQuery (bigquery.go)
+	specs = append(specs, sqlSpecs(w, pickProject)...)        // Cloud SQL (cloudsql.go)
 	return append(specs, secretSpecs(w, pickProject)...)      // Secret Manager (secretmanager.go)
 }
 
@@ -230,6 +231,8 @@ func stateful(c *sdk.Ctx, ts float64, a actor, r sdk.Resource) sdk.Ev {
 			"iam.serviceAccounts.update", true, r.Managed, req, nil, nil, false, "baseline", "", nil)
 	case gkeClusterKind, gkeNodePoolKind:
 		return gkeStateful(c, ts, a, r, "baseline", "")
+	case sqlKind: // Cloud SQL (cloudsql.go)
+		return sqlWrite(c, ts, a, r, "baseline", "")
 	}
 	s.sink = otherString(c, sinkFilters, s.sink)
 	req := mustStruct(map[string]any{"sinkName": r.ARN, "sink": map[string]any{"name": r.Name, "filter": s.sink}})

@@ -272,6 +272,12 @@ func init() {
 				uris, _ := at(gcpReq(e), "metadata.jobChange.job.jobConfig.extractConfig.destinationUris").([]any)
 				return slices.ContainsFunc(uris, func(u any) bool { s, _ := u.(string); return !strings.HasPrefix(s, "gs://example-prod-exports/") })
 			}, "google.cloud.bigquery.v2.JobService.InsertJob")},
+		pair{name: "sql_office_network", scenario: "gcp_cloudsql_open_to_world", detection: "gcp_cloudsql_open_world", mix: gcp,
+			naive: named("gcp.audit", nil, "cloudsql.instances.update"),
+			correct: named("gcp.audit", func(e core.Ev) bool { // an authorized network of 0.0.0.0/0
+				ns, _ := at(gcpReq(e), "request.body.settings.ipConfiguration.authorizedNetworks").([]any)
+				return slices.ContainsFunc(ns, func(n any) bool { m, _ := n.(map[string]any); return m["value"] == "0.0.0.0/0" })
+			}, "cloudsql.instances.update")},
 		pair{name: "internal_oauth_app", scenario: "github_oauth_app_created", detection: "github_oauth_app_created", mix: github,
 			naive: named("github.audit", nil, "oauth_application.create"),
 			correct: named("github.audit", func(e core.Ev) bool { // an owner session from an unfamiliar network

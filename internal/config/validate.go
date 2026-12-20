@@ -116,6 +116,7 @@ func (v *validator) validate() {
 	if c.GCP != nil {
 		v.validateGCP()
 		v.validateGCPNetwork()
+		v.validateGCPCloudSQL()
 	}
 	if c.Okta != nil {
 		v.validateOkta()

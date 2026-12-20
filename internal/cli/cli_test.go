@@ -135,7 +135,7 @@ func TestGenerateStdoutLabelsAndDeterminism(t *testing.T) {
 			t.Fatalf("detections must be an array: %v", l["detections"])
 		}
 	}
-	if !strings.Contains(a.err, "events in") || !strings.Contains(a.err, "from 23 scenarios") {
+	if !strings.Contains(a.err, "events in") || !strings.Contains(a.err, "from 24 scenarios") {
 		t.Fatalf("summary: %q", a.err)
 	}
 	// -q hides the info lines (config and summary); warnings such as the planted-share one still show.
@@ -286,7 +286,7 @@ func TestGenerateRejectsBadInput(t *testing.T) {
 	// With --scenarios all (added by runCtx), a small -n plants what fits in half of it and says so, instead of failing: one
 	// incident each of as many scenarios as fit, not none.
 	if r := gen(t, "-n", "3"); r.code != 0 || len(lines(r.out)) != 3 || !strings.Contains(r.err, "simple-events: warning: -n 3 is smaller than the") ||
-		!strings.Contains(r.err, "planted 1 incident each of 1 of the 23 scenarios (only example_ci_change)") || !strings.Contains(r.err, "1 from 1 scenarios") {
+		!strings.Contains(r.err, "planted 1 incident each of 1 of the 24 scenarios (only example_ci_change)") || !strings.Contains(r.err, "1 from 1 scenarios") {
 		t.Errorf("small -n with --scenarios all: code %d err %s", r.code, r.err)
 	}
 	if r := run(t, "generate", "--rate", "100", "--start", "bad", "-n", "5"); r.code != 2 || !strings.Contains(r.err, "--start:") {
