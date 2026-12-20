@@ -150,6 +150,29 @@ entity_types:
     terminal: [deleted]
     named: true
     bind_keys: {dataset: gcp.bigquery.dataset, name: string, managed: bool}
+  # Cloud KMS (sources/gcp/kms.go). Key rings and keys cannot be deleted.
+  gcp.kms.key_ring:
+    doc: A Cloud KMS key ring, named projects/<project>/locations/<location>/keyRings/<id>.
+    states: [absent, exists]
+    live: [exists]
+    named: true
+    bind_keys: {project: string, name: string, managed: bool}
+  gcp.kms.crypto_key:
+    doc: A symmetric Cloud KMS key in a key ring.
+    parent: gcp.kms.key_ring
+    parent_key: key_ring
+    states: [absent, exists]
+    live: [exists]
+    named: true
+    bind_keys: {key_ring: gcp.kms.key_ring, name: string, managed: bool}
+  gcp.kms.crypto_key_version:
+    doc: One version of a key. A version scheduled for destruction can be restored (it becomes disabled) until its destroy time; then its material is destroyed.
+    parent: gcp.kms.crypto_key
+    parent_key: crypto_key
+    states: [absent, enabled, disabled, destroy_scheduled, destroyed]
+    live: [enabled]
+    terminal: [destroyed]
+    bind_keys: {crypto_key: gcp.kms.crypto_key, state: [enabled, disabled]}
 
   # Cloud SQL (sources/gcp/cloudsql.go). An instance is open to the internet when its authorized networks include
   # 0.0.0.0/0. Users and backup runs belong to an instance; the entry names the instance.
@@ -471,3 +494,41 @@ actions:
     {catalog: SetIamPolicy, group: A, write: true,
      fields: {function: {type: gcp.functions.function, required: true}},
      change: {entity: function, action: update, path: bindings}}
+  # Cloud KMS (sources/gcp/kms.go). methodName is the bare RPC name; SetIamPolicy shares its catalog row with the
+  # project's.
+  gcp.kms.CreateKeyRing:
+    {catalog: CreateKeyRing, group: A, write: true,
+     creates: {key_ring: {type: gcp.kms.key_ring, state: exists, required: true}},
+     change: {entity: key_ring, action: create}}
+  gcp.kms.CreateCryptoKey:
+    {catalog: CreateCryptoKey, group: A, write: true,
+     fields: {key_ring: {type: gcp.kms.key_ring, required: true}},
+     creates: {crypto_key: {type: gcp.kms.crypto_key, state: exists, required: true, parent: key_ring}},
+     change: {entity: crypto_key, action: create}}
+  gcp.kms.CreateCryptoKeyVersion:
+    {catalog: CreateCryptoKeyVersion, group: A, write: true,
+     fields: {crypto_key: {type: gcp.kms.crypto_key, required: true}},
+     creates: {version: {type: gcp.kms.crypto_key_version, state: enabled, required: true, parent: crypto_key}},
+     change: {entity: version, action: create}}
+  gcp.kms.UpdateCryptoKeyPrimaryVersion:
+    {catalog: UpdateCryptoKeyPrimaryVersion, group: A, write: true,
+     fields: {crypto_key: {type: gcp.kms.crypto_key, required: true}, version: {type: gcp.kms.crypto_key_version, required: true}},
+     change: {entity: crypto_key, action: update, path: primary, op: set}}
+  gcp.kms.DestroyCryptoKeyVersion:
+    {catalog: DestroyCryptoKeyVersion, group: A, write: true,
+     fields: {version: {type: gcp.kms.crypto_key_version, required: true}},
+     transitions: [{entity: version, from: [enabled, disabled], to: destroy_scheduled}],
+     change: {entity: version, action: update, path: state, op: set}}
+  gcp.kms.RestoreCryptoKeyVersion:
+    {catalog: RestoreCryptoKeyVersion, group: A, write: true,
+     fields: {version: {type: gcp.kms.crypto_key_version, required: true}},
+     transitions: [{entity: version, from: [destroy_scheduled], to: disabled}],
+     change: {entity: version, action: update, path: state, op: set}}
+  gcp.kms.SetIamPolicy:
+    {catalog: SetIamPolicy, group: A, write: true,
+     fields: {crypto_key: {type: gcp.kms.crypto_key, required: true}},
+     change: {entity: crypto_key, action: update, path: iamPolicy}}
+  gcp.kms.Encrypt:
+    {catalog: Encrypt, group: A, fields: {crypto_key: {type: gcp.kms.crypto_key, required: true}}}
+  gcp.kms.Decrypt:
+    {catalog: Decrypt, group: A, fields: {crypto_key: {type: gcp.kms.crypto_key, required: true}}}

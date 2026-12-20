@@ -67,7 +67,8 @@ func plan(w *sdk.World) []cadence.Spec {
 	specs = append(specs, streamSpecs(w, pickProject)...)     // System Event and Policy Denied (streams.go)
 	specs = append(specs, bqSpecs(w, pickProject)...)         // BigQuery (bigquery.go)
 	specs = append(specs, sqlSpecs(w, pickProject)...)        // Cloud SQL (cloudsql.go)
-	return append(specs, secretSpecs(w, pickProject)...)      // Secret Manager (secretmanager.go)
+	specs = append(specs, secretSpecs(w, pickProject)...)     // Secret Manager (secretmanager.go)
+	return append(specs, kmsSpecs(w, pickProject)...)         // Cloud KMS (kms.go)
 }
 
 // inKinds reports whether kind is one of kinds, or kinds is empty (every kind).

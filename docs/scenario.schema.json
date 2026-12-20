@@ -548,6 +548,36 @@
           },
           "type": "object"
         },
+        "gcp.kms.crypto_key": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.kms.crypto_key"
+          },
+          "description": "A symmetric Cloud KMS key in a key ring.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "gcp.kms.crypto_key_version": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.kms.crypto_key_version"
+          },
+          "description": "One version of a key. A version scheduled for destruction can be restored (it becomes disabled) until its destroy time; then its material is destroyed.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "gcp.kms.key_ring": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.kms.key_ring"
+          },
+          "description": "A Cloud KMS key ring, named projects/\u003cproject\u003e/locations/\u003clocation\u003e/keyRings/\u003cid\u003e.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
         "gcp.logging.sink": {
           "additionalProperties": {
             "$ref": "#/$defs/entity:gcp.logging.sink"
@@ -6460,6 +6490,524 @@
         "null"
       ]
     },
+    "entity:gcp.kms.crypto_key": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "key_ring": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ref:gcp.kms.key_ring"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.kms.key_ring"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "$ref": "#/$defs/ref:gcp.kms.key_ring"
+                    },
+                    "not_in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.kms.key_ring"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.kms.key_ring"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "managed": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.kms.crypto_key"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:gcp.kms.crypto_key_version": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "crypto_key": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ref:gcp.kms.crypto_key"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.kms.crypto_key"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "$ref": "#/$defs/ref:gcp.kms.crypto_key"
+                    },
+                    "not_in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.kms.crypto_key"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.kms.crypto_key"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "enabled",
+                    "disabled"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "enum": [
+                          "enabled",
+                          "disabled"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "enum": [
+                        "enabled",
+                        "disabled"
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "enum": [
+                          "enabled",
+                          "disabled"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "enum": [
+                          "enabled",
+                          "disabled"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.kms.crypto_key_version"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:gcp.kms.key_ring": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "managed": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "project": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.kms.key_ring"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
     "entity:gcp.logging.sink": {
       "additionalProperties": false,
       "properties": {
@@ -11914,6 +12462,171 @@
             },
             "prev": {
               "$ref": "#/$defs/value:gcp.iam.service_account|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:gcp.kms.crypto_key_version|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.kms.crypto_key_version|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.kms.crypto_key_version|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.kms.crypto_key_version|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.kms.crypto_key_version|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:gcp.kms.crypto_key|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.kms.crypto_key|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.kms.crypto_key|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.kms.crypto_key|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.kms.crypto_key|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:gcp.kms.key_ring|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.kms.key_ring|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.kms.key_ring|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.kms.key_ring|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.kms.key_ring|||"
             }
           },
           "required": [
@@ -18524,6 +19237,252 @@
               "if": {
                 "properties": {
                   "do": {
+                    "const": "gcp.kms.CreateCryptoKey"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "crypto_key": {
+                    "$ref": "#/$defs/field:gcp.kms.crypto_key|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "key_ring": {
+                    "$ref": "#/$defs/field:gcp.kms.key_ring|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "key_ring",
+                  "crypto_key"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.kms.CreateCryptoKeyVersion"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "crypto_key": {
+                    "$ref": "#/$defs/field:gcp.kms.crypto_key|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "version": {
+                    "$ref": "#/$defs/field:gcp.kms.crypto_key_version|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "crypto_key",
+                  "version"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.kms.CreateKeyRing"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "key_ring": {
+                    "$ref": "#/$defs/field:gcp.kms.key_ring|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "key_ring"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.kms.Decrypt"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "crypto_key": {
+                    "$ref": "#/$defs/field:gcp.kms.crypto_key|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "crypto_key"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.kms.DestroyCryptoKeyVersion"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "version": {
+                    "$ref": "#/$defs/field:gcp.kms.crypto_key_version|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "version"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.kms.Encrypt"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "crypto_key": {
+                    "$ref": "#/$defs/field:gcp.kms.crypto_key|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "crypto_key"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.kms.RestoreCryptoKeyVersion"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "version": {
+                    "$ref": "#/$defs/field:gcp.kms.crypto_key_version|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "version"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.kms.SetIamPolicy"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "crypto_key": {
+                    "$ref": "#/$defs/field:gcp.kms.crypto_key|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "crypto_key"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.kms.UpdateCryptoKeyPrimaryVersion"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "crypto_key": {
+                    "$ref": "#/$defs/field:gcp.kms.crypto_key|||"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "version": {
+                    "$ref": "#/$defs/field:gcp.kms.crypto_key_version|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "crypto_key",
+                  "version"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
                     "const": "gcp.logging.CreateSink"
                   }
                 },
@@ -21156,6 +22115,15 @@
                 "gcp.iam.DisableServiceAccountKey",
                 "gcp.iam.GetServiceAccount",
                 "gcp.iam.PatchServiceAccount",
+                "gcp.kms.CreateCryptoKey",
+                "gcp.kms.CreateCryptoKeyVersion",
+                "gcp.kms.CreateKeyRing",
+                "gcp.kms.Decrypt",
+                "gcp.kms.DestroyCryptoKeyVersion",
+                "gcp.kms.Encrypt",
+                "gcp.kms.RestoreCryptoKeyVersion",
+                "gcp.kms.SetIamPolicy",
+                "gcp.kms.UpdateCryptoKeyPrimaryVersion",
                 "gcp.logging.CreateSink",
                 "gcp.logging.DeleteSink",
                 "gcp.logging.UpdateSink",
@@ -21507,6 +22475,15 @@
                 "gcp.iam.DisableServiceAccountKey",
                 "gcp.iam.GetServiceAccount",
                 "gcp.iam.PatchServiceAccount",
+                "gcp.kms.CreateCryptoKey",
+                "gcp.kms.CreateCryptoKeyVersion",
+                "gcp.kms.CreateKeyRing",
+                "gcp.kms.Decrypt",
+                "gcp.kms.DestroyCryptoKeyVersion",
+                "gcp.kms.Encrypt",
+                "gcp.kms.RestoreCryptoKeyVersion",
+                "gcp.kms.SetIamPolicy",
+                "gcp.kms.UpdateCryptoKeyPrimaryVersion",
                 "gcp.logging.CreateSink",
                 "gcp.logging.DeleteSink",
                 "gcp.logging.UpdateSink",
@@ -21818,6 +22795,21 @@
     "ref:gcp.iam.service_account_key": {
       "description": "a full reference to a gcp.iam.service_account_key, such as gcp.iam.service_account_key.name",
       "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.iam\\.service_account_key\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:gcp.kms.crypto_key": {
+      "description": "a full reference to a gcp.kms.crypto_key, such as gcp.kms.crypto_key.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.kms\\.crypto_key\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:gcp.kms.crypto_key_version": {
+      "description": "a full reference to a gcp.kms.crypto_key_version, such as gcp.kms.crypto_key_version.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.kms\\.crypto_key_version\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:gcp.kms.key_ring": {
+      "description": "a full reference to a gcp.kms.key_ring, such as gcp.kms.key_ring.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.kms\\.key_ring\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
       "type": "string"
     },
     "ref:gcp.logging.sink": {
@@ -22143,6 +23135,15 @@
     },
     "value:gcp.iam.service_account|||": {
       "$ref": "#/$defs/ref:gcp.iam.service_account"
+    },
+    "value:gcp.kms.crypto_key_version|||": {
+      "$ref": "#/$defs/ref:gcp.kms.crypto_key_version"
+    },
+    "value:gcp.kms.crypto_key|||": {
+      "$ref": "#/$defs/ref:gcp.kms.crypto_key"
+    },
+    "value:gcp.kms.key_ring|||": {
+      "$ref": "#/$defs/ref:gcp.kms.key_ring"
     },
     "value:gcp.logging.sink|||": {
       "$ref": "#/$defs/ref:gcp.logging.sink"
@@ -22621,6 +23622,9 @@
                 "gcp.functions.function",
                 "gcp.iam.service_account",
                 "gcp.iam.service_account_key",
+                "gcp.kms.crypto_key",
+                "gcp.kms.crypto_key_version",
+                "gcp.kms.key_ring",
                 "gcp.logging.sink",
                 "gcp.run.service",
                 "gcp.secretmanager.secret",

@@ -400,6 +400,8 @@ var cases = []ruleCase{
 	{rule: "gcp.stream_severity", source: gcpK, pick: eq("severity", "NOTICE"), bad: []func(map[string]any){set("severity", "INFO")}},
 	{rule: "gcp.audited_resource_labels", source: gcpK, pick: eq("resource.type", "audited_resource"), bad: []func(map[string]any){
 		set("resource.labels.method", "google.cloud.secretmanager.v1.SecretManagerService.GetSecret")}},
+	{rule: "gcp.kms_resource_labels", source: gcpK, pick: eq("resource.type", "cloudkms_cryptokey"), bad: []func(map[string]any){
+		set("resource.labels.crypto_key_id", "another-key")}},
 	{rule: "gcp.gke_request", source: gcpK, pick: eq("protoPayload.methodName", "google.container.v1.ClusterManager.UpdateCluster"), bad: []func(map[string]any){
 		set("protoPayload.request.name", "projects/example-prod-111111/locations/us-central1/clusters/other"),
 		set("protoPayload.request.@type", "type.googleapis.com/google.container.v1.SetLabelsRequest"),

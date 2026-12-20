@@ -37,6 +37,9 @@ type methodChange struct {
 	name func(x call) string
 	// pathsOf, when set, reads the paths a create or update sets from its request (Cloud SQL's REST body).
 	pathsOf func(x call) []string
+	// fixed: the method always changes exactly these paths, and its response carries their new value, though the
+	// request names only the resource (Cloud KMS: a primary version update, a destroy or restore of a version).
+	fixed bool
 }
 
 var methodChanges = map[string]methodChange{
@@ -114,6 +117,14 @@ var methodChanges = map[string]methodChange{
 	sqlUserCreate: {action: "create", name: sqlEntity},
 	sqlUserDelete: {action: "delete", name: sqlEntity},
 	sqlBackup:     {action: "create", name: sqlEntity},
+	// Cloud KMS (kms.go). SetIamPolicy shares the row above. A version scheduled for destruction still exists
+	// (DESTROY_SCHEDULED, restorable until destroy_time), so the destroy is an update of its state, as the restore.
+	kmsCreateRing:    {action: "create"},
+	kmsCreateKey:     {action: "create", paths: []string{"purpose", "versionTemplate", "destroyScheduledDuration"}},
+	kmsCreateVersion: {action: "create", child: true},
+	kmsPrimary:       {action: "update", paths: []string{"primary"}, fixed: true},
+	kmsDestroy:       {action: "update", paths: []string{"state", "destroyTime"}, fixed: true},
+	kmsRestore:       {action: "update", paths: []string{"state", "destroyTime"}, fixed: true},
 }
 
 // truthChanges is the timeline truth of one successful write x by a.
@@ -148,6 +159,10 @@ func truthChanges(c *sdk.Ctx, a actor, x call) []sdk.Change {
 		ch.Paths = bqPaths(x)
 	case x.serviceData != nil:
 		ch.Paths = deltaPaths(x.serviceData)
+	case m.fixed:
+		for _, p := range m.paths {
+			ch.Paths = append(ch.Paths, sdk.ChangePath{Path: p, Known: true})
+		}
 	case m.op != "":
 		for _, p := range m.paths {
 			ch.Paths = append(ch.Paths, sdk.ChangePath{Path: p, Op: m.op, Known: true})

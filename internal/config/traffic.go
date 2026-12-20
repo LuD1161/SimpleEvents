@@ -1152,6 +1152,7 @@ func (v *validator) validateTraffic() {
 		v.validateGCPAuditStreams(g)
 		v.gcpServerless(g) // Cloud Run and Cloud Functions (gcp_serverless.go)
 		v.gcpBigQuery(g)   // BigQuery (gcp_bigquery.go)
+		v.gcpKMS(g)
 	}
 	if ok := c.Okta; ok != nil {
 		b := ok.Baseline

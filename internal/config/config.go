@@ -258,6 +258,8 @@ type GCP struct {
 	BigQuery *GCPBigQuery `yaml:"bigquery,omitempty" doc:"BigQuery: the datasets and tables, the routine jobs, the planned dataset writes, the lookalikes and the planted scenarios' scripts. Left out, the gcp source emits no BigQuery entries."`
 	// Cloud SQL (gcp_cloudsql.go).
 	CloudSQL *GCPCloudSQL `yaml:"cloud_sql,omitempty" doc:"How Cloud SQL instances, their users and backups change. Needed when gcp.resources lists sql_instances; left out, the gcp source writes no Cloud SQL entries."`
+	// Cloud KMS (gcp_kms.go). Optional: a configuration without it emits no Cloud KMS entries.
+	KMS *GCPKMS `yaml:"kms,omitempty" doc:"Cloud KMS: the key rings and keys, who encrypts and decrypts with them, and the planned key writes. Left out, the gcp source emits no Cloud KMS entries."`
 }
 
 // GCloudCommand maps one Cloud Audit Logs method to the gcloud command that calls it.

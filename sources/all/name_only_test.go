@@ -278,6 +278,12 @@ func init() {
 				ns, _ := at(gcpReq(e), "request.body.settings.ipConfiguration.authorizedNetworks").([]any)
 				return slices.ContainsFunc(ns, func(n any) bool { m, _ := n.(map[string]any); return m["value"] == "0.0.0.0/0" })
 			}, "cloudsql.instances.update")},
+		pair{name: "kms_version_retired", scenario: "gcp_kms_key_destruction_scheduled", detection: "gcp_kms_key_destroy_scheduled", mix: gcp,
+			naive: named("gcp.audit", nil, "DestroyCryptoKeyVersion"),
+			correct: named("gcp.audit", func(e core.Ev) bool { // a person, not a service account (CI or a job)
+				who, _ := at(gcpReq(e), "authenticationInfo.principalEmail").(string)
+				return !strings.HasSuffix(who, ".gserviceaccount.com")
+			}, "DestroyCryptoKeyVersion")},
 		pair{name: "internal_oauth_app", scenario: "github_oauth_app_created", detection: "github_oauth_app_created", mix: github,
 			naive: named("github.audit", nil, "oauth_application.create"),
 			correct: named("github.audit", func(e core.Ev) bool { // an owner session from an unfamiliar network

@@ -107,13 +107,31 @@ func gcpMethodOf(m string) (gcpMethod, bool) {
 			return g, true
 		}
 	}
+	return kmsMethodOf(m) // Cloud KMS methods have short names of their own (kms.go)
+}
+
+// gcpMethodFor is gcpMethodOf for an entry of service: Cloud KMS names its SetIamPolicy like the project's, so a
+// cloudkms.googleapis.com entry looks in kmsMethods first.
+func gcpMethodFor(service, m string) (gcpMethod, bool) {
+	if service == kmsService {
+		return kmsMethodOf(m)
+	}
+	return gcpMethodOf(m)
+}
+
+func kmsMethodOf(m string) (gcpMethod, bool) {
+	for _, g := range kmsMethods {
+		if g.prefix == m {
+			return g, true
+		}
+	}
 	return gcpMethod{}, false
 }
 
 // gcpDataAccess are methods that are no get or list but are logged in the Data Access log: the token exchange
 // and short-lived credentials (https://cloud.google.com/iam/docs/audit-logging/examples-workload-identity).
 var gcpDataAccess = map[string]bool{"google.identity.sts.v1.SecurityTokenService.ExchangeToken": true, "GenerateAccessToken": true,
-	bqInsertJob: true} // BigQuery jobs are Data Access (https://cloud.google.com/bigquery/docs/reference/auditlogs)
+	bqInsertJob: true, kmsEncrypt: true, kmsDecrypt: true} // BigQuery jobs (https://cloud.google.com/bigquery/docs/reference/auditlogs) and Cloud KMS Encrypt and Decrypt (https://cloud.google.com/kms/docs/audit-logging) are Data Access
 
 // gcpRead reports whether a method only reads (its entries go to the Data Access log).
 func gcpRead(method string) bool {
@@ -155,7 +173,7 @@ func GCPRules() []sanity.Rule {
 				if isPolicyLog(r) {
 					return nil // a Policy Denied entry names the project the policy guards: gcp.policy_denied
 				}
-				g, ok := gcpMethodOf(gcpMethodKey(r))
+				g, ok := gcpMethodFor(sanity.Str(r.M, "protoPayload.serviceName"), gcpMethodKey(r))
 				if !ok {
 					return []string{fmt.Sprintf("method %q has no known resource form", m)}
 				}
@@ -179,7 +197,7 @@ func GCPRules() []sanity.Rule {
 					return []string{fmt.Sprintf("resource.labels.project_id %q is not a configured project", p)}
 				}
 				var out []string
-				if g, ok := gcpMethodOf(gcpMethodKey(r)); ok {
+				if g, ok := gcpMethodFor(sanity.Str(r.M, "protoPayload.serviceName"), gcpMethodKey(r)); ok {
 					if sm := g.name.FindStringSubmatch(sanity.Str(r.M, "protoPayload.resourceName")); len(sm) > 1 && sm[1] != "_" && sm[1] != "-" && sm[1] != p {
 						out = append(out, fmt.Sprintf("resourceName names project %s but project_id is %s", sm[1], p))
 					}
@@ -373,5 +391,5 @@ func GCPRules() []sanity.Rule {
 				return nil
 			},
 		},
-	}, slices.Concat(netRules(), gkeRules(), streamRules(), bqRules(), sqlRules())...) // VPC networks (network_sanity.go); GKE (gke_catalog.go); System Event and Policy Denied (streams_sanity.go); BigQuery (bigquery_sanity.go); Cloud SQL (cloudsql_sanity.go)
+	}, slices.Concat(netRules(), gkeRules(), streamRules(), bqRules(), sqlRules(), kmsRules())...) // VPC networks (network_sanity.go); GKE (gke_catalog.go); System Event and Policy Denied (streams_sanity.go); BigQuery (bigquery_sanity.go); Cloud SQL (cloudsql_sanity.go); Cloud KMS (kms.go)
 }

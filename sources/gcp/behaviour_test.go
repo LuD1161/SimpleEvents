@@ -59,7 +59,11 @@ func weeks(c *sdk.Ctx, n int, step float64) []sdk.Ev {
 // allEmitted is eight weeks of baseline (reads, deploys and hand changes) plus every scenario's events.
 func allEmitted(t *testing.T) []sdk.Ev {
 	t.Helper()
-	w := worldWith(func(c *cfg.Config) { c.GCP.Events.HandChange.TerraformManaged = 0.5 })
+	w := worldWith(func(c *cfg.Config) {
+		c.GCP.Events.HandChange.TerraformManaged = 0.5
+		k, r := c.GCP.KMS, 3.0 // key creation and restores are rare at default rates: raise them so the sample has both
+		k.NewKey.PerWeek, k.Retire.RestoreShare = &r, 0.5
+	})
 	c := sdk.NewCtx(21, w)
 	evs := weeks(c, 20000, 240)
 	for _, sc := range (source{}).Scenarios() {
@@ -536,7 +540,7 @@ func TestBaselineReadKnobs(t *testing.T) {
 
 	// The read mix: one method at weight 1 gives only that method, with its resource form.
 	for _, r := range reads {
-		if r == secretRead || r == bqRead {
+		if r == secretRead || r == bqRead || r.service == kmsService {
 			continue // its own readers and resource form: TestSecretRecordShapes
 		}
 		for _, e := range readsOf(worldWith(only(r.method)), 5, 60) {
@@ -855,6 +859,10 @@ func TestScenarioRecords(t *testing.T) {
 				}
 				if !slices.Equal(methods, []string{"storage.buckets.create", "storage.buckets.delete", "v1.compute.firewalls.delete"}) || ua != ConsoleUA {
 					t.Fatalf("console: %v", methods)
+				}
+			case "gcp_kms_key_destruction_scheduled": // TestKMSDestructionScenario checks the key and version
+				if p["methodName"] != kmsDestroy || !*l.Write || l.Attribution.Kind != "person" || ua != ConsoleUA {
+					t.Fatalf("kms destruction: %v %+v", p, l)
 				}
 			case "gcp_secrets_bulk_access": // TestSecretBulkAccessScenario checks every step
 				if p["methodName"] != smList || len(evs) < 2 || payload(t, evs[1])["methodName"] != smAccess || *l.Write ||

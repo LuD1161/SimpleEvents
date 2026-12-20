@@ -890,6 +890,55 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.cloud_sql.ephemeral.user` | string | yes | `app` | Name of the application user Terraform creates on it (google_sql_user). |
 | `gcp.cloud_sql.open_to_world` | mapping | yes | none | The script of the planted gcp_cloudsql_open_to_world scenario. |
 | `gcp.cloud_sql.open_to_world.console` | number | yes | `0.5` | Share of incidents made from the Cloud Console; the rest use gcloud sql instances patch. |
+| `gcp.kms` | mapping | no | none | Cloud KMS: the key rings and keys, who encrypts and decrypts with them, and the planned key writes. Left out, the gcp source emits no Cloud KMS entries. |
+| `gcp.kms.key_rings` | list of mappings | yes | none | The Cloud KMS key rings. |
+| `gcp.kms.key_rings[].project` | string | yes | none | Env of the project the key ring lives in. |
+| `gcp.kms.key_rings[].location` | string | yes | none | global, or one of gcp.regions. |
+| `gcp.kms.key_rings[].name` | string | yes | none | Key ring id: 1 to 63 letters, digits, dashes and underscores. |
+| `gcp.kms.key_rings[].terraform` | string | no | none | Resource name in Terraform state; left out, the key ring is not managed in Terraform. |
+| `gcp.kms.keys` | list of mappings | yes | none | The symmetric encryption keys (purpose ENCRYPT_DECRYPT). Each project in gcp.projects needs at least one. |
+| `gcp.kms.keys[].project` | string | yes | none | Env of the project the key lives in. |
+| `gcp.kms.keys[].key_ring` | string | yes | none | The key_rings entry of the same project the key belongs to. |
+| `gcp.kms.keys[].name` | string | yes | none | Crypto key id: 1 to 63 letters, digits, dashes and underscores. |
+| `gcp.kms.keys[].terraform` | string | no | none | Resource name in Terraform state; left out, the key is not managed in Terraform. |
+| `gcp.kms.users` | list of string | yes | `[app-runtime]` | Service accounts workloads encrypt and decrypt as: service_accounts entries (the part before @<project>.iam.gserviceaccount.com) of every project that has keys. |
+| `gcp.kms.destroy_scheduled_days` | number | yes | `30` | How long a version stays scheduled for destruction (CryptoKey.destroy_scheduled_duration), in days: 1 to 120. The API's default is 30. |
+| `gcp.kms.versions` | mapping | yes | none | Versions a configured key already has when the window opens (the newest is primary, the rest enabled), 2 to 100. |
+| `gcp.kms.versions.min` | integer | yes | `2` | Least value, >= 1. |
+| `gcp.kms.versions.max` | integer | yes | `6` | Greatest value, >= min. |
+| `gcp.kms.rotation` | mapping | yes | none | Terraform in CI rotates a managed key: CreateCryptoKeyVersion, then UpdateCryptoKeyPrimaryVersion to the new version. |
+| `gcp.kms.rotation.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.kms.rotation.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.kms.rotation.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.kms.rotation.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.kms.rotation.gap_seconds` | mapping | yes | none | Seconds from creating the new version to making it primary. |
+| `gcp.kms.rotation.gap_seconds.min` | number | yes | `2` | Least value, >= 0. |
+| `gcp.kms.rotation.gap_seconds.max` | number | yes | `20` | Greatest value, >= min. |
+| `gcp.kms.retire` | mapping | yes | none | Benign lookalike of gcp_kms_key_destruction_scheduled: Terraform in CI schedules the destruction of an old version that is no longer primary (DestroyCryptoKeyVersion). Now and then a person restores it with gcloud. |
+| `gcp.kms.retire.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.kms.retire.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.kms.retire.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.kms.retire.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.kms.retire.restore_share` | number | yes | `0.1` | Share of retirements a person later undoes with gcloud (RestoreCryptoKeyVersion), within [0, 1]. |
+| `gcp.kms.retire.restore_after_hours` | mapping | yes | none | Hours from scheduling the destruction to restoring the version; at most destroy_scheduled_days. |
+| `gcp.kms.retire.restore_after_hours.min` | number | yes | `1` | Least value, >= 0. |
+| `gcp.kms.retire.restore_after_hours.max` | number | yes | `72` | Greatest value, >= min. |
+| `gcp.kms.key_grant` | mapping | yes | none | Terraform in CI grants a workload's service account roles/cloudkms.cryptoKeyEncrypterDecrypter on a managed key (SetIamPolicy). |
+| `gcp.kms.key_grant.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.kms.key_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.kms.key_grant.per_week` | number | no | `0.5` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.kms.key_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.kms.new_key` | mapping | yes | none | Terraform in CI creates a key (CreateCryptoKey), now and then in a new key ring it creates first (CreateKeyRing). |
+| `gcp.kms.new_key.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.kms.new_key.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.kms.new_key.per_week` | number | no | `0.25` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.kms.new_key.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.kms.new_key.new_ring_share` | number | yes | `0.5` | Share of new keys that go into a new key ring, created first; the rest go into a configured key ring of the project. Within [0, 1]. |
+| `gcp.kms.new_key.gap_seconds` | mapping | yes | none | Seconds from creating the key ring to creating the key. |
+| `gcp.kms.new_key.gap_seconds.min` | number | yes | `1` | Least value, >= 0. |
+| `gcp.kms.new_key.gap_seconds.max` | number | yes | `10` | Greatest value, >= min. |
+| `gcp.kms.destruction` | mapping | yes | none | The planted gcp_kms_key_destruction_scheduled: a person, from the console, schedules the destruction of a prod key's primary version. |
+| `gcp.kms.destruction.managed_share` | number | yes | `0.75` | Share of planted destructions on a Terraform-managed key (then also unplanned_change_managed_resource), within [0, 1]; the rest hit a key outside Terraform when the prod project has one. |
 | `okta` | mapping | no | none | Okta System Log. Left out, the okta source is unavailable. |
 | `okta.org` | string | yes | `example.okta.com` | The Okta org host name. |
 | `okta.far_locations` | list of string | yes | `[Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]` | Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify. |
@@ -1796,6 +1845,9 @@ gcp:
       - {call: google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion, weight: 0.2}
       # BigQuery jobs (Data Access): needs gcp.bigquery. Low on purpose (docs/decisions.md, GCP BigQuery).
       - {call: google.cloud.bigquery.v2.JobService.InsertJob, weight: 0.15}
+      # Cloud KMS Encrypt and Decrypt: needs gcp.kms. Low on purpose (docs/decisions.md, GCP Cloud KMS).
+      - {call: Encrypt, weight: 0.04}
+      - {call: Decrypt, weight: 0.08}
   schedule: {max_share: 0.1, max_wait_minutes: 120, counts: exact}  # as for aws
   events:                          # planned objects, by the clock as for aws
     deploy:                        # terraform apply by CI through workload identity, per CI repository
@@ -1869,6 +1921,7 @@ gcp:
     - {method: cloudsql.backupRuns.create, command: gcloud.sql.backups.create}
     - {method: cloudsql.users.create, command: gcloud.sql.users.create}
     - {method: cloudsql.users.delete, command: gcloud.sql.users.delete}
+    - {method: RestoreCryptoKeyVersion, command: gcloud.kms.keys.versions.restore}
   # Secret Manager. Leave it out to emit no Secret Manager entries (then gcp.baseline.reads may not name
   # AccessSecretVersion). Rates and sizes are our choice, not measured from a real project (docs/decisions.md).
   secret_manager:
@@ -2063,6 +2116,40 @@ gcp:
       user: app                    # the application user Terraform creates on it
     open_to_world:                 # the planted gcp_cloudsql_open_to_world script
       console: 0.5                 # share made from the Cloud Console; the rest with gcloud sql instances patch
+  # Cloud KMS. Leave it out to emit no Cloud KMS entries (then gcp.baseline.reads may not name Encrypt or
+  # Decrypt). Rates and sizes are our choice, not measured from a real project (docs/decisions.md).
+  kms:
+    # project: an env from projects; location: global or one of regions; name: the key ring id; terraform: the
+    # name in Terraform state (left out, not managed in Terraform).
+    key_rings:
+      - {project: prod, location: us-central1, name: app-keys, terraform: app_keys}
+      - {project: staging, location: us-central1, name: app-keys, terraform: app_keys}
+    # Symmetric encryption keys. key_ring: a key_rings entry of the same project; name: the crypto key id.
+    keys:
+      - {project: prod, key_ring: app-keys, name: db-encryption, terraform: db_encryption}
+      - {project: prod, key_ring: app-keys, name: backup-encryption, terraform: backup_encryption}
+      - {project: prod, key_ring: app-keys, name: export-encryption, terraform: export_encryption}
+      - {project: prod, key_ring: app-keys, name: legacy-tokens}
+      - {project: staging, key_ring: app-keys, name: db-encryption, terraform: db_encryption}
+      - {project: staging, key_ring: app-keys, name: backup-encryption, terraform: backup_encryption}
+    users: [app-runtime]           # service accounts workloads encrypt and decrypt as
+    destroy_scheduled_days: 30     # CryptoKey.destroy_scheduled_duration (the API's default)
+    versions: {min: 2, max: 6}     # versions a key already has when the window opens; the newest is primary
+    rotation:                      # Terraform in CI adds a version to a managed key and makes it primary
+      per_week: 1  # occurrences per week
+      gap_seconds: {min: 2, max: 20}  # from the new version to making it primary
+    retire:                        # lookalike: Terraform in CI schedules destruction of an old, non-primary version
+      per_week: 3  # occurrences per week
+      restore_share: 0.1           # share a person restores later with gcloud
+      restore_after_hours: {min: 1, max: 72}  # from scheduling the destruction to the restore
+    key_grant:                     # Terraform in CI grants a workload's service account use of a managed key
+      per_week: 0.5  # occurrences per week
+    new_key:                       # Terraform in CI creates a key, now and then in a new key ring
+      per_week: 0.25  # occurrences per week
+      new_ring_share: 0.5          # share of new keys that get a new key ring first
+      gap_seconds: {min: 1, max: 10}  # from creating the key ring to creating the key
+    destruction:                   # the planted gcp_kms_key_destruction_scheduled
+      managed_share: 0.75          # share on a Terraform-managed key
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:

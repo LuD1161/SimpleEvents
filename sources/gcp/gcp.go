@@ -473,6 +473,9 @@ func (source) Baseline(c *sdk.Ctx, ts float64) sdk.Ev {
 	if r == bqRead {
 		return bqBaselineJob(c, ts, project) // BigQuery (bigquery.go)
 	}
+	if r.service == kmsService { // Cloud KMS Encrypt and Decrypt (kms.go)
+		return kmsBaselineRead(c, ts, project, r)
+	}
 	var name string
 	var labels map[string]string
 	switch r.rtype {
@@ -519,7 +522,7 @@ func (source) Scenarios() []sdk.Scenario {
 		{Name: "gcp_logging_sink_deleted", Source: Kind, Summary: "The SIEM export sink is deleted.", Detections: []string{"gcp_logging_sink_deleted"}, Stratus: "gcp.defense-evasion.delete-logging-sink", Attack: "T1562.001", GenAt: scSinkDeleted, Class: sdk.ClassAttack},
 		{Name: "gcp_platform_remediation", Source: Kind, Summary: "The remediation tool's own service account removes a public binding; must be tagged actor_is_platform.", GenAt: scPlatform, Class: sdk.ClassBenignControl},
 	}, append(append(append(actorScenarios(), secretBulkAccessScenario), networkScenarios()...), append(append(gkeScenarios(), bqScenarios()...), sqlScenarios()...)...)...), // Secret Manager: secretmanager.go; VPC networks: network.go; GKE: gke.go; BigQuery: bigquery.go; Cloud SQL: cloudsql.go
-		perimeterProbeScenario, publicInvokerScenario) // Policy Denied: streams.go; Cloud Run: serverless.go
+		perimeterProbeScenario, publicInvokerScenario, kmsDestructionScenario) // Policy Denied: streams.go; Cloud Run: serverless.go; Cloud KMS: kms.go
 }
 
 func scBucketPublic(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {

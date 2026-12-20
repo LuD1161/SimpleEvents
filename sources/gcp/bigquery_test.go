@@ -16,7 +16,7 @@ import (
 // ownReaders: Secret Manager and BigQuery entries follow their own readers and rates (secretmanager_test.go,
 // bigquery_test.go), not the shared read mix, deploys and hand changes.
 func ownReaders(p map[string]any) bool {
-	return p["serviceName"] == secretService || p["serviceName"] == bqService
+	return p["serviceName"] == secretService || p["serviceName"] == bqService || p["serviceName"] == kmsService
 }
 
 // bqEntries is eight weeks of baseline and both BigQuery scenarios, BigQuery entries only.

@@ -642,6 +642,9 @@ gcp:
       - {call: google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion, weight: 0.2}
       # BigQuery jobs (Data Access): needs gcp.bigquery. Low on purpose (docs/decisions.md, GCP BigQuery).
       - {call: google.cloud.bigquery.v2.JobService.InsertJob, weight: 0.15}
+      # Cloud KMS Encrypt and Decrypt: needs gcp.kms. Low on purpose (docs/decisions.md, GCP Cloud KMS).
+      - {call: Encrypt, weight: 0.04}
+      - {call: Decrypt, weight: 0.08}
   schedule: {max_share: 0.1, max_wait_minutes: 120, counts: exact}  # as for aws
   events:                          # planned objects, by the clock as for aws
     deploy:                        # terraform apply by CI through workload identity, per CI repository
@@ -715,6 +718,7 @@ gcp:
     - {method: cloudsql.backupRuns.create, command: gcloud.sql.backups.create}
     - {method: cloudsql.users.create, command: gcloud.sql.users.create}
     - {method: cloudsql.users.delete, command: gcloud.sql.users.delete}
+    - {method: RestoreCryptoKeyVersion, command: gcloud.kms.keys.versions.restore}
   # Secret Manager. Leave it out to emit no Secret Manager entries (then gcp.baseline.reads may not name
   # AccessSecretVersion). Rates and sizes are our choice, not measured from a real project (docs/decisions.md).
   secret_manager:
@@ -909,6 +913,40 @@ gcp:
       user: app                    # the application user Terraform creates on it
     open_to_world:                 # the planted gcp_cloudsql_open_to_world script
       console: 0.5                 # share made from the Cloud Console; the rest with gcloud sql instances patch
+  # Cloud KMS. Leave it out to emit no Cloud KMS entries (then gcp.baseline.reads may not name Encrypt or
+  # Decrypt). Rates and sizes are our choice, not measured from a real project (docs/decisions.md).
+  kms:
+    # project: an env from projects; location: global or one of regions; name: the key ring id; terraform: the
+    # name in Terraform state (left out, not managed in Terraform).
+    key_rings:
+      - {project: prod, location: us-central1, name: app-keys, terraform: app_keys}
+      - {project: staging, location: us-central1, name: app-keys, terraform: app_keys}
+    # Symmetric encryption keys. key_ring: a key_rings entry of the same project; name: the crypto key id.
+    keys:
+      - {project: prod, key_ring: app-keys, name: db-encryption, terraform: db_encryption}
+      - {project: prod, key_ring: app-keys, name: backup-encryption, terraform: backup_encryption}
+      - {project: prod, key_ring: app-keys, name: export-encryption, terraform: export_encryption}
+      - {project: prod, key_ring: app-keys, name: legacy-tokens}
+      - {project: staging, key_ring: app-keys, name: db-encryption, terraform: db_encryption}
+      - {project: staging, key_ring: app-keys, name: backup-encryption, terraform: backup_encryption}
+    users: [app-runtime]           # service accounts workloads encrypt and decrypt as
+    destroy_scheduled_days: 30     # CryptoKey.destroy_scheduled_duration (the API's default)
+    versions: {min: 2, max: 6}     # versions a key already has when the window opens; the newest is primary
+    rotation:                      # Terraform in CI adds a version to a managed key and makes it primary
+      per_week: 1  # occurrences per week
+      gap_seconds: {min: 2, max: 20}  # from the new version to making it primary
+    retire:                        # lookalike: Terraform in CI schedules destruction of an old, non-primary version
+      per_week: 3  # occurrences per week
+      restore_share: 0.1           # share a person restores later with gcloud
+      restore_after_hours: {min: 1, max: 72}  # from scheduling the destruction to the restore
+    key_grant:                     # Terraform in CI grants a workload's service account use of a managed key
+      per_week: 0.5  # occurrences per week
+    new_key:                       # Terraform in CI creates a key, now and then in a new key ring
+      per_week: 0.25  # occurrences per week
+      new_ring_share: 0.5          # share of new keys that get a new key ring first
+      gap_seconds: {min: 1, max: 10}  # from creating the key ring to creating the key
+    destruction:                   # the planted gcp_kms_key_destruction_scheduled
+      managed_share: 0.75          # share on a Terraform-managed key
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:

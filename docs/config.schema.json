@@ -3381,6 +3381,300 @@
           ],
           "type": "object"
         },
+        "kms": {
+          "additionalProperties": false,
+          "description": "Cloud KMS: the key rings and keys, who encrypts and decrypts with them, and the planned key writes. Left out, the gcp source emits no Cloud KMS entries.",
+          "properties": {
+            "destroy_scheduled_days": {
+              "description": "How long a version stays scheduled for destruction (CryptoKey.destroy_scheduled_duration), in days: 1 to 120. The API's default is 30.",
+              "type": "number"
+            },
+            "destruction": {
+              "additionalProperties": false,
+              "description": "The planted gcp_kms_key_destruction_scheduled: a person, from the console, schedules the destruction of a prod key's primary version.",
+              "properties": {
+                "managed_share": {
+                  "description": "Share of planted destructions on a Terraform-managed key (then also unplanned_change_managed_resource), within [0, 1]; the rest hit a key outside Terraform when the prod project has one.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "managed_share"
+              ],
+              "type": "object"
+            },
+            "key_grant": {
+              "additionalProperties": false,
+              "description": "Terraform in CI grants a workload's service account roles/cloudkms.cryptoKeyEncrypterDecrypter on a managed key (SetIamPolicy).",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "key_rings": {
+              "description": "The Cloud KMS key rings.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "location": {
+                    "description": "global, or one of gcp.regions.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Key ring id: 1 to 63 letters, digits, dashes and underscores.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "description": "Env of the project the key ring lives in.",
+                    "type": "string"
+                  },
+                  "terraform": {
+                    "description": "Resource name in Terraform state; left out, the key ring is not managed in Terraform.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project",
+                  "location",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "keys": {
+              "description": "The symmetric encryption keys (purpose ENCRYPT_DECRYPT). Each project in gcp.projects needs at least one.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "key_ring": {
+                    "description": "The key_rings entry of the same project the key belongs to.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Crypto key id: 1 to 63 letters, digits, dashes and underscores.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "description": "Env of the project the key lives in.",
+                    "type": "string"
+                  },
+                  "terraform": {
+                    "description": "Resource name in Terraform state; left out, the key is not managed in Terraform.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project",
+                  "key_ring",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "new_key": {
+              "additionalProperties": false,
+              "description": "Terraform in CI creates a key (CreateCryptoKey), now and then in a new key ring it creates first (CreateKeyRing).",
+              "properties": {
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from creating the key ring to creating the key.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "new_ring_share": {
+                  "description": "Share of new keys that go into a new key ring, created first; the rest go into a configured key ring of the project. Within [0, 1].",
+                  "type": "number"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "new_ring_share",
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
+            "retire": {
+              "additionalProperties": false,
+              "description": "Benign lookalike of gcp_kms_key_destruction_scheduled: Terraform in CI schedules the destruction of an old version that is no longer primary (DestroyCryptoKeyVersion). Now and then a person restores it with gcloud.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "restore_after_hours": {
+                  "additionalProperties": false,
+                  "description": "Hours from scheduling the destruction to restoring the version; at most destroy_scheduled_days.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "restore_share": {
+                  "description": "Share of retirements a person later undoes with gcloud (RestoreCryptoKeyVersion), within [0, 1].",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "restore_share",
+                "restore_after_hours"
+              ],
+              "type": "object"
+            },
+            "rotation": {
+              "additionalProperties": false,
+              "description": "Terraform in CI rotates a managed key: CreateCryptoKeyVersion, then UpdateCryptoKeyPrimaryVersion to the new version.",
+              "properties": {
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from creating the new version to making it primary.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
+            "users": {
+              "description": "Service accounts workloads encrypt and decrypt as: service_accounts entries (the part before @<project>.iam.gserviceaccount.com) of every project that has keys.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "versions": {
+              "additionalProperties": false,
+              "description": "Versions a configured key already has when the window opens (the newest is primary, the rest enabled), 2 to 100.",
+              "properties": {
+                "max": {
+                  "description": "Greatest value, >= min.",
+                  "type": "integer"
+                },
+                "min": {
+                  "description": "Least value, >= 1.",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "key_rings",
+            "keys",
+            "users",
+            "destroy_scheduled_days",
+            "versions",
+            "rotation",
+            "retire",
+            "key_grant",
+            "new_key",
+            "destruction"
+          ],
+          "type": "object"
+        },
         "lookalikes": {
           "additionalProperties": false,
           "description": "Benign, unlabelled sequences that resemble planted attacks; they follow the clock.",
