@@ -400,20 +400,29 @@ func apiRunRows() []sdk.EventRow {
 				s.user = true
 			}
 			for _, a := range call.After {
-				what := a.Op
+				// how says what else the capture shows of the record: the API it went to, the service it went
+				// through, the Region it landed in.
+				var how []string
+				if a.Api != "" && a.Event == "" {
+					how = append(how, "to "+a.Api)
+				}
+				if a.Via != "" && a.Event == "" {
+					how = append(how, "through "+a.Via)
+				}
 				if a.Region != "" {
-					what += " in another Region"
+					how = append(how, "in another Region")
 				}
 				child := false
 				if parts, ok := a.RequestID.(apispec.Parts); ok && slices.Contains(parts, any(apispec.Ref("call"))) {
 					child = true
 				}
 				assumedBy := spec.Services[a.Service].AssumedBy
+				what := a.Op
 				switch {
 				case a.Event != "":
 					what += " as its own event"
 				case a.Api != "":
-					what += " to " + a.Api + " for the caller"
+					what += " for the caller"
 				case a.Service != "" && assumedBy != "":
 					what += " by the function it invoked"
 				case a.Service != "":
@@ -421,8 +430,8 @@ func apiRunRows() []sdk.EventRow {
 				case child:
 					what += " with the call's requestID"
 				}
-				if a.Via != "" && a.Event == "" {
-					what += " through " + a.Via
+				if len(how) > 0 {
+					what += " (" + strings.Join(how, ", ") + ")"
 				}
 				if !slices.Contains(s.after, what) {
 					s.after = append(s.after, what)
@@ -488,9 +497,9 @@ func apiRunRows() []sdk.EventRow {
 		function := func(w way) string {
 			how := "there is no `invokedBy`, as the function's code made the call"
 			if w.via {
-				how = "`userIdentity.invokedBy` names " + w.viaName + ", as the call went through it"
+				how = "`userIdentity.invokedBy` names " + w.viaName + ", as the call went through that service"
 			}
-			return fmt.Sprintf("After %s, the function %s invoked makes `%s` with its execution role, a role of the account that %s assumes (userIdentity is AssumedRole under it, the session is the function's name and %s)%s, as the capture showed",
+			return fmt.Sprintf("After %s, the function %s invoked makes `%s` under its execution role, a role of the account that %s assumes for it (userIdentity is AssumedRole under the role, the session is the function's name and %s)%s, as the capture showed",
 				apiCalls(w.calls), apiServiceTitle(w.by), op, w.name, how, apiRegion(w.region))
 		}
 		api := func(w way) string {
