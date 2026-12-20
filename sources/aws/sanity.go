@@ -250,6 +250,10 @@ var stsCredentialCalls = map[string]bool{
 	"GetSessionToken": true, "GetFederationToken": true,
 }
 
+// codeAlone is the one errorCode AWS logs without an errorMessage: GetCredentialReport's, as the IAM coverage
+// capture shows. Any other code alone is a record a generator dropped the message of.
+const codeAlone = "CredentialReportNotReadyException"
+
 // awsReadOnly is the read/write nature of an API by name, or ok false when the name does not say.
 // Describe/List/Get/Head/Lookup are reads. Documented exceptions: STS credential calls are logged readOnly true,
 // and KMS cryptographic operations (Decrypt, Encrypt, GenerateDataKey*, Sign, Verify) are reads; a console
@@ -463,12 +467,15 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.error_fields", Source: Kind, Citation: citeRecord,
-			Description: "errorCode and errorMessage appear only on a failed call, an errorMessage only with its errorCode (IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone), and a failed call has responseElements null.",
+			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null; IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				code, msg := sanity.Str(r.M, "errorCode"), sanity.Str(r.M, "errorMessage")
 				var out []string
 				if code == "" && msg != "" {
 					out = append(out, fmt.Sprintf("errorMessage %q without errorCode", msg))
+				}
+				if code != "" && msg == "" && code != codeAlone {
+					out = append(out, fmt.Sprintf("errorCode %q without errorMessage", code))
 				}
 				if code != "" && sanity.Get(r.M, "responseElements") != nil {
 					out = append(out, fmt.Sprintf("failed call (%s) has non-null responseElements", code))

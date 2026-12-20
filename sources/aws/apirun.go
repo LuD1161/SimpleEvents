@@ -158,10 +158,17 @@ func apiIDs(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 	return out
 }
 
-// apiMarked says whether an id of the spec is one of IAM's: a base32 id whose first letters name its type
-// (AKIA, AIDA, AROA, ANPA, AGPA, AIPA, ASCA, APKA, ACCA, VAHK) and is long enough to carry the marker.
+// iamIDTypes are the first four letters of IAM's unique ids: an access key (AKIA), a user (AIDA), a role
+// (AROA), a managed policy (ANPA), a group (AGPA), an instance profile (AIPA), a server certificate (ASCA),
+// a public key (APKA), a vault (ACCA), a virtual MFA device (ANVA), a SAML provider (ABPA) and a signing
+// profile (VAHK). Other services' ids (RDS's db-...) stay random as they are drawn.
+var iamIDTypes = map[string]bool{"AKIA": true, "AIDA": true, "AROA": true, "ANPA": true, "AGPA": true, "AIPA": true, "ASCA": true,
+	"APKA": true, "ACCA": true, "ANVA": true, "ABPA": true, "VAHK": true}
+
+// apiMarked says whether an id of the spec is one of IAM's: a base32 id whose first four letters name its
+// type and that is long enough to carry the marker.
 func apiMarked(id apispec.ID) bool {
-	return id.Kind == "base32" && id.Prefix != "" && id.N > len("EXAMPLE")
+	return id.Kind == "base32" && iamIDTypes[id.Prefix] && id.N > len("EXAMPLE")
 }
 
 // apiWhat is what a name names, from the member it was read from: the suffix Identifier, Name or Arn and the
