@@ -22,7 +22,7 @@ func secretEntries(t *testing.T) []sdk.Ev {
 	evs = append(evs, sdk.GenerateIncident(c, secretBulkAccessScenario, ts0, "gcp_secrets_bulk_access-1")...)
 	var out []sdk.Ev
 	for _, e := range evs {
-		if payload(t, e)["serviceName"] == secretService {
+		if payload(t, e)["serviceName"] == secretService && !strings.HasSuffix(e.Log, "%2Fpolicy") { // perimeter denials: streams_test.go
 			out = append(out, e)
 		}
 	}

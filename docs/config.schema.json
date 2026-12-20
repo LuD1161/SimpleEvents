@@ -1960,6 +1960,279 @@
       "additionalProperties": false,
       "description": "GCP Cloud Audit Logs. Left out, the gcp source is unavailable.",
       "properties": {
+        "audit_streams": {
+          "additionalProperties": false,
+          "description": "The System Event and Policy Denied audit log streams. Left out, the section of the built-in default.yaml applies, so a configuration written before these streams keeps loading; set its rates to 0 to write neither.",
+          "properties": {
+            "policy": {
+              "additionalProperties": false,
+              "description": "Policy Denied entries (cloudaudit.googleapis.com%2Fpolicy): calls a VPC Service Controls perimeter refused (severity ERROR) and organization policy dry-run violations (severity WARNING).",
+              "properties": {
+                "access_policy": {
+                  "description": "Numeric name of the access policy that holds the perimeter (accessPolicies/<access_policy>/servicePerimeters/<perimeter>).",
+                  "type": "string"
+                },
+                "calls": {
+                  "description": "Which calls a perimeter denial is on: each method (from the catalog the gcp source knows) and its relative weight.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "call": {
+                        "description": "The call: service:Name for AWS (ec2:DescribeInstances), the method name for GCP.",
+                        "type": "string"
+                      },
+                      "weight": {
+                        "description": "Relative weight, >= 0.",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "call",
+                      "weight"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "ci_denials": {
+                  "additionalProperties": false,
+                  "description": "Benign lookalike of gcp_vpc_sc_perimeter_probe: a CI pipeline whose runner is outside the perimeter calls the prod project through workload identity and is denied a few times (NO_MATCHING_ACCESS_LEVEL), until someone fixes it. The planted probe comes from a network in networks.unfamiliar.",
+                  "properties": {
+                    "attempts": {
+                      "additionalProperties": false,
+                      "description": "Denied calls one pipeline run makes before it gives up, 1 to 100.",
+                      "properties": {
+                        "max": {
+                          "description": "Greatest value, >= min.",
+                          "type": "integer"
+                        },
+                        "min": {
+                          "description": "Least value, >= 1.",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "min",
+                        "max"
+                      ],
+                      "type": "object"
+                    },
+                    "gap_seconds": {
+                      "additionalProperties": false,
+                      "description": "Seconds between two denied calls of one run (the pipeline's retries).",
+                      "properties": {
+                        "max": {
+                          "description": "Greatest value, >= min.",
+                          "type": "number"
+                        },
+                        "min": {
+                          "description": "Least value, >= 0.",
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "min",
+                        "max"
+                      ],
+                      "type": "object"
+                    },
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "attempts",
+                    "gap_seconds"
+                  ],
+                  "type": "object"
+                },
+                "org_policy_dry_run": {
+                  "additionalProperties": false,
+                  "description": "An organization policy in dry-run mode would deny a person's call that the live policy allows: a Policy Denied entry with liveResult ALLOWED and dryRunResult DENIED. Nothing is refused.",
+                  "properties": {
+                    "constraint": {
+                      "description": "The list constraint the dry-run policy sets (metadata.constraint), for example constraints/gcp.restrictServiceUsage.",
+                      "type": "string"
+                    },
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "constraint"
+                  ],
+                  "type": "object"
+                },
+                "organization_id": {
+                  "description": "Numeric id of the organization the access policy belongs to (metadata.securityPolicyInfo.organizationId).",
+                  "type": "string"
+                },
+                "perimeter": {
+                  "description": "Name of the service perimeter around the prod project: a letter, then letters, digits and underscores, up to 50.",
+                  "type": "string"
+                },
+                "perimeter_probe": {
+                  "additionalProperties": false,
+                  "description": "The script of the planted gcp_vpc_sc_perimeter_probe scenario: a stolen service account key used from outside the perimeter, denied on every call.",
+                  "properties": {
+                    "attempts": {
+                      "additionalProperties": false,
+                      "description": "Denied calls of one incident, 1 to 100.",
+                      "properties": {
+                        "max": {
+                          "description": "Greatest value, >= min.",
+                          "type": "integer"
+                        },
+                        "min": {
+                          "description": "Least value, >= 1.",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "min",
+                        "max"
+                      ],
+                      "type": "object"
+                    },
+                    "gap_seconds": {
+                      "additionalProperties": false,
+                      "description": "Seconds between two calls.",
+                      "properties": {
+                        "max": {
+                          "description": "Greatest value, >= min.",
+                          "type": "number"
+                        },
+                        "min": {
+                          "description": "Least value, >= 0.",
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "min",
+                        "max"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "attempts",
+                    "gap_seconds"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "organization_id",
+                "access_policy",
+                "perimeter",
+                "calls",
+                "ci_denials",
+                "org_policy_dry_run",
+                "perimeter_probe"
+              ],
+              "type": "object"
+            },
+            "system_event": {
+              "additionalProperties": false,
+              "description": "System Event entries (cloudaudit.googleapis.com%2Fsystem_event): Compute Engine acting on an instance by itself, logged as the Google system principal, severity INFO.",
+              "properties": {
+                "calls": {
+                  "description": "Which System Event a host event is: each method (from the catalog the gcp source knows) and its relative weight. compute.instances.migrateOnHostMaintenance is a live migration; compute.instances.hostError is a host failure, always followed by compute.instances.automaticRestart.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "call": {
+                        "description": "The call: service:Name for AWS (ec2:DescribeInstances), the method name for GCP.",
+                        "type": "string"
+                      },
+                      "weight": {
+                        "description": "Relative weight, >= 0.",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "call",
+                      "weight"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "restart_after_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from compute.instances.hostError to the compute.instances.automaticRestart that brings the instance back.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "calls",
+                "restart_after_seconds"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "system_event",
+            "policy"
+          ],
+          "type": "object"
+        },
         "baseline": {
           "additionalProperties": false,
           "description": "Routine Cloud Audit Logs traffic.",

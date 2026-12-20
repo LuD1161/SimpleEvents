@@ -756,6 +756,33 @@ gcp:
       gap_seconds: {min: 5, max: 40}  # between two writes of one apply or destroy
       cidrs: [10.100.0.0/24, 10.101.0.0/24, 10.102.0.0/24]  # subnetwork primary ranges
       route_dest_ranges: [0.0.0.0/0, 198.51.100.0/24, 192.0.2.0/24]  # route destinations, next hop the internet gateway
+  # The System Event and Policy Denied audit log streams. A file without this section gets this one. Rates and sizes
+  # are our choice, not measured from a real project (docs/decisions.md, GCP audit log streams).
+  audit_streams:
+    system_event:                  # Compute Engine acting on an instance by itself (principal: Google's system)
+      per_week: 0.5  # host events per instance per week
+      calls:                       # which event a host event is (weights)
+        - {call: compute.instances.migrateOnHostMaintenance, weight: 0.9}  # live migration
+        - {call: compute.instances.hostError, weight: 0.1}  # host failure, then compute.instances.automaticRestart
+      restart_after_seconds: {min: 30, max: 180}  # from the host error to the automatic restart
+    policy:                        # Policy Denied: a VPC Service Controls perimeter around the prod project
+      organization_id: "111111111111"  # organization the access policy belongs to
+      access_policy: "123456789"   # accessPolicies/<access_policy>/servicePerimeters/<perimeter>
+      perimeter: prod_perimeter    # the service perimeter around the prod project
+      calls:                       # the calls a perimeter denial is on (weights)
+        - {call: google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion, weight: 1}
+        - {call: storage.objects.list, weight: 1}
+        - {call: storage.objects.get, weight: 1}
+      ci_denials:                  # lookalike: a pipeline whose runner is outside the perimeter is denied, then fixed
+        per_week: 3  # occurrences per week
+        attempts: {min: 2, max: 5}  # denied calls of one run
+        gap_seconds: {min: 20, max: 120}  # between two of them (the pipeline's retries)
+      org_policy_dry_run:          # a dry-run organization policy would deny a call the live policy allows
+        per_week: 2  # occurrences per week
+        constraint: constraints/gcp.restrictServiceUsage  # the list constraint the dry-run policy sets
+      perimeter_probe:             # the planted gcp_vpc_sc_perimeter_probe script
+        attempts: {min: 8, max: 15}  # denied calls of one incident
+        gap_seconds: {min: 2, max: 30}  # between two calls
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:

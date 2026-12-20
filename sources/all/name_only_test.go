@@ -157,6 +157,9 @@ func offboardedLogins() map[string]bool {
 	return out
 }
 
+// vpcscCalls are the reads a VPC Service Controls perimeter denies in the default world (gcp.audit_streams.policy.calls).
+var vpcscCalls = []string{"google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion", "storage.objects.list", "storage.objects.get"}
+
 // githubOwners are the GitHub logins of the default world's owner teams (github.owner_teams).
 func init() {
 	aws := []core.Weighted{{Name: "aws", Weight: 1}}
@@ -235,6 +238,12 @@ func init() {
 			naive: named("gcp.audit", nil, "google.container.v1.ClusterManager.SetLegacyAbac"),
 			correct: named("gcp.audit", func(e core.Ev) bool { return at(gcpReq(e), "request.enabled") == true },
 				"google.container.v1.ClusterManager.SetLegacyAbac")},
+		pair{name: "vpc_sc_ci_denial", scenario: "gcp_vpc_sc_perimeter_probe", detection: "gcp_vpc_sc_perimeter_probe", mix: gcp,
+			naive: named("gcp.audit", func(e core.Ev) bool { return strings.HasSuffix(e.Log, "%2Fpolicy") }, vpcscCalls...),
+			correct: named("gcp.audit", func(e core.Ev) bool { // a perimeter denial from a network in networks.unfamiliar
+				ip, err := netip.ParseAddr(fmt.Sprint(at(gcpReq(e), "requestMetadata.callerIp")))
+				return strings.HasSuffix(e.Log, "%2Fpolicy") && err == nil && unfamiliar.Contains(ip)
+			}, vpcscCalls...)},
 		pair{name: "internal_oauth_app", scenario: "github_oauth_app_created", detection: "github_oauth_app_created", mix: github,
 			naive: named("github.audit", nil, "oauth_application.create"),
 			correct: named("github.audit", func(e core.Ev) bool { // an owner session from an unfamiliar network

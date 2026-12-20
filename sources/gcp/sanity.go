@@ -61,6 +61,10 @@ var gcpMethods = []gcpMethod{
 	{smList, secretProjectRe, secretRType}, {smCreate, secretProjectRe, secretRType},
 	{smAdd, secretRe, secretRType}, {smDelete, secretRe, secretRType}, {smSetIam, secretRe, secretRType},
 	{smAccess, secretVersionRe, secretRType}, {smDestroy, secretVersionRe, secretRType},
+	// The organization policy dry-run violation (streams.go) names the project the policy guards.
+	{orgDryRunMethod, regexp.MustCompile(`^projects/([a-z][-a-z0-9]{4,28}[a-z0-9])$`), "audited_resource"},
+	// System Event host events (streams.go): the instance, as for the v1.compute.instances methods.
+	{"compute.instances.", regexp.MustCompile(`^projects/([^/]+)/zones/[a-z]+-[a-z]+[0-9]-[a-z]/instances/[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`), "gce_instance"},
 	// GKE (gke.go): node pool methods name a node pool under its cluster; the other ClusterManager methods the cluster.
 	{gkeCreateNodePool, gkeNodePoolRe, "gke_nodepool"},
 	{gkeDeleteNodePool, gkeNodePoolRe, "gke_nodepool"},
@@ -118,6 +122,9 @@ func GCPRules() []sanity.Rule {
 			Description: "protoPayload.resourceName has the form of the resource or collection the method acts on (AuditLog.resourceName: a list names the collection, so objects.list names the bucket; a bucket for bucket methods and objects.list, an object for object reads, projects/<p>/global/firewalls/<name>, projects/<p>/zones/<zone>/instances[/<name>], projects/<p>/serviceAccounts/<email>, projects/<p>/sinks/<name>, projects/<p>), and resource.type is that resource's monitored-resource type.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				m, rn := sanity.Str(r.M, "protoPayload.methodName"), sanity.Str(r.M, "protoPayload.resourceName")
+				if isPolicyLog(r) {
+					return nil // a Policy Denied entry names the project the policy guards: gcp.policy_denied
+				}
 				g, ok := gcpMethodOf(m)
 				if !ok {
 					return []string{fmt.Sprintf("method %q has no known resource form", m)}
@@ -336,5 +343,5 @@ func GCPRules() []sanity.Rule {
 				return nil
 			},
 		},
-	}, append(netRules(), gkeRules()...)...) // VPC networks (network_sanity.go); GKE (gke_catalog.go)
+	}, append(append(netRules(), gkeRules()...), streamRules()...)...) // VPC networks (network_sanity.go); GKE (gke_catalog.go); System Event and Policy Denied (streams_sanity.go)
 }

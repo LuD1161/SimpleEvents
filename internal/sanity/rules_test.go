@@ -383,6 +383,21 @@ var cases = []ruleCase{
 	{rule: "gcp.timestamp", source: gcpK, bad: []func(map[string]any){
 		set("timestamp", "2026-10-25T01:00:00+01:00"), set("receiveTimestamp", "2001-01-01T00:00:00Z"), set("timestamp", "2001-01-01T00:00:00Z"),
 	}},
+	{rule: "gcp.system_event", source: gcpK, pick: eq("protoPayload.methodName", "compute.instances.migrateOnHostMaintenance"), bad: []func(map[string]any){
+		set("protoPayload.authenticationInfo.principalEmail", "someone@example.com"), set("severity", "NOTICE"),
+		set("logName", "projects/example-prod-111111/logs/cloudaudit.googleapis.com%2Factivity"),
+		set("protoPayload.methodName", "v1.compute.instances.setLabels"),
+	}},
+	{rule: "gcp.policy_denied", source: gcpK, pick: eq("protoPayload.metadata.@type", "type.googleapis.com/google.cloud.audit.VpcServiceControlAuditMetadata"), bad: []func(map[string]any){
+		set("severity", "WARNING"), set("protoPayload.metadata.violationReason", "SOMETHING_ELSE"),
+		set("protoPayload.status.details.0.violations.0.description", "other"), set("protoPayload.status.code", json.Number("9")),
+		set("protoPayload.resourceName", "projects/example-prod-111111"), set("protoPayload.metadata.@type", "type.googleapis.com/x"),
+		set("protoPayload.metadata.ingressViolations.0.servicePerimeter", "accessPolicies/1/servicePerimeters/other"),
+	}},
+	{rule: "gcp.policy_denied", source: gcpK, pick: eq("protoPayload.metadata.@type", "type.googleapis.com/google.cloud.audit.OrgPolicyDryRunAuditMetadata"), bad: []func(map[string]any){
+		set("severity", "ERROR"), set("protoPayload.metadata.dryRunResult", "ALLOWED"), set("resource.type", "project"),
+	}},
+	{rule: "gcp.stream_severity", source: gcpK, pick: eq("severity", "NOTICE"), bad: []func(map[string]any){set("severity", "INFO")}},
 	{rule: "gcp.audited_resource_labels", source: gcpK, pick: eq("resource.type", "audited_resource"), bad: []func(map[string]any){
 		set("resource.labels.method", "google.cloud.secretmanager.v1.SecretManagerService.GetSecret")}},
 	{rule: "gcp.gke_request", source: gcpK, pick: eq("protoPayload.methodName", "google.container.v1.ClusterManager.UpdateCluster"), bad: []func(map[string]any){

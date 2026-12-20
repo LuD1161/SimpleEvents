@@ -63,6 +63,7 @@ func plan(w *sdk.World) []cadence.Spec {
 	}
 	specs = append(specs, networkSpecs(w, pickProject)...) // VPC networks (network.go)
 	specs = append(specs, gkeSpecs(w)...)                  // GKE (gke.go)
+	specs = append(specs, streamSpecs(w, pickProject)...)  // System Event and Policy Denied (streams.go)
 	return append(specs, secretSpecs(w, pickProject)...)   // Secret Manager (secretmanager.go)
 }
 

@@ -1149,6 +1149,7 @@ func (v *validator) validateTraffic() {
 		v.gcloudCommands("gcp.gcloud_commands", g.GCloudCommands)
 		v.gcpSecretManager(g)
 		v.validateGKE(g)
+		v.validateGCPAuditStreams(g)
 	}
 	if ok := c.Okta; ok != nil {
 		b := ok.Baseline

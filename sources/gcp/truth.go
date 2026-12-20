@@ -223,8 +223,10 @@ func actorPerson(a actor) string {
 	return ""
 }
 
+// isUser reports whether email is a Google user. The Google system principal of System Event entries (streams.go)
+// is Google acting by itself, not a person: a change it made is Google's.
 func isUser(email string) bool {
-	return email != "" && !strings.HasSuffix(email, ".gserviceaccount.com")
+	return email != "" && email != systemPrincipal && !strings.HasSuffix(email, ".gserviceaccount.com")
 }
 
 // lifetime is the incarnation token of entity: a resource of the configured world (or any entity this run did

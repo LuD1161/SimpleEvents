@@ -668,6 +668,49 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.network.ephemeral.gap_seconds.max` | number | yes | `40` | Greatest value, >= min. |
 | `gcp.network.ephemeral.cidrs` | list of string | yes | `[10.100.0.0/24, 10.101.0.0/24, 10.102.0.0/24]` | Primary ranges the subnetwork is created with, private (RFC 1918) prefixes; one is drawn per network. |
 | `gcp.network.ephemeral.route_dest_ranges` | list of string | yes | `[0.0.0.0/0, 198.51.100.0/24, 192.0.2.0/24]` | Destination ranges of the route (destRange, next hop the default internet gateway): 0.0.0.0/0, private (RFC 1918) or documentation (RFC 5737) prefixes; one is drawn per network. |
+| `gcp.audit_streams` | mapping | no | none | The System Event and Policy Denied audit log streams. Left out, the section of the built-in default.yaml applies, so a configuration written before these streams keeps loading; set its rates to 0 to write neither. |
+| `gcp.audit_streams.system_event` | mapping | yes | none | System Event entries (cloudaudit.googleapis.com%2Fsystem_event): Compute Engine acting on an instance by itself, logged as the Google system principal, severity INFO. |
+| `gcp.audit_streams.system_event.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.audit_streams.system_event.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.audit_streams.system_event.per_week` | number | no | `0.5` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.audit_streams.system_event.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.audit_streams.system_event.calls` | list of mappings | yes | none | Which System Event a host event is: each method (from the catalog the gcp source knows) and its relative weight. compute.instances.migrateOnHostMaintenance is a live migration; compute.instances.hostError is a host failure, always followed by compute.instances.automaticRestart. |
+| `gcp.audit_streams.system_event.calls[].call` | string | yes | none | The call: service:Name for AWS (ec2:DescribeInstances), the method name for GCP. |
+| `gcp.audit_streams.system_event.calls[].weight` | number | yes | none | Relative weight, >= 0. |
+| `gcp.audit_streams.system_event.restart_after_seconds` | mapping | yes | none | Seconds from compute.instances.hostError to the compute.instances.automaticRestart that brings the instance back. |
+| `gcp.audit_streams.system_event.restart_after_seconds.min` | number | yes | `30` | Least value, >= 0. |
+| `gcp.audit_streams.system_event.restart_after_seconds.max` | number | yes | `180` | Greatest value, >= min. |
+| `gcp.audit_streams.policy` | mapping | yes | none | Policy Denied entries (cloudaudit.googleapis.com%2Fpolicy): calls a VPC Service Controls perimeter refused (severity ERROR) and organization policy dry-run violations (severity WARNING). |
+| `gcp.audit_streams.policy.organization_id` | string | yes | `111111111111` | Numeric id of the organization the access policy belongs to (metadata.securityPolicyInfo.organizationId). |
+| `gcp.audit_streams.policy.access_policy` | string | yes | `123456789` | Numeric name of the access policy that holds the perimeter (accessPolicies/<access_policy>/servicePerimeters/<perimeter>). |
+| `gcp.audit_streams.policy.perimeter` | string | yes | `prod_perimeter` | Name of the service perimeter around the prod project: a letter, then letters, digits and underscores, up to 50. |
+| `gcp.audit_streams.policy.calls` | list of mappings | yes | none | Which calls a perimeter denial is on: each method (from the catalog the gcp source knows) and its relative weight. |
+| `gcp.audit_streams.policy.calls[].call` | string | yes | none | The call: service:Name for AWS (ec2:DescribeInstances), the method name for GCP. |
+| `gcp.audit_streams.policy.calls[].weight` | number | yes | none | Relative weight, >= 0. |
+| `gcp.audit_streams.policy.ci_denials` | mapping | yes | none | Benign lookalike of gcp_vpc_sc_perimeter_probe: a CI pipeline whose runner is outside the perimeter calls the prod project through workload identity and is denied a few times (NO_MATCHING_ACCESS_LEVEL), until someone fixes it. The planted probe comes from a network in networks.unfamiliar. |
+| `gcp.audit_streams.policy.ci_denials.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.audit_streams.policy.ci_denials.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.audit_streams.policy.ci_denials.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.audit_streams.policy.ci_denials.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.audit_streams.policy.ci_denials.attempts` | mapping | yes | none | Denied calls one pipeline run makes before it gives up, 1 to 100. |
+| `gcp.audit_streams.policy.ci_denials.attempts.min` | integer | yes | `2` | Least value, >= 1. |
+| `gcp.audit_streams.policy.ci_denials.attempts.max` | integer | yes | `5` | Greatest value, >= min. |
+| `gcp.audit_streams.policy.ci_denials.gap_seconds` | mapping | yes | none | Seconds between two denied calls of one run (the pipeline's retries). |
+| `gcp.audit_streams.policy.ci_denials.gap_seconds.min` | number | yes | `20` | Least value, >= 0. |
+| `gcp.audit_streams.policy.ci_denials.gap_seconds.max` | number | yes | `120` | Greatest value, >= min. |
+| `gcp.audit_streams.policy.org_policy_dry_run` | mapping | yes | none | An organization policy in dry-run mode would deny a person's call that the live policy allows: a Policy Denied entry with liveResult ALLOWED and dryRunResult DENIED. Nothing is refused. |
+| `gcp.audit_streams.policy.org_policy_dry_run.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.audit_streams.policy.org_policy_dry_run.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.audit_streams.policy.org_policy_dry_run.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.audit_streams.policy.org_policy_dry_run.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.audit_streams.policy.org_policy_dry_run.constraint` | string | yes | `constraints/gcp.restrictServiceUsage` | The list constraint the dry-run policy sets (metadata.constraint), for example constraints/gcp.restrictServiceUsage. |
+| `gcp.audit_streams.policy.perimeter_probe` | mapping | yes | none | The script of the planted gcp_vpc_sc_perimeter_probe scenario: a stolen service account key used from outside the perimeter, denied on every call. |
+| `gcp.audit_streams.policy.perimeter_probe.attempts` | mapping | yes | none | Denied calls of one incident, 1 to 100. |
+| `gcp.audit_streams.policy.perimeter_probe.attempts.min` | integer | yes | `8` | Least value, >= 1. |
+| `gcp.audit_streams.policy.perimeter_probe.attempts.max` | integer | yes | `15` | Greatest value, >= min. |
+| `gcp.audit_streams.policy.perimeter_probe.gap_seconds` | mapping | yes | none | Seconds between two calls. |
+| `gcp.audit_streams.policy.perimeter_probe.gap_seconds.min` | number | yes | `2` | Least value, >= 0. |
+| `gcp.audit_streams.policy.perimeter_probe.gap_seconds.max` | number | yes | `30` | Greatest value, >= min. |
 | `okta` | mapping | no | none | Okta System Log. Left out, the okta source is unavailable. |
 | `okta.org` | string | yes | `example.okta.com` | The Okta org host name. |
 | `okta.far_locations` | list of string | yes | `[Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]` | Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify. |
@@ -1688,6 +1731,33 @@ gcp:
       gap_seconds: {min: 5, max: 40}  # between two writes of one apply or destroy
       cidrs: [10.100.0.0/24, 10.101.0.0/24, 10.102.0.0/24]  # subnetwork primary ranges
       route_dest_ranges: [0.0.0.0/0, 198.51.100.0/24, 192.0.2.0/24]  # route destinations, next hop the internet gateway
+  # The System Event and Policy Denied audit log streams. A file without this section gets this one. Rates and sizes
+  # are our choice, not measured from a real project (docs/decisions.md, GCP audit log streams).
+  audit_streams:
+    system_event:                  # Compute Engine acting on an instance by itself (principal: Google's system)
+      per_week: 0.5  # host events per instance per week
+      calls:                       # which event a host event is (weights)
+        - {call: compute.instances.migrateOnHostMaintenance, weight: 0.9}  # live migration
+        - {call: compute.instances.hostError, weight: 0.1}  # host failure, then compute.instances.automaticRestart
+      restart_after_seconds: {min: 30, max: 180}  # from the host error to the automatic restart
+    policy:                        # Policy Denied: a VPC Service Controls perimeter around the prod project
+      organization_id: "111111111111"  # organization the access policy belongs to
+      access_policy: "123456789"   # accessPolicies/<access_policy>/servicePerimeters/<perimeter>
+      perimeter: prod_perimeter    # the service perimeter around the prod project
+      calls:                       # the calls a perimeter denial is on (weights)
+        - {call: google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion, weight: 1}
+        - {call: storage.objects.list, weight: 1}
+        - {call: storage.objects.get, weight: 1}
+      ci_denials:                  # lookalike: a pipeline whose runner is outside the perimeter is denied, then fixed
+        per_week: 3  # occurrences per week
+        attempts: {min: 2, max: 5}  # denied calls of one run
+        gap_seconds: {min: 20, max: 120}  # between two of them (the pipeline's retries)
+      org_policy_dry_run:          # a dry-run organization policy would deny a call the live policy allows
+        per_week: 2  # occurrences per week
+        constraint: constraints/gcp.restrictServiceUsage  # the list constraint the dry-run policy sets
+      perimeter_probe:             # the planted gcp_vpc_sc_perimeter_probe script
+        attempts: {min: 8, max: 15}  # denied calls of one incident
+        gap_seconds: {min: 2, max: 30}  # between two calls
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:

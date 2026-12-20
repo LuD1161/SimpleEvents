@@ -7,6 +7,7 @@ import (
 	logpb "cloud.google.com/go/logging/apiv2/loggingpb"
 	_ "google.golang.org/genproto/googleapis/cloud/audit" // registers AuditLog so the protoPayload Any is resolved and checked
 	_ "google.golang.org/genproto/googleapis/iam/v1/logging"
+	_ "google.golang.org/genproto/googleapis/rpc/errdetails" // registers google.rpc.PreconditionFailure, the status detail of a VPC Service Controls denial
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/LuD1161/SimpleEvents/sdk/conformance"

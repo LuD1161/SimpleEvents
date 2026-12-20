@@ -94,8 +94,9 @@ func walkStrings(v any, path string, f func(path, s string)) {
 var vendorMailDomains = []string{"gserviceaccount.com"}
 
 // vendorMailAddresses are real addresses the vendor fixes for its own principal: Okta's SystemPrincipal (the
-// actor of events Okta itself performs, such as a group rule run) has alternateId system@okta.com.
-var vendorMailAddresses = []string{"system@okta.com"}
+// actor of events Okta itself performs, such as a group rule run) has alternateId system@okta.com. Google's System
+// Event entries name system@google.com, Google's own systems acting on a resource (sources/gcp/streams_doc.go).
+var vendorMailAddresses = []string{"system@okta.com", "system@google.com"}
 
 func tokens(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == ':' || r == '/' || r == ' ' || r == ',' || r == '"' || r == '=' })

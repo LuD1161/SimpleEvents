@@ -250,6 +250,8 @@ type GCP struct {
 	SecretManager *GCPSecretManager `yaml:"secret_manager,omitempty" doc:"Secret Manager: the secrets, who reads them and the planned secret writes. Left out, the gcp source emits no Secret Manager entries."`
 	// VPC networks (gcp_network.go).
 	Network *GCPNetworking `yaml:"network,omitempty" doc:"How VPC networks, subnetworks and routes change. Needed when gcp.resources lists networks or subnetworks; left out, the gcp source writes no network, subnetwork or route entries."`
+	// System Event and Policy Denied streams (gcp_audit_streams.go).
+	AuditStreams *GCPAuditStreams `yaml:"audit_streams,omitempty" doc:"The System Event and Policy Denied audit log streams. Left out, the section of the built-in default.yaml applies, so a configuration written before these streams keeps loading; set its rates to 0 to write neither."`
 }
 
 // GCloudCommand maps one Cloud Audit Logs method to the gcloud command that calls it.
@@ -420,6 +422,7 @@ func Parse(name string, data []byte, o Options) (*Config, error) {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	fillGCloudCommands(&c)
+	fillGCPAuditStreams(&c)
 	v := &validator{checker: ck, c: &c, opts: o}
 	v.validate()
 	if err := ck.err(); err != nil {

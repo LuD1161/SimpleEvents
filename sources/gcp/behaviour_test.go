@@ -127,7 +127,7 @@ func TestCatalogCoversEmittedEvents(t *testing.T) {
 		emitted[id] = true
 	}
 	rows := map[string]bool{}
-	for _, r := range append(gcpEventRows, netEventRows...) {
+	for _, r := range append(append(gcpEventRows, netEventRows...), streamEventRows...) {
 		if rows[r.ID] {
 			t.Errorf("catalog row %s twice", r.ID)
 		}
@@ -862,6 +862,11 @@ func TestScenarioRecords(t *testing.T) {
 				}
 			case "gcp_gke_control_plane_open_to_world", "gcp_gke_legacy_abac_enabled":
 				continue // TestGKEScenarioRecords
+			case "gcp_vpc_sc_perimeter_probe": // TestPerimeterProbeScenario checks every step
+				if !strings.HasSuffix(evs[0].Log, "%2Fpolicy") || get(p, "status.code") != float64(7) || *l.Write ||
+					l.Attribution.Kind != "service" || !slices.Equal(l.Detections, []string{"gcp_vpc_sc_perimeter_probe"}) {
+					t.Fatalf("perimeter probe: %v %+v", p, l)
+				}
 			default:
 				t.Fatalf("scenario %s has no record test", sc.Name)
 			}

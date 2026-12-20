@@ -84,7 +84,13 @@ var catalogGaps = map[string]string{
 	"gcp.audit/v1.compute.firewalls.delete":                               gcpGap,
 	"gcp.audit/storage.buckets.create":                                    gcpGap,
 	"gcp.audit/storage.buckets.delete":                                    gcpGap,
+	"gcp.audit/compute.instances.migrateOnHostMaintenance":                gcpSystemEvent,
+	"gcp.audit/compute.instances.hostError":                               gcpSystemEvent,
+	"gcp.audit/compute.instances.automaticRestart":                        gcpSystemEvent,
+	"gcp.audit/google.api.appengine.v1.appengine.apps.services.get":       "a Policy Denied organization policy dry-run entry the Go gcp source renders; a denial, not a call a scenario actor makes",
 }
+
+const gcpSystemEvent = "a GCP System Event: Google acting on a resource by itself, not a call a scenario actor makes"
 
 const gcpGap = "only the Go gcp source renders it; GCP schema 1 has no action for it, and scenario files cannot render GCP actions yet"
 
