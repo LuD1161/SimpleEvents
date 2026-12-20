@@ -789,6 +789,228 @@ func TestBuildAPISpecPlacesAnAccountRoleAComposedRequestIDAndAMessage(t *testing
 	}
 }
 
+// A coverage run shaped like SSM's. An EC2 instance's agent registers the instance before the first call under the
+// pseudo-role aws:ec2-instance, with credentials issued to the instance (inScopeOf), then reports the instance's
+// state under the instance profile's role: both records are this service's own, so the profile stands under EC2,
+// the service that assumes it. KMS generates a data key for the caller's parameter in the caller's own session,
+// from AWS's network, and the caller makes a key itself. The service's own role acts in two sessions, one named
+// after the caller's. A session's id is drawn after the caller's session name, and the URL of its stream carries a
+// long token. The agent opens a data channel with the scope alone as its identity, and a control channel from
+// AWS's network. A parameter's name has a leading slash its ARN does not.
+func widgetCaptureAgent(t *testing.T) (capture, botocore string) {
+	t.Helper()
+	capture, botocore = t.TempDir(), t.TempDir()
+	gzput(t, filepath.Join(botocore, "widget", widgetModel, "service-2.json.gz"),
+		`{"metadata":{"endpointPrefix":"widget","signingName":"widget"},"shapes":{}}`)
+	put(t, filepath.Join(capture, "operations.csv"), "operation,called,read_only,cloudtrail_logged\nPutParameter,yes,false,yes\nStartSession,yes,false,yes\n")
+	put(t, filepath.Join(capture, "raw", "calls.jsonl"),
+		fmt.Sprintf(`{"op":"PutParameter","variant":"valid","who":"admin","outcome":"","request_id":%q}`+"\n"+
+			`{"op":"StartSession","variant":"valid","who":"admin","outcome":"","request_id":%q}`+"\n", widgetRequestID(1), widgetRequestID(2)))
+	put(t, filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"), "request_id,op,who,outcome,logged,n_records,event_ids\n"+
+		widgetRequestID(1)+",PutParameter,admin,,yes,1,"+widgetEventID(1)+"\n"+widgetRequestID(2)+",StartSession,admin,,yes,1,"+widgetEventID(2)+"\n")
+	const agent = "192.0.2.10"
+	issued := map[string]any{"issuerType": "AWS::EC2::Instance", "credentialsIssuedTo": "arn:aws:ec2:eu-west-1:" + widgetAccount + ":instance/" + widgetInstance}
+	register := widgetRecord("RegisterManagedInstance", 11, "", "2026-11-20T09:59:00Z", widgetAccount+":aws:ec2-instance:"+widgetInstance,
+		"arn:aws:sts::"+widgetAccount+":assumed-role/aws:ec2-instance/"+widgetInstance)
+	register["userIdentity"].(map[string]any)["sessionContext"] = map[string]any{
+		"sessionIssuer": map[string]any{"type": "Role", "principalId": widgetAccount + ":aws:ec2-instance", "accountId": widgetAccount, "userName": "aws:ec2-instance",
+			"arn": "arn:aws:iam::" + widgetAccount + ":role/aws:ec2-instance"},
+		"attributes": map[string]any{"creationDate": "2026-11-20T09:58:00Z", "mfaAuthenticated": "false"}, "ec2RoleDelivery": "2.0"}
+	register["userIdentity"].(map[string]any)["inScopeOf"] = issued
+	register["sourceIPAddress"], register["userAgent"] = agent, widgetAgentUA
+	register["requestParameters"] = map[string]any{"publicKey": widgetPublicKey, "publicKeyType": "Rsa", "fingerprint": widgetInstance}
+	register["responseElements"] = map[string]any{"instanceId": widgetInstance}
+	profiled := func(event string, n int, at, from string) map[string]any { // the instance, under its profile's role
+		rec := widgetRecord(event, n, "", at, widgetProfileID+":"+widgetInstance, "arn:aws:sts::"+widgetAccount+":assumed-role/"+widgetProfile+"/"+widgetInstance)
+		rec["userIdentity"].(map[string]any)["sessionContext"] = map[string]any{
+			"sessionIssuer": map[string]any{"type": "Role", "principalId": widgetProfileID, "accountId": widgetAccount, "userName": widgetProfile,
+				"arn": "arn:aws:iam::" + widgetAccount + ":role/" + widgetProfile},
+			"attributes": map[string]any{"creationDate": "2026-11-20T09:58:00Z", "mfaAuthenticated": "false"}, "ec2RoleDelivery": "2.0"}
+		rec["userIdentity"].(map[string]any)["inScopeOf"] = issued
+		rec["sourceIPAddress"], rec["userAgent"] = from, from
+		return rec
+	}
+	ping := profiled("UpdateInstanceInformation", 12, "2026-11-20T09:59:30Z", agent)
+	ping["userAgent"] = widgetAgentUA
+	ping["requestParameters"] = map[string]any{"instanceId": widgetInstance, "agentStatus": "Active"}
+	create := widgetRecord("PutParameter", 1, widgetRequestID(1), "2026-11-20T10:00:00Z", widgetCID, widgetCIARN)
+	create["requestParameters"] = map[string]any{"name": widgetParam, "type": "SecureString"}
+	gen := widgetRecord("GenerateDataKey", 13, "", "2026-11-20T10:00:01Z", widgetCID, widgetCIARN) // the caller's own session, from AWS's network
+	gen["eventSource"], gen["readOnly"] = "kms.amazonaws.com", true
+	gen["userIdentity"].(map[string]any)["invokedBy"] = "AWS Internal"
+	gen["sourceIPAddress"], gen["userAgent"] = "AWS Internal", "AWS Internal"
+	gen["requestParameters"] = map[string]any{"encryptionContext": map[string]any{"PARAMETER_ARN": widgetParamARN, "aws-crypto-public-key": widgetCtxKey}}
+	gen["additionalEventData"] = map[string]any{"keyMaterialId": widgetMaterial}
+	service := func(event string, n int, at, session string) map[string]any { // the service's own role, in a session
+		rec := widgetRecord(event, n, "", at, widgetSLRID+":"+session, "arn:aws:sts::"+widgetAccount+":assumed-role/"+widgetSLR+"/"+session)
+		rec["userIdentity"].(map[string]any)["invokedBy"] = "widget.amazonaws.com"
+		rec["userIdentity"].(map[string]any)["sessionContext"] = map[string]any{
+			"sessionIssuer": map[string]any{"type": "Role", "principalId": widgetSLRID, "accountId": widgetAccount, "userName": widgetSLR,
+				"arn": "arn:aws:iam::" + widgetAccount + ":role/aws-service-role/widget.amazonaws.com/" + widgetSLR},
+			"attributes": map[string]any{"creationDate": at, "mfaAuthenticated": "false"}}
+		rec["sourceIPAddress"], rec["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
+		return rec
+	}
+	getDoc, send := service("GetDocument", 14, "2026-11-20T10:00:03Z", widgetCISession), service("SendCommand", 15, "2026-11-20T10:00:05Z", "StateManagerService")
+	session := widgetRecord("StartSession", 2, widgetRequestID(2), "2026-11-20T10:01:00Z", widgetCID, widgetCIARN)
+	sessionID := widgetCISession + "-" + widgetRun
+	session["responseElements"] = map[string]any{"sessionId": sessionID, "streamUrl": "wss://ssmmessages.eu-west-1.amazonaws.com/v1/data-channel/" + sessionID + "?role=publish_subscribe&cell-number=" + widgetCell}
+	open := widgetRecord("OpenDataChannel", 16, "", "2026-11-20T10:01:02Z", "", "") // the scope alone, over the channel the service opened
+	open["userIdentity"] = map[string]any{"type": "AssumedRole", "accountId": widgetAccount, "inScopeOf": map[string]any{}}
+	open["sourceIPAddress"], open["userAgent"] = agent, "widget.amazonaws.com"
+	open["requestParameters"] = map[string]any{"requireAcknowledgement": false, "sessionId": sessionID, "clientInstanceId": widgetInstance}
+	control := profiled("CreateControlChannel", 17, "2026-11-20T10:01:03Z", "AWS Internal")
+	control["responseElements"] = map[string]any{"url": "wss://ssmmessages.eu-west-1.amazonaws.com/v1/control-channel/" + widgetInstance + "?role=subscribe&stream=input"}
+	key := widgetRecord("CreateKey", 18, "", "2026-11-20T10:01:05Z", widgetCID, widgetCIARN) // the caller's own call to KMS
+	key["eventSource"] = "kms.amazonaws.com"
+	key["requestParameters"], key["responseElements"] = nil, nil
+	for _, rec := range []map[string]any{register, ping, create, gen, getDoc, send, session, open, control, key} {
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", rec["eventName"].(string)+"-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	return capture, botocore
+}
+
+const (
+	widgetProfile   = widgetName + "-profile" // the instance profile's role: the agent acts through it
+	widgetProfileID = "AROAEXAMPLE5555555555"
+	widgetInstance  = "i-0123456789abcdef0"
+	widgetParam     = "/" + widgetName + "-param" // a parameter's name, as asked for
+	widgetParamARN  = "arn:aws:widget:eu-west-1:" + widgetAccount + ":parameter" + widgetParam
+	widgetCISession = "api-coverage"               // the CI session (widgetCIARN's last part)
+	widgetRun       = "k7m2p9q4z8w3x6n1v5b0t7y6r8" // what the service draws after a caller's session name
+	widgetAgentUA   = "aws-sdk-go/1.2.3 os/linux lang/go md/GOOS/linux arch/amd64 amazon-ssm-agent/3.3.5828.0"
+)
+
+// The tokens of the agent's capture: a public key (366 characters, mixed case), the key of an encryption context
+// (68), a stream's cell-number (189, with the signs of base64) and a key material id (64 hex).
+var (
+	widgetPublicKey = strings.Repeat("AbCdEf01Gh23Ij45+/Kl67Mn89Op", 13) + "Qr"
+	widgetCtxKey    = strings.Repeat("ZyXw98Vu76Ts54Rq", 4) + "Po12"
+	widgetCell      = strings.Repeat("qW/eR+tYu6Io5Pa3Sd2Fg", 9)
+	widgetMaterial  = strings.Repeat("0123456789abcdef", 4)
+)
+
+// The builder places a role another service assumes under the assuming service when its records are the capture's
+// own (an EC2 instance's profile: source, the shape of inScopeOf, the delivery of the credentials), with its
+// records before the first call and the registration's issuer; a scope alone as an identity, found by the
+// instance's address; AWS's network as a source; the service's own role in two sessions, one the caller's; a
+// session id drawn after the caller's session name; long tokens whole and inside a URL; the caller's own call to
+// another service's API with and without AWS's network; and a parameter's name, with and without its slash, as
+// one name.
+func TestBuildAPISpecPlacesAnInstanceProfileAndTheCallersSession(t *testing.T) {
+	capture, botocore := widgetCaptureAgent(t)
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", "", report, out); err == nil {
+		t.Fatal("the first pass wrote a spec with nothing reviewed")
+	}
+	raw, _ := os.ReadFile(report)
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	if unplaced := strings.Join(r.Unresolved, "\n"); !strings.Contains(unplaced, widgetProfile+"  <-  role") {
+		t.Fatalf("the report does not ask who assumes the instance profile's role: %q", r.Unresolved)
+	}
+	literals := []string{widgetSLR, "StateManagerService", "Rsa", "SecureString", "Active", "AWS", "EC2", "Instance", "aws", "ec2", "instance", "crypto", "public", "key",
+		"wss", "ssmmessages", "amazonaws", "com", "v1", "data", "channel", "role", "publish", "subscribe", "cell", "number", "control", "stream", "input"}
+	var err error
+	for range 3 { // the messages are approved as the review lets the builder read them
+		approved := APISpecReview{Literals: literals, Messages: r.Messages, Roles: map[string]string{widgetProfile: "ec2.amazonaws.com"},
+			Names: map[string]string{widgetProfile: "instance profile role"}}
+		raw, _ = json.Marshal(approved)
+		put(t, review, string(raw))
+		if err = cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err == nil {
+			break
+		}
+		raw, _ = os.ReadFile(report)
+		if decodeErr := json.Unmarshal(raw, &r); decodeErr != nil {
+			t.Fatal(decodeErr)
+		}
+	}
+	if err != nil {
+		t.Fatalf("%v; unplaced: %q", err, r.Unresolved)
+	}
+	raw, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"ctcov", widgetID, widgetInstance, widgetProfile, widgetProfileID, widgetPublicKey, widgetCtxKey, widgetCell, widgetRun, widgetMaterial,
+		widgetCISession, "192.0.2", widgetRequestID(1), widgetRequestID(2)} {
+		if strings.Contains(string(raw), s) {
+			t.Errorf("the spec keeps %q", s)
+		}
+	}
+	for what, re := range leaks {
+		if what == "arn" {
+			continue // the shapes keep the ARN's service and resource type
+		}
+		if loc := re.FindStringIndex(string(raw)); loc != nil {
+			t.Errorf("the spec contains a %s: %q", what, raw[loc[0]:loc[1]])
+		}
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issued := map[string]any{"issuerType": "AWS::EC2::Instance",
+		"credentialsIssuedTo": apispec.Parts{"arn:aws:ec2:", apispec.Ref("region"), ":", apispec.Ref("account"), ":instance/", apispec.Ref("i1")}}
+	profile := spec.Services["ec2.amazonaws.com"]
+	if !reflect.DeepEqual(spec.Services["widget.amazonaws.com"], apispec.Service{Role: widgetSLR, Session: "{caller-session}"}) ||
+		!reflect.DeepEqual(profile, apispec.Service{Role: "{r2}", Session: "{i1}", AssumedBy: "ec2.amazonaws.com", Source: "widget.amazonaws.com",
+			InScopeOf: profile.InScopeOf, RoleDelivery: "2.0"}) || !reflect.DeepEqual(spec.Shapes[profile.InScopeOf], issued) ||
+		!reflect.DeepEqual(spec.Names, map[string]apispec.Name{"r1": {Key: "name", Type: "parameter"}, "r2": {Key: "role", What: "instance profile role"}}) ||
+		!reflect.DeepEqual(spec.IDs, map[string]apispec.ID{"i1": {Prefix: "i-", Kind: "hex", N: 17}, "i2": {Kind: "b64", N: 366}, "i3": {Kind: "b64", N: 68},
+			"i4": {Kind: "hex", N: 64}, "i5": {Kind: "lower", N: 26}, "i6": {Kind: "b64", N: 189}}) || len(spec.Calls) != 2 || len(spec.Before) != 2 {
+		t.Fatalf("spec: services %+v, shape %v, names %+v, ids %+v, %d calls, %d before", spec.Services, spec.Shapes[profile.InScopeOf], spec.Names, spec.IDs, len(spec.Calls), len(spec.Before))
+	}
+	register, ping := spec.Before[0], spec.Before[1]
+	if !reflect.DeepEqual(register, apispec.Step{Op: "RegisterManagedInstance", Service: "ec2.amazonaws.com", Issuer: apispec.Parts{apispec.Ref("account"), ":aws:ec2-instance"},
+		Params:   map[string]any{"publicKey": apispec.Parts{apispec.Ref("i2")}, "publicKeyType": "Rsa", "fingerprint": apispec.Parts{apispec.Ref("i1")}},
+		Response: map[string]any{"instanceId": apispec.Parts{apispec.Ref("i1")}}, Count: 1, Keys: register.Keys}) ||
+		!reflect.DeepEqual(ping, apispec.Step{Op: "UpdateInstanceInformation", Service: "ec2.amazonaws.com", Pause: 30, Count: 1, Keys: ping.Keys,
+			Params: map[string]any{"instanceId": apispec.Parts{apispec.Ref("i1")}, "agentStatus": "Active"}}) {
+		t.Errorf("the agent's registration and its report before the first call: %+v, %+v", register, ping)
+	}
+	param, start := spec.Calls[0], spec.Calls[1]
+	if param.Op != "PutParameter" || param.Pause != 30 || len(param.After) != 3 ||
+		!reflect.DeepEqual(param.Params, map[string]any{"name": apispec.Parts{"/", apispec.Ref("r1")}, "type": "SecureString"}) {
+		t.Errorf("the call that makes a parameter: %+v", param.Step)
+	}
+	gen, getDoc, send := param.After[0], param.After[1], param.After[2]
+	if !reflect.DeepEqual(gen, apispec.Step{Op: "GenerateDataKey", Api: "kms.amazonaws.com", ReadOnly: true, Via: "AWS Internal", Count: 1, Keys: gen.Keys,
+		Params: map[string]any{"encryptionContext": map[string]any{
+			"PARAMETER_ARN":         apispec.Parts{"arn:aws:widget:", apispec.Ref("region"), ":", apispec.Ref("account"), ":parameter/", apispec.Ref("r1")},
+			"aws-crypto-public-key": apispec.Parts{apispec.Ref("i3")}}},
+		Additional: map[string]any{"keyMaterialId": apispec.Parts{apispec.Ref("i4")}}}) {
+		t.Errorf("the key generated for the caller's parameter, in the caller's own session from AWS's network: %+v", gen)
+	}
+	if !reflect.DeepEqual(getDoc, apispec.Step{Op: "GetDocument", Service: "widget.amazonaws.com", Session: "{caller-session}", Count: 1, Keys: getDoc.Keys}) ||
+		!reflect.DeepEqual(send, apispec.Step{Op: "SendCommand", Service: "widget.amazonaws.com", Session: "StateManagerService", Count: 1, Keys: send.Keys}) {
+		t.Errorf("the service's own role in the caller's session and in its own: %+v, %+v", getDoc, send)
+	}
+	sid := apispec.Parts{apispec.Ref("caller-session"), "-", apispec.Ref("i5")}
+	if !reflect.DeepEqual(start.Step, apispec.Step{Op: "StartSession", Caller: "ci", Pause: 60, Keys: start.Keys,
+		Response: map[string]any{"sessionId": sid, "streamUrl": apispec.Parts{"wss://ssmmessages.", apispec.Ref("region"), ".amazonaws.com/v1/data-channel/",
+			apispec.Ref("caller-session"), "-", apispec.Ref("i5"), "?role=publish_subscribe&cell-number=", apispec.Ref("i6")}}}) || len(start.After) != 3 {
+		t.Errorf("the session, its id drawn after the caller's session name and its stream: %+v", start.Step)
+	}
+	open, control, key := start.After[0], start.After[1], start.After[2]
+	if !reflect.DeepEqual(open, apispec.Step{Op: "OpenDataChannel", Service: "ec2.amazonaws.com", Identity: "scope", Count: 1, Keys: open.Keys,
+		Params: map[string]any{"requireAcknowledgement": false, "sessionId": sid, "clientInstanceId": apispec.Parts{apispec.Ref("i1")}}}) ||
+		!reflect.DeepEqual(control, apispec.Step{Op: "CreateControlChannel", Service: "ec2.amazonaws.com", Source: "AWS Internal", Count: 1, Keys: control.Keys,
+			Response: map[string]any{"url": apispec.Parts{"wss://ssmmessages.", apispec.Ref("region"), ".amazonaws.com/v1/control-channel/",
+				apispec.Ref("i1"), "?role=subscribe&stream=input"}}}) ||
+		!reflect.DeepEqual(key, apispec.Step{Op: "CreateKey", Api: "kms.amazonaws.com", Count: 1, Keys: key.Keys}) {
+		t.Errorf("the data channel with the scope alone, the control channel from AWS's network, the caller's own key: %+v, %+v, %+v", open, control, key)
+	}
+}
+
 // The harness's marker in what would read as an id (the run's own label) keeps it out of the ids, for the review
 // to place as a name; a job's session from another Region is the ci caller.
 func TestAPISpecMarkerIsNoID(t *testing.T) {

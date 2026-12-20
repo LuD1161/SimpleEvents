@@ -11,23 +11,31 @@ import (
 // JSON number of milliseconds ({epoch-ms}), a list and a string that goes on after a placeholder, a map keyed by a
 // placeholder, a user among the callers,
 // a service acting after a call through its service-linked role (under its own path, in a session the run draws),
-// a function's execution role another service assumes (a session that is a name), the first service as its own
+// a function's execution role another service assumes (a session that is a name), an instance profile keyed by
+// EC2 whose records are this service's own (source, in_scope_of, role_delivery), a record before the first call
+// (before) whose issuer is not the role's id, a role with several sessions (one per record: the instance, a
+// constant, the caller's own), a record with AWS Internal as its source, one with the scope alone as its identity,
+// the first service as its own
 // event in another Region under AWS Internal, the second as its own event under its own name with additionalEventData,
 // a message alone and a requestID it composed, the children of a call carrying its requestID ({call}), a call
-// to another service's API in the caller's own session (through AWS Internal as its endpoint), a record
-// with resources and with additionalEventData, a failed call that logs a response (as KMS does), one that logs
-// the code alone, and a message template.
+// to another service's API in the caller's own session (through this one as its endpoint, or the caller's own), a
+// record with resources and with additionalEventData, a failed call that logs a response (as KMS does), one that
+// logs the code alone, and a message template.
 const full = `{"about":"a","service":"svc","source":"svc.amazonaws.com","model":"svc/2026-01-01",
- "operations":{"APICall":{"readOnly":false,"logged":"yes"},"Read":{"readOnly":true,"logged":"partial"},"Rotate":{"readOnly":false,"logged":"yes"}},
+ "operations":{"APICall":{"readOnly":false,"logged":"yes"},"Read":{"readOnly":true,"logged":"partial"},"Rotate":{"readOnly":false,"logged":"yes"},
+               "Register":{"readOnly":false,"logged":"yes"},"Control":{"readOnly":false,"logged":"yes"},"Open":{"readOnly":false,"logged":"yes"},"Send":{"readOnly":false,"logged":"yes"}},
  "names":{"{r1}":{"key":"name","type":"db","what":"team","domain":"example.com"},"{r2}":{"key":"arn","type":"secret","of":"{r1}","what":"team"}},
  "ids":{"{i1}":{"kind":"hex","n":12},"{i2}":{"kind":"uuid"},"{i3}":{"kind":"base32","n":20},"{i4}":{"kind":"lower","n":10},"{i5}":{"kind":"digits","n":8},
          "{i6}":{"kind":"b64","n":43},"{i7}":{"kind":"b64url","n":300},"{i8}":{"prefix":"02:","kind":"hexpairs","n":5}},
  "shapes":{"s1":{"name":"{r1}","n":1.5,"m":2,"list":["{i1}","{r1}y"]},"s2":{"y":"{i2}","launchTime":"{epoch-ms}"},"s3":[{"arn":"arn:aws:svc:{region}:{account}:x/{r1}"},{"arn":"arn:aws:svc:{region}:{account}:secret/{r2}"}],
-           "s4":{"rotation":"ON_DEMAND","context":{"{r1}":"on"}},"s5":{"keyMaterialId":"{i2}"}},
+           "s4":{"rotation":"ON_DEMAND","context":{"{r1}":"on"}},"s5":{"keyMaterialId":"{i2}"},
+           "s6":{"issuerType":"AWS::EC2::Instance","credentialsIssuedTo":"arn:aws:ec2:{region}:{account}:instance/{i3}"}},
  "keysets":[["eventID"],["eventID","errorCode"]],
  "services":{"svc.amazonaws.com":{"role":"Role","session":"{i2}","path":"mrk.svc.amazonaws.com"},
-             "rot.amazonaws.com":{"role":"{r1}","session":"{r1}","assumed_by":"lambda.amazonaws.com"}},
+             "rot.amazonaws.com":{"role":"{r1}","session":"{r1}","assumed_by":"lambda.amazonaws.com"},
+             "ec2.amazonaws.com":{"role":"{r1}","session":"{i3}","assumed_by":"ec2.amazonaws.com","source":"svc.amazonaws.com","in_scope_of":"s6","role_delivery":"2.0"}},
  "users":{"user":{"name":"{r1}","id":"{i3}","accessKey":"{i5}"}},
+ "before":[{"op":"Register","service":"ec2.amazonaws.com","session":"{i3}","issuer":"{account}:aws:ec2-instance","params":"s1","response":"s2","pause":0,"keys":0}],
  "calls":[
   {"op":"APICall","caller":"ci","params":"s1","response":"s2","resources":"s3","pause":10,"keys":0,"additional":"s5",
    "after":[{"op":"Read","count":2,"pause":30,"keys":1,"params":null,"response":"s1"},
@@ -35,7 +43,12 @@ const full = `{"about":"a","service":"svc","source":"svc.amazonaws.com","model":
             {"op":"Rotate","service":"svc.amazonaws.com","event":"AwsServiceEvent","via":"AWS Internal","details":"s4","region":"{region2}","pause":5,"keys":0},
             {"op":"Delete","service":"rot.amazonaws.com","event":"AwsServiceEvent","via":"rot.amazonaws.com","additional":"s5","pause":5,"keys":1,
              "request_id":"Deletion-arn:aws:svc:{region}:{account}:x/{r1} at {time}","message":"The deletion of {r1} failed"},
-            {"op":"GenerateKey","api":"kms.amazonaws.com","via":"svc.amazonaws.com","endpoint":"AWS Internal","read_only":true,"pause":1,"keys":1}]},
+            {"op":"GenerateKey","api":"kms.amazonaws.com","via":"svc.amazonaws.com","endpoint":"AWS Internal","read_only":true,"pause":1,"keys":1},
+            {"op":"CreateKey","api":"kms.amazonaws.com","params":"s1","pause":1,"keys":1},
+            {"op":"Control","service":"ec2.amazonaws.com","session":"{i3}","source":"AWS Internal","response":"s1","pause":2,"keys":0},
+            {"op":"Open","service":"ec2.amazonaws.com","identity":"scope","params":"s1","pause":2,"keys":0},
+            {"op":"Send","service":"svc.amazonaws.com","session":"{caller-session}","pause":5,"keys":0},
+            {"op":"Send","service":"svc.amazonaws.com","session":"StateManagerService","pause":5,"keys":0}]},
   {"op":"Read","caller":"user","message":"User {caller} on {action} at {time} {account2}","resources":null,"keys":1},
   {"op":"APICall","caller":"restricted","error":"AccessDenied","response":"s2","keys":1,"after":[{"op":"Sync","service":"rot.amazonaws.com","keys":1}]}
  ]}`
@@ -54,7 +67,8 @@ func TestParseCompilesEveryEntry(t *testing.T) {
 		s.IDs["i2"] != (ID{Kind: "uuid"}) || s.IDs["i6"] != (ID{Kind: "b64", N: 43}) || s.IDs["i7"] != (ID{Kind: "b64url", N: 300}) ||
 		s.IDs["i8"] != (ID{Prefix: "02:", Kind: "hexpairs", N: 5}) || len(s.Keysets) != 2 ||
 		s.Services["svc.amazonaws.com"] != (Service{Role: "Role", Session: "{i2}", Path: "mrk.svc.amazonaws.com"}) ||
-		s.Services["rot.amazonaws.com"] != (Service{Role: "{r1}", Session: "{r1}", AssumedBy: "lambda.amazonaws.com"}) {
+		s.Services["rot.amazonaws.com"] != (Service{Role: "{r1}", Session: "{r1}", AssumedBy: "lambda.amazonaws.com"}) ||
+		s.Services["ec2.amazonaws.com"] != (Service{Role: "{r1}", Session: "{i3}", AssumedBy: "ec2.amazonaws.com", Source: "svc.amazonaws.com", InScopeOf: "s6", RoleDelivery: "2.0"}) {
 		t.Fatalf("model, users, names, ids, services or keysets: %+v", s)
 	}
 	c := s.Calls[0]
@@ -93,14 +107,16 @@ func TestParseCompilesEveryEntry(t *testing.T) {
 	if refs := Refs(svc.Details); len(refs) != 1 || refs[0] != Ref("r1") {
 		t.Errorf("the refs of the details, the map's key among them: %v", refs)
 	}
-	// A call to another service's API in the caller's own session, through this one: the API's service and the name it is made under.
+	// A call to another service's API in the caller's own session, through this one: the API's service and the name it is made under;
+	// and one the caller made itself.
 	k := c.After[4]
 	if k.Op != "GenerateKey" || k.Api != "kms.amazonaws.com" || k.Via != "svc.amazonaws.com" || k.Endpoint != "AWS Internal" || k.Caller != "" || k.Service != "" || k.Pause != 1 {
 		t.Errorf("a call to another service's API: %+v", k)
 	}
 	// Read only: the operation's for the spec's own operations, the step's for a record of another service's API.
-	if !k.ReadOnly || c.ReadOnly || !c.After[0].ReadOnly || c.After[2].ReadOnly {
-		t.Errorf("read only: call %v, read %v, event %v, other API %v", c.ReadOnly, c.After[0].ReadOnly, c.After[2].ReadOnly, k.ReadOnly)
+	if mine := c.After[5]; !k.ReadOnly || c.ReadOnly || !c.After[0].ReadOnly || c.After[2].ReadOnly || mine.ReadOnly || mine.Via != "" || mine.Endpoint != "" ||
+		len(c.After) != 10 || !reflect.DeepEqual(mine.Params, c.Params) {
+		t.Errorf("read only: call %v, read %v, event %v, other API %v, the caller's own %v", c.ReadOnly, c.After[0].ReadOnly, c.After[2].ReadOnly, k.ReadOnly, mine)
 	}
 	// A service event under the service's own name, with additionalEventData, a requestID it composed and why it failed.
 	own := c.After[3]
@@ -115,6 +131,26 @@ func TestParseCompilesEveryEntry(t *testing.T) {
 	if d := s.Calls[2]; d.Error != "AccessDenied" || d.Params != nil || d.RequestID != nil || !reflect.DeepEqual(d.Response, c.Response) || d.After[0].Service != "rot.amazonaws.com" ||
 		d.After[0].Count != 0 || d.After[0].Event != "" || d.After[0].Details != nil || d.After[0].RequestID != nil {
 		t.Errorf("failed call: %+v", d)
+	}
+	// A record before the first call, and the role behind it: an instance profile keyed by EC2, whose records are
+	// this spec's own, a session per record, the scope alone as identity, AWS's network as the source, and an issuer
+	// that is not the role's id.
+	b := s.Before[0]
+	if len(s.Before) != 1 || b.Op != "Register" || b.Service != "ec2.amazonaws.com" || b.Session != "{i3}" || b.Pause != 0 ||
+		!reflect.DeepEqual(b.Issuer, Parts{Ref("account"), ":aws:ec2-instance"}) || !reflect.DeepEqual(b.Params, c.Params) || b.Caller != "" {
+		t.Errorf("before: %+v", b)
+	}
+	if want := (Parts{"arn:aws:ec2:", Ref("region"), ":", Ref("account"), ":instance/", Ref("i3")}); !reflect.DeepEqual(s.Shapes["s6"].(map[string]any)["credentialsIssuedTo"], want) {
+		t.Errorf("the instance the credentials were issued to: %v", s.Shapes["s6"])
+	}
+	ctl, open, caller, own := c.After[6], c.After[7], c.After[8], c.After[9]
+	if ctl.Source != AWSInternal || ctl.Session != "{i3}" || ctl.Identity != "" || open.Identity != "scope" || open.Session != "" || open.Source != "" ||
+		caller.Session != "{caller-session}" || own.Session != "StateManagerService" || own.Service != "svc.amazonaws.com" || own.Issuer != nil {
+		t.Errorf("a role with several sessions, the scope alone, AWS Internal: %+v %+v %+v %+v", ctl, open, caller, own)
+	}
+	// A service whose session is the caller's own.
+	if s, err := Parse([]byte(strings.Replace(full, `"role":"Role","session":"{i2}"`, `"role":"Role","session":"{caller-session}"`, 1))); err != nil || s.Services["svc.amazonaws.com"].Session != "{caller-session}" {
+		t.Errorf("a service in the caller's session: %v", err)
 	}
 	var names, ids int
 	for _, r := range Refs(s.Calls[0].Params) {
@@ -164,7 +200,7 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"id of no character", replace(`"{i1}":{"kind":"hex","n":12}`, `"{i1}":{"kind":"hex","n":0}`), "i1: id of 0 characters"},
 		{"id too long", replace(`"{i1}":{"kind":"hex","n":12}`, `"{i1}":{"kind":"hex","n":129}`), "i1: id of 129 characters"},
 		{"id of unknown kind", replace(`"{i1}":{"kind":"hex","n":12}`, `"{i1}":{"kind":"oct","n":12}`), `i1: unknown id kind "oct"`},
-		{"a digest too long", replace(`"{i6}":{"kind":"b64","n":43}`, `"{i6}":{"kind":"b64","n":129}`), "i6: id of 129 characters"},
+		{"a public key too long", replace(`"{i6}":{"kind":"b64","n":43}`, `"{i6}":{"kind":"b64","n":4097}`), "i6: id of 4097 characters"},
 		{"an encoded message too long", replace(`"{i7}":{"kind":"b64url","n":300}`, `"{i7}":{"kind":"b64url","n":4097}`), "i7: id of 4097 characters"},
 		{"shape id", replace(`"shapes":{"s1":{`, `"shapes":{"x1":{`), `shape id "x1"`},
 		{"name no bound", replace(`"s1":{"name":"{r1}"`, `"s1":{"name":"{r7}"`), "r7 names no bound name"},
@@ -201,10 +237,32 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"a name extending one that is not bound", replace(`"of":"{r1}"`, `"of":"{r7}"`), "name {r2}: of {r7} names no bound name"},
 		{"a name extending itself", replace(`"of":"{r1}"`, `"of":"{r2}"`), "name {r2}: extends {r2}, itself or a name that extends it"},
 		{"two names extending each other", replace(`"what":"team","domain"`, `"of":"{r2}","what":"team","domain"`), "name {r1}: extends {r1}, itself or a name that extends it"},
-		{"the API of this spec's own service", replace(`"api":"kms.amazonaws.com"`, `"api":"svc.amazonaws.com"`), `api "svc.amazonaws.com" is another service's DNS name`},
-		{"an API that is no DNS name", replace(`"api":"kms.amazonaws.com"`, `"api":"KMS"`), `api "KMS" is another service's DNS name`},
-		{"another service's API without via", replace(`"api":"kms.amazonaws.com","via":"svc.amazonaws.com"`, `"api":"kms.amazonaws.com"`), "a call to another service's API is made through this one (via)"},
+		{"the API of this spec's own service", replace(`"api":"kms.amazonaws.com","via"`, `"api":"svc.amazonaws.com","via"`), `api "svc.amazonaws.com" is another service's DNS name`},
+		{"an API that is no DNS name", replace(`"api":"kms.amazonaws.com","via"`, `"api":"KMS","via"`), `api "KMS" is another service's DNS name`},
+		{"an endpoint on the caller's own call to another API", replace(`"op":"CreateKey","api"`, `"op":"CreateKey","endpoint":"AWS Internal","api"`), "endpoint is for a record logged through a service"},
 		{"read_only on the spec's own operation", replace(`"op":"Rotate","service"`, `"op":"Rotate","read_only":true,"service"`), "read_only is for a record of another service's API or a service event; Rotate is the spec's own operation"},
+		{"a session on a caller's record", replace(`"caller":"user","message"`, `"caller":"user","session":"x","message"`), "session is for a record of a service's role"},
+		{"a session on a service event", replace(`"event":"AwsServiceEvent","via":"AWS Internal",`, `"event":"AwsServiceEvent","session":"x","via":"AWS Internal",`), "session is for a record of a service's role"},
+		{"a session on another service's API", replace(`"op":"CreateKey","api"`, `"op":"CreateKey","session":"x","api"`), "session is for a record of a service's role"},
+		{"a session inside a string", replace(`"session":"StateManagerService"`, `"session":"sess-{i2}"`), `session "sess-{i2}" is a constant, {caller-session} or a name or an id placeholder`},
+		{"a session naming no id", replace(`"session":"{caller-session}"`, `"session":"{i9}"`), "i9 names no bound id"},
+		{"an identity that is not the scope", replace(`"identity":"scope"`, `"identity":"account"`), `identity "account"`},
+		{"an identity on a caller's record", replace(`"caller":"user","message"`, `"caller":"user","identity":"scope","message"`), "identity is for a record of a service's role"},
+		{"a source that is not AWS Internal", replace(`"source":"AWS Internal"`, `"source":"AWS Anything"`), `source "AWS Anything" is not AWS Internal`},
+		{"a source with a via", replace(`"source":"AWS Internal","response"`, `"source":"AWS Internal","via":"svc.amazonaws.com","response"`), "source and via both say where the call came from"},
+		{"a source on a caller's record", replace(`"op":"CreateKey","api"`, `"op":"CreateKey","source":"AWS Internal","api"`), "source is for a record of a service's role"},
+		{"an issuer on a caller's record", replace(`"caller":"user","message"`, `"caller":"user","issuer":"{account}","message"`), "issuer is for a record of a service's role"},
+		{"an issuer naming no id", replace(`"issuer":"{account}:aws:ec2-instance"`, `"issuer":"{i9}:aws:ec2-instance"`), "issuer: i9 names no bound id"},
+		{"a service source no service assumes the role", replace(`"assumed_by":"ec2.amazonaws.com","source":"svc.amazonaws.com","in_scope_of":"s6"`, `"source":"svc.amazonaws.com","in_scope_of":"s6"`),
+			`service ec2.amazonaws.com: source "svc.amazonaws.com" is the spec's own eventSource, for a role another service assumes`},
+		{"a service source that is the service itself", replace(`"source":"svc.amazonaws.com","in_scope_of"`, `"source":"ec2.amazonaws.com","in_scope_of"`),
+			`service ec2.amazonaws.com: source "ec2.amazonaws.com" is the spec's own eventSource, for a role another service assumes`},
+		{"a service source that is not the spec's eventSource", replace(`"source":"svc.amazonaws.com","in_scope_of"`, `"source":"other.amazonaws.com","in_scope_of"`),
+			`service ec2.amazonaws.com: source "other.amazonaws.com" is the spec's own eventSource, for a role another service assumes`},
+		{"in_scope_of without the service that assumes the role", replace(`"assumed_by":"ec2.amazonaws.com","source":"svc.amazonaws.com","in_scope_of":"s6"`, `"source":"svc.amazonaws.com","in_scope_of":"s6"`),
+			"service ec2.amazonaws.com: in_scope_of is for a role another service assumes (an EC2 instance profile)"},
+		{"in_scope_of naming no shape", replace(`"in_scope_of":"s6"`, `"in_scope_of":"s9"`), "service ec2.amazonaws.com: no shape s9"},
+		{"role_delivery without in_scope_of", replace(`"in_scope_of":"s6","role_delivery"`, `"role_delivery"`), "role_delivery says how the credentials of an instance profile (in_scope_of) reached the instance"},
 	} {
 		if _, err := Parse([]byte(tc.text)); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: Parse = %v, want an error naming %q", tc.name, err, tc.want)
