@@ -20,11 +20,11 @@ import (
 // A coverage run of a made-up service, in the layout the harness writes and small enough to read: five calls,
 // two of them logged by nothing (a call CloudTrail does not log, and an invalid one), a name, an id, an ARN,
 // free text, an enum value, a big number, two identical polls after a call and a refusal in the documented
-// IAM form. The account is the one the AWS documentation uses.
+// IAM form.
 
 const (
 	widgetModel    = "2026-12-01"
-	widgetAccount  = "123456789012"
+	widgetAccount  = "111111111111"
 	widgetName     = "team1-ctcov-widget-alpha"
 	widgetID       = "wid-0123456789abcdef0123456789abcdef"
 	widgetAuditID  = "aud-0123456789abcdef0123456789abcdef"

@@ -715,18 +715,16 @@ func (b *apiSpecBuilder) isLiteral(v string) bool {
 func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []specCall {
 	out := make([]specCall, 0, len(calls))
 	var last float64
-	var lastRec map[string]any // the record of the call the records in between follow
 	for _, e := range events {
 		if e.call < 0 {
 			if len(out) == 0 {
 				b.fail(str(e.rec["eventID"]), "record before the first call")
 				continue
 			}
-			b.after(&out[len(out)-1], e, last, lastRec)
+			b.after(&out[len(out)-1], e, last)
 			last = e.at
 			continue
 		}
-		lastRec = e.rec
 		rec := e.rec
 		sc := specCall{Op: calls[e.call].Op, Caller: specCallers[calls[e.call].Who], Keys: b.keyset(rec)}
 		if last > 0 {
@@ -768,7 +766,7 @@ func (b *apiSpecBuilder) recordMessage(rec map[string]any, op string) string {
 
 // after adds a record that follows call sc to it: the caller's own read (merged with the same read before it) or
 // a read by an AWS service.
-func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, call map[string]any) {
+func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64) {
 	rec := e.rec
 	ident := sub(rec, "userIdentity")
 	a := specAfter{Op: str(rec["eventName"]), Pause: specPause(e.at - last), Keys: b.keyset(rec), Count: 1}
@@ -782,7 +780,6 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, call map
 	} else if a.Caller == sc.Caller {
 		a.Caller = ""
 	}
-	_ = call
 	if n := len(sc.After); n > 0 && !b.newRead(sc.After[n-1], a) {
 		sc.After[n-1].Count++
 		return
