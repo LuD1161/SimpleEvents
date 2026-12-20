@@ -478,6 +478,26 @@
           },
           "type": "object"
         },
+        "gcp.secretmanager.secret": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.secretmanager.secret"
+          },
+          "description": "A Secret Manager secret, named projects/\u003cproject\u003e/secrets/\u003csecret id\u003e.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
+        "gcp.secretmanager.secret_version": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:gcp.secretmanager.secret_version"
+          },
+          "description": "One version (one stored value) of a secret. A destroyed version keeps its name but its value is gone.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
         "gcp.storage.bucket": {
           "additionalProperties": {
             "$ref": "#/$defs/entity:gcp.storage.bucket"
@@ -4962,6 +4982,325 @@
         "null"
       ]
     },
+    "entity:gcp.secretmanager.secret": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "managed": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "project": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.secretmanager.secret"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:gcp.secretmanager.secret_version": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "secret": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ref:gcp.secretmanager.secret"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.secretmanager.secret"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "$ref": "#/$defs/ref:gcp.secretmanager.secret"
+                    },
+                    "not_in": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.secretmanager.secret"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "$ref": "#/$defs/ref:gcp.secretmanager.secret"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "enabled"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "enum": [
+                          "enabled"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "enum": [
+                        "enabled"
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "enum": [
+                          "enabled"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "enum": [
+                          "enabled"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:gcp.secretmanager.secret_version"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
     "entity:gcp.storage.bucket": {
       "additionalProperties": false,
       "properties": {
@@ -8934,6 +9273,116 @@
             },
             "prev": {
               "$ref": "#/$defs/value:gcp.logging.sink|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:gcp.secretmanager.secret_version|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.secretmanager.secret_version|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.secretmanager.secret_version|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.secretmanager.secret_version|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.secretmanager.secret_version|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:gcp.secretmanager.secret|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:gcp.secretmanager.secret|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.secretmanager.secret|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:gcp.secretmanager.secret|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:gcp.secretmanager.secret|||"
             }
           },
           "required": [
@@ -14201,6 +14650,191 @@
               "if": {
                 "properties": {
                   "do": {
+                    "const": "gcp.secretmanager.AccessSecretVersion"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "secret": {
+                    "$ref": "#/$defs/field:gcp.secretmanager.secret|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "secret"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.secretmanager.AddSecretVersion"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "secret": {
+                    "$ref": "#/$defs/field:gcp.secretmanager.secret|||"
+                  },
+                  "version": {
+                    "$ref": "#/$defs/field:gcp.secretmanager.secret_version|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "secret",
+                  "version"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.secretmanager.CreateSecret"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "secret": {
+                    "$ref": "#/$defs/field:gcp.secretmanager.secret|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "secret"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.secretmanager.DeleteSecret"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "secret": {
+                    "$ref": "#/$defs/field:gcp.secretmanager.secret|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "secret"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.secretmanager.DestroySecretVersion"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "secret": {
+                    "$ref": "#/$defs/field:gcp.secretmanager.secret|||"
+                  },
+                  "version": {
+                    "$ref": "#/$defs/field:gcp.secretmanager.secret_version|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "version"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.secretmanager.ListSecrets"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  }
+                },
+                "required": [
+                  "actor"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
+                    "const": "gcp.secretmanager.SetIamPolicy"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,permission_denied,auth_rejected,derived"
+                  },
+                  "secret": {
+                    "$ref": "#/$defs/field:gcp.secretmanager.secret|||"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "secret"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
                     "const": "gcp.storage.buckets.update"
                   }
                 },
@@ -16270,6 +16904,13 @@
                 "gcp.logging.CreateSink",
                 "gcp.logging.DeleteSink",
                 "gcp.logging.UpdateSink",
+                "gcp.secretmanager.AccessSecretVersion",
+                "gcp.secretmanager.AddSecretVersion",
+                "gcp.secretmanager.CreateSecret",
+                "gcp.secretmanager.DeleteSecret",
+                "gcp.secretmanager.DestroySecretVersion",
+                "gcp.secretmanager.ListSecrets",
+                "gcp.secretmanager.SetIamPolicy",
                 "gcp.storage.buckets.update",
                 "gcp.storage.objects.get",
                 "gcp.storage.objects.list",
@@ -16575,6 +17216,13 @@
                 "gcp.logging.CreateSink",
                 "gcp.logging.DeleteSink",
                 "gcp.logging.UpdateSink",
+                "gcp.secretmanager.AccessSecretVersion",
+                "gcp.secretmanager.AddSecretVersion",
+                "gcp.secretmanager.CreateSecret",
+                "gcp.secretmanager.DeleteSecret",
+                "gcp.secretmanager.DestroySecretVersion",
+                "gcp.secretmanager.ListSecrets",
+                "gcp.secretmanager.SetIamPolicy",
                 "gcp.storage.buckets.update",
                 "gcp.storage.objects.get",
                 "gcp.storage.objects.list",
@@ -16831,6 +17479,16 @@
     "ref:gcp.logging.sink": {
       "description": "a full reference to a gcp.logging.sink, such as gcp.logging.sink.name",
       "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.logging\\.sink\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:gcp.secretmanager.secret": {
+      "description": "a full reference to a gcp.secretmanager.secret, such as gcp.secretmanager.secret.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.secretmanager\\.secret\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:gcp.secretmanager.secret_version": {
+      "description": "a full reference to a gcp.secretmanager.secret_version, such as gcp.secretmanager.secret_version.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?gcp\\.secretmanager\\.secret_version\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
       "type": "string"
     },
     "ref:gcp.storage.bucket": {
@@ -17100,6 +17758,12 @@
     },
     "value:gcp.logging.sink|||": {
       "$ref": "#/$defs/ref:gcp.logging.sink"
+    },
+    "value:gcp.secretmanager.secret_version|||": {
+      "$ref": "#/$defs/ref:gcp.secretmanager.secret_version"
+    },
+    "value:gcp.secretmanager.secret|||": {
+      "$ref": "#/$defs/ref:gcp.secretmanager.secret"
     },
     "value:gcp.storage.bucket|||": {
       "$ref": "#/$defs/ref:gcp.storage.bucket"
@@ -17509,6 +18173,8 @@
                 "gcp.iam.service_account",
                 "gcp.iam.service_account_key",
                 "gcp.logging.sink",
+                "gcp.secretmanager.secret",
+                "gcp.secretmanager.secret_version",
                 "gcp.storage.bucket",
                 "github.bot.app",
                 "github.oauth_application.app",

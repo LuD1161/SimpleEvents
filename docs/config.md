@@ -545,9 +545,61 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.lookalikes.bucket_group_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.lookalikes.bucket_group_grant.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.lookalikes.bucket_group_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.gcloud_commands` | list of mappings | yes | none | The gcloud command a person runs for each method they call from gcloud. It is the command/<command> part of the gcloud user agent (requestMetadata.callerSuppliedUserAgent). Every method the gcp source lets a person call from gcloud needs an entry. |
+| `gcp.gcloud_commands` | list of mappings | yes | none | The gcloud command a person runs for each method they call from gcloud. It is the command/<command> part of the gcloud user agent (requestMetadata.callerSuppliedUserAgent). Every method the gcp source lets a person call from gcloud needs an entry; a method left out gets the entry of the built-in default.yaml, so a configuration written before the source learned a method keeps loading, and an entry given here always wins. |
 | `gcp.gcloud_commands[].method` | string | yes | none | protoPayload.methodName, as the gcp source writes it. |
 | `gcp.gcloud_commands[].command` | string | yes | none | The gcloud command in the dotted form gcloud writes into its user agent, for example gcloud.compute.instances.list. |
+| `gcp.secret_manager` | mapping | no | none | Secret Manager: the secrets, who reads them and the planned secret writes. Left out, the gcp source emits no Secret Manager entries. |
+| `gcp.secret_manager.secrets` | list of mappings | yes | none | The Secret Manager secrets. Each project in gcp.projects needs at least one. |
+| `gcp.secret_manager.secrets[].project` | string | yes | none | Env of the project the secret lives in. |
+| `gcp.secret_manager.secrets[].name` | string | yes | none | Secret id: 1 to 255 letters, digits, dashes and underscores. |
+| `gcp.secret_manager.secrets[].terraform` | string | no | none | Resource name in Terraform state; left out, the secret is not managed in Terraform. |
+| `gcp.secret_manager.readers` | mapping | yes | none | Who makes a routine AccessSecretVersion read (its share of reads is the AccessSecretVersion weight in gcp.baseline.reads). Shares that must sum to 1. |
+| `gcp.secret_manager.readers.workloads` | number | yes | `0.95` | Workloads, as one of the accessors service accounts. |
+| `gcp.secret_manager.readers.people` | number | yes | `0.05` | People with gcloud (gcloud secrets versions access), from their usual address. |
+| `gcp.secret_manager.accessors` | list of string | yes | `[app-runtime]` | Service accounts workloads read secrets as: service_accounts entries (the part before @<project>.iam.gserviceaccount.com) of every project that has secrets. |
+| `gcp.secret_manager.rotation` | mapping | yes | none | A scheduled job, as its own service account, adds a new version to a secret (AddSecretVersion), then destroys the version before it (DestroySecretVersion). |
+| `gcp.secret_manager.rotation.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.secret_manager.rotation.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.secret_manager.rotation.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.secret_manager.rotation.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.secret_manager.rotation.rotator` | string | yes | `secret-rotator` | Name of the service account the rotation job runs as (the part before @<project>.iam.gserviceaccount.com). |
+| `gcp.secret_manager.rotation.gap_seconds` | mapping | yes | none | Seconds from adding the new version to destroying the version before it. |
+| `gcp.secret_manager.rotation.gap_seconds.min` | number | yes | `60` | Least value, >= 0. |
+| `gcp.secret_manager.rotation.gap_seconds.max` | number | yes | `900` | Greatest value, >= min. |
+| `gcp.secret_manager.access_grant` | mapping | yes | none | Terraform in CI grants a workload's service account roles/secretmanager.secretAccessor on a managed secret (SetIamPolicy). |
+| `gcp.secret_manager.access_grant.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.secret_manager.access_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.secret_manager.access_grant.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.secret_manager.access_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.secret_manager.temp_secret` | mapping | yes | none | An engineer creates a temporary secret tmp-<hex> with gcloud (CreateSecret, then AddSecretVersion) and deletes it again (DeleteSecret). |
+| `gcp.secret_manager.temp_secret.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.secret_manager.temp_secret.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.secret_manager.temp_secret.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.secret_manager.temp_secret.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.secret_manager.temp_secret.add_after_seconds` | mapping | yes | none | Seconds from CreateSecret to the AddSecretVersion that stores its first value. |
+| `gcp.secret_manager.temp_secret.add_after_seconds.min` | number | yes | `1` | Least value, >= 0. |
+| `gcp.secret_manager.temp_secret.add_after_seconds.max` | number | yes | `5` | Greatest value, >= min. |
+| `gcp.secret_manager.temp_secret.keep_seconds` | mapping | yes | none | Seconds from storing the value to deleting the secret. |
+| `gcp.secret_manager.temp_secret.keep_seconds.min` | number | yes | `600` | Least value, >= 0. |
+| `gcp.secret_manager.temp_secret.keep_seconds.max` | number | yes | `7200` | Greatest value, >= min. |
+| `gcp.secret_manager.startup_reads` | mapping | yes | none | Benign lookalike of gcp_secrets_bulk_access: a workload's service account reads several secrets within a second or two as it starts. The planted attack is a person reading from a network in networks.unfamiliar. |
+| `gcp.secret_manager.startup_reads.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.secret_manager.startup_reads.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.secret_manager.startup_reads.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.secret_manager.startup_reads.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.secret_manager.startup_reads.secrets` | mapping | yes | none | Secrets one start reads, 1 to 100; capped by the secrets of the project. |
+| `gcp.secret_manager.startup_reads.secrets.min` | integer | yes | `3` | Least value, >= 1. |
+| `gcp.secret_manager.startup_reads.secrets.max` | integer | yes | `6` | Greatest value, >= min. |
+| `gcp.secret_manager.startup_reads.gap_seconds` | mapping | yes | none | Seconds between two reads of one start. |
+| `gcp.secret_manager.startup_reads.gap_seconds.min` | number | yes | `0.05` | Least value, >= 0. |
+| `gcp.secret_manager.startup_reads.gap_seconds.max` | number | yes | `0.5` | Greatest value, >= min. |
+| `gcp.secret_manager.bulk_access` | mapping | yes | none | The script of the planted gcp_secrets_bulk_access scenario: one ListSecrets, then this many AccessSecretVersion reads of distinct prod secrets. |
+| `gcp.secret_manager.bulk_access.secrets` | mapping | yes | none | Distinct prod secrets the attacker reads, 1 to 100; at most the prod project's secrets. |
+| `gcp.secret_manager.bulk_access.secrets.min` | integer | yes | `6` | Least value, >= 1. |
+| `gcp.secret_manager.bulk_access.secrets.max` | integer | yes | `9` | Greatest value, >= min. |
+| `gcp.secret_manager.bulk_access.gap_seconds` | mapping | yes | none | Seconds from ListSecrets to the first read, and between two reads. |
+| `gcp.secret_manager.bulk_access.gap_seconds.min` | number | yes | `1` | Least value, >= 0. |
+| `gcp.secret_manager.bulk_access.gap_seconds.max` | number | yes | `8` | Greatest value, >= min. |
 | `okta` | mapping | no | none | Okta System Log. Left out, the okta source is unavailable. |
 | `okta.org` | string | yes | `example.okta.com` | The Okta org host name. |
 | `okta.far_locations` | list of string | yes | `[Sydney, Johannesburg, São Paulo, Singapore, New York, London, Tokyo]` | Location names an impossible-travel sign-in can come from; for each person only those at least min_travel_km from home qualify. |
@@ -1409,6 +1461,8 @@ gcp:
       - {call: v1.compute.instances.list, weight: 1}
       - {call: google.iam.admin.v1.GetServiceAccount, weight: 1}
       - {call: GetIamPolicy, weight: 1}
+      # Secret Manager reads: needs gcp.secret_manager. Low on purpose (docs/decisions.md, GCP Secret Manager).
+      - {call: google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion, weight: 0.2}
   schedule: {max_share: 0.1, max_wait_minutes: 120, counts: exact}  # as for aws
   events:                          # planned objects, by the clock as for aws
     deploy:                        # terraform apply by CI through workload identity, per CI repository
@@ -1450,6 +1504,51 @@ gcp:
     - {method: google.logging.v2.ConfigServiceV2.DeleteSink, command: gcloud.logging.sinks.delete}
     - {method: google.iam.admin.v1.CreateServiceAccountKey, command: gcloud.iam.service-accounts.keys.create}
     - {method: SetIamPolicy, command: gcloud.projects.set-iam-policy}
+    - {method: google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion, command: gcloud.secrets.versions.access}
+    - {method: google.cloud.secretmanager.v1.SecretManagerService.ListSecrets, command: gcloud.secrets.list}
+    - {method: google.cloud.secretmanager.v1.SecretManagerService.CreateSecret, command: gcloud.secrets.create}
+    - {method: google.cloud.secretmanager.v1.SecretManagerService.AddSecretVersion, command: gcloud.secrets.create}
+    - {method: google.cloud.secretmanager.v1.SecretManagerService.DeleteSecret, command: gcloud.secrets.delete}
+  # Secret Manager. Leave it out to emit no Secret Manager entries (then gcp.baseline.reads may not name
+  # AccessSecretVersion). Rates and sizes are our choice, not measured from a real project (docs/decisions.md).
+  secret_manager:
+    # project: an env from projects; name: the secret id; terraform: the name in Terraform state (left out, the
+    # secret is not managed in Terraform).
+    secrets:
+      - {project: prod, name: db-password, terraform: db_password}
+      - {project: prod, name: api-signing-key, terraform: api_signing_key}
+      - {project: prod, name: oauth-client-secret, terraform: oauth_client_secret}
+      - {project: prod, name: smtp-password, terraform: smtp_password}
+      - {project: prod, name: webhook-hmac-key, terraform: webhook_hmac_key}
+      - {project: prod, name: backup-encryption-key, terraform: backup_encryption_key}
+      - {project: prod, name: analytics-api-token, terraform: analytics_api_token}
+      - {project: prod, name: partner-sftp-password, terraform: partner_sftp_password}
+      - {project: prod, name: legacy-admin-token}
+      - {project: prod, name: ci-deploy-key}
+      - {project: staging, name: db-password, terraform: db_password}
+      - {project: staging, name: api-signing-key, terraform: api_signing_key}
+      - {project: staging, name: smtp-password, terraform: smtp_password}
+    readers:                       # who makes a routine AccessSecretVersion read (sum to 1)
+      workloads: 0.95              # workloads, as one of the accessors
+      people: 0.05                 # people with gcloud
+    accessors: [app-runtime]       # service accounts workloads read secrets as
+    rotation:                      # a job adds a new version, then destroys the one before it
+      per_week: 2  # occurrences per week
+      rotator: secret-rotator      # service account the job runs as
+      gap_seconds: {min: 60, max: 900}  # from the new version to destroying the old one
+    access_grant:                  # Terraform in CI grants a workload's service account access to a secret
+      per_week: 1  # occurrences per week
+    temp_secret:                   # an engineer creates a temporary secret and deletes it again
+      per_week: 1  # occurrences per week
+      add_after_seconds: {min: 1, max: 5}  # from CreateSecret to storing the first value
+      keep_seconds: {min: 600, max: 7200}  # from storing the value to deleting the secret
+    startup_reads:                 # lookalike: a workload reads its secrets as it starts
+      per_week: 3  # occurrences per week
+      secrets: {min: 3, max: 6}    # secrets one start reads
+      gap_seconds: {min: 0.05, max: 0.5}  # between two reads
+    bulk_access:                   # the planted gcp_secrets_bulk_access script
+      secrets: {min: 6, max: 9}    # distinct prod secrets read
+      gap_seconds: {min: 1, max: 8}  # from ListSecrets to the first read, and between reads
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:

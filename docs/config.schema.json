@@ -2214,7 +2214,7 @@
           "type": "object"
         },
         "gcloud_commands": {
-          "description": "The gcloud command a person runs for each method they call from gcloud. It is the command/<command> part of the gcloud user agent (requestMetadata.callerSuppliedUserAgent). Every method the gcp source lets a person call from gcloud needs an entry.",
+          "description": "The gcloud command a person runs for each method they call from gcloud. It is the command/<command> part of the gcloud user agent (requestMetadata.callerSuppliedUserAgent). Every method the gcp source lets a person call from gcloud needs an entry; a method left out gets the entry of the built-in default.yaml, so a configuration written before the source learned a method keeps loading, and an entry given here always wins.",
           "items": {
             "additionalProperties": false,
             "properties": {
@@ -2588,6 +2588,328 @@
             "max_share",
             "max_wait_minutes",
             "counts"
+          ],
+          "type": "object"
+        },
+        "secret_manager": {
+          "additionalProperties": false,
+          "description": "Secret Manager: the secrets, who reads them and the planned secret writes. Left out, the gcp source emits no Secret Manager entries.",
+          "properties": {
+            "access_grant": {
+              "additionalProperties": false,
+              "description": "Terraform in CI grants a workload's service account roles/secretmanager.secretAccessor on a managed secret (SetIamPolicy).",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "accessors": {
+              "description": "Service accounts workloads read secrets as: service_accounts entries (the part before @<project>.iam.gserviceaccount.com) of every project that has secrets.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "bulk_access": {
+              "additionalProperties": false,
+              "description": "The script of the planted gcp_secrets_bulk_access scenario: one ListSecrets, then this many AccessSecretVersion reads of distinct prod secrets.",
+              "properties": {
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from ListSecrets to the first read, and between two reads.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "secrets": {
+                  "additionalProperties": false,
+                  "description": "Distinct prod secrets the attacker reads, 1 to 100; at most the prod project's secrets.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "integer"
+                    },
+                    "min": {
+                      "description": "Least value, >= 1.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "secrets",
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
+            "readers": {
+              "additionalProperties": false,
+              "description": "Who makes a routine AccessSecretVersion read (its share of reads is the AccessSecretVersion weight in gcp.baseline.reads). Shares that must sum to 1.",
+              "properties": {
+                "people": {
+                  "description": "People with gcloud (gcloud secrets versions access), from their usual address.",
+                  "type": "number"
+                },
+                "workloads": {
+                  "description": "Workloads, as one of the accessors service accounts.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "workloads",
+                "people"
+              ],
+              "type": "object"
+            },
+            "rotation": {
+              "additionalProperties": false,
+              "description": "A scheduled job, as its own service account, adds a new version to a secret (AddSecretVersion), then destroys the version before it (DestroySecretVersion).",
+              "properties": {
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from adding the new version to destroying the version before it.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "rotator": {
+                  "description": "Name of the service account the rotation job runs as (the part before @<project>.iam.gserviceaccount.com).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "rotator",
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
+            "secrets": {
+              "description": "The Secret Manager secrets. Each project in gcp.projects needs at least one.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "Secret id: 1 to 255 letters, digits, dashes and underscores.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "description": "Env of the project the secret lives in.",
+                    "type": "string"
+                  },
+                  "terraform": {
+                    "description": "Resource name in Terraform state; left out, the secret is not managed in Terraform.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "startup_reads": {
+              "additionalProperties": false,
+              "description": "Benign lookalike of gcp_secrets_bulk_access: a workload's service account reads several secrets within a second or two as it starts. The planted attack is a person reading from a network in networks.unfamiliar.",
+              "properties": {
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two reads of one start.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                },
+                "secrets": {
+                  "additionalProperties": false,
+                  "description": "Secrets one start reads, 1 to 100; capped by the secrets of the project.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "integer"
+                    },
+                    "min": {
+                      "description": "Least value, >= 1.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "secrets",
+                "gap_seconds"
+              ],
+              "type": "object"
+            },
+            "temp_secret": {
+              "additionalProperties": false,
+              "description": "An engineer creates a temporary secret tmp-<hex> with gcloud (CreateSecret, then AddSecretVersion) and deletes it again (DeleteSecret).",
+              "properties": {
+                "add_after_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from CreateSecret to the AddSecretVersion that stores its first value.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "keep_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from storing the value to deleting the secret.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "add_after_seconds",
+                "keep_seconds"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "secrets",
+            "readers",
+            "accessors",
+            "rotation",
+            "access_grant",
+            "temp_secret",
+            "startup_reads",
+            "bulk_access"
           ],
           "type": "object"
         },

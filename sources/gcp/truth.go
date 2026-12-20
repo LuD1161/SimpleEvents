@@ -21,6 +21,9 @@ type methodChange struct {
 	action string
 	paths  []string
 	key    bool // the entity is a service account key, named in the response (create) or the request (delete)
+	// child: the entry names the parent the entity is created in, and the response names the entity (Secret
+	// Manager's CreateSecret on the project, AddSecretVersion on the secret).
+	child bool
 }
 
 var methodChanges = map[string]methodChange{
@@ -45,6 +48,13 @@ var methodChanges = map[string]methodChange{
 	"google.logging.v2.ConfigServiceV2.UpdateSink": {action: "update", paths: []string{"filter"}},
 	"google.logging.v2.ConfigServiceV2.DeleteSink": {action: "delete"},
 	"SetIamPolicy":                                 {action: "update"},
+	// Secret Manager (secretmanager.go). DestroySecretVersion keeps the version, in state DESTROYED, but its data
+	// is gone for good, and it is how Terraform deletes a google_secret_manager_secret_version: a delete.
+	smCreate:  {action: "create", child: true},
+	smAdd:     {action: "create", child: true},
+	smDestroy: {action: "delete"},
+	smDelete:  {action: "delete"},
+	smSetIam:  {action: "update"},
 }
 
 // truthChanges is the timeline truth of one successful write x by a.
@@ -59,6 +69,10 @@ func truthChanges(c *sdk.Ctx, a actor, x call) []sdk.Change {
 		subject = keyName(x)
 		entity = "gcp:" + subject
 		related = []string{x.labels["email_id"]}
+	}
+	if m.child {
+		subject = x.response.GetFields()["name"].GetStringValue()
+		entity = "gcp:" + subject
 	}
 	ch := sdk.Change{Subject: subject, Entity: entity, Action: m.action, SourceAction: x.method,
 		ActorRaw: actorRaw(a), ActorEntity: actorPerson(a), Related: related, Lifetime: lifetime(c, entity, m.action)}

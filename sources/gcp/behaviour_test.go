@@ -473,12 +473,12 @@ func TestBaselineReadKnobs(t *testing.T) {
 		var out []sdk.Ev
 		for i := range n {
 			e := source{}.Baseline(c, ts0+float64(i))
-			if *e.Label.Write {
-				continue // a planned write may take the slot
+			if *e.Label.Write || payload(t, e)["serviceName"] == secretService {
+				continue // a planned write may take the slot; secret reads have their own readers (secretmanager_test.go)
 			}
 			out = append(out, e)
 		}
-		if len(out) < n*9/10 {
+		if len(out) < n*7/10 {
 			t.Fatalf("only %d of %d baseline events are reads", len(out), n)
 		}
 		return out
@@ -536,6 +536,9 @@ func TestBaselineReadKnobs(t *testing.T) {
 
 	// The read mix: one method at weight 1 gives only that method, with its resource form.
 	for _, r := range reads {
+		if r == secretRead {
+			continue // its own readers and resource form: TestSecretRecordShapes
+		}
 		for _, e := range readsOf(worldWith(only(r.method)), 5, 60) {
 			p := payload(t, e)
 			rn := p["resourceName"].(string)
@@ -570,6 +573,9 @@ func TestPlannedWrites(t *testing.T) {
 			continue
 		}
 		p := payload(t, e)
+		if p["serviceName"] == secretService {
+			continue // Secret Manager's planned writes: TestSecretPlannedWrites
+		}
 		res, ok := byARN[e.Account+"|"+p["resourceName"].(string)]
 		if !ok {
 			t.Fatalf("write to an unknown resource %v", p["resourceName"])
@@ -651,10 +657,10 @@ func TestWriteKnobs(t *testing.T) {
 	}
 	n := map[string]int{}
 	for _, e := range writes(w, 1) {
-		if e.Label.Lookalike != "" { // not deploys or hand changes
+		p := payload(t, e)
+		if e.Label.Lookalike != "" || p["serviceName"] == secretService { // not deploys or hand changes
 			continue
 		}
-		p := payload(t, e)
 		kind := e.Label.Attribution.Kind
 		n[kind]++
 		switch {
@@ -675,7 +681,8 @@ func TestWriteKnobs(t *testing.T) {
 	})
 	var ws []sdk.Ev
 	for _, e := range writes(w, 1) {
-		if e.Label.Lookalike == "" { // lookalikes follow their own rates, not the deploy and hand-change kinds
+		// Lookalikes and Secret Manager's planned writes follow their own rates, not the deploy and hand-change kinds.
+		if e.Label.Lookalike == "" && payload(t, e)["serviceName"] != secretService {
 			ws = append(ws, e)
 		}
 	}
@@ -838,6 +845,11 @@ func TestScenarioRecords(t *testing.T) {
 				}
 				if !slices.Equal(methods, []string{"storage.buckets.create", "storage.buckets.delete", "v1.compute.firewalls.delete"}) || ua != ConsoleUA {
 					t.Fatalf("console: %v", methods)
+				}
+			case "gcp_secrets_bulk_access": // TestSecretBulkAccessScenario checks every step
+				if p["methodName"] != smList || len(evs) < 2 || payload(t, evs[1])["methodName"] != smAccess || *l.Write ||
+					l.Attribution.Kind != "person" || ua != gcloudUAOf(p) {
+					t.Fatalf("bulk secret access: %v %+v", p, l)
 				}
 			default:
 				t.Fatalf("scenario %s has no record test", sc.Name)

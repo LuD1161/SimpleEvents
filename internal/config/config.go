@@ -244,7 +244,9 @@ type GCP struct {
 	Events                   GCPEventsPlanned `yaml:"events" req:"1" doc:"Planned GCP objects; they follow the clock, not -n."`
 	Writes                   GCPWrites        `yaml:"writes" req:"1" doc:"What a write does to a resource."`
 	Lookalikes               GCPLookalikes    `yaml:"lookalikes" req:"1" doc:"Benign, unlabelled sequences that resemble planted attacks; they follow the clock."`
-	GCloudCommands           []GCloudCommand  `yaml:"gcloud_commands" req:"1" doc:"The gcloud command a person runs for each method they call from gcloud. It is the command/<command> part of the gcloud user agent (requestMetadata.callerSuppliedUserAgent). Every method the gcp source lets a person call from gcloud needs an entry."`
+	GCloudCommands           []GCloudCommand  `yaml:"gcloud_commands" req:"1" doc:"The gcloud command a person runs for each method they call from gcloud. It is the command/<command> part of the gcloud user agent (requestMetadata.callerSuppliedUserAgent). Every method the gcp source lets a person call from gcloud needs an entry; a method left out gets the entry of the built-in default.yaml, so a configuration written before the source learned a method keeps loading, and an entry given here always wins."`
+	// SecretManager is optional: a configuration without it emits no Secret Manager entries.
+	SecretManager *GCPSecretManager `yaml:"secret_manager,omitempty" doc:"Secret Manager: the secrets, who reads them and the planned secret writes. Left out, the gcp source emits no Secret Manager entries."`
 }
 
 // GCloudCommand maps one Cloud Audit Logs method to the gcloud command that calls it.
@@ -410,6 +412,7 @@ func Parse(name string, data []byte, o Options) (*Config, error) {
 		}
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
+	fillGCloudCommands(&c)
 	v := &validator{checker: ck, c: &c, opts: o}
 	v.validate()
 	if err := ck.err(); err != nil {

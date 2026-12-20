@@ -218,6 +218,13 @@ func init() {
 					return m["action"] == "ADD" && (m["member"] == "allUsers" || m["member"] == "allAuthenticatedUsers")
 				})
 			}, "storage.setIamPermissions")},
+		pair{name: "secret_startup_reads", scenario: "gcp_secrets_bulk_access", detection: "gcp_secret_bulk_access", mix: gcp,
+			naive: named("gcp.audit", nil, "google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion"),
+			correct: named("gcp.audit", func(e core.Ev) bool { // a person, from a network in networks.unfamiliar
+				who, _ := at(gcpReq(e), "authenticationInfo.principalEmail").(string)
+				ip, err := netip.ParseAddr(fmt.Sprint(at(gcpReq(e), "requestMetadata.callerIp")))
+				return !strings.HasSuffix(who, ".gserviceaccount.com") && err == nil && unfamiliar.Contains(ip)
+			}, "google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion")},
 		pair{name: "internal_oauth_app", scenario: "github_oauth_app_created", detection: "github_oauth_app_created", mix: github,
 			naive: named("github.audit", nil, "oauth_application.create"),
 			correct: named("github.audit", func(e core.Ev) bool { // an owner session from an unfamiliar network

@@ -597,6 +597,8 @@ gcp:
       - {call: v1.compute.instances.list, weight: 1}
       - {call: google.iam.admin.v1.GetServiceAccount, weight: 1}
       - {call: GetIamPolicy, weight: 1}
+      # Secret Manager reads: needs gcp.secret_manager. Low on purpose (docs/decisions.md, GCP Secret Manager).
+      - {call: google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion, weight: 0.2}
   schedule: {max_share: 0.1, max_wait_minutes: 120, counts: exact}  # as for aws
   events:                          # planned objects, by the clock as for aws
     deploy:                        # terraform apply by CI through workload identity, per CI repository
@@ -638,6 +640,51 @@ gcp:
     - {method: google.logging.v2.ConfigServiceV2.DeleteSink, command: gcloud.logging.sinks.delete}
     - {method: google.iam.admin.v1.CreateServiceAccountKey, command: gcloud.iam.service-accounts.keys.create}
     - {method: SetIamPolicy, command: gcloud.projects.set-iam-policy}
+    - {method: google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion, command: gcloud.secrets.versions.access}
+    - {method: google.cloud.secretmanager.v1.SecretManagerService.ListSecrets, command: gcloud.secrets.list}
+    - {method: google.cloud.secretmanager.v1.SecretManagerService.CreateSecret, command: gcloud.secrets.create}
+    - {method: google.cloud.secretmanager.v1.SecretManagerService.AddSecretVersion, command: gcloud.secrets.create}
+    - {method: google.cloud.secretmanager.v1.SecretManagerService.DeleteSecret, command: gcloud.secrets.delete}
+  # Secret Manager. Leave it out to emit no Secret Manager entries (then gcp.baseline.reads may not name
+  # AccessSecretVersion). Rates and sizes are our choice, not measured from a real project (docs/decisions.md).
+  secret_manager:
+    # project: an env from projects; name: the secret id; terraform: the name in Terraform state (left out, the
+    # secret is not managed in Terraform).
+    secrets:
+      - {project: prod, name: db-password, terraform: db_password}
+      - {project: prod, name: api-signing-key, terraform: api_signing_key}
+      - {project: prod, name: oauth-client-secret, terraform: oauth_client_secret}
+      - {project: prod, name: smtp-password, terraform: smtp_password}
+      - {project: prod, name: webhook-hmac-key, terraform: webhook_hmac_key}
+      - {project: prod, name: backup-encryption-key, terraform: backup_encryption_key}
+      - {project: prod, name: analytics-api-token, terraform: analytics_api_token}
+      - {project: prod, name: partner-sftp-password, terraform: partner_sftp_password}
+      - {project: prod, name: legacy-admin-token}
+      - {project: prod, name: ci-deploy-key}
+      - {project: staging, name: db-password, terraform: db_password}
+      - {project: staging, name: api-signing-key, terraform: api_signing_key}
+      - {project: staging, name: smtp-password, terraform: smtp_password}
+    readers:                       # who makes a routine AccessSecretVersion read (sum to 1)
+      workloads: 0.95              # workloads, as one of the accessors
+      people: 0.05                 # people with gcloud
+    accessors: [app-runtime]       # service accounts workloads read secrets as
+    rotation:                      # a job adds a new version, then destroys the one before it
+      per_week: 2  # occurrences per week
+      rotator: secret-rotator      # service account the job runs as
+      gap_seconds: {min: 60, max: 900}  # from the new version to destroying the old one
+    access_grant:                  # Terraform in CI grants a workload's service account access to a secret
+      per_week: 1  # occurrences per week
+    temp_secret:                   # an engineer creates a temporary secret and deletes it again
+      per_week: 1  # occurrences per week
+      add_after_seconds: {min: 1, max: 5}  # from CreateSecret to storing the first value
+      keep_seconds: {min: 600, max: 7200}  # from storing the value to deleting the secret
+    startup_reads:                 # lookalike: a workload reads its secrets as it starts
+      per_week: 3  # occurrences per week
+      secrets: {min: 3, max: 6}    # secrets one start reads
+      gap_seconds: {min: 0.05, max: 0.5}  # between two reads
+    bulk_access:                   # the planted gcp_secrets_bulk_access script
+      secrets: {min: 6, max: 9}    # distinct prod secrets read
+      gap_seconds: {min: 1, max: 8}  # from ListSecrets to the first read, and between reads
 
 # Okta System Log. Leave the section out to make the okta source unavailable.
 okta:

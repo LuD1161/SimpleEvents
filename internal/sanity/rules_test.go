@@ -374,6 +374,8 @@ var cases = []ruleCase{
 	{rule: "gcp.timestamp", source: gcpK, bad: []func(map[string]any){
 		set("timestamp", "2026-10-25T01:00:00+01:00"), set("receiveTimestamp", "2001-01-01T00:00:00Z"), set("timestamp", "2001-01-01T00:00:00Z"),
 	}},
+	{rule: "gcp.audited_resource_labels", source: gcpK, pick: eq("resource.type", "audited_resource"), bad: []func(map[string]any){
+		set("resource.labels.method", "google.cloud.secretmanager.v1.SecretManagerService.GetSecret")}},
 	{rule: "gcp.caller_ip", source: gcpK, bad: []func(map[string]any){set("protoPayload.requestMetadata.callerIp", "somewhere")}},
 	// Okta
 	{rule: "okta.id_prefix", source: okK, pick: func(m map[string]any) bool { return strVal(m, "target.0.type") == "AppInstance" }, bad: []func(map[string]any){

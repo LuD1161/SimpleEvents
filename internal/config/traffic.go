@@ -1145,6 +1145,7 @@ func (v *validator) validateTraffic() {
 		}
 		v.rate(lp+"bucket_group_grant", l.BucketGroupGrant.Rate)
 		v.gcloudCommands("gcp.gcloud_commands", g.GCloudCommands)
+		v.gcpSecretManager(g)
 	}
 	if ok := c.Okta; ok != nil {
 		b := ok.Baseline

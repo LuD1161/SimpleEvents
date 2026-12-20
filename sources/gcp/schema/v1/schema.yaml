@@ -54,6 +54,22 @@ entity_types:
     named: true
     bound_state: exists
     bind_keys: {project: string, name: string, managed: bool}
+  # Secret Manager (sources/gcp/secretmanager.go).
+  gcp.secretmanager.secret:
+    doc: A Secret Manager secret, named projects/<project>/secrets/<secret id>.
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys: {project: string, name: string, managed: bool}
+  gcp.secretmanager.secret_version:
+    doc: One version (one stored value) of a secret. A destroyed version keeps its name but its value is gone.
+    parent: gcp.secretmanager.secret
+    parent_key: secret
+    states: [absent, enabled, destroyed]
+    live: [enabled]
+    terminal: [destroyed]
+    bind_keys: {secret: gcp.secretmanager.secret, state: [enabled]}
 
 default_results: [success, permission_denied, auth_rejected]
 results:
@@ -122,3 +138,33 @@ actions:
     {group: B, write: true,
      fields: {key: {type: gcp.iam.service_account_key, required: true}},
      transitions: [{entity: key, from: [active, disabled], to: disabled}]}
+  # Secret Manager (sources/gcp/secretmanager.go). change: the change-timeline row a successful event writes, as in
+  # the AWS schema; reads write none.
+  gcp.secretmanager.CreateSecret:
+    {catalog: google.cloud.secretmanager.v1.SecretManagerService.CreateSecret, group: A, write: true,
+     creates: {secret: {type: gcp.secretmanager.secret, state: exists, required: true}},
+     change: {entity: secret, action: create}}
+  gcp.secretmanager.AddSecretVersion:
+    {catalog: google.cloud.secretmanager.v1.SecretManagerService.AddSecretVersion, group: A, write: true,
+     fields: {secret: {type: gcp.secretmanager.secret, required: true}},
+     creates: {version: {type: gcp.secretmanager.secret_version, state: enabled, required: true, parent: secret}},
+     change: {entity: version, action: create}}
+  gcp.secretmanager.DestroySecretVersion:
+    {catalog: google.cloud.secretmanager.v1.SecretManagerService.DestroySecretVersion, group: A, write: true,
+     fields: {secret: {type: gcp.secretmanager.secret}, version: {type: gcp.secretmanager.secret_version, required: true}},
+     transitions: [{entity: version, from: [enabled], to: destroyed}],
+     change: {entity: version, action: delete}}
+  gcp.secretmanager.DeleteSecret:
+    {catalog: google.cloud.secretmanager.v1.SecretManagerService.DeleteSecret, group: A, write: true,
+     fields: {secret: {type: gcp.secretmanager.secret, required: true}},
+     transitions: [{entity: secret, from: [exists], to: deleted}],
+     change: {entity: secret, action: delete}}
+  gcp.secretmanager.SetIamPolicy:
+    {catalog: google.cloud.secretmanager.v1.SecretManagerService.SetIamPolicy, group: A, write: true,
+     fields: {secret: {type: gcp.secretmanager.secret, required: true}},
+     change: {entity: secret, action: update, path: iamPolicy}}
+  gcp.secretmanager.AccessSecretVersion:
+    {catalog: google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion, group: A,
+     fields: {secret: {type: gcp.secretmanager.secret, required: true}}}
+  gcp.secretmanager.ListSecrets:
+    {catalog: google.cloud.secretmanager.v1.SecretManagerService.ListSecrets, group: A}

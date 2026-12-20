@@ -53,6 +53,10 @@ var gcpMethods = []gcpMethod{
 	{"GenerateAccessToken", regexp.MustCompile(`^projects/-/serviceAccounts/[0-9]{21}$`), "service_account"},
 	{"GetIamPolicy", regexp.MustCompile(`^projects/([^/]+)$`), "project"},
 	{"SetIamPolicy", regexp.MustCompile(`^projects/([^/]+)$`), "project"},
+	// Secret Manager (secretmanager.go).
+	{smList, secretProjectRe, secretRType}, {smCreate, secretProjectRe, secretRType},
+	{smAdd, secretRe, secretRType}, {smDelete, secretRe, secretRType}, {smSetIam, secretRe, secretRType},
+	{smAccess, secretVersionRe, secretRType}, {smDestroy, secretVersionRe, secretRType},
 }
 
 func gcpMethodOf(m string) (gcpMethod, bool) {
@@ -75,7 +79,9 @@ func gcpRead(method string) bool {
 	}
 	last := method[strings.LastIndexByte(method, '.')+1:]
 	l := strings.ToLower(last)
-	return strings.HasPrefix(l, "get") || strings.HasPrefix(l, "list") || strings.HasPrefix(l, "testiampermissions")
+	// access: Secret Manager's AccessSecretVersion is a DATA_READ (https://cloud.google.com/secret-manager/docs/audit-logging).
+	return strings.HasPrefix(l, "get") || strings.HasPrefix(l, "list") || strings.HasPrefix(l, "testiampermissions") ||
+		strings.HasPrefix(l, "access")
 }
 
 var (
@@ -287,6 +293,22 @@ func GCPRules() []sanity.Rule {
 					}
 				}
 				return []string{fmt.Sprintf("%s from gcloud command %s, but gcp.gcloud_commands names no command for it", m, sm[1])}
+			},
+		},
+		{
+			ID: "gcp.audited_resource_labels", Source: Kind, Citation: citeResources,
+			Description: "An entry on the monitored resource audited_resource carries the labels that resource documents, project_id, service and method, and service and method name the entry's own protoPayload.serviceName and methodName.",
+			Event: func(x *sanity.Env, r *sanity.Rec) []string {
+				if sanity.Str(r.M, "resource.type") != "audited_resource" {
+					return nil
+				}
+				var out []string
+				for _, k := range []struct{ label, field string }{{"service", "serviceName"}, {"method", "methodName"}} {
+					if l, f := sanity.Str(r.M, "resource.labels."+k.label), sanity.Str(r.M, "protoPayload."+k.field); l != f {
+						out = append(out, fmt.Sprintf("resource.labels.%s %q is not protoPayload.%s %q", k.label, l, k.field, f))
+					}
+				}
+				return out
 			},
 		},
 		{

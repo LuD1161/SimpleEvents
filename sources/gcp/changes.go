@@ -31,7 +31,7 @@ func plan(w *sdk.World) []cadence.Spec {
 		}
 		return w.GCPStaging
 	}
-	return []cadence.Spec{
+	specs := []cadence.Spec{
 		{Kind: "events.deploy", Rate: ev.Deploy.Rate, Units: len(w.CIRepos), Make: func(r *rand.Rand, _ float64, repo int) *cadence.Seq {
 			project := pickProject(r)
 			n := cadence.IntIn(r, ev.Deploy.Resources)
@@ -61,6 +61,7 @@ func plan(w *sdk.World) []cadence.Spec {
 			return &cadence.Seq{Next: cadence.Lookalike("bucket_group_grant", bucketGroupGrant(pickProject(r)))}
 		}},
 	}
+	return append(specs, secretSpecs(w, pickProject)...) // Secret Manager (secretmanager.go)
 }
 
 // inKinds reports whether kind is one of kinds, or kinds is empty (every kind).

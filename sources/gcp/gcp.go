@@ -92,13 +92,13 @@ func personActor(p sdk.Person, console bool, ip string) actor {
 }
 
 // gcloudMethods are the methods a person calls from gcloud; gcp.gcloud_commands must give each its command.
-var gcloudMethods = []string{
+var gcloudMethods = append([]string{
 	"storage.objects.get", "storage.objects.list", "v1.compute.instances.list", "google.iam.admin.v1.GetServiceAccount",
 	"GetIamPolicy", "storage.buckets.update", "v1.compute.firewalls.patch", "v1.compute.instances.setLabels",
 	"google.iam.admin.v1.PatchServiceAccount", "google.logging.v2.ConfigServiceV2.UpdateSink",
 	"google.logging.v2.ConfigServiceV2.CreateSink", "google.logging.v2.ConfigServiceV2.DeleteSink",
 	"google.iam.admin.v1.CreateServiceAccountKey", "SetIamPolicy",
-}
+}, secretGCloudMethods...)
 
 // gcloudCommand is the gcloud command behind method, from gcp.gcloud_commands (validated to cover gcloudMethods).
 func gcloudCommand(c *sdk.Ctx, method string) string {
@@ -417,6 +417,7 @@ var reads = []read{
 	{"compute.googleapis.com", "v1.compute.instances.list", "compute.instances.list", "gce_instance"},
 	{"iam.googleapis.com", "google.iam.admin.v1.GetServiceAccount", "iam.serviceAccounts.get", "service_account"},
 	{"cloudresourcemanager.googleapis.com", "GetIamPolicy", "resourcemanager.projects.getIamPolicy", "project"},
+	secretRead, // Secret Manager (secretmanager.go)
 }
 
 // Baseline is one everyday audit log entry, shaped by gcp.baseline in the configuration. A planned change (a
@@ -440,6 +441,9 @@ func (source) Baseline(c *sdk.Ctx, ts float64) sdk.Ev {
 		a = ciActor(c, project, nil)
 	}
 	r := pickRead(c)
+	if r == secretRead {
+		return secretBaselineRead(c, ts, project)
+	}
 	var name string
 	var labels map[string]string
 	switch r.rtype {
@@ -485,7 +489,7 @@ func (source) Scenarios() []sdk.Scenario {
 		{Name: "gcp_firewall_open_to_world", Source: Kind, Summary: "A console-created firewall rule opens SSH/RDP to 0.0.0.0/0.", Detections: []string{"gcp_firewall_open_world"}, Attack: "T1578", GenAt: scFirewallOpen, Class: sdk.ClassMisconfiguration},
 		{Name: "gcp_logging_sink_deleted", Source: Kind, Summary: "The SIEM export sink is deleted.", Detections: []string{"gcp_logging_sink_deleted"}, Stratus: "gcp.defense-evasion.delete-logging-sink", Attack: "T1562.001", GenAt: scSinkDeleted, Class: sdk.ClassAttack},
 		{Name: "gcp_platform_remediation", Source: Kind, Summary: "The remediation tool's own service account removes a public binding; must be tagged actor_is_platform.", GenAt: scPlatform, Class: sdk.ClassBenignControl},
-	}, actorScenarios()...)
+	}, append(actorScenarios(), secretBulkAccessScenario)...) // Secret Manager scenario: secretmanager.go
 }
 
 func scBucketPublic(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
