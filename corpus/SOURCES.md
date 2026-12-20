@@ -24,6 +24,8 @@ go run ./cmd/corpus-tools api-spec -capture <capture> -botocore <botocore data> 
 
 `api-spec` reads a capture (`operations.csv`, `calls-vs-cloudtrail.csv`, `calls.jsonl`, `cloudtrail/*.json`), places every string and number of it and writes nothing while one is unplaced: the report lists them, and the review file (kept outside the repository) names the public constants and the message templates that may stay. The output is scanned again before it is written: no account id, UUID, address or capture name may remain.
 
+The files under `sources/aws/apidata/` are the one derived data that cannot be rebuilt from this repository alone: the capture and the review file are the maintainer's and stay private (house rule 1), so `api-spec` is not wired into `go generate`. What the repository holds is the builder, the leak scan and the test that reads the embedded specs the way it reads the corpus.
+
 Each command takes `-out` (default: the file in `corpus/`). Only the standard library is used. `flaws-stats` reads the tar one gzip member and one record at a time, so memory stays flat. `internal/corpus` tests scan the committed files and every generated output for IPs, 12-digit account ids, ARNs, access keys, email addresses and GitHub tokens.
 
 ## Caveats

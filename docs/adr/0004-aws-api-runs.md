@@ -71,9 +71,11 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one
   run a week by default, each of one service drawn among those with a captured run (about 450 records,
   about 4% of the AWS events at the README's 20,000). Adding services does not multiply the traffic: it
-  lengthens the time until each service's turn. A run that gets its slots hours apart continues in a new
-  session when the first expires; a window too short for its records stops a run part way, and the
-  telemetry counts it as started and not finished.
+  lengthens the time until each service's turn. The realism tests hold this bound, not the queue: they count
+  the records of a run apart from the routine changes and fail when the routine AWS writes move with `-n`
+  or leave their weekly bounds, and when a record of a run is not labelled `api_run`. A run that gets its
+  slots hours apart continues in a new session when the first expires; a window too short for its records
+  stops a run part way, and the telemetry counts it as started and not finished.
 - Every record of a run carries `lookalike: api_run` in its label, as the other lookalikes do: the run is
   a named benign sequence whose writes resemble what anybody with the service's role can do, so `score`
   reports alerts on it as false positives on lookalikes. The realism tests count its traffic apart from
