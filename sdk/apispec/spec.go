@@ -1,0 +1,348 @@
+// Package apispec is the format of the API run specs a source replays: the calls of one coverage run of an AWS
+// service against a test account, in order, with the shape of each call's CloudTrail record and the records logged
+// around each call. A spec is derived data, built by corpus-tools api-spec from the capture (see
+// corpus/SOURCES.md), and holds no captured value: names, ids, accounts, regions and times are placeholders, the
+// strings kept are reviewed public constants and the messages are reviewed templates of the service's own texts.
+package apispec
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// Op is one operation of the service as the coverage run called it.
+type Op struct {
+	ReadOnly bool   `json:"readOnly"` // the service logs it readOnly true
+	Logged   string `json:"logged"`   // yes, partial or no: whether its calls left a record
+}
+
+// Name is a name a person chose in the capture (a resource identifier), and what kind of resource it names.
+type Name struct {
+	Key  string `json:"key"`            // the first request or response member it was read from
+	Type string `json:"type,omitempty"` // resource type of its ARN (db, subgrp, role, ...), when it has one
+}
+
+// ID is how an opaque id AWS generates is rebuilt: the text before the random part, the alphabet of that part
+// (hex, base32, lower, digits or uuid) and its length.
+type ID struct {
+	Prefix string `json:"prefix,omitempty"`
+	Kind   string `json:"kind"`
+	N      int    `json:"n,omitempty"`
+}
+
+// Service is an AWS service that reads the account's resources after a call, through its service-linked role.
+type Service struct {
+	Role    string `json:"role"`    // under aws-service-role/<service>/
+	Session string `json:"session"` // its session name
+}
+
+// Step is one record of the run.
+type Step struct {
+	Op       string `json:"op"`
+	Caller   string `json:"caller,omitempty"`   // ci or restricted; the call's own caller when empty
+	Service  string `json:"service,omitempty"`  // the DNS name of the AWS service that made it (a key of Services)
+	Params   any    `json:"params,omitempty"`   // the shape of requestParameters, nil for null
+	Response any    `json:"response,omitempty"` // the shape of responseElements, nil for null
+	Error    string `json:"error,omitempty"`    // errorCode
+	Message  any    `json:"message,omitempty"`  // the errorMessage template: strings and Refs
+	Via      string `json:"via,omitempty"`      // logged as made by this AWS service: userIdentity.invokedBy, its host as source and user agent, no tlsDetails
+	Pause    int    `json:"pause,omitempty"`    // seconds after the previous record
+	Count    int    `json:"count,omitempty"`    // times in a row the record repeated in the capture
+	Keys     int    `json:"keys"`               // index into Keysets: the record's top-level keys
+}
+
+// Call is one API call of the run and the records logged between it and the next one.
+type Call struct {
+	Step
+	After []Step `json:"after,omitempty"`
+}
+
+// Spec is the API run of one service.
+type Spec struct {
+	About      string             `json:"about"`
+	Service    string             `json:"service"`
+	Source     string             `json:"source"` // eventSource
+	Model      string             `json:"model"`  // botocore service model the shapes rest on
+	Operations map[string]Op      `json:"operations"`
+	Names      map[string]Name    `json:"names"`  // by placeholder, r1, r2, ...
+	IDs        map[string]ID      `json:"ids"`    // by placeholder, i1, i2, ...
+	Shapes     map[string]any     `json:"shapes"` // compiled shape by id (s1, s2, ...); a file holds them as JSON
+	Calls      []Call             `json:"calls"`
+	Keysets    [][]string         `json:"keysets"`  // top-level keys of a record, sorted
+	Services   map[string]Service `json:"services"` // by the service's DNS name
+}
+
+// MaxRepeats is how many times a record that repeated in a row is replayed: a waiter polling for minutes is
+// shown polling, at the capture's interval, without taking hundreds of slots.
+const MaxRepeats = 3
+
+// Parts is a string of a shape or a message that holds placeholders: its pieces, strings and Refs.
+type Parts []any
+
+// Ref is a placeholder in a shape or a message: rN (a name), iN (an id), account or accountN, region (also as an
+// Availability Zone, region followed by a letter), time, time-ms, date, caller (the caller's ARN) and action
+// (<service>:<operation>).
+type Ref string
+
+var (
+	placeholder = regexp.MustCompile(`\{(?:r|i|account)\d*\}|\{(?:region|time|time-ms|date|caller|action)\}`)
+	shapeID     = regexp.MustCompile(`^s[1-9][0-9]*$`)
+)
+
+// file is a spec as its file holds it: shapes by id, and each record naming its shapes and its message template.
+type file struct {
+	About      string                     `json:"about"`
+	Service    string                     `json:"service"`
+	Source     string                     `json:"source"`
+	Model      string                     `json:"model"`
+	Operations map[string]Op              `json:"operations"`
+	Names      map[string]Name            `json:"names"`
+	IDs        map[string]ID              `json:"ids"`
+	Shapes     map[string]json.RawMessage `json:"shapes"`
+	Calls      []fileCall                 `json:"calls"`
+	Keysets    [][]string                 `json:"keysets"`
+	Services   map[string]Service         `json:"services"`
+}
+
+type fileStep struct {
+	Op       string  `json:"op"`
+	Caller   string  `json:"caller"`
+	Service  string  `json:"service"`
+	Params   *string `json:"params"`
+	Response *string `json:"response"`
+	Error    string  `json:"error"`
+	Message  string  `json:"message"`
+	Via      string  `json:"via"`
+	Pause    int     `json:"pause"`
+	Count    int     `json:"count"`
+	Keys     int     `json:"keys"`
+}
+
+type fileCall struct {
+	fileStep
+	After []fileStep `json:"after"`
+}
+
+// Parse reads one spec and compiles its shapes and messages. It fails when a placeholder names nothing, a shape
+// or a keyset is missing or the file does not follow the format.
+func Parse(data []byte) (*Spec, error) {
+	var f file
+	if err := json.Unmarshal(data, &f); err != nil {
+		return nil, err
+	}
+	s := &Spec{About: f.About, Service: f.Service, Source: f.Source, Model: f.Model, Operations: f.Operations,
+		Keysets: f.Keysets, Services: f.Services}
+	// A file keys names and ids by the placeholder with its braces ({r1}); the compiled spec by its name.
+	s.Names = make(map[string]Name, len(f.Names))
+	for ph, n := range f.Names {
+		s.Names[strings.Trim(ph, "{}")] = n
+	}
+	s.IDs = make(map[string]ID, len(f.IDs))
+	for ph, id := range f.IDs {
+		s.IDs[strings.Trim(ph, "{}")] = id
+	}
+	if s.Service == "" || s.Source == "" || len(f.Calls) == 0 || len(f.Shapes) == 0 || len(s.Keysets) == 0 {
+		return nil, fmt.Errorf("%s: service, source, shapes, keysets and calls are required", s.name())
+	}
+	var errs []string
+	for ph, id := range s.IDs {
+		switch id.Kind {
+		case "uuid":
+		case "hex", "base32", "lower", "digits":
+			if id.N <= 0 || id.N > 128 {
+				errs = append(errs, fmt.Sprintf("%s: id of %d characters", ph, id.N))
+			}
+		default:
+			errs = append(errs, fmt.Sprintf("%s: unknown id kind %q", ph, id.Kind))
+		}
+	}
+	s.Shapes = make(map[string]any, len(f.Shapes))
+	for id, sh := range f.Shapes {
+		if !shapeID.MatchString(id) {
+			errs = append(errs, fmt.Sprintf("shape id %q", id))
+		}
+		v, err := compileJSON(sh)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("shape %s: %v", id, err))
+			continue
+		}
+		s.Shapes[id] = v
+	}
+	// refs fails for a placeholder that names no bound name or id.
+	refs := func(where string, v any) {
+		for _, r := range Refs(v) {
+			if _, ok := s.Names[string(r)]; RefKind(r) == "r" && !ok {
+				errs = append(errs, fmt.Sprintf("%s: %s names no bound name", where, r))
+			}
+			if _, ok := s.IDs[string(r)]; RefKind(r) == "i" && !ok {
+				errs = append(errs, fmt.Sprintf("%s: %s names no bound id", where, r))
+			}
+		}
+	}
+	shape := func(where string, id *string) any {
+		if id == nil {
+			return nil
+		}
+		v, ok := s.Shapes[*id]
+		if !ok {
+			errs = append(errs, fmt.Sprintf("%s: no shape %s", where, *id))
+		}
+		return v
+	}
+	step := func(where string, fs fileStep) Step {
+		st := Step{Op: fs.Op, Caller: fs.Caller, Service: fs.Service, Error: fs.Error, Via: fs.Via, Pause: fs.Pause,
+			Count: fs.Count, Keys: fs.Keys, Params: shape(where+".params", fs.Params), Response: shape(where+".response", fs.Response),
+			Message: compileString(fs.Message)}
+		if st.Keys < 0 || st.Keys >= len(s.Keysets) {
+			errs = append(errs, fmt.Sprintf("%s: keyset %d", where, st.Keys))
+		}
+		if st.Service != "" {
+			if _, ok := s.Services[st.Service]; !ok {
+				errs = append(errs, fmt.Sprintf("%s: unknown service %q", where, st.Service))
+			}
+		} else if _, ok := s.Operations[st.Op]; !ok {
+			errs = append(errs, fmt.Sprintf("%s: %s is not an operation of the spec", where, st.Op))
+		}
+		switch st.Caller {
+		case "", "ci", "restricted":
+		default:
+			errs = append(errs, fmt.Sprintf("%s: caller %q", where, st.Caller))
+		}
+		if st.Error != "" && st.Response != nil {
+			errs = append(errs, fmt.Sprintf("%s: a failed call has a response", where))
+		}
+		refs(where, st.Params)
+		refs(where, st.Response)
+		refs(where, st.Message)
+		return st
+	}
+	s.Calls = make([]Call, len(f.Calls))
+	for i := range f.Calls {
+		c := &f.Calls[i]
+		where := fmt.Sprintf("call %d (%s)", i, c.Op)
+		if c.Caller == "" || c.Service != "" {
+			errs = append(errs, fmt.Sprintf("%s: a call is made by ci or restricted", where))
+		}
+		call := Call{Step: step(where, c.fileStep)}
+		call.After = make([]Step, 0, len(c.After))
+		for j := range c.After {
+			call.After = append(call.After, step(fmt.Sprintf("%s after %d", where, j), c.After[j]))
+		}
+		s.Calls[i] = call
+	}
+	for id, sh := range s.Shapes {
+		refs("shape "+id, sh)
+	}
+	if len(errs) > 0 {
+		return nil, fmt.Errorf("%s: %s", s.name(), strings.Join(errs, "; "))
+	}
+	return s, nil
+}
+
+func (s *Spec) name() string {
+	if s.Service == "" {
+		return "apispec"
+	}
+	return "apispec " + s.Service
+}
+
+// compileJSON decodes a shape: JSON numbers become int64 or float64 and strings with placeholders become parts.
+func compileJSON(raw []byte) (any, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	return compileValue(v), nil
+}
+
+func compileValue(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, x := range t {
+			t[k] = compileValue(x)
+		}
+	case []any:
+		for i, x := range t {
+			t[i] = compileValue(x)
+		}
+	case json.Number:
+		return number(t)
+	case string:
+		return compileString(t)
+	}
+	return v
+}
+
+func number(n json.Number) any {
+	if i, err := n.Int64(); err == nil {
+		return i
+	}
+	f, _ := n.Float64()
+	return f
+}
+
+// compileString is a string of a shape or a message: itself when it has no placeholder, else its parts, strings
+// and Refs.
+func compileString(s string) any {
+	if !strings.Contains(s, "{") || !placeholder.MatchString(s) {
+		return s
+	}
+	var parts Parts
+	last := 0
+	for _, m := range placeholder.FindAllStringIndex(s, -1) {
+		if m[0] > last {
+			parts = append(parts, s[last:m[0]])
+		}
+		parts = append(parts, Ref(strings.Trim(s[m[0]:m[1]], "{}")))
+		last = m[1]
+	}
+	if last < len(s) {
+		parts = append(parts, s[last:])
+	}
+	return parts
+}
+
+// Refs lists the placeholders of a compiled shape or message.
+func Refs(v any) []Ref {
+	var out []Ref
+	var walk func(v any)
+	walk = func(v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			for _, x := range t {
+				walk(x)
+			}
+		case []any:
+			for _, x := range t {
+				walk(x)
+			}
+		case Parts:
+			walk([]any(t))
+		case Ref:
+			out = append(out, t)
+		}
+	}
+	walk(v)
+	return out
+}
+
+// RefKind is the kind of a placeholder: r, i, account, region, time, time-ms, date, caller or action.
+func RefKind(r Ref) string {
+	s := string(r)
+	if i := strings.IndexAny(s, "0123456789"); i > 0 && (s[0] == 'r' || s[0] == 'i' || s == "account" || strings.HasPrefix(s, "account")) {
+		return s[:i]
+	}
+	return s
+}
+
+// AccountIndex is N of accountN (0 for account itself).
+func AccountIndex(r Ref) int {
+	n, _ := strconv.Atoi(strings.TrimPrefix(string(r), "account"))
+	return n
+}

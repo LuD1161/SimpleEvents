@@ -1,0 +1,278 @@
+package corpus
+
+import (
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/LuD1161/SimpleEvents/sdk/apispec"
+)
+
+// A coverage run of a made-up service, in the layout the harness writes and small enough to read: five calls,
+// two of them logged by nothing (a call CloudTrail does not log, and an invalid one), a name, an id, an ARN,
+// free text, an enum value, a big number, two identical polls after a call and a refusal in the documented
+// IAM form. The account is the one the AWS documentation uses.
+
+const (
+	widgetModel    = "2026-12-01"
+	widgetAccount  = "123456789012"
+	widgetName     = "team1-ctcov-widget-alpha"
+	widgetID       = "wid-0123456789abcdef0123456789abcdef"
+	widgetAuditID  = "aud-0123456789abcdef0123456789abcdef"
+	widgetText     = "alpha widget for the coverage run"
+	widgetCID      = "ROLEPRINCIPAL00001:api-coverage"
+	widgetCIARN    = "arn:aws:sts::" + widgetAccount + ":assumed-role/ci-oidc/api-coverage"
+	widgetNoARN    = "arn:aws:sts::" + widgetAccount + ":assumed-role/widget-smoke-denied/coverage"
+	widgetARN      = "arn:aws:widget:eu-west-1:" + widgetAccount + ":widget/" + widgetName
+	widgetMessage  = "User: " + widgetNoARN + " is not authorized to perform: widget:DeleteWidget on resource: " + widgetARN + " because no identity-based policy allows the widget:DeleteWidget action"
+	widgetTemplate = "User: {caller} is not authorized to perform: {action} on resource: arn:aws:widget:{region}:{account}:widget/{r1} because no identity-based policy allows the {action} action"
+)
+
+func put(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func gzput(t *testing.T, path, text string) {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write([]byte(text)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	put(t, path, buf.String())
+}
+
+func widgetEventID(n int) string { return fmt.Sprintf("%08x-1111-4111-8111-111111111111", n) }
+
+// widgetRecord is a CloudTrail record of the capture; requestID is empty for a record no call lists.
+func widgetRecord(event string, n int, requestID, at, principal, arn string) map[string]any {
+	rec := map[string]any{
+		"eventVersion":       "1.10",
+		"userIdentity":       map[string]any{"type": "AssumedRole", "principalId": principal, "arn": arn, "accountId": widgetAccount},
+		"eventTime":          at,
+		"eventSource":        "widget.amazonaws.com",
+		"eventName":          event,
+		"awsRegion":          "eu-west-1",
+		"sourceIPAddress":    net.IP{192, 0, 2, 1}.String(),
+		"userAgent":          "aws-sdk-go",
+		"eventID":            widgetEventID(n),
+		"eventType":          "AwsApiCall",
+		"recipientAccountId": widgetAccount,
+	}
+	if requestID != "" {
+		rec["requestID"] = requestID
+	}
+	return rec
+}
+
+// widgetCapture writes the capture and the botocore model of the widget service, and returns their folders.
+func widgetCapture(t *testing.T) (capture, botocore string) {
+	t.Helper()
+	capture, botocore = t.TempDir(), t.TempDir()
+	gzput(t, filepath.Join(botocore, "widget", widgetModel, "service-2.json.gz"),
+		`{"metadata":{"endpointPrefix":"widget","signingName":"widget"},"shapes":{"Engine":{"type":"string","enum":["WIDGET_V1","WIDGET_V2"]},"Status":{"type":"string","enum":["ACTIVE","INACTIVE"]}}}`)
+	put(t, filepath.Join(capture, "operations.csv"), "operation,called,read_only,cloudtrail_logged\n"+
+		"CreateWidget,yes,false,yes\nDeleteWidget,yes,false,partial\nDescribeWidgets,yes,true,yes\nPurgeWidget,yes,false,no\n")
+	var calls strings.Builder
+	for i, c := range [][4]string{{"CreateWidget", "valid", "admin", ""}, {"PurgeWidget", "valid", "admin", ""}, {"DescribeWidgets", "valid", "admin", ""},
+		{"DeleteWidget", "invalid-input", "admin", "client-error"}, {"DeleteWidget", "denied", "denied", "denied"}} {
+		fmt.Fprintf(&calls, `{"op":%q,"variant":%q,"who":%q,"outcome":%q,"request_id":"req-%d"}`+"\n", c[0], c[1], c[2], c[3], i+1)
+	}
+	put(t, filepath.Join(capture, "raw", "calls.jsonl"), calls.String())
+	put(t, filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"), fmt.Sprintf("request_id,op,who,outcome,logged,n_records,event_ids\n"+
+		"req-1,CreateWidget,admin,,yes,1,%s\nreq-2,PurgeWidget,admin,,no,0,\nreq-3,DescribeWidgets,admin,,yes,1,%s\n"+
+		"req-4,DeleteWidget,admin,client-error,no,0,\nreq-5,DeleteWidget,denied,denied,yes,1,%s\n",
+		widgetEventID(1), widgetEventID(3), widgetEventID(4)))
+
+	widget := map[string]any{"widgetName": widgetName, "status": "ACTIVE", "widgetId": widgetID}
+	look := map[string]any{"widgetName": widgetName}
+	create := widgetRecord("CreateWidget", 1, "req-1", "2026-11-20T10:00:00Z", widgetCID, widgetCIARN)
+	create["requestParameters"] = map[string]any{"widgetName": widgetName, "description": widgetText, "engine": "WIDGET_V2", "status": "ACTIVE", "retentionDays": 30}
+	create["responseElements"] = map[string]any{"widgetArn": widgetARN, "widgetId": widgetID, "auditId": widgetAuditID, "createdAt": "2026-11-20T10:00:01Z", "lastModifiedTime": 1763932800}
+	poll1 := widgetRecord("DescribeWidgets", 5, "", "2026-11-20T10:00:05Z", widgetCID, widgetCIARN)
+	poll1["requestParameters"] = look
+	poll2 := widgetRecord("DescribeWidgets", 6, "", "2026-11-20T10:00:05Z", widgetCID, widgetCIARN)
+	poll2["requestParameters"] = look
+	describe := widgetRecord("DescribeWidgets", 3, "req-3", "2026-11-20T10:01:00Z", widgetCID, widgetCIARN)
+	describe["requestParameters"] = look
+	describe["responseElements"] = map[string]any{"widgets": []any{widget, widget, widget, widget}}
+	refuse := widgetRecord("DeleteWidget", 4, "req-5", "2026-11-20T10:02:00Z", "ROLEPRINCIPAL00002:coverage", widgetNoARN)
+	refuse["errorCode"] = "AccessDenied"
+	refuse["errorMessage"] = widgetMessage
+	refuse["requestParameters"] = nil
+	for _, rec := range []map[string]any{create, poll1, poll2, describe, refuse} {
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", rec["eventName"].(string)+"-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	return capture, botocore
+}
+
+// With nothing reviewed the builder places what it can (the name, the id, the ARN, the enum values, the time),
+// lists the rest in the report (the free text, the message template, the big number, the call that left no
+// record) and writes no spec.
+func TestBuildAPISpecWritesNothingUnreviewed(t *testing.T) {
+	capture, botocore := widgetCapture(t)
+	dir := t.TempDir()
+	out, report := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json")
+	err := (&Config{Log: io.Discard}).BuildAPISpec(capture, botocore, "widget", "", report, out)
+	want := "2 strings and 1 numbers of " + capture + " are not placed"
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("BuildAPISpec = %v, want an error naming %q", err, want)
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Fatalf("a spec was written before the review: %v", err)
+	}
+	raw, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Text) != 1 || r.Text[0] != widgetText || len(r.Literals) != 1 || r.Literals[0] != widgetTemplate ||
+		len(r.Numbers) != 1 || r.Numbers[0] != "1763932800" || len(r.Messages) != 1 || r.Messages[0] != widgetTemplate ||
+		len(r.Names) != 1 || !strings.Contains(r.Names[0], widgetName) || len(r.IDs) != 2 || !strings.Contains(strings.Join(r.IDs, " "), widgetID) ||
+		len(r.Unlogged) != 2 || !strings.Contains(r.Unlogged[0]+r.Unlogged[1], "DeleteWidget invalid-input admin") ||
+		!strings.Contains(r.Unlogged[0]+r.Unlogged[1], "PurgeWidget valid admin") || len(r.Unresolved) != 2 {
+		t.Fatalf("report: %+v", r)
+	}
+}
+
+// With the report reviewed the builder writes a spec the source can parse: the calls in the captured order,
+// each with the shape of its record and nothing identifying left in it.
+func TestBuildAPISpecWritesAReviewedSpec(t *testing.T) {
+	capture, botocore := widgetCapture(t)
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", "", report, out); err == nil {
+		t.Fatal("the first pass wrote a spec with nothing reviewed")
+	}
+	raw, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	text := map[string]string{}
+	for _, v := range r.Text {
+		text[v] = "a widget of the test suite"
+	}
+	raw, _ = json.Marshal(APISpecReview{Literals: r.Literals, Text: text, Messages: r.Messages, Numbers: r.Numbers})
+	put(t, review, string(raw))
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two ids first met in one record are numbered by member name, so every build gives the same bytes.
+	again := filepath.Join(dir, "again.json")
+	for i := 0; i < 6; i++ {
+		if err := cfg.BuildAPISpec(capture, botocore, "widget", review, report, again); err != nil {
+			t.Fatal(err)
+		}
+		if second, err := os.ReadFile(again); err != nil || !bytes.Equal(second, raw) {
+			t.Fatalf("two builds of one capture differ: %v", err)
+		}
+	}
+	for what, re := range leaks {
+		if what == "arn" {
+			continue // the shapes keep the ARN's service and resource type
+		}
+		if loc := re.FindStringIndex(string(raw)); loc != nil {
+			t.Errorf("the spec contains a %s: %q", what, raw[loc[0]:loc[1]])
+		}
+	}
+	for _, s := range []string{"ctcov", widgetID, widgetAuditID, widgetName, "arn:aws:sts:", widgetEventID(1), "192.0.2.1"} {
+		if strings.Contains(string(raw), s) {
+			t.Errorf("the spec keeps %q", s)
+		}
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.Service != "widget" || spec.Source != "widget.amazonaws.com" || spec.Model != "widget/"+widgetModel ||
+		!reflect.DeepEqual(spec.Operations, map[string]apispec.Op{
+			"CreateWidget": {Logged: "yes"}, "DeleteWidget": {Logged: "partial"}, "DescribeWidgets": {ReadOnly: true, Logged: "yes"}, "PurgeWidget": {Logged: "no"},
+		}) ||
+		!reflect.DeepEqual(spec.Names, map[string]apispec.Name{"r1": {Key: "widgetName", Type: "widget"}}) ||
+		!reflect.DeepEqual(spec.IDs, map[string]apispec.ID{"i1": {Prefix: "aud-", Kind: "hex", N: 32}, "i2": {Prefix: "wid-", Kind: "hex", N: 32}}) ||
+		len(spec.Keysets) != 3 ||
+		len(spec.Calls) != 3 {
+		t.Fatalf("spec: %+v", spec)
+	}
+	poll := -1
+	for i, k := range spec.Keysets { // the poll record has no requestID: the harness lists no call for it
+		if !slices.Contains(k, "requestID") {
+			poll = i
+		}
+	}
+	create := spec.Calls[0]
+	widget := map[string]any{"widgetName": apispec.Parts{apispec.Ref("r1")}, "status": "ACTIVE", "widgetId": apispec.Parts{apispec.Ref("i2")}}
+	if create.Op != "CreateWidget" || create.Caller != "ci" || create.Pause != 0 || create.Error != "" ||
+		!slices.Contains(spec.Keysets[create.Keys], "requestID") || poll < 0 ||
+		!reflect.DeepEqual(create.Params, map[string]any{"widgetName": apispec.Parts{apispec.Ref("r1")}, "description": "a widget of the test suite",
+			"engine": "WIDGET_V2", "status": "ACTIVE", "retentionDays": int64(30)}) ||
+		!reflect.DeepEqual(create.Response, map[string]any{
+			"widgetArn": apispec.Parts{"arn:aws:widget:", apispec.Ref("region"), ":", apispec.Ref("account"), ":widget/", apispec.Ref("r1")}, "widgetId": apispec.Parts{apispec.Ref("i2")}, "auditId": apispec.Parts{apispec.Ref("i1")},
+			"createdAt": apispec.Parts{apispec.Ref("time")}, "lastModifiedTime": int64(1763932800)}) ||
+		len(create.After) != 1 || !reflect.DeepEqual(create.After[0], apispec.Step{Op: "DescribeWidgets", Message: "", Count: 2, Params: map[string]any{"widgetName": apispec.Parts{apispec.Ref("r1")}}, Keys: poll}) {
+		t.Fatalf("CreateWidget: %+v", create)
+	}
+	describe := spec.Calls[1]
+	if describe.Op != "DescribeWidgets" || describe.Caller != "ci" || describe.Pause != 60 ||
+		!reflect.DeepEqual(describe.Response, map[string]any{"widgets": []any{widget, widget, widget}}) {
+		t.Fatalf("DescribeWidgets: %+v", describe)
+	}
+	refuse := spec.Calls[2]
+	if len(refuse.After) != 0 || !reflect.DeepEqual(refuse.Step, apispec.Step{Op: "DeleteWidget", Caller: "restricted", Error: "AccessDenied",
+		Message: apispec.Parts{"User: ", apispec.Ref("caller"), " is not authorized to perform: ", apispec.Ref("action"), " on resource: arn:aws:widget:", apispec.Ref("region"), ":", apispec.Ref("account"), ":widget/", apispec.Ref("r1"), " because no identity-based policy allows the ", apispec.Ref("action"), " action"},
+		Pause:   60, Keys: refuse.Keys}) || refuse.Keys == create.Keys {
+		t.Fatalf("DeleteWidget: %+v", refuse)
+	}
+}
+
+// A review that leaves the harness's marker in the spec (as what replaces free text) is refused as well, and
+// nothing is written.
+func TestBuildAPISpecRefusesTheMarker(t *testing.T) {
+	capture, botocore := widgetCapture(t)
+	dir := t.TempDir()
+	out, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "review.json")
+	text := map[string]string{widgetText: "a ctcov widget"}
+	raw, _ := json.Marshal(APISpecReview{Literals: []string{widgetTemplate}, Text: text, Messages: []string{widgetTemplate}, Numbers: []string{"1763932800"}})
+	put(t, review, string(raw))
+	err := (&Config{Log: io.Discard}).BuildAPISpec(capture, botocore, "widget", review, "", out)
+	if err == nil || !strings.Contains(err.Error(), "the capture's own marker is left in the spec") {
+		t.Fatalf("BuildAPISpec = %v, want the marker refused", err)
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Fatalf("a spec was written with the marker: %v", err)
+	}
+}

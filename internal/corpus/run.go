@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 )
 
 const usage = `usage: corpus-tools <command> [flags]
@@ -13,9 +14,13 @@ const usage = `usage: corpus-tools <command> [flags]
 Rebuilds the shape and statistics files in corpus/ from their public sources (needs the network).
 Only shapes and aggregates are written, never values.
 
+The api-spec command is different: it reads one local coverage run of a test account (shapes only are kept) and
+needs no network.
+
 commands:
   shapes       corpus/aws_cloudtrail_shapes.json from Stratus Red Team and Splunk attack_data (GH_TOKEN advised)
   api-params   corpus/api_input_members.json from the botocore service models
+  api-spec     sources/aws/apidata/<service>.json from one local coverage run and the botocore service model
   flaws-stats  corpus/flaws_stats.json from the flaws.cloud CloudTrail tar (about 250 MB, streamed)
 
 Run "corpus-tools <command> -h" for flags.
@@ -35,11 +40,19 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string, cf
 	fs := flag.NewFlagSet("corpus-tools "+cmd, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var out, tarPath string
+	var api captureArgs
 	switch cmd {
 	case "shapes":
 		fs.StringVar(&out, "out", "corpus/aws_cloudtrail_shapes.json", "output file")
 	case "api-params":
 		fs.StringVar(&out, "out", "corpus/api_input_members.json", "output file")
+	case "api-spec":
+		fs.StringVar(&api.capture, "capture", "", "run folder of one coverage run: raw/calls.jsonl, raw/calls-vs-cloudtrail.csv, operations.csv and cloudtrail/")
+		fs.StringVar(&api.botocore, "botocore", "", "botocore data directory (site-packages/botocore/data)")
+		fs.StringVar(&api.service, "service", "", "service: the botocore folder and the output file name")
+		fs.StringVar(&api.review, "review", "", "reviewed decisions JSON (literals, text, messages, numbers); kept local, never committed")
+		fs.StringVar(&api.report, "report", "", "where to write what the builder could not place")
+		fs.StringVar(&out, "out", "", "output file (default: sources/aws/apidata/<service>.json)")
 	case "flaws-stats":
 		fs.StringVar(&out, "out", "corpus/flaws_stats.json", "output file")
 		fs.StringVar(&tarPath, "tar", "", "read this local tar instead of downloading it")
@@ -58,11 +71,20 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string, cf
 		_, _ = fmt.Fprintf(stderr, "corpus-tools %s: unexpected argument %q\n", cmd, fs.Arg(0))
 		return 2
 	}
+	if cmd == "api-spec" {
+		if api.capture == "" || api.botocore == "" || api.service == "" {
+			_, _ = fmt.Fprintln(stderr, "corpus-tools api-spec: -capture, -botocore and -service are required")
+			return 2
+		}
+		if out == "" {
+			out = filepath.Join("sources", "aws", "apidata", api.service+".json")
+		}
+	}
 	cfg.Log = stderr
 	if cfg.GitHubToken == "" {
 		cfg.GitHubToken = getenv("GH_TOKEN")
 	}
-	if err := execute(cmd, out, tarPath, &cfg); err != nil {
+	if err := execute(cmd, out, tarPath, api, &cfg); err != nil {
 		_, _ = fmt.Fprintf(stderr, "corpus-tools %s: %v\n", cmd, err)
 		return 1
 	}
@@ -70,7 +92,10 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string, cf
 	return 0
 }
 
-func execute(cmd, out, tarPath string, cfg *Config) error {
+// captureArgs are the local inputs of api-spec.
+type captureArgs struct{ capture, botocore, service, review, report string }
+
+func execute(cmd, out, tarPath string, api captureArgs, cfg *Config) error {
 	var doc interface{}
 	var err error
 	indent := 1
@@ -79,6 +104,8 @@ func execute(cmd, out, tarPath string, cfg *Config) error {
 		doc, err = cfg.BuildShapes()
 	case "api-params":
 		doc, err = cfg.BuildAPIParams()
+	case "api-spec":
+		return cfg.BuildAPISpec(api.capture, api.botocore, api.service, api.review, api.report, out)
 	default:
 		indent = 2
 		if tarPath != "" {
