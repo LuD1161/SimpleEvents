@@ -269,8 +269,9 @@ var pairs = []pair{
 
 // TestNaiveRuleCannotOutscoreCorrectRule scores both rules of every lookalike pair at the default
 // --per-scenario (3) over two weeks, in the default match mode and in event mode. The correct rule must find
-// every incident with no false positive off the planted lookalikes (score counts those apart), and the naive one
-// must pay for the lookalikes it cannot tell apart.
+// every incident and alert on nothing but the IAM API run (which attaches AdministratorAccess to a user it
+// created, as the coverage capture did; score counts those apart), never on the pair's own planted lookalike;
+// the naive one must pay for the lookalikes it cannot tell apart and rank below the correct one.
 func TestNaiveRuleCannotOutscoreCorrectRule(t *testing.T) {
 	for _, p := range pairs {
 		t.Run(p.name, func(t *testing.T) {
@@ -288,22 +289,34 @@ func TestNaiveRuleCannotOutscoreCorrectRule(t *testing.T) {
 				return out
 			}
 			naive, correct := preds(p.naive(evs)), preds(p.correct(evs))
+			// The IAM API run is the one lookalike a correct rule may alert on: it attaches AdministratorAccess
+			// to a user it created, as the coverage capture did. Each pair's own planted lookalike is not: the
+			// correct rule must tell it apart from the incident.
+			apiRun := map[string]bool{}
+			for i, e := range evs {
+				if truth[i].Lookalike == "api_run" {
+					apiRun[*e.Label.EventID] = true
+				}
+			}
+			onAPIRun := 0
+			for _, id := range p.correct(evs) {
+				if apiRun[id] {
+					onAPIRun++
+				}
+			}
 			for _, mode := range []string{score.DefaultMatch, score.MatchEvent} {
 				scored := func(pr []score.Prediction) (perID, lookalikes map[string]any) {
 					r := score.ScoreOpts(truth, pr, score.Options{Match: mode, Detections: []string{p.detection}})["detections"].(map[string]any)
 					return r["per_id"].(map[string]any)[p.detection].(map[string]any), r["lookalike_false_positives"].(map[string]any)
 				}
 				n, nl := scored(naive)
-				c, cl := scored(correct)
-				// A false positive is tolerated only on a planted lookalike, which score counts apart: the IAM
-				// API run attaches AdministratorAccess to a user it created, as the coverage capture did.
-				onLookalikes, _ := cl["by_id"].(map[string]any)[p.detection].(int)
-				if c["fn"] != 0 || c["fp"] != onLookalikes {
-					t.Errorf("%s mode: correct rule scores %v (%d of its false positives on lookalikes), want every incident found and no false positive off lookalikes", mode, c, onLookalikes)
+				c, _ := scored(correct)
+				if c["fn"] != 0 || c["fp"] != onAPIRun {
+					t.Errorf("%s mode: correct rule scores %v with %d of its alerts on the API run, want every incident found and no false positive off it", mode, c, onAPIRun)
 				}
-				nf, _ := n["f1"].(float64)
-				if nf >= 1 || n["fp"].(int) == 0 {
-					t.Errorf("%s mode: naive rule scores %v; the lookalikes should cost it false positives", mode, n)
+				nf, cf := n["f1"].(float64), c["f1"].(float64)
+				if nf >= 1 || n["fp"].(int) == 0 || cf <= nf {
+					t.Errorf("%s mode: naive rule scores %v and correct rule %v; the lookalikes should cost the naive rule false positives and rank it below the correct one", mode, n, c)
 				}
 				if nl["total"].(int) == 0 {
 					t.Errorf("%s mode: naive rule's false positives not counted as lookalike false positives: %v", mode, nl)
