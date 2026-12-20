@@ -14,6 +14,7 @@ import (
 	"github.com/LuD1161/SimpleEvents/sdk"
 	"github.com/LuD1161/SimpleEvents/sdk/apispec"
 	"github.com/LuD1161/SimpleEvents/sdk/cadence"
+	"github.com/LuD1161/SimpleEvents/sdk/sanity"
 )
 
 // The API runs replay the coverage runs captured from a test account (corpus/SOURCES.md): for every AWS API the
@@ -250,9 +251,11 @@ type apiFill struct {
 	names, ids      map[string]string
 }
 
-// otherAccounts are the accounts {accountN} becomes, for N from 1 on: the example accounts of the AWS
-// documentation (a share with another account, a key of another account), never the company's own.
-var otherAccounts = []string{"123456789012", "111122223333", "444455556666", "123456789012"}
+// otherAccount is the account {accountN} becomes, N from 2 on: the example accounts of the AWS documentation (a
+// share with another account, a key of another account), never the company's own, in turn.
+func otherAccount(n int) string {
+	return sanity.DocumentationAccounts[(n-1)%len(sanity.DocumentationAccounts)]
+}
 
 // render is the text of a string with placeholders.
 func (f *apiFill) render(parts apispec.Parts, c *sdk.Ctx, key string) string {
@@ -279,7 +282,7 @@ func (f *apiFill) ref(r apispec.Ref, c *sdk.Ctx, key string) string {
 		return f.ids[string(r)]
 	case "account":
 		if n := apispec.AccountIndex(r); n > 0 {
-			return otherAccounts[(n-1)%len(otherAccounts)]
+			return otherAccount(n)
 		}
 		return f.account
 	case "region":

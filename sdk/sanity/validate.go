@@ -354,3 +354,18 @@ func SyntheticPrefix(p netip.Prefix) bool {
 func SyntheticASN(n int64) bool {
 	return (n >= 64496 && n <= 64511) || (n >= 65536 && n <= 65551)
 }
+
+// DocumentationAccounts are the AWS account ids the AWS documentation uses in its examples (another account a
+// resource is shared with, another account a key belongs to): synthetic by convention, as the RFC 5737
+// addresses are. An API run names one where its capture named the test account's other account.
+var DocumentationAccounts = []string{"123456789012", "111122223333", "444455556666"}
+
+// SyntheticAccount reports whether id is one of the AWS documentation's example accounts.
+func SyntheticAccount(id string) bool {
+	for _, a := range DocumentationAccounts {
+		if a == id {
+			return true
+		}
+	}
+	return false
+}

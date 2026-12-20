@@ -184,7 +184,7 @@ func CrossRules() []Rule {
 		},
 		{
 			ID: "cross.synthetic_values", Source: "*", Citation: citeRFC5737 + " " + citeRFC2606 + " " + citeRFC5398,
-			Description: "Every value is synthetic unless real values are allowed: IP addresses in the RFC 5737 / RFC 3849 documentation ranges, e-mail domains reserved by RFC 2606 (or Google's fixed service-account domains), AWS accounts in ARNs only the configured ones (or aws for managed policies), Okta ASNs in the RFC 5398 documentation ranges.",
+			Description: "Every value is synthetic unless real values are allowed: IP addresses in the RFC 5737 / RFC 3849 documentation ranges, e-mail domains reserved by RFC 2606 (or Google's fixed service-account domains), AWS accounts in ARNs only the configured ones (or aws for managed policies, or the AWS documentation's example accounts), Okta ASNs in the RFC 5398 documentation ranges.",
 			Event: func(x *Env, r *Rec) []string {
 				if x.AllowRealValues {
 					return nil
@@ -198,7 +198,8 @@ func CrossRules() []Rule {
 						return
 					}
 					if strings.HasPrefix(s, "arn:") {
-						if a, err := sanity.ParseARN(s); err == nil && a.Account != "" && a.Account != "aws" && !slices.Contains(x.World.AWSAccountIDs, a.Account) {
+						if a, err := sanity.ParseARN(s); err == nil && a.Account != "" && a.Account != "aws" && !sanity.SyntheticAccount(a.Account) &&
+							!slices.Contains(x.World.AWSAccountIDs, a.Account) {
 							out = append(out, fmt.Sprintf("%s: account %s is not a configured account", path[1:], a.Account))
 						}
 					}

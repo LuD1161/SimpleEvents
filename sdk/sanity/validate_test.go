@@ -100,6 +100,11 @@ func TestSyntheticPredicates(t *testing.T) {
 			t.Errorf("SyntheticASN(%d) = %v", n, got)
 		}
 	}
+	for id, want := range map[string]bool{"123456789012": true, "111122223333": true, "444455556666": true, "100000000001": false, "aws": false} {
+		if got := sanity.SyntheticAccount(id); got != want {
+			t.Errorf("SyntheticAccount(%s) = %v", id, got)
+		}
+	}
 }
 
 // The validators accept the built-in default configuration's own values.

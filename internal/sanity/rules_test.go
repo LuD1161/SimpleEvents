@@ -548,8 +548,14 @@ var cases = []ruleCase{
 		set("events.0.parameters.0.value", "contact: admin@corp.io"),
 	}},
 	{rule: "cross.synthetic_values", source: awsK, pick: eq("userIdentity.type", "AssumedRole"), bad: []func(map[string]any){
-		set("userIdentity.sessionContext.sessionIssuer.arn", "arn:aws:iam::123456789012:role/real"),
+		set("userIdentity.sessionContext.sessionIssuer.arn", "arn:aws:iam::100200300400:role/real"),
 	}},
+	// An API run names the AWS documentation's example account where its capture named the test account's other
+	// one (a cross-account replica's ARN); an account that is neither configured nor one of those is a leak.
+	{rule: "cross.synthetic_values", source: awsK, pick: eq("eventSource", "secretsmanager.amazonaws.com"),
+		good: set("requestParameters.crossAccountReplicaARN", "arn:aws:secretsmanager:us-east-1:111122223333:secret:app"),
+		bad:  []func(map[string]any){set("requestParameters.crossAccountReplicaARN", "arn:aws:secretsmanager:us-east-1:100200300400:secret:app")},
+	},
 	{rule: "cross.synthetic_values", source: okK, bad: []func(map[string]any){set("securityContext.asNumber", json.Number("15169"))}},
 }
 

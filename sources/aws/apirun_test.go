@@ -263,7 +263,7 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 	t.Helper()
 	w := sdktest.World()
 	accounts := map[string]bool{account: true, w.AWSProd: true}
-	for _, a := range otherAccounts {
+	for _, a := range sanity.DocumentationAccounts {
 		accounts[a] = true
 	}
 	steps := apiSteps(spec)
