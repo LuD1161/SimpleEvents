@@ -39,7 +39,7 @@ func plan(w *sdk.World) []cadence.Spec {
 		}
 		return w.AWSStaging
 	}
-	return []cadence.Spec{
+	specs := []cadence.Spec{
 		{Kind: "events.deploy", Rate: ev.Deploy.Rate, Units: len(w.CIRepos), Make: func(r *rand.Rand, at float64, repo int) *cadence.Seq {
 			return &cadence.Seq{Next: deploy(repo, pickAccount(r), cadence.IntIn(r, ev.Deploy.Resources), at)}
 		}, InFlight: ev.Deploy.InFlightAtStart, InFlightLead: inFlightLead(ev.Deploy)},
@@ -71,6 +71,24 @@ func plan(w *sdk.World) []cadence.Spec {
 			return &cadence.Seq{Next: cadence.Lookalike("log_delivery_acl", logDeliveryACL(pickAccount(r)))}
 		}},
 	}
+	if ev.APIRun != nil {
+		// The API coverage run is a background sequence: its hundreds of records never delay a routine change and
+		// take only the slots the routine changes leave, outside their share (schedule.max_share). Its records
+		// carry the name of the sequence in their labels (lookalike): a job that makes every call a service has,
+		// the refused ones included, is what a lookalike is, benign traffic that resembles what an attack would do.
+		specs = append(specs, cadence.Spec{Kind: "events.api_run", Rate: ev.APIRun.Rate, Background: true, Make: func(r *rand.Rand, _ float64, _ int) *cadence.Seq {
+			// One service per run, drawn among those with a captured run: a smoke test against the account that
+			// is not production, from one CI repository, in one of the company's Regions.
+			services, regions := apiServices(), w.AWSRegions
+			repo := 0
+			if n := len(w.CIRepos); n > 0 {
+				repo = r.IntN(n)
+			}
+			service, region := services[r.IntN(len(services))], regions[r.IntN(len(regions))]
+			return &cadence.Seq{Next: cadence.Lookalike("api_run", apiRun(service, repo, w.AWSStaging, region))}
+		}})
+	}
+	return specs
 }
 
 // owner is the index of the CI repository whose Terraform manages r: each managed resource belongs to one.

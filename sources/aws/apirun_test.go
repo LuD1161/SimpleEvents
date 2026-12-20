@@ -1,0 +1,478 @@
+package aws
+
+import (
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"reflect"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/LuD1161/SimpleEvents/sdk"
+	"github.com/LuD1161/SimpleEvents/sdk/apispec"
+	"github.com/LuD1161/SimpleEvents/sdk/cadence"
+	"github.com/LuD1161/SimpleEvents/sdk/sanity"
+	"github.com/LuD1161/SimpleEvents/sdk/sdktest"
+)
+
+// apiDrive runs one API run of service to its end from start, a slot every twelve seconds plus the pause each
+// record asks for, and returns its events in order.
+func apiDrive(service string, seed int64, repo int, account, region string, start float64) ([]sdk.Ev, error) {
+	return apiDriveEvery(service, seed, repo, account, region, start, 12)
+}
+
+// apiDriveEvery is apiDrive with the seconds between two slots: twelve as in a default run, or hours when -n
+// leaves the source few slots.
+func apiDriveEvery(service string, seed int64, repo int, account, region string, start, every float64) ([]sdk.Ev, error) {
+	c := sdktest.Ctx(seed)
+	next := apiRun(service, repo, account, region)
+	var out []sdk.Ev
+	for ts, i := start, 0; i < 100000; i++ {
+		e, gap, done := next(c, ts)
+		if e.Record != nil {
+			out = append(out, e)
+		}
+		if done {
+			return out, nil
+		}
+		ts += every + gap
+	}
+	return out, fmt.Errorf("%s: the run did not end", service)
+}
+
+func mustDrive(t *testing.T, service string, seed int64, repo int, account, region string) []sdk.Ev {
+	t.Helper()
+	evs, err := apiDrive(service, seed, repo, account, region, apiSweepStart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return evs
+}
+
+// apiShapeError says how a built block differs from the shape it was built from: the same keys, indexes and
+// literals, and a string where the shape has placeholders, holding every literal part in order and something
+// for every placeholder.
+func apiShapeError(shape, got any, path string) string {
+	switch s := shape.(type) {
+	case map[string]any:
+		g, ok := got.(map[string]any)
+		if !ok {
+			return fmt.Sprintf("%s: not an object", path)
+		}
+		if len(s) != len(g) {
+			return fmt.Sprintf("%s: %d keys, want %d", path, len(g), len(s))
+		}
+		keys := make([]string, 0, len(s))
+		for k := range s {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			x, ok := g[k]
+			if !ok {
+				return fmt.Sprintf("%s: no %s", path, k)
+			}
+			if e := apiShapeError(s[k], x, path+"."+k); e != "" {
+				return e
+			}
+		}
+	case []any:
+		g, ok := got.([]any)
+		if !ok {
+			return fmt.Sprintf("%s: not a list", path)
+		}
+		if len(s) != len(g) {
+			return fmt.Sprintf("%s: %d items, want %d", path, len(g), len(s))
+		}
+		for i := range s {
+			if e := apiShapeError(s[i], g[i], path+"["+strconv.Itoa(i)+"]"); e != "" {
+				return e
+			}
+		}
+	case nil:
+		if got != nil {
+			return fmt.Sprintf("%s: want null, got %v", path, got)
+		}
+	case apispec.Parts:
+		g, ok := got.(string)
+		if !ok {
+			return fmt.Sprintf("%s: want a string, got %v", path, got)
+		}
+		// Every literal in order, each after a placeholder at least one character further on.
+		at, need := 0, 0
+		for _, p := range s {
+			lit, isText := p.(string)
+			if !isText {
+				need = 1
+				continue
+			}
+			j := strings.Index(g[at+need:], lit)
+			if j < 0 {
+				return fmt.Sprintf("%s: %q lacks %q", path, g, lit)
+			}
+			at, need = at+need+j+len(lit), 0
+		}
+		if need == 1 && at >= len(g) {
+			return fmt.Sprintf("%s: %q has nothing for a placeholder", path, g)
+		}
+	default:
+		if !reflect.DeepEqual(shape, got) {
+			return fmt.Sprintf("%s: got %v, want %v", path, got, shape)
+		}
+	}
+	return ""
+}
+
+var (
+	uuidRe      = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	digits12Re  = regexp.MustCompile(`\b[0-9]{12}\b`)
+	captureRe   = regexp.MustCompile(`ctcov`)
+	ipLiteralRe = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
+)
+
+// apiLeaks are strings of a value that look captured: an account id that is not one of the run's or the
+// documentation's, a capture name, or (in a shape) a UUID.
+func apiLeaks(v any, accounts map[string]bool, path string, out *[]string) {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, x := range t {
+			apiLeaks(x, accounts, path+"."+k, out)
+		}
+	case []any:
+		for i, x := range t {
+			apiLeaks(x, accounts, path+"["+strconv.Itoa(i)+"]", out)
+		}
+	case string:
+		if captureRe.MatchString(t) {
+			*out = append(*out, path+": capture name")
+		}
+		for _, m := range digits12Re.FindAllString(t, -1) {
+			if !accounts[m] {
+				*out = append(*out, path+": account id "+m)
+			}
+		}
+		if uuidRe.MatchString(t) {
+			*out = append(*out, path+": UUID "+t)
+		}
+		if ipLiteralRe.MatchString(t) {
+			*out = append(*out, path+": address "+t)
+		}
+	}
+}
+
+func apiKeys(rec map[string]any) []string {
+	keys := make([]string, 0, len(rec))
+	for k := range rec {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// apiRunRecords checks each record of a run against the step of the spec it replays: the top-level keys, the
+// error code, the shape of both blocks and the message template.
+func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.Ev, account string) map[string]int {
+	t.Helper()
+	w := sdktest.World()
+	accounts := map[string]bool{account: true, w.AWSProd: true}
+	for _, a := range otherAccounts {
+		accounts[a] = true
+	}
+	steps := apiSteps(spec)
+	emitted := map[string]int{}
+	if len(evs) == 0 || str0(rec(evs[0]), "eventName") != "AssumeRoleWithWebIdentity" {
+		t.Fatalf("%s: the run does not start with the OIDC session", service)
+	}
+	k := 0
+	for i := 1; i < len(evs); i++ {
+		rec := rec(evs[i])
+		if str(rec, "eventSource") == "sts.amazonaws.com" {
+			next := "the end of the spec"
+			if k < len(steps) {
+				next = "the step " + steps[k].Op
+			}
+			switch {
+			case str(rec, "eventName") == "AssumeRoleWithWebIdentity":
+				emitted["AssumeRoleWithWebIdentity"]++ // the session expired between two slots: a new one
+			case str(rec, "eventName") == "AssumeRole" && k < len(steps) && steps[k].Caller == "restricted":
+				emitted["AssumeRole"]++
+			default:
+				t.Fatalf("%s: record %d is %s, want %s", service, i, str(rec, "eventName"), next)
+			}
+			continue
+		}
+		if k >= len(steps) {
+			t.Fatalf("%s: record %d (%s) is beyond the spec", service, i, str(rec, "eventName"))
+		}
+		st := steps[k]
+		k++
+		emitted[st.Op]++
+		where := fmt.Sprintf("%s record %d (%s)", service, i, st.Op)
+		if str(rec, "eventSource") != spec.Source || str(rec, "eventName") != st.Op {
+			t.Fatalf("%s: is %s %s", where, str(rec, "eventSource"), str(rec, "eventName"))
+		}
+		if want := spec.Keysets[st.Keys]; !reflect.DeepEqual(apiKeys(rec), want) {
+			t.Errorf("%s: keys %v, want %v", where, apiKeys(rec), want)
+		}
+		if got := str(rec, "errorCode"); got != st.Error {
+			t.Errorf("%s: errorCode %q, want %q", where, got, st.Error)
+		}
+		if e := apiShapeError(st.Params, rec["requestParameters"], where+".requestParameters"); e != "" {
+			t.Errorf("%s: %s", service, e)
+		}
+		if e := apiShapeError(st.Response, rec["responseElements"], where+".responseElements"); e != "" {
+			t.Errorf("%s: %s", service, e)
+		}
+		if st.Error != "" {
+			if e := apiShapeError(st.Message, rec["errorMessage"], where+".errorMessage"); e != "" {
+				t.Errorf("%s: %s", service, e)
+			}
+		}
+		var leaks []string
+		apiLeaks(rec["requestParameters"], accounts, where, &leaks)
+		apiLeaks(rec["responseElements"], accounts, where, &leaks)
+		if len(leaks) > 0 {
+			t.Errorf("%s: %s", service, strings.Join(leaks, "; "))
+		}
+	}
+	if k != len(steps) {
+		t.Errorf("%s: %d of %d records replayed", service, k, len(steps))
+	}
+	return emitted
+}
+
+// Every service's run replays its spec: each record has exactly the captured shape and keys, the records of
+// the role without permissions follow an AssumeRole, and every logged operation is emitted.
+func TestAPIRunReplaysSpec(t *testing.T) {
+	t.Parallel()
+	w := sdktest.World()
+	for _, service := range apiServices() {
+		spec := apiSpecSet()[service]
+		account, region := w.AWSStaging, w.AWSRegions[0]
+		evs := mustDrive(t, service, 11, 0, account, region)
+		emitted := apiRunRecords(t, service, spec, evs, account)
+		for op, o := range spec.Operations {
+			if o.Logged == "yes" && emitted[op] == 0 {
+				t.Errorf("%s: %s is logged but never emitted", service, op)
+			}
+		}
+		ci, denied := 0, 0
+		for _, e := range evs[1:] {
+			rec := rec(e)
+			if str(rec, "eventSource") != spec.Source {
+				continue
+			}
+			issuer := sub(sub(sub(rec, "userIdentity"), "sessionContext"), "sessionIssuer")
+			switch {
+			case str(issuer, "userName") == w.CIRole:
+				ci++
+			case str(issuer, "userName") == apiDeniedRole(service):
+				denied++
+			default:
+				svc := str(sub(rec, "userIdentity"), "invokedBy")
+				if s, ok := spec.Services[svc]; !ok || s.Role != str(issuer, "userName") {
+					t.Errorf("%s: caller %v", service, issuer)
+				}
+			}
+		}
+		if denied != countCaller(spec, "restricted") || ci != countCaller(spec, "ci") {
+			t.Errorf("%s: %d records from the denied role and %d from the CI role, want %d and %d", service, denied, ci,
+				countCaller(spec, "restricted"), countCaller(spec, "ci"))
+		}
+
+		// The records pass the source's own sanity rules and are plain JSON.
+		x := sanity.NewEnv(w, apiSweepStart-86400, apiSweepStart+86400, false)
+		rs := decode(t, evs)
+		if msgs := checkAll(t, x, rs); len(msgs) > 0 {
+			t.Errorf("%s: sanity violations: %s", service, strings.Join(msgs[:min(5, len(msgs))], "\n"))
+		}
+		for _, e := range evs {
+			sdktest.AssertPlainJSON(t, e)
+		}
+	}
+}
+
+// countCaller is how many records of the spec the ci or the restricted caller makes: a record after a call is
+// its caller's own unless the spec says otherwise.
+func countCaller(spec *apispec.Spec, caller string) int {
+	n := 0
+	for _, st := range apiSteps(spec) {
+		if st.Service == "" && apiStepCaller(st) == caller {
+			n++
+		}
+	}
+	return n
+}
+
+func apiStepCaller(st apispec.Step) string {
+	if st.Caller != "" {
+		return st.Caller
+	}
+	return "ci"
+}
+
+// The planner lists the API coverage run as a background sequence, and every record of it carries the name of
+// the sequence (Label.Lookalike), as the lookalikes do.
+func TestAPIRunIsPlannedAsBackground(t *testing.T) {
+	t.Parallel()
+	w := sdktest.World()
+	if w.AWS.Events.APIRun == nil {
+		t.Fatal("the default configuration plans no API run")
+	}
+	var planned *cadence.Spec
+	for _, sp := range plan(w) {
+		if sp.Kind == "events.api_run" {
+			copied := sp
+			planned = &copied
+		}
+	}
+	if planned == nil || !planned.Background {
+		t.Fatalf("events.api_run is not planned as a background sequence: %+v", planned)
+	}
+	seq := planned.Make(rand.New(rand.NewPCG(1, 2)), apiSweepStart, 0)
+	if seq == nil {
+		t.Fatal("the planner planned no run")
+	}
+	for i := 0; i < 3; i++ {
+		e, _, _ := seq.Next(sdktest.Ctx(1), apiSweepStart+float64(i)*12)
+		if e.Record == nil || e.Label.Lookalike != "api_run" || e.Label.Scenario != "baseline" || len(e.Label.Detections) != 0 {
+			t.Fatalf("record %d: %+v", i, e.Label)
+		}
+	}
+}
+
+// A run that gets its slots hours apart outlives its twelve-hour session: where the old one expired the
+// workflow's next attempt starts a new one (a new AssumeRoleWithWebIdentity, then a new AssumeRole before the
+// next call of the role without permissions), and the run goes on from the record it stopped at. Every record
+// is still emitted once, in order, in the captured shape. The records carry the name of the sequence.
+func TestAPIRunRenewsSession(t *testing.T) {
+	t.Parallel()
+	for _, service := range apiServices() {
+		spec := apiSpecSet()[service]
+		evs, err := apiDriveEvery(service, 8, 0, "100000000001", "us-east-1", apiSweepStart, 2*3600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		emitted := apiRunRecords(t, service, spec, evs, "100000000001")
+		if sessions := emitted["AssumeRoleWithWebIdentity"]; sessions < len(apiSteps(spec))/7 {
+			t.Errorf("%s: %d sessions over %d records two hours apart", service, sessions, len(apiSteps(spec)))
+		}
+	}
+}
+
+// A denial logs the documented IAM form, with the caller, the action and no request parameters.
+func TestAPIRunDenials(t *testing.T) {
+	t.Parallel()
+	for _, service := range apiServices() {
+		spec := apiSpecSet()[service]
+		evs := mustDrive(t, service, 5, 1, "100000000001", "us-east-1")
+		seen := 0
+		for _, e := range evs {
+			rec := rec(e)
+			if str(rec, "errorCode") != "AccessDenied" || str(rec, "eventSource") != spec.Source {
+				continue
+			}
+			issuer := sub(sub(sub(rec, "userIdentity"), "sessionContext"), "sessionIssuer")
+			if str0(issuer, "userName") != apiDeniedRole(service) {
+				continue // a denial by the service itself, which does not log the IAM form
+			}
+			seen++
+			op := str(rec, "eventName")
+			msg := str(rec, "errorMessage")
+			action := hostPrefix(spec.Source) + ":" + op
+			if !strings.HasPrefix(msg, "User: arn:aws:sts::100000000001:assumed-role/"+apiDeniedRole(service)+"/APICoverage is not authorized to perform: "+action+" ") ||
+				!strings.HasSuffix(msg, " because no identity-based policy allows the "+action+" action") {
+				t.Errorf("%s %s: message %q", service, op, msg)
+			}
+			if rec["requestParameters"] != nil {
+				t.Errorf("%s %s: a denied call has request parameters", service, op)
+			}
+		}
+		if seen != countCaller(spec, "restricted") {
+			t.Errorf("%s: %d denials of the %d calls the role without permissions made", service, seen, countCaller(spec, "restricted"))
+		}
+	}
+}
+
+// The same seed replays the same run, names and ids included; another seed gives other names and ids.
+func TestAPIRunDeterministic(t *testing.T) {
+	t.Parallel()
+	w := sdktest.World()
+	for _, service := range apiServices() {
+		spec := apiSpecSet()[service]
+		a := mustDrive(t, service, 3, 0, w.AWSStaging, "us-east-1")
+		b := mustDrive(t, service, 3, 0, w.AWSStaging, "us-east-1")
+		if len(a) != len(b) {
+			t.Fatalf("%s: %d and %d records", service, len(a), len(b))
+		}
+		for i := range a {
+			ja, _ := json.Marshal(a[i].Record)
+			jb, _ := json.Marshal(b[i].Record)
+			if string(ja) != string(jb) {
+				t.Fatalf("%s: record %d differs: %s vs %s", service, i, ja, jb)
+			}
+		}
+		c1, c2 := sdktest.Ctx(3), sdktest.Ctx(4)
+		if n1, n2 := apiNames(c1, spec), apiNames(c2, spec); reflect.DeepEqual(n1, n2) {
+			t.Errorf("%s: names do not depend on the seed", service)
+		}
+		if n1, n2 := apiNames(c1, spec), apiNames(sdktest.Ctx(3), spec); !reflect.DeepEqual(n1, n2) {
+			t.Errorf("%s: names differ between runs of a seed", service)
+		}
+		if i1, i2 := apiIDs(c1, spec), apiIDs(c1, spec); reflect.DeepEqual(i1, i2) {
+			t.Errorf("%s: ids repeat between runs", service)
+		}
+		for ph, n := range apiNames(c1, spec) {
+			if captureRe.MatchString(n) || len(n) > 63 {
+				t.Errorf("%s: name %s of %s", service, n, ph)
+			}
+		}
+		for ph, id := range apiIDs(c1, spec) {
+			if want := spec.IDs[ph]; len(id) != len(want.Prefix)+want.N && want.Kind != "uuid" {
+				t.Errorf("%s: id %s of %s is not of the captured form", service, id, ph)
+			}
+		}
+	}
+}
+
+// The embedded specs hold no captured value: no account id, UUID, address or capture name anywhere in the file,
+// and every record of a run names one of the accounts a placeholder may become.
+func TestAPISpecsSynthetic(t *testing.T) {
+	t.Parallel()
+	for _, service := range apiServices() {
+		raw, err := apiSpecFiles.ReadFile("apidata/" + service + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, re := range []*regexp.Regexp{digits12Re, uuidRe, captureRe, ipLiteralRe} {
+			if m := re.Find(raw); m != nil {
+				t.Errorf("%s: %q in the spec", service, m)
+			}
+		}
+		spec := apiSpecSet()[service]
+		if spec.Source != service+".amazonaws.com" {
+			t.Errorf("%s: eventSource %s", service, spec.Source)
+		}
+		if _, ok := apiServiceNames[service]; !ok {
+			t.Errorf("%s: no console name in apiServiceNames", service)
+		}
+		var leaks []string
+		apiLeaks(spec.Shapes, nil, "shapes", &leaks)
+		apiLeaks(spec.Calls, nil, "calls", &leaks)
+		if len(leaks) > 0 {
+			t.Errorf("%s: %s", service, strings.Join(leaks, "; "))
+		}
+		rows := map[string]bool{}
+		for _, row := range awsEventRows {
+			rows[row.ID] = true
+		}
+		for op, o := range spec.Operations {
+			if o.Logged == "yes" && !rows["AwsApiCall/"+op] {
+				t.Errorf("%s: no catalog row for %s", service, op)
+			}
+		}
+	}
+}

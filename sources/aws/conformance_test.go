@@ -36,6 +36,9 @@ var unverifiedIdentityTypes = map[string]bool{"SAMLUser": true}
 var unmodelledParams = map[string]bool{
 	"sts.amazonaws.com:AssumeRoleWithSAML.samlAssertionID":           true,
 	"sts.amazonaws.com:AssumeRoleWithWebIdentity.webIdentityTokenId": true,
+	// Logged by RDS for a call its botocore model takes without this member (the 2026-12-20 coverage capture:
+	// DescribeDataGroups answered InvalidAction and logged requestParameters with includeShared).
+	"rds.amazonaws.com:DescribeDataGroups.includeShared": true,
 }
 
 // Events the generator emits that no public dataset or checked API model covers yet.

@@ -2,6 +2,7 @@ package cadence
 
 import (
 	"math/rand/v2"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -133,5 +134,84 @@ func TestQuietHoursDelayNotDrop(t *testing.T) {
 	}
 	if w := Warnings([]Stats{st}, slots); len(w) != 0 {
 		t.Fatalf("warned with ample slots: %q", w)
+	}
+}
+
+// many is a sequence of n one-slot events, as a long job is.
+func many(n int) func(*rand.Rand, float64, int) *Seq {
+	return func(*rand.Rand, float64, int) *Seq {
+		left := n
+		return &Seq{Next: func(c *core.Ctx, ts float64) (core.Ev, float64, bool) {
+			left--
+			return core.Ev{TS: ts}, 0, left == 0
+		}}
+	}
+}
+
+// A background sequence never delays another and is not planned against max_share: with too few slots for the
+// routine sequences, they start, emit and drop exactly as if the background one were not planned, and the
+// background one takes the slots they leave, whole.
+func TestBackgroundNeverDelays(t *testing.T) {
+	sched := config.Schedule{MaxShare: 0.1, MaxWaitMinutes: 60, Counts: "exact"}
+	routine := Spec{Kind: "events.x", Rate: config.Rate{PerDay: f(200)}, Make: one}
+	job := Spec{Kind: "events.bg", Rate: config.Rate{PerDay: f(20)}, Make: many(5), Background: true}
+
+	c1 := core.NewCtx(1)
+	c1.Start, c1.End = start, start+86400
+	alone := newQueue(sched, routine)
+	feed(c1, alone, 500, 86400)
+
+	c2 := core.NewCtx(1)
+	c2.Start, c2.End = start, start+86400
+	both := newQueue(sched, routine, job)
+	got := feed(c2, both, 500, 86400)
+	a, b := alone.Stats(c1), both.Stats(c2)
+	if !reflect.DeepEqual(a.Kinds[0], b.Kinds[0]) {
+		t.Fatalf("the routine kind changed with a background sequence planned:\n%+v\n%+v", a.Kinds[0], b.Kinds[0])
+	}
+	bg := b.Kinds[1]
+	// Nineteen of the twenty end inside the day; the twentieth was planned in its last hours.
+	if b.Used != a.Used || b.Background != int64(got)-a.Used || bg.Planned != 20 || bg.Started != 20 || bg.Finished != 19 ||
+		bg.Events != 96 || bg.Dropped != 0 || bg.Events != b.Background {
+		t.Fatalf("alone %+v, both %+v, background kind %+v", a, b, bg)
+	}
+}
+
+// spaced is a background job of n events, gap seconds apart.
+func spaced(n int, gap float64) func(*rand.Rand, float64, int) *Seq {
+	return func(*rand.Rand, float64, int) *Seq {
+		left := n
+		return &Seq{Next: func(c *core.Ctx, ts float64) (core.Ev, float64, bool) {
+			left--
+			return core.Ev{TS: ts, Source: "job"}, gap, left == 0
+		}}
+	}
+}
+
+// A background job whose records are an hour apart takes only the slots the routine sequences leave, at its own
+// times: under a cap the routine sequences reach, a slot where the job is not due carries nothing, and two of
+// its records are never closer than the job's gap.
+func TestBackgroundWaitsForItsTime(t *testing.T) {
+	sched := config.Schedule{MaxShare: 0.05, MaxWaitMinutes: 60, Counts: "exact"}
+	routine := Spec{Kind: "events.x", Rate: config.Rate{PerDay: f(2000)}, Make: one}
+	job := Spec{Kind: "events.bg", Rate: config.Rate{PerDay: f(4)}, Make: spaced(5, 3600), Background: true}
+	c1 := core.NewCtx(1)
+	c1.Start, c1.End = start, start+86400
+	alone := newQueue(sched, routine)
+	feed(c1, alone, 1440, 86400)
+
+	c2 := core.NewCtx(1)
+	c2.Start, c2.End = start, start+86400
+	both := newQueue(sched, routine, job)
+	var jobAt []float64
+	for i := 0; i < 1440; i++ {
+		if e, ok := both.Next(c2, start+60*float64(i)); ok && e.Source == "job" {
+			jobAt = append(jobAt, e.TS)
+		}
+	}
+	a, b := alone.Stats(c1), both.Stats(c2)
+	if a.Kinds[0].Dropped == 0 || !reflect.DeepEqual(a.Kinds[0], b.Kinds[0]) || b.Background != int64(len(jobAt)) || b.Kinds[1].Events != int64(len(jobAt)) ||
+		len(jobAt) < 8 || jobAt[1]-jobAt[0] < 3600 {
+		t.Fatalf("alone %+v, both %+v, job records %v", a, b, jobAt)
 	}
 }

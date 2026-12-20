@@ -615,7 +615,9 @@ func TestBaselineMix(t *testing.T) {
 			reads++
 		}
 	}
-	if reads < 19000 || writesN < 40 || writesN > 600 || errs == 0 {
+	// Planned work (deploys, hand changes and the API runs) takes at most its share of the slots, so at least
+	// 85% of the baseline is reads.
+	if reads < 17000 || writesN < 40 || writesN > 900 || errs == 0 {
 		t.Fatalf("mix: %d reads, %d writes, %d errors", reads, writesN, errs)
 	}
 	for _, want := range []string{"AssumeRoleWithWebIdentity", "ConsoleLogin", "DescribeInstances", "GetSecretValue", "PutParameter"} {

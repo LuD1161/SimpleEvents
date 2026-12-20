@@ -5,7 +5,18 @@ import (
 
 	"github.com/LuD1161/SimpleEvents/sdk"
 	_ "github.com/LuD1161/SimpleEvents/sources/all"
+	awssrc "github.com/LuD1161/SimpleEvents/sources/aws"
 )
+
+// awsAPIRunGap is the gap of every row the AWS API runs add: the captured calls of a service, replayed as
+// baseline traffic; AWS schema 1 has no entity or action for them yet.
+const awsAPIRunGap = "replayed only by the AWS API coverage run (aws.events.api_run); AWS schema 1 has no action for it"
+
+func init() {
+	for _, id := range awssrc.APIRunRowIDs() {
+		catalogGaps["aws.cloudtrail/"+id] = awsAPIRunGap
+	}
+}
 
 func TestEverySchemaLoads(t *testing.T) {
 	r, err := Registry()

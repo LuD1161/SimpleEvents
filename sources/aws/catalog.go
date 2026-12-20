@@ -5,6 +5,9 @@ package aws
 
 import (
 	"fmt"
+	"slices"
+	"sort"
+	"strings"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
 )
@@ -14,9 +17,8 @@ func init() {
 		Kind:       "aws.cloudtrail",
 		Title:      "AWS CloudTrail (management events)",
 		VendorRefs: "[Console sign-in events](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-aws-console-sign-in-events.html) · [SAML console federation](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_enable-console-saml.html) · [userIdentity element](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html)",
-		Notes:      "Console-side sign-in events (`ConsoleLogin`, `CheckMfa`, `GetSigninToken`) come from `signin.amazonaws.com`. Which console page or CLI form backs a given read call is inferred from console behaviour, because Amazon does not document console→API mappings. Inferred and not modelled: the AWS Management Console's role switch also results in an `AssumeRole` by the user; the console-side events of that switch are not named on any AWS page we checked.",
-		EventName:  awsEventID,
-		Rows:       awsEventRows,
+		Notes:      "Console-side sign-in events (`ConsoleLogin`, `CheckMfa`, `GetSigninToken`) come from `signin.amazonaws.com`. Which console page or CLI form backs a given read call is inferred from console behaviour, because Amazon does not document console→API mappings. Inferred and not modelled: the AWS Management Console's role switch also results in an `AssumeRole` by the user; the console-side events of that switch are not named on any AWS page we checked. The rows of the API runs are the captured calls of a service as a CI job replays them (`aws.events.api_run`): the record shapes are the captured ones with synthetic names, ids, accounts and times, and the UI column names the coverage run rather than a console page, which the services do not document per call.", EventName: awsEventID,
+		Rows: awsEventRows,
 	})
 }
 
@@ -25,8 +27,9 @@ func awsEventID(rec map[string]any) (string, bool) {
 	return fmt.Sprintf("%s/%s", rec["eventType"], rec["eventName"]), true
 }
 
-// awsEventRows documents every aws.cloudtrail event. The id is "eventType/eventName".
-var awsEventRows = []sdk.EventRow{
+// awsBaseRows documents the aws.cloudtrail events the baseline, the lookalikes and the scenarios emit. The id is
+// "eventType/eventName". The rows of the API runs are appended (apiRunRows).
+var awsBaseRows = []sdk.EventRow{
 	{ID: "AwsConsoleSignIn/ConsoleLogin", Doc: sdk.EventDoc{
 		When:       "A person signs in to the AWS console (baseline daily traffic; every scenario with a human at a browser). The root user signs in with MFA from the VPN egress for the break-glass check (`aws.lookalikes.root_account_check`), and from a home address in `root_account_used`.",
 		UI:         "Console sign-in page (or the IdP's AWS app tile redirecting in).",
@@ -302,6 +305,97 @@ var lambdaDoc = sdk.EventDoc{
 	When:       "Baseline deploys change a Lambda function's code or configuration.",
 	UI:         "Lambda console → Function → Code / Configuration, or Terraform.",
 	Transitive: "The next invocation runs the new code; invocations are not management events.",
+}
+
+// awsEventRows documents every aws.cloudtrail event: the rows above and those of the API runs.
+var awsEventRows = append(slices.Clone(awsBaseRows), apiRunRows()...)
+
+// apiRunRows documents the records of the API runs, one row per operation the captures called (a row is keyed by
+// the event name alone, so an operation of more than one service has one row naming them all). A run replays
+// the captured call, so the UI action behind it is the coverage run itself: the console page behind a given
+// call is not documented by the service and is not claimed here.
+func apiRunRows() []sdk.EventRow {
+	type seen struct {
+		services []string
+		denied   bool     // the capture also made the call from a role without permissions
+		after    []string // records logged after the call, by the caller or an AWS service
+	}
+	ops := map[string]*seen{}
+	for _, svc := range apiServices() {
+		spec := apiSpecSet()[svc]
+		for _, call := range spec.Calls {
+			s := ops[call.Op]
+			if s == nil {
+				s = &seen{}
+				ops[call.Op] = s
+			}
+			if !slices.Contains(s.services, svc) {
+				s.services = append(s.services, svc)
+			}
+			if call.Caller == "restricted" {
+				s.denied = true
+			}
+			for _, a := range call.After {
+				what := a.Op
+				if a.Service != "" {
+					what += " by " + a.Service
+				}
+				if !slices.Contains(s.after, what) {
+					s.after = append(s.after, what)
+				}
+			}
+		}
+	}
+	names := make([]string, 0, len(ops))
+	for op := range ops {
+		names = append(names, op)
+	}
+	sort.Strings(names)
+	rows := make([]sdk.EventRow, 0, len(names))
+	for _, op := range names {
+		s := ops[op]
+		svcList := make([]string, len(s.services))
+		for i, svc := range s.services {
+			if svcList[i] = apiServiceNames[svc]; svcList[i] == "" {
+				svcList[i] = svc
+			}
+		}
+		when := fmt.Sprintf("A CI job's API coverage run of %s calls it as the capture made it (`aws.events.api_run`: every operation the captures called is in the timeline with its captured record shape).", apiJoin(svcList))
+		if s.denied {
+			when += " The run also makes the call from a role without permissions (`" + apiDeniedRole(s.services[0]) + "`), which logs an `AccessDenied` with no request parameters."
+		}
+		transitive := ""
+		if len(s.after) > 0 {
+			transitive = "The run logs " + strings.Join(s.after, ", ") + " after it, as the capture did."
+		}
+		rows = append(rows, sdk.EventRow{ID: "AwsApiCall/" + op, Doc: sdk.EventDoc{
+			When:       when,
+			UI:         "The " + apiJoin(svcList) + " console, AWS CLI or an SDK (here the run's aws-sdk-go-v2 client).",
+			Transitive: transitive,
+		}})
+	}
+	return rows
+}
+
+// APIRunRowIDs are the catalog ids of the API run rows, one per operation the captures called.
+func APIRunRowIDs() []string {
+	rows := apiRunRows()
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r.ID
+	}
+	return out
+}
+
+// apiJoin is a list in prose: a, a and b, or a, b and c.
+func apiJoin(items []string) string {
+	switch len(items) {
+	case 0:
+		return ""
+	case 1:
+		return items[0]
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
 }
 
 // accessKeyRows document the access key and user lifecycle calls built in accesskeys.go. They join awsEventRows

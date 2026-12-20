@@ -263,7 +263,7 @@ func TestBuildAPIParams(t *testing.T) {
 	if got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
-	if keys := svcs.(*shapes.Obj).Keys(); len(keys) != 7 || keys[0] != "iam.amazonaws.com" || keys[6] != "logs.amazonaws.com" {
+	if keys := svcs.(*shapes.Obj).Keys(); len(keys) != 8 || keys[0] != "iam.amazonaws.com" || keys[7] != "rds.amazonaws.com" {
 		t.Errorf("service order %v", keys)
 	}
 	if lowerFirst("") != "" || lowerFirst("ÀB") != "àB" {

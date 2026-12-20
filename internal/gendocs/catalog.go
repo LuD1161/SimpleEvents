@@ -75,6 +75,17 @@ func CatalogCoverage(reg *core.Registry) error {
 				}
 			}
 		}
+		// A source with replayed sequences (the AWS API runs) drives them itself: the queue spreads one run over as
+		// many slots as it has records, more than the sweep can spare at the planned share.
+		if s, ok := src.(interface{ Sweep(*sdk.Ctx, func(sdk.Ev)) }); ok {
+			s.Sweep(c, func(e core.Ev) {
+				if rec, ok := e.Record.(map[string]any); ok {
+					if id, ok := eventID(e.Source, rec); ok {
+						emitted[key(e.Source, id)] = true
+					}
+				}
+			})
+		}
 		for _, sc := range src.Scenarios() {
 			for run := 0; run < 8; run++ { // scenario variants (for example StopLogging vs DeleteTrail) are picked
 				for _, e := range core.GenerateIncident(c, sc, 1793491200, sc.Name+"-cov") {

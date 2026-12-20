@@ -335,6 +335,11 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.scale_out.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.scale_out.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.scale_out.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.events.api_run` | mapping | no | none | API coverage runs: each one replays the captured coverage run of one AWS service, drawn among the services with a captured run (apidata): a CI job that calls every API the capture called, in order, so each call's CloudTrail record is in the timeline; the calls a role without permissions made follow an AssumeRole into <service>-smoke-denied. A run is a background sequence: it never delays another planned change and takes only the slots the routine changes leave, outside schedule.max_share. Optional: left out (a configuration written before the aws source had API runs), no API run is planned. |
+| `aws.events.api_run.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.events.api_run.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.events.api_run.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.events.api_run.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
 | `aws.writes` | mapping | yes | none | What a write does to a resource. |
 | `aws.writes.repeat_identical` | boolean | yes | `false` | false: every write moves the resource to a new state (a policy is attached only while detached, a rule opened only while closed), so an identical write never follows itself. true: writes are drawn from the mix regardless of the resource's state. |
 | `aws.writes.s3_bucket` | mapping | yes | none | Writes to a bucket, relative weights among those possible in its state. |
@@ -1660,6 +1665,12 @@ aws:
       look_seconds: {min: 20, max: 300}  # from the read to the write
     scale_out:                     # Auto Scaling launching an instance
       per_day: 6  # instances launched per day
+    api_run:                       # API coverage runs: each replays the captured run of one service, drawn at random
+      per_week: 1  # runs a week, each of one service drawn among those with a captured run
+                    # A run is a background sequence: about 450 records, 94 of them writes, that never delay a routine
+                    # change and take only the slots the routine changes leave (outside schedule.max_share). At the
+                    # README's 20,000 events a run is about 4% of the AWS events; one a week keeps the AWS writes of
+                    # the baseline at a few hundred, where the realism tests bound them.
   # What a write does to a resource: relative weights among the writes possible in the resource's current state.
   writes:
     repeat_identical: false        # false: every write is a real change, so an identical write never follows itself
@@ -1687,6 +1698,7 @@ aws:
       - {service: kms, api: kms, version: 1.37.2}
       - {service: lambda, api: lambda, version: 1.63.2}
       - {service: logs, api: cloudwatchlogs, version: 1.41.2}
+      - {service: rds, api: rds, version: 1.83.2}
       - {service: s3, api: s3, version: 1.66.0}
       - {service: secretsmanager, api: secretsmanager, version: 1.34.2}
       - {service: ssm, api: ssm, version: 1.55.2}

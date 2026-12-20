@@ -410,6 +410,30 @@
           "additionalProperties": false,
           "description": "Planned AWS objects; they follow the clock, not -n.",
           "properties": {
+            "api_run": {
+              "additionalProperties": false,
+              "description": "API coverage runs: each one replays the captured coverage run of one AWS service, drawn among the services with a captured run (apidata): a CI job that calls every API the capture called, in order, so each call's CloudTrail record is in the timeline; the calls a role without permissions made follow an AssumeRole into <service>-smoke-denied. A run is a background sequence: it never delays another planned change and takes only the slots the routine changes leave, outside schedule.max_share. Optional: left out (a configuration written before the aws source had API runs), no API run is planned.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
             "deploy": {
               "additionalProperties": false,
               "description": "terraform apply by CI, per CI repository (ci_repos): an OIDC session (AssumeRoleWithWebIdentity), then for each changed resource a refresh read and a write.",

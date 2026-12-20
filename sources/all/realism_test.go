@@ -53,6 +53,11 @@ func baselineWrite(e core.Ev) bool {
 	return e.Label.Scenario == "baseline" && e.Label.Write != nil && *e.Label.Write
 }
 
+// apiRun reports an event of the AWS API coverage run (Label.Lookalike "api_run"): a CI job that replays a
+// captured coverage run of one service. It is a replay, so the same write recurs with the same parameters, and
+// its volume is the capture's: the checks on the routine traffic leave it out and count it apart.
+func apiRun(e core.Ev) bool { return e.Label.Lookalike == "api_run" }
+
 func canon(v any) string {
 	b, _ := json.Marshal(v) // map keys marshal sorted, so equal values give equal strings
 	return string(b)
@@ -88,7 +93,8 @@ func TestNoIdenticalWriteRepeats(t *testing.T) {
 	toggles := map[string]string{} // resource+item -> last toggle verb
 	writes := 0
 	for _, e := range evs {
-		if !baselineWrite(e) {
+		// The API coverage run is left out: it replays a capture, in which the same call recurs as it is.
+		if !baselineWrite(e) || apiRun(e) {
 			continue
 		}
 		r := rec(e)
@@ -142,6 +148,13 @@ func count(evs []core.Ev) map[string]int {
 		r := rec(e)
 		switch e.Source {
 		case "aws.cloudtrail":
+			if apiRun(e) { // counted apart: the routine traffic is what the bounds below are about
+				out["aws api_run"]++
+				if baselineWrite(e) {
+					out["aws api_run writes"]++
+				}
+				continue
+			}
 			out["aws "+r["eventName"].(string)]++
 			if baselineWrite(e) {
 				out["aws writes"]++
@@ -162,11 +175,11 @@ func count(evs []core.Ev) map[string]int {
 // pipelines has a few deploys per pipeline per working day, so tens of sessions and around a hundred writes a
 // week, whatever the event count.
 func TestWeeklyChangeCounts(t *testing.T) {
-	big := count(run(t, 1, 60000, 1, defaultMix, nil))
 	// The smaller run still gives every source the slots its planned changes need: at -n 20000 the gcp source's
 	// max_share cap drops a planned sequence (generate -v asks for about 41000), which is -n leaving too few slots,
 	// not change volume following -n.
-	small := count(run(t, 1, 45000, 1, defaultMix, nil))
+	bigEvs, smallEvs := run(t, 1, 60000, 1, defaultMix, nil), run(t, 1, 45000, 1, defaultMix, nil)
+	big, small := count(bigEvs), count(smallEvs)
 	for _, c := range []struct {
 		key    string
 		lo, hi int
@@ -204,6 +217,33 @@ func TestWeeklyChangeCounts(t *testing.T) {
 	}
 	if len(reads) < 30 || float64(top)/float64(total) > 0.65 {
 		t.Errorf("AWS baseline: %d event names, the top 13 carry %.0f%%", len(reads), 100*float64(top)/float64(total))
+	}
+	// The API coverage run is planned work of its own (a background sequence, outside the counts above): at both
+	// sizes a run is under way with its reads and its writes, and all of it is in the account that is not
+	// production. A run that only renewed its session would show as reads alone.
+	staging := world.Default().AWSStaging
+	for _, c := range []struct {
+		name string
+		evs  []core.Ev
+	}{{"60000", bigEvs}, {"45000", smallEvs}} {
+		var reads, writes, elsewhere int
+		for _, e := range c.evs {
+			if !apiRun(e) {
+				continue
+			}
+			if rec(e)["recipientAccountId"] != staging {
+				elsewhere++
+			}
+			if baselineWrite(e) {
+				writes++
+			} else {
+				reads++
+			}
+		}
+		if reads+writes < 200 || writes < 50 || elsewhere != 0 {
+			t.Errorf("%s events: the API coverage run emitted %d reads and %d writes, %d of them outside the staging account",
+				c.name, reads, writes, elsewhere)
+		}
 	}
 }
 

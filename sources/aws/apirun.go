@@ -1,0 +1,428 @@
+package aws
+
+import (
+	"embed"
+	"io/fs"
+	"math/rand/v2"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"unicode"
+
+	"github.com/LuD1161/SimpleEvents/sdk"
+	"github.com/LuD1161/SimpleEvents/sdk/apispec"
+	"github.com/LuD1161/SimpleEvents/sdk/cadence"
+)
+
+// The API runs replay the coverage runs captured from a test account (corpus/SOURCES.md): for every AWS API the
+// captures called, something in the timeline calls it, and the run emits its CloudTrail record in the captured
+// shape. A service's spec (sources/aws/apidata/<service>.json) is derived data that corpus-tools api-spec builds
+// from the capture: the records in order with the pauses between them, the shape of each one, and no captured
+// value. The replay is a CI job (aws.events.api_run): an OIDC session, then each record of the spec. The records
+// a role without permissions made, to show what a denial logs, follow an AssumeRole into <service>-smoke-denied.
+// Names are the same in every run of a seed (the job reuses its resource names); ids are new in each run.
+
+//go:embed apidata/*.json
+var apiSpecFiles embed.FS
+
+// apiSpecSet is the embedded API run specs, loaded once.
+var apiSpecSet = sync.OnceValue(func() map[string]*apispec.Spec {
+	entries, err := fs.ReadDir(apiSpecFiles, "apidata")
+	if err != nil {
+		panic(err)
+	}
+	out := map[string]*apispec.Spec{}
+	for _, e := range entries {
+		raw, err := apiSpecFiles.ReadFile("apidata/" + e.Name())
+		if err != nil {
+			panic(err)
+		}
+		spec, err := apispec.Parse(raw)
+		if err != nil {
+			panic("aws: apidata/" + e.Name() + ": " + err.Error())
+		}
+		if _, dup := out[spec.Service]; dup {
+			panic("aws: two API run specs for " + spec.Service)
+		}
+		out[spec.Service] = spec
+	}
+	return out
+})
+
+// apiServices lists the services whose API runs are replayed, sorted.
+func apiServices() []string {
+	out := make([]string, 0, len(apiSpecSet()))
+	for svc := range apiSpecSet() {
+		out = append(out, svc)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// apiSessionSeconds is how long the CI session of an API run lasts: the longest an OIDC role session may.
+const apiSessionSeconds = 12 * 3600
+
+const (
+	// apiSweepStart is where the documentation sweep starts its runs: 2026-11-01T00:00:00Z.
+	apiSweepStart = 1793491200
+	// apiAlphabet is the alphabet of the random part of a name, apiDigits that of a master user name.
+	apiAlphabet    = "abcdefghijklmnopqrstuvwxyz0123456789"
+	apiDigits      = "0123456789"
+	apiUserDigits  = 3
+	apiNameChars   = 4
+	apiSweepGapSec = 12
+)
+
+// apiDeniedRole is the role without permissions of a service's run: the CI job assumes it to record what a
+// denial of the service's calls logs.
+func apiDeniedRole(service string) string { return service + "-smoke-denied" }
+
+// apiNames are the resource names of a service's run, by placeholder: the same in every run of a seed and
+// drawn from the seed alone, so a run never moves the stream other traffic draws from. A name is
+// <service>-smoke-<what>-<4 characters>, the what being the kind of resource the name has an ARN for, else
+// what the member it was read from names (dBSubnetGroupName: subnetgroup); a master user name is dbadmin and
+// three digits.
+func apiNames(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
+	r := rand.New(rand.NewPCG(c.Stable("aws-api-run", spec.Service, "names"), 0))
+	keys := make([]string, 0, len(spec.Names))
+	for ph := range spec.Names {
+		keys = append(keys, ph)
+	}
+	sort.Slice(keys, func(i, j int) bool { return apiPlaceholderNumber(keys[i]) < apiPlaceholderNumber(keys[j]) })
+	out := make(map[string]string, len(keys))
+	for _, ph := range keys {
+		n := spec.Names[ph]
+		if strings.EqualFold(n.Key, "masterUsername") {
+			name := []byte("dbadmin")
+			for range apiUserDigits {
+				name = append(name, apiDigits[r.IntN(len(apiDigits))])
+			}
+			out[ph] = string(name)
+			continue
+		}
+		what := n.Type
+		if what == "" {
+			what = apiWhat(n.Key)
+		}
+		suffix := make([]byte, apiNameChars)
+		for i := range suffix {
+			suffix[i] = apiAlphabet[r.IntN(len(apiAlphabet))]
+		}
+		out[ph] = spec.Service + "-smoke-" + apiLower(what) + "-" + string(suffix)
+	}
+	return out
+}
+
+// apiIDs are the opaque ids of a service's run, by placeholder: new in every run, each the captured prefix and
+// random characters of the captured kind and length.
+func apiIDs(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
+	keys := make([]string, 0, len(spec.IDs))
+	for ph := range spec.IDs {
+		keys = append(keys, ph)
+	}
+	sort.Slice(keys, func(i, j int) bool { return apiPlaceholderNumber(keys[i]) < apiPlaceholderNumber(keys[j]) })
+	out := make(map[string]string, len(keys))
+	for _, ph := range keys {
+		id := spec.IDs[ph]
+		var s string
+		switch id.Kind {
+		case "hex":
+			s = c.Hex(id.N)
+		case "base32":
+			s = c.B32(id.N)
+		case "lower":
+			s = strings.ToLower(c.B32(id.N))
+		case "digits":
+			for len(s) < id.N {
+				s += string(apiDigits[c.Intn(len(apiDigits))])
+			}
+		case "uuid":
+			s = c.UUID()
+		}
+		out[ph] = id.Prefix + s
+	}
+	return out
+}
+
+// apiWhat is what a name names, from the member it was read from: the suffix Identifier, Name or Arn and the
+// prefixes target, source, original and db dropped, in lower case (dBSubnetGroupName: subnetgroup,
+// dBInstanceIdentifier: instance, targetDBSnapshotIdentifier: snapshot).
+func apiWhat(key string) string {
+	s := apiLower(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(key, "Identifier"), "Name"), "Arn"))
+	for _, p := range []string{"target", "source", "original"} {
+		s = strings.TrimPrefix(s, p)
+	}
+	if len(s) > 2 {
+		s = strings.TrimPrefix(s, "db")
+	}
+	return s
+}
+
+// apiLower is s in lower case without what is not a letter or a digit, the first letter kept as it is.
+func apiLower(s string) string {
+	var b strings.Builder
+	for _, ch := range s {
+		if unicode.IsLetter(ch) || unicode.IsDigit(ch) {
+			b.WriteRune(unicode.ToLower(ch))
+		}
+	}
+	return b.String()
+}
+
+// apiPlaceholderNumber is N of rN or iN.
+func apiPlaceholderNumber(ph string) int {
+	n, _ := strconv.Atoi(strings.TrimLeft(ph, "ri"))
+	return n
+}
+
+// apiFill holds what a placeholder of a shape or a message becomes in one record.
+type apiFill struct {
+	account, region string
+	caller, action  string
+	ts, began       float64
+	names, ids      map[string]string
+}
+
+// otherAccounts are the accounts {accountN} becomes, for N from 1 on: the example accounts of the AWS
+// documentation (a share with another account, a key of another account), never the company's own.
+var otherAccounts = []string{"123456789012", "111122223333", "444455556666", "123456789012"}
+
+// render is the text of a string with placeholders.
+func (f *apiFill) render(parts apispec.Parts, c *sdk.Ctx, key string) string {
+	var b strings.Builder
+	for _, p := range parts {
+		s, ok := p.(string)
+		if ok {
+			b.WriteString(s)
+			continue
+		}
+		b.WriteString(f.ref(p.(apispec.Ref), c, key))
+	}
+	return b.String()
+}
+
+// ref is the value of one placeholder. A time is a moment of the run: under a member that says when something
+// was created or could be restored, between the start of the run and the record; under one that says how long
+// something is valid or when a restart is due, after the record.
+func (f *apiFill) ref(r apispec.Ref, c *sdk.Ctx, key string) string {
+	switch apispec.RefKind(r) {
+	case "r":
+		return f.names[string(r)]
+	case "i":
+		return f.ids[string(r)]
+	case "account":
+		if n := apispec.AccountIndex(r); n > 0 {
+			return otherAccounts[(n-1)%len(otherAccounts)]
+		}
+		return f.account
+	case "region":
+		return f.region
+	case "caller":
+		return f.caller
+	case "action":
+		return f.action
+	case "time":
+		lo, hi := f.ts, f.ts
+		switch {
+		case strings.Contains(key, "Till"), strings.Contains(key, "Restart"):
+			hi += 7 * 86400
+		case strings.Contains(key, "Create"), strings.Contains(key, "Restorable"), strings.Contains(key, "To"):
+			lo = f.began
+		}
+		return sdk.ISO(c.Uniform(lo, max(lo, hi)), false)
+	case "time-ms":
+		return sdk.FromEpoch(f.ts).Format("2006-01-02 15:04:05")
+	case "date":
+		return sdk.FromEpoch(f.ts).Format("2006-01-02")
+	}
+	panic("aws: unknown placeholder " + string(r))
+}
+
+// apiValue deep-copies a compiled shape or message with its placeholders filled; key is the member the value
+// sits under, for the time placeholders. The members are filled in a fixed order: a time placeholder draws
+// from the stream, and the same seed must give the same record.
+func apiValue(v any, f *apiFill, c *sdk.Ctx, key string) any {
+	switch t := v.(type) {
+	case map[string]any:
+		keys := make([]string, 0, len(t))
+		for k := range t {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		out := make(map[string]any, len(t))
+		for _, k := range keys {
+			out[k] = apiValue(t[k], f, c, k)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, x := range t {
+			out[i] = apiValue(x, f, c, key)
+		}
+		return out
+	case apispec.Parts:
+		return f.render(t, c, key)
+	}
+	return v
+}
+
+// apiObject is a shape as the map a record's requestParameters or responseElements holds; nil for a null.
+func apiObject(v any, f *apiFill, c *sdk.Ctx) map[string]any {
+	if v == nil {
+		return nil
+	}
+	m, _ := apiValue(v, f, c, "").(map[string]any)
+	return m
+}
+
+// apiMessage is the text of a record's errorMessage template.
+func apiMessage(v any, f *apiFill, c *sdk.Ctx) string {
+	s, _ := apiValue(v, f, c, "").(string)
+	return s
+}
+
+// apiRecord is one record of a service's run.
+func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apispec.Step, a *Actor, region string, began float64, names, ids map[string]string) sdk.Ev {
+	f := &apiFill{account: str(a.Identity, "accountId"), region: callRegion(spec.Source, region), caller: str(a.Identity, "arn"),
+		action: hostPrefix(spec.Source) + ":" + st.Op, ts: ts, began: began, names: names, ids: ids}
+	k := Call{Source: spec.Source, Name: st.Op, Region: f.region, Account: f.account, ReadOnly: spec.Operations[st.Op].ReadOnly}
+	if st.Error != "" {
+		k.Err = &ErrInfo{Code: st.Error, Message: apiMessage(st.Message, f, c)}
+	} else {
+		k.Response = apiObject(st.Response, f, c)
+	}
+	k.Params = apiObject(st.Params, f, c)
+	return Event(c, ts, a, k)
+}
+
+// apiSteps lists the records of a spec in order, each call then the records logged after it. A record that
+// repeated in a row in the capture (a waiter polling) is kept up to apispec.MaxRepeats times: the polling shows,
+// without taking hundreds of slots. Each record's Pause is the seconds the capture had before it.
+func apiSteps(spec *apispec.Spec) []apispec.Step {
+	var out []apispec.Step
+	for _, call := range spec.Calls {
+		out = append(out, call.Step)
+		for _, a := range call.After {
+			for n := min(max(a.Count, 1), apispec.MaxRepeats); n > 0; n-- {
+				out = append(out, a)
+			}
+		}
+	}
+	return out
+}
+
+// apiService is an AWS service reading the account's resources after a call, through its service-linked role,
+// a session of its own for the record (the capture shows each such record with its own session start and key).
+// The record's shape is the one AutoScaling documents: invokedBy, the service's host as source and user agent,
+// no tlsDetails.
+func apiService(c *sdk.Ctx, account, svc, role, session string) *Actor {
+	rid, k := "AROA"+"EXAMPLE"+c.StableB32(10, "role-id", account, role), key(c, true)
+	return &Actor{Kind: "service", IP: svc, UA: svc, AccessKey: k,
+		Attribution: sdk.Attribution{Kind: "aws_service", Value: svc, Confidence: "high"},
+		Identity: map[string]any{
+			"type": "AssumedRole", "principalId": rid + ":" + session,
+			"arn":       "arn:aws:sts::" + account + ":assumed-role/" + role + "/" + session,
+			"accountId": account, "accessKeyId": k,
+			"sessionContext": map[string]any{
+				"sessionIssuer": issuer("Role", rid, "arn:aws:iam::"+account+":role/aws-service-role/"+svc+"/"+role, account, role),
+				"attributes":    attrs("", "false")},
+			"invokedBy": svc}}
+}
+
+// apiVia is the caller of a record the service logs as made through itself (userIdentity.invokedBy names the
+// service, and sourceIPAddress and userAgent are its host, with no tlsDetails): the caller keeps its identity
+// and attribution. RDS logs its proxy calls this way.
+func apiVia(caller *Actor, via string) *Actor {
+	a := *caller
+	a.Kind = "service"
+	a.IP, a.UA = via, via
+	a.Identity = cloneMap(caller.Identity)
+	a.Identity["invokedBy"] = via
+	return &a
+}
+
+// apiRun is one replay of the API run of service in account and region, a CI job of repository repo: an OIDC
+// session, then each record of the spec in order, a record following the previous one after the capture's pause.
+// The records the role without permissions made follow an AssumeRole into that role; the job goes back to its
+// own session for the calls after them. The cadence queue may hand a run slots hours apart, so a session can
+// expire between two records: the calls the job still had would then be refused and leave no record, and the
+// workflow's next attempt starts a new session and goes on from there (a new OIDC record, a new AssumeRole).
+func apiRun(service string, repo int, account, region string) cadence.Next {
+	spec := apiSpecSet()[service]
+	steps := apiSteps(spec)
+	var ci, denied *Actor
+	var began, session float64 // the start of the run, and of its current session
+	var names, ids map[string]string
+	pos := 0
+	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
+		if ci != nil && ts > session+apiSessionSeconds {
+			// The session expired between two slots: the calls the job still had would be refused and leave no
+			// record, so the workflow's next attempt starts a new session and goes on from there.
+			session = ts
+			rec, a := ciSession(c, ts, account, ciRepo(c, repo), apiSessionSeconds)
+			a.UA = sdkUA
+			ci, denied = a, nil
+			return wrapAssume(rec, a, ts, account, scn{}), 0, false
+		}
+		if ci == nil {
+			began, session = ts, ts
+			rec, a := ciSession(c, ts, account, ciRepo(c, repo), apiSessionSeconds)
+			a.UA = sdkUA
+			ci = a
+			names, ids = apiNames(c, spec), apiIDs(c, spec)
+			return wrapAssume(rec, a, ts, account, scn{}), 0, false
+		}
+		if pos >= len(steps) {
+			return sdk.Ev{}, 0, true
+		}
+		st := steps[pos]
+		a := ci
+		switch {
+		case st.Service != "":
+			svc := spec.Services[st.Service]
+			a = apiService(c, account, st.Service, svc.Role, svc.Session)
+		case st.Caller == "restricted":
+			if denied == nil {
+				e, d := assumeRole(c, ts, ci, account, apiDeniedRole(service), "APICoverage", ci.Attribution, scn{})
+				denied = d
+				return e, 0, false
+			}
+			a = denied
+		}
+		if st.Via != "" {
+			a = apiVia(a, st.Via)
+		}
+		pos++
+		var gap float64
+		if pos < len(steps) {
+			gap = float64(steps[pos].Pause)
+		}
+		return apiRecord(c, ts, spec, st, a, region, began, names, ids), gap, pos >= len(steps)
+	}
+}
+
+// apiServiceNames are the console names of the services with a captured run.
+var apiServiceNames = map[string]string{
+	"rds": "Amazon RDS",
+}
+
+// Sweep emits every record of every service's API run, for the documentation sweep (docs/events.md): the queue
+// spreads a run over as many slots as it has records, more than the sweep can spare at the planned share, so the
+// replay is driven directly, a slot every twelve seconds as in a default run.
+func (source) Sweep(c *sdk.Ctx, emit func(sdk.Ev)) {
+	ts := float64(apiSweepStart)
+	for _, service := range apiServices() {
+		next := apiRun(service, 0, c.World.AWSStaging, c.World.AWSRegions[0])
+		for i := 0; i < 10000; i++ {
+			e, gap, done := next(c, ts)
+			if e.Record != nil {
+				emit(e)
+			}
+			if done {
+				break
+			}
+			ts += apiSweepGapSec + gap
+		}
+	}
+}

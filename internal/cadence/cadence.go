@@ -59,6 +59,8 @@ type Seq struct {
 	inWindow bool // At lies inside the run's window: counted as planned
 	inFlight bool // began before the window and runs into it (Spec.InFlight): counted apart
 	order    int  // activation order: ties on due go to the sequence activated first
+	// background is set from Spec.Background: the sequence never delays another and does not count against max_share.
+	background bool
 }
 
 // Spec is one planned object of a source: its name, its configured rate and how to build one occurrence.
@@ -75,6 +77,10 @@ type Spec struct {
 	// InFlightLead seconds before the start. A run without a window has none.
 	InFlight     int
 	InFlightLead float64
+	// Background sequences never delay another and do not count against max_share: one takes a slot only when
+	// no other sequence is due, so a long job (an AWS API run: a coverage job that makes hundreds of calls)
+	// takes only the slots the routine changes leave. Its size is the configuration's to bound (its rate).
+	Background bool
 }
 
 // Planner lists a source's planned objects. It is called once per queue.
@@ -103,11 +109,13 @@ type KindStats struct {
 
 // Stats are the counters of one source's queue.
 type Stats struct {
-	Source   string      `json:"source"`
-	Slots    int64       `json:"slots"`     // baseline slots the source got
-	Used     int64       `json:"used"`      // slots planned events took
-	MaxShare float64     `json:"max_share"` // schedule.max_share in effect
-	Kinds    []KindStats `json:"kinds"`
+	Source   string  `json:"source"`
+	Slots    int64   `json:"slots"`     // baseline slots the source got
+	Used     int64   `json:"used"`      // slots the routine planned events took
+	MaxShare float64 `json:"max_share"` // schedule.max_share in effect
+	// Background is the slots background sequences took, outside Used: they are not planned against max_share.
+	Background int64       `json:"background,omitempty"`
+	Kinds      []KindStats `json:"kinds"`
 }
 
 // Queue hands planned sequences out to a source's baseline slots, in time order.
@@ -126,6 +134,8 @@ type Queue struct {
 	first    float64 // time of the first slot
 	slots    int
 	used     int
+	bgUsed   int // slots background sequences took, outside used
+	bgActive int // of the active sequences, those that are background
 	order    int
 }
 
@@ -185,20 +195,38 @@ func (q *Queue) Next(c *core.Ctx, ts float64) (core.Ev, bool) {
 		if s.waitFrom >= ts-q.maxWait {
 			s.due, s.order = s.At, q.order
 			q.order++
+			if s.background {
+				q.bgActive++
+			}
 			heap.Push(&q.active, s)
 		}
 		n++
 	}
 	q.upcoming = q.upcoming[n:]
+	// A sequence nobody started that waited out max_wait_minutes is dropped: the one at the head, due first.
 	for len(q.active) > 0 && !q.active[0].started && q.active[0].waitFrom < ts-q.maxWait {
-		heap.Pop(&q.active)
+		q.remove(0)
 	}
-	if len(q.active) == 0 || float64(q.used+1) > q.sched.MaxShare*float64(q.slots)+1 {
+	// The sequence that goes is the one whose time came first. A background sequence goes only when no routine
+	// one is due, and the max_share cap is the routine sequences' alone. The others are looked for only when
+	// the head is a background sequence or waits for the cap, so a queue of routine sequences alone costs what
+	// it did.
+	if len(q.active) == 0 || q.active[0].due > ts {
 		return core.Ev{}, false
 	}
-	s := q.active[0]
-	if s.due > ts {
-		return core.Ev{}, false
+	at, s := 0, q.active[0]
+	switch {
+	case s.background && q.bgActive < len(q.active) && !q.capped():
+		if i, r := q.firstDue(ts, false); r != nil {
+			at, s = i, r
+		}
+	case !s.background && q.capped():
+		// The routine sequences wait for the cap: a background one may take the slot.
+		i, b := q.firstDue(ts, true)
+		if b == nil {
+			return core.Ev{}, false
+		}
+		at, s = i, b
 	}
 	e, gap, done := s.Next(c, ts)
 	st := &q.stats[s.kind]
@@ -206,7 +234,7 @@ func (q *Queue) Next(c *core.Ctx, ts float64) (core.Ev, bool) {
 		if s.inWindow {
 			st.Finished++
 		}
-		heap.Pop(&q.active)
+		q.remove(at)
 		return core.Ev{}, false
 	}
 	if !s.started && s.inWindow {
@@ -220,16 +248,46 @@ func (q *Queue) Next(c *core.Ctx, ts float64) (core.Ev, bool) {
 	}
 	st.Events++
 	s.started, s.due = true, ts+gap
-	q.used++
+	if s.background {
+		q.bgUsed++
+	} else {
+		q.used++
+	}
 	if done {
 		if s.inWindow {
 			st.Finished++
 		}
-		heap.Pop(&q.active)
+		q.remove(at)
 	} else {
-		heap.Fix(&q.active, 0)
+		heap.Fix(&q.active, at)
 	}
 	return e, true
+}
+
+// remove takes the sequence at i out of the active queue.
+func (q *Queue) remove(i int) {
+	if q.active[i].background {
+		q.bgActive--
+	}
+	heap.Remove(&q.active, i)
+}
+
+// capped says whether the max_share cap is reached for the routine sequences.
+func (q *Queue) capped() bool { return float64(q.used+1) > q.sched.MaxShare*float64(q.slots)+1 }
+
+// firstDue returns the active sequence of the given kind that is due at ts and due first, or nil: one nobody
+// started whose wait ran out is not a candidate, it is dropped when it reaches the head.
+func (q *Queue) firstDue(ts float64, background bool) (int, *Seq) {
+	at, s := -1, (*Seq)(nil)
+	for i, x := range q.active {
+		if x.due > ts || x.background != background || (!x.started && x.waitFrom < ts-q.maxWait) {
+			continue
+		}
+		if s == nil || earlier(q.active, i, at) {
+			at, s = i, x
+		}
+	}
+	return at, s
 }
 
 // dense reports whether the source has had, up to the slot at ts, at least one slot every max_wait_minutes on
@@ -289,6 +347,7 @@ func (q *Queue) planWeek(c *core.Ctx, wk int64) {
 						continue // before the window: not this run's to emit
 					}
 					s.At, s.kind = t, k
+					s.background = sp.Background
 					s.inWindow = !(c.End > c.Start) || t < c.End
 					if s.inWindow {
 						q.stats[k].Planned++
@@ -318,6 +377,7 @@ func (q *Queue) planInFlight(c *core.Ctx) {
 					continue
 				}
 				s.At, s.kind, s.inFlight = c.Start, k, true
+				s.background = sp.Background
 				q.upcoming = append(q.upcoming, s)
 			}
 		}
@@ -368,7 +428,7 @@ func (q *Queue) Stats(c *core.Ctx) Stats {
 			q.planWeek(c, q.week)
 		}
 	}
-	out := Stats{Source: q.stream, Slots: int64(q.slots), Used: int64(q.used), MaxShare: q.sched.MaxShare}
+	out := Stats{Source: q.stream, Slots: int64(q.slots), Used: int64(q.used), Background: int64(q.bgUsed), MaxShare: q.sched.MaxShare}
 	unreached := make([]int64, len(q.stats))
 	for _, s := range q.upcoming {
 		if s.inWindow && s.At > q.last {
@@ -440,8 +500,11 @@ func IntIn(r *rand.Rand, x config.IntRange) int { return x.Min + r.IntN(x.Max-x.
 // seqHeap orders active sequences by due time, then activation order.
 type seqHeap []*Seq
 
-func (h seqHeap) Len() int { return len(h) }
-func (h seqHeap) Less(i, j int) bool {
+func (h seqHeap) Len() int           { return len(h) }
+func (h seqHeap) Less(i, j int) bool { return earlier(h, i, j) }
+
+// earlier says whether sequence i is due before sequence j: the earlier due time, ties by activation order.
+func earlier(h seqHeap, i, j int) bool {
 	if h[i].due != h[j].due {
 		return h[i].due < h[j].due
 	}

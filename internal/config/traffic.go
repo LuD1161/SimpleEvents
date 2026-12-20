@@ -351,6 +351,7 @@ type AWSEventsPlanned struct {
 	Deploy     Deploy     `yaml:"deploy" req:"1" doc:"terraform apply by CI, per CI repository (ci_repos): an OIDC session (AssumeRoleWithWebIdentity), then for each changed resource a refresh read and a write."`
 	HandChange HandChange `yaml:"hand_change" req:"1" doc:"A person changing a resource from the CLI, per active person: a read to look, then the write."`
 	ScaleOut   Planned    `yaml:"scale_out" req:"1" doc:"Auto Scaling launching one instance (RunInstances by its service-linked role)."`
+	APIRun     *Planned   `yaml:"api_run,omitempty" doc:"API coverage runs: each one replays the captured coverage run of one AWS service, drawn among the services with a captured run (apidata): a CI job that calls every API the capture called, in order, so each call's CloudTrail record is in the timeline; the calls a role without permissions made follow an AssumeRole into <service>-smoke-denied. A run is a background sequence: it never delays another planned change and takes only the slots the routine changes leave, outside schedule.max_share. Optional: left out (a configuration written before the aws source had API runs), no API run is planned."`
 }
 
 // Planned is a planned object with nothing to tune but its rate.
@@ -1350,6 +1351,9 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 		v.addf("aws.events.hand_change", "missing required key \"look_seconds\"")
 	}
 	v.rate("aws.events.scale_out", ev.ScaleOut.Rate)
+	if ev.APIRun != nil {
+		v.rate("aws.events.api_run", ev.APIRun.Rate)
+	}
 	w := a.Writes
 	v.weights("aws.writes.s3_bucket", share{"versioning", w.S3Bucket.Versioning}, share{"lifecycle", w.S3Bucket.Lifecycle}, share{"tagging", w.S3Bucket.Tagging})
 	v.weights("aws.writes.security_group", share{"authorize", w.SecurityGroup.Authorize}, share{"revoke", w.SecurityGroup.Revoke})

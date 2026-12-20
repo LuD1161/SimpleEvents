@@ -10,6 +10,7 @@ Everything in `corpus/` is **derived** data: shapes (keys, JSON types, nesting),
 | `github_real_shapes.json` | one-off capture (see "GitHub audit log" below) | 228 real GitHub Enterprise Cloud organization audit-log entries captured on 2026-12-13 from a throwaway organization in an Enterprise Cloud trial, pulled with `GET /orgs/{org}/audit-log?include=all`. Per action and per kind of caller (`classic_pat`, `fine_grained_pat`, `web_ui`, `system`, `other:<token type>`): entry count, keys in the order GitHub sends them, JSON types per key, nested object key sets, and the values of a short allowlist of low-cardinality fields (such as `operation_type`, `visibility`, `conclusion`). No names, ids, IPs, tokens, hashes, titles or timestamps | Private to the maintainer; the organization held only throwaway test data |
 | `api_input_members.json` | `api-params` | [botocore](https://github.com/boto/botocore) service models (the published AWS API definitions) | Apache-2.0 |
 | `flaws_stats.json` | `flaws-stats` | [flaws.cloud CloudTrail dataset](https://summitroute.com/blog/2020/10/09/public_dataset_of_cloudtrail_logs_from_flaws_cloud/) (Summit Route, 2020): 1,939,207 anonymized real events | **No explicit license**, so only aggregate statistics are kept |
+| `sources/aws/apidata/<service>.json` (one per service with a captured run; `rds.json` so far) | `api-spec` | the maintainer's dedicated test account, 2026-12-20: one coverage run per service that calls every operation of the service's API once (RDS: 298 calls, 292 logged, 532 records with the waiter polls and the reads by AWS Resource Explorer). The spec keeps the call order with the pauses, the top-level keys and the shape of each record and the templates of the error messages: names, ids, accounts, Regions and times are placeholders. The strings kept are reviewed public constants (engine names, enum values, parameter names); the review file that lists them and the capture stay private | Private to the maintainer; nothing of the capture is written but the reviewed spec |
 
 ## Rebuilding
 
@@ -18,7 +19,10 @@ GH_TOKEN=... go run ./cmd/corpus-tools shapes        # GitHub API rate limits: p
 go run ./cmd/corpus-tools api-params
 go run ./cmd/corpus-tools flaws-stats                # streams the ~250 MB tar from the network, writes nothing but the JSON
 go run ./cmd/corpus-tools flaws-stats -tar flaws_cloudtrail_logs.tar   # or from a local copy
+go run ./cmd/corpus-tools api-spec -capture <capture> -botocore <botocore data> -service rds -review <review.json> -report <report.json>
 ```
+
+`api-spec` reads a capture (`operations.csv`, `calls-vs-cloudtrail.csv`, `calls.jsonl`, `cloudtrail/*.json`), places every string and number of it and writes nothing while one is unplaced: the report lists them, and the review file (kept outside the repository) names the public constants and the message templates that may stay. The output is scanned again before it is written: no account id, UUID, address or capture name may remain.
 
 Each command takes `-out` (default: the file in `corpus/`). Only the standard library is used. `flaws-stats` reads the tar one gzip member and one record at a time, so memory stays flat. `internal/corpus` tests scan the committed files and every generated output for IPs, 12-digit account ids, ARNs, access keys, email addresses and GitHub tokens.
 

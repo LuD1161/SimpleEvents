@@ -21,6 +21,7 @@ var apiModels = []apiModel{
 	{"cloudtrail.amazonaws.com", "cloudtrail", "2013-11-01"},
 	{"kms.amazonaws.com", "kms", "2014-11-01"},
 	{"logs.amazonaws.com", "logs", "2014-03-28"},
+	{"rds.amazonaws.com", "rds", "2014-10-31"},
 }
 
 type botocoreModel struct {

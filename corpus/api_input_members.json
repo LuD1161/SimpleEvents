@@ -70,12 +70,15 @@
      "tags"
     ],
     "CreateLoginProfile": [
+     "maxSigninSessionDuration",
      "password",
      "passwordResetRequired",
      "userName"
     ],
     "CreateOpenIDConnectProvider": [
      "clientIDList",
+     "contextProvider",
+     "identityCenterInstanceArn",
      "tags",
      "thumbprintList",
      "url"
@@ -96,6 +99,7 @@
      "assumeRolePolicyDocument",
      "description",
      "maxSessionDuration",
+     "maxSigninSessionDuration",
      "path",
      "permissionsBoundary",
      "roleName",
@@ -104,6 +108,8 @@
     "CreateSAMLProvider": [
      "addPrivateKey",
      "assertionEncryptionMode",
+     "contextProvider",
+     "identityCenterInstanceArn",
      "name",
      "sAMLMetadataDocument",
      "tags"
@@ -128,6 +134,30 @@
      "path",
      "tags",
      "virtualMFADeviceName"
+    ],
+    "CreateWorkloadIdentityProvider": [
+     "description",
+     "providerName",
+     "resourceScope",
+     "scheme",
+     "tags",
+     "workloadIdentityDomain"
+    ],
+    "CreateWorkloadIdentityProviderOutboundSigner": [
+     "outboundSigner",
+     "signingDelayInHours",
+     "workloadIdentityProviderArn"
+    ],
+    "CreateWorkloadIdentityTemplate": [
+     "attestationPolicy",
+     "description",
+     "name",
+     "pathPattern",
+     "pathPrefix",
+     "resourceScope",
+     "tags",
+     "templateDefinition",
+     "workloadIdentityProviderArn"
     ],
     "DeactivateMFADevice": [
      "serialNumber",
@@ -208,6 +238,22 @@
     "DeleteVirtualMFADevice": [
      "serialNumber"
     ],
+    "DeleteWorkloadIdentityProvider": [
+     "workloadIdentityProviderArn"
+    ],
+    "DeleteWorkloadIdentityProviderOutboundSigner": [
+     "outboundSigner",
+     "workloadIdentityProviderArn"
+    ],
+    "DeleteWorkloadIdentityProviderResourcePolicy": [
+     "workloadIdentityProviderArn"
+    ],
+    "DeleteWorkloadIdentityTemplate": [
+     "workloadIdentityTemplateArn"
+    ],
+    "DeleteWorkloadIdentityTemplateAttestationPolicy": [
+     "workloadIdentityTemplateArn"
+    ],
     "DetachGroupPolicy": [
      "groupName",
      "policyArn"
@@ -220,18 +266,29 @@
      "policyArn",
      "userName"
     ],
+    "DisableOrganizationLevelResources": [],
     "DisableOrganizationsRootCredentialsManagement": [],
     "DisableOrganizationsRootSessions": [],
     "DisableOutboundWebIdentityFederation": [],
+    "DisableWorkloadIdentityProviderOutboundSigner": [
+     "signerType",
+     "workloadIdentityProviderArn"
+    ],
     "EnableMFADevice": [
      "authenticationCode1",
      "authenticationCode2",
      "serialNumber",
      "userName"
     ],
+    "EnableOrganizationLevelResources": [],
     "EnableOrganizationsRootCredentialsManagement": [],
     "EnableOrganizationsRootSessions": [],
     "EnableOutboundWebIdentityFederation": [],
+    "EnableWorkloadIdentityProviderOutboundSigner": [
+     "signerType",
+     "signingDelayInHours",
+     "workloadIdentityProviderArn"
+    ],
     "GenerateCredentialReport": [],
     "GenerateOrganizationsAccessReport": [
      "entityPath",
@@ -346,6 +403,21 @@
     "GetUserPolicy": [
      "policyName",
      "userName"
+    ],
+    "GetWorkloadIdentityProvider": [
+     "workloadIdentityProviderArn"
+    ],
+    "GetWorkloadIdentityProviderDeletionStatus": [
+     "deletionTaskId"
+    ],
+    "GetWorkloadIdentityProviderResourcePolicy": [
+     "workloadIdentityProviderArn"
+    ],
+    "GetWorkloadIdentityTemplate": [
+     "workloadIdentityTemplateArn"
+    ],
+    "GetWorkloadIdentityTemplateAttestationPolicy": [
+     "workloadIdentityTemplateArn"
     ],
     "ListAccessKeys": [
      "marker",
@@ -525,6 +597,33 @@
      "marker",
      "maxItems"
     ],
+    "ListWorkloadIdentityProviderOutboundSigners": [
+     "marker",
+     "maxItems",
+     "workloadIdentityProviderArn"
+    ],
+    "ListWorkloadIdentityProviderTags": [
+     "marker",
+     "maxItems",
+     "workloadIdentityProviderArn"
+    ],
+    "ListWorkloadIdentityProviders": [
+     "marker",
+     "maxItems",
+     "resourceScope"
+    ],
+    "ListWorkloadIdentityTemplateTags": [
+     "marker",
+     "maxItems",
+     "workloadIdentityTemplateArn"
+    ],
+    "ListWorkloadIdentityTemplates": [
+     "filter",
+     "marker",
+     "maxItems",
+     "resourceScope",
+     "workloadIdentityProviderArn"
+    ],
     "PutAccountProperties": [
      "properties"
     ],
@@ -550,6 +649,14 @@
      "policyDocument",
      "policyName",
      "userName"
+    ],
+    "PutWorkloadIdentityProviderResourcePolicy": [
+     "policyDocument",
+     "workloadIdentityProviderArn"
+    ],
+    "PutWorkloadIdentityTemplateAttestationPolicy": [
+     "attestationPolicy",
+     "workloadIdentityTemplateArn"
     ],
     "RejectDelegationRequest": [
      "delegationRequestId",
@@ -648,6 +755,14 @@
      "tags",
      "userName"
     ],
+    "TagWorkloadIdentityProvider": [
+     "tags",
+     "workloadIdentityProviderArn"
+    ],
+    "TagWorkloadIdentityTemplate": [
+     "tags",
+     "workloadIdentityTemplateArn"
+    ],
     "UntagInstanceProfile": [
      "instanceProfileName",
      "tagKeys"
@@ -680,6 +795,14 @@
      "tagKeys",
      "userName"
     ],
+    "UntagWorkloadIdentityProvider": [
+     "tagKeys",
+     "workloadIdentityProviderArn"
+    ],
+    "UntagWorkloadIdentityTemplate": [
+     "tagKeys",
+     "workloadIdentityTemplateArn"
+    ],
     "UpdateAccessKey": [
      "accessKeyId",
      "status",
@@ -710,9 +833,18 @@
      "newPath"
     ],
     "UpdateLoginProfile": [
+     "maxSigninSessionDuration",
      "password",
      "passwordResetRequired",
+     "resetMaxSigninSessionDuration",
      "userName"
+    ],
+    "UpdateOpenIDConnectProvider": [
+     "contextProvider",
+     "identityCenterInstanceArn",
+     "openIDConnectProviderArn",
+     "removeContextProvider",
+     "removeIdentityCenterInstance"
     ],
     "UpdateOpenIDConnectProviderThumbprint": [
      "openIDConnectProviderArn",
@@ -721,6 +853,8 @@
     "UpdateRole": [
      "description",
      "maxSessionDuration",
+     "maxSigninSessionDuration",
+     "resetMaxSigninSessionDuration",
      "roleName"
     ],
     "UpdateRoleDescription": [
@@ -730,6 +864,10 @@
     "UpdateSAMLProvider": [
      "addPrivateKey",
      "assertionEncryptionMode",
+     "contextProvider",
+     "identityCenterInstanceArn",
+     "removeContextProvider",
+     "removeIdentityCenterInstance",
      "removePrivateKey",
      "sAMLMetadataDocument",
      "sAMLProviderArn"
@@ -758,6 +896,11 @@
      "newPath",
      "newUserName",
      "userName"
+    ],
+    "UpdateWorkloadIdentityProviderOutboundSigner": [
+     "outboundSigner",
+     "signingDelayInHours",
+     "workloadIdentityProviderArn"
     ],
     "UploadSSHPublicKey": [
      "sSHPublicKeyBody",
@@ -827,6 +970,10 @@
      "accessKeyId"
     ],
     "GetCallerIdentity": [],
+    "GetCertificate": [
+     "certificateSigningRequest",
+     "maxDurationSeconds"
+    ],
     "GetDelegatedAccessToken": [
      "tradeInToken"
     ],
@@ -838,17 +985,36 @@
      "policyArns",
      "tags"
     ],
+    "GetScopedCredentials": [
+     "durationSeconds",
+     "minimumSessionTokenSize",
+     "policy",
+     "scopedSessionDescription"
+    ],
     "GetSessionToken": [
      "durationSeconds",
      "minimumSessionTokenSize",
      "serialNumber",
      "tokenCode"
     ],
+    "GetTrustBundles": [
+     "providerArn"
+    ],
     "GetWebIdentityToken": [
      "audience",
      "durationSeconds",
+     "scope",
      "signingAlgorithm",
-     "tags"
+     "subjectMode",
+     "tags",
+     "tokenType"
+    ],
+    "IssueWorkloadIdentityContext": [
+     "attestationDocument",
+     "durationSeconds",
+     "sessionDurationSeconds",
+     "targetRoleArn",
+     "workloadIdentityTemplateArn"
     ]
    }
   },
@@ -877,6 +1043,10 @@
      "sourceAccount",
      "sourceArn",
      "statementId"
+    ],
+    "CancelDurableExecutionJob": [
+     "functionName",
+     "jobId"
     ],
     "CheckpointDurableExecution": [
      "checkpointToken",
@@ -939,6 +1109,7 @@
      "tumblingWindowInSeconds"
     ],
     "CreateFunction": [
+     "acceleratorConfig",
      "architectures",
      "capacityProviderConfig",
      "code",
@@ -976,6 +1147,11 @@
      "invokeMode",
      "qualifier"
     ],
+    "CreateLayer": [
+     "description",
+     "layerName",
+     "tags"
+    ],
     "DeleteAlias": [
      "functionName",
      "name"
@@ -985,6 +1161,9 @@
     ],
     "DeleteCodeSigningConfig": [
      "codeSigningConfigArn"
+    ],
+    "DeleteDurableExecution": [
+     "durableExecutionArn"
     ],
     "DeleteEventSourceMapping": [
      "uUID"
@@ -1006,6 +1185,9 @@
     "DeleteFunctionUrlConfig": [
      "functionName",
      "qualifier"
+    ],
+    "DeleteLayer": [
+     "layerName"
     ],
     "DeleteLayerVersion": [
      "layerName",
@@ -1040,6 +1222,10 @@
      "marker",
      "maxItems",
      "reverseOrder"
+    ],
+    "GetDurableExecutionJob": [
+     "functionName",
+     "jobId"
     ],
     "GetDurableExecutionState": [
      "checkpointToken",
@@ -1078,6 +1264,9 @@
     "GetFunctionUrlConfig": [
      "functionName",
      "qualifier"
+    ],
+    "GetLayer": [
+     "layerName"
     ],
     "GetLayerVersion": [
      "layerName",
@@ -1152,6 +1341,15 @@
      "marker",
      "maxItems"
     ],
+    "ListDurableExecutionJobs": [
+     "dryRun",
+     "functionName",
+     "jobStatuses",
+     "jobType",
+     "marker",
+     "maxItems",
+     "qualifier"
+    ],
     "ListDurableExecutionsByFunction": [
      "durableExecutionName",
      "functionName",
@@ -1206,7 +1404,8 @@
      "compatibleArchitecture",
      "compatibleRuntime",
      "marker",
-     "maxItems"
+     "maxItems",
+     "states"
     ],
     "ListProvisionedConcurrencyConfigs": [
      "functionName",
@@ -1220,6 +1419,12 @@
      "functionName",
      "marker",
      "maxItems"
+    ],
+    "PauseDurableExecution": [
+     "clientToken",
+     "durableExecutionArn",
+     "executionTimeoutPaused",
+     "reason"
     ],
     "PublishLayerVersion": [
      "compatibleArchitectures",
@@ -1288,6 +1493,11 @@
      "revisionId",
      "statementId"
     ],
+    "ResumeDurableExecution": [
+     "clientToken",
+     "durableExecutionArn",
+     "reason"
+    ],
     "SendDurableExecutionCallbackFailure": [
      "callbackId",
      "error"
@@ -1302,6 +1512,14 @@
     "StopDurableExecution": [
      "durableExecutionArn",
      "error"
+    ],
+    "StopDurableExecutionsByFunction": [
+     "dryRun",
+     "executionStatuses",
+     "functionName",
+     "qualifier",
+     "startedBefore",
+     "stopReason"
     ],
     "TagResource": [
      "resource",
@@ -1371,6 +1589,7 @@
      "zipFile"
     ],
     "UpdateFunctionConfiguration": [
+     "acceleratorConfig",
      "capacityProviderConfig",
      "deadLetterConfig",
      "description",
@@ -1407,6 +1626,10 @@
      "functionName",
      "invokeMode",
      "qualifier"
+    ],
+    "UpdateLayer": [
+     "description",
+     "layerName"
     ]
    }
   },
@@ -1478,6 +1701,7 @@
     ],
     "CreateDocument": [
      "attachments",
+     "cloudProviders",
      "content",
      "displayName",
      "documentFormat",
@@ -2260,6 +2484,7 @@
     ],
     "UpdateDocument": [
      "attachments",
+     "cloudProviders",
      "content",
      "displayName",
      "documentFormat",
@@ -2916,7 +3141,8 @@
     ],
     "ListKeys": [
      "limit",
-     "marker"
+     "marker",
+     "resourceOwners"
     ],
     "ListResourceTags": [
      "keyId",
@@ -3572,6 +3798,7 @@
      "filterName",
      "filterPattern",
      "logGroupName",
+     "otlpDestination",
      "roleArn"
     ],
     "PutSyslogConfiguration": [
@@ -3668,6 +3895,1748 @@
      "startTimeOffset",
      "state",
      "timezone"
+    ]
+   }
+  },
+  "rds.amazonaws.com": {
+   "model": "rds/2014-10-31",
+   "operations": {
+    "AddDBClusterToDBClusterGroup": [
+     "dBClusterGroupIdentifier",
+     "dBClusterGroupUpgradeWave",
+     "dBClusterIdentifier"
+    ],
+    "AddRoleToDBCluster": [
+     "dBClusterIdentifier",
+     "featureName",
+     "roleArn"
+    ],
+    "AddRoleToDBInstance": [
+     "dBInstanceIdentifier",
+     "featureName",
+     "roleArn"
+    ],
+    "AddSourceIdentifierToSubscription": [
+     "sourceIdentifier",
+     "subscriptionName"
+    ],
+    "AddTagsToResource": [
+     "resourceName",
+     "tags"
+    ],
+    "ApplyPendingMaintenanceAction": [
+     "applyAction",
+     "optInType",
+     "resourceIdentifier"
+    ],
+    "AuthorizeDBSecurityGroupIngress": [
+     "cIDRIP",
+     "dBSecurityGroupName",
+     "eC2SecurityGroupId",
+     "eC2SecurityGroupName",
+     "eC2SecurityGroupOwnerId"
+    ],
+    "BacktrackDBCluster": [
+     "backtrackTo",
+     "dBClusterIdentifier",
+     "force",
+     "useEarliestTimeOnPointInTimeUnavailable"
+    ],
+    "CancelDBCapacityReservation": [
+     "dBCapacityReservationIdentifier"
+    ],
+    "CancelExportTask": [
+     "exportTaskIdentifier"
+    ],
+    "CopyDBClusterParameterGroup": [
+     "sourceDBClusterParameterGroupIdentifier",
+     "tags",
+     "targetDBClusterParameterGroupDescription",
+     "targetDBClusterParameterGroupIdentifier"
+    ],
+    "CopyDBClusterSnapshot": [
+     "copyTags",
+     "kmsKeyId",
+     "preSignedUrl",
+     "sourceDBClusterSnapshotIdentifier",
+     "tags",
+     "targetDBClusterSnapshotIdentifier"
+    ],
+    "CopyDBParameterGroup": [
+     "sourceDBParameterGroupIdentifier",
+     "tags",
+     "targetDBParameterGroupDescription",
+     "targetDBParameterGroupIdentifier"
+    ],
+    "CopyDBSnapshot": [
+     "copyOptionGroup",
+     "copyTags",
+     "kmsKeyId",
+     "optionGroupName",
+     "preSignedUrl",
+     "snapshotAvailabilityZone",
+     "snapshotTarget",
+     "sourceDBSnapshotIdentifier",
+     "tagSpecifications",
+     "tags",
+     "targetCustomAvailabilityZone",
+     "targetDBSnapshotIdentifier"
+    ],
+    "CopyOptionGroup": [
+     "sourceOptionGroupIdentifier",
+     "tags",
+     "targetOptionGroupDescription",
+     "targetOptionGroupIdentifier"
+    ],
+    "CreateBlueGreenDeployment": [
+     "blueGreenDeploymentName",
+     "source",
+     "tags",
+     "targetAllocatedStorage",
+     "targetDBClusterParameterGroupName",
+     "targetDBInstanceClass",
+     "targetDBParameterGroupName",
+     "targetEngineVersion",
+     "targetIops",
+     "targetResourceConfigurations",
+     "targetStorageThroughput",
+     "targetStorageType",
+     "upgradeTargetStorageConfig"
+    ],
+    "CreateBranch": [
+     "branchName",
+     "scalingConfiguration",
+     "sourceBranchName",
+     "sourceDBClusterIdentifier",
+     "tags",
+     "ttlSeconds"
+    ],
+    "CreateCustomDBEngineVersion": [
+     "databaseInstallationFiles",
+     "databaseInstallationFilesS3BucketName",
+     "databaseInstallationFilesS3Prefix",
+     "description",
+     "engine",
+     "engineVersion",
+     "imageId",
+     "kMSKeyId",
+     "manifest",
+     "sourceCustomDbEngineVersionIdentifier",
+     "tags",
+     "useAwsProvidedLatestImage"
+    ],
+    "CreateDBCapacityReservation": [
+     "availabilityZones",
+     "capacityPerAvailabilityZone",
+     "commitmentDuration",
+     "dBCapacityReservationName",
+     "dBInstanceClass",
+     "endDate",
+     "engine",
+     "licenseModel",
+     "startDate",
+     "tags"
+    ],
+    "CreateDBCluster": [
+     "allocatedStorage",
+     "associatedRoles",
+     "autoMinorVersionUpgrade",
+     "availabilityZones",
+     "backtrackWindow",
+     "backupRetentionPeriod",
+     "cACertificateIdentifier",
+     "characterSetName",
+     "clusterScalabilityType",
+     "copyTagsToSnapshot",
+     "dBClusterIdentifier",
+     "dBClusterInstanceClass",
+     "dBClusterParameterGroupName",
+     "dBSubnetGroupName",
+     "dBSystemId",
+     "databaseInsightsMode",
+     "databaseName",
+     "deletionProtection",
+     "domain",
+     "domainIAMRoleName",
+     "enableCloudwatchLogsExports",
+     "enableGlobalWriteForwarding",
+     "enableHttpEndpoint",
+     "enableIAMDatabaseAuthentication",
+     "enableInternetAccessGateway",
+     "enableLimitlessDatabase",
+     "enableLocalWriteForwarding",
+     "enablePerformanceInsights",
+     "enableVPCNetworking",
+     "engine",
+     "engineLifecycleSupport",
+     "engineMode",
+     "engineVersion",
+     "globalClusterIdentifier",
+     "iops",
+     "kmsKeyId",
+     "manageMasterUserPassword",
+     "masterUserAuthenticationType",
+     "masterUserPassword",
+     "masterUserSecretKmsKeyId",
+     "masterUsername",
+     "monitoringInterval",
+     "monitoringRoleArn",
+     "networkType",
+     "optionGroupName",
+     "performanceInsightsKMSKeyId",
+     "performanceInsightsRetentionPeriod",
+     "port",
+     "preSignedUrl",
+     "preferredBackupWindow",
+     "preferredMaintenanceWindow",
+     "publiclyAccessible",
+     "rdsCustomClusterConfiguration",
+     "replicationSourceIdentifier",
+     "scalingConfiguration",
+     "serverlessV2ScalingConfiguration",
+     "storageEncrypted",
+     "storageType",
+     "tagSpecifications",
+     "tags",
+     "vpcSecurityGroupIds",
+     "withExpressConfiguration"
+    ],
+    "CreateDBClusterEndpoint": [
+     "dBClusterEndpointIdentifier",
+     "dBClusterIdentifier",
+     "endpointType",
+     "excludedMembers",
+     "staticMembers",
+     "tags"
+    ],
+    "CreateDBClusterGroup": [
+     "adminUserPassword",
+     "adminUsername",
+     "backupRetentionPeriod",
+     "copyTagsToSnapshot",
+     "dBClusterGroupIdentifier",
+     "deletionProtection",
+     "enableRouting",
+     "engine",
+     "preferredBackupWindow",
+     "preferredMaintenanceWindow",
+     "routingEndpointConfiguration",
+     "tagSpecifications",
+     "tags"
+    ],
+    "CreateDBClusterGroupSnapshot": [
+     "dBClusterGroupIdentifier",
+     "dBClusterGroupSnapshotIdentifier",
+     "tags"
+    ],
+    "CreateDBClusterParameterGroup": [
+     "dBClusterParameterGroupName",
+     "dBParameterGroupFamily",
+     "description",
+     "tags"
+    ],
+    "CreateDBClusterSnapshot": [
+     "dBClusterIdentifier",
+     "dBClusterSnapshotIdentifier",
+     "tags"
+    ],
+    "CreateDBInstance": [
+     "additionalStorageVolumes",
+     "allocatedStorage",
+     "autoMinorVersionUpgrade",
+     "availabilityZone",
+     "backupRetentionPeriod",
+     "backupTarget",
+     "cACertificateIdentifier",
+     "characterSetName",
+     "copyTagsToSnapshot",
+     "customIamInstanceProfile",
+     "dBCapacityReservationIdentifier",
+     "dBClusterIdentifier",
+     "dBInstanceClass",
+     "dBInstanceIdentifier",
+     "dBName",
+     "dBParameterGroupName",
+     "dBSecurityGroups",
+     "dBSubnetGroupName",
+     "dBSystemId",
+     "databaseInsightsMode",
+     "dedicatedLogVolume",
+     "deletionProtection",
+     "domain",
+     "domainAuthSecretArn",
+     "domainDnsIps",
+     "domainFqdn",
+     "domainIAMRoleName",
+     "domainOu",
+     "enableCloudwatchLogsExports",
+     "enableCustomerOwnedIp",
+     "enableIAMDatabaseAuthentication",
+     "enablePerformanceInsights",
+     "engine",
+     "engineLifecycleSupport",
+     "engineVersion",
+     "iops",
+     "kmsKeyId",
+     "licenseModel",
+     "manageMasterUserPassword",
+     "masterUserAuthenticationType",
+     "masterUserPassword",
+     "masterUserSecretKmsKeyId",
+     "masterUsername",
+     "maxAllocatedStorage",
+     "monitoringInterval",
+     "monitoringRoleArn",
+     "multiAZ",
+     "multiTenant",
+     "ncharCharacterSetName",
+     "networkType",
+     "optionGroupName",
+     "performanceInsightsKMSKeyId",
+     "performanceInsightsRetentionPeriod",
+     "port",
+     "preferredBackupWindow",
+     "preferredMaintenanceWindow",
+     "processorFeatures",
+     "promotionTier",
+     "publiclyAccessible",
+     "storageEncrypted",
+     "storageThroughput",
+     "storageType",
+     "tagSpecifications",
+     "tags",
+     "tdeCredentialArn",
+     "tdeCredentialPassword",
+     "timezone",
+     "vpcSecurityGroupIds"
+    ],
+    "CreateDBInstanceReadReplica": [
+     "additionalStorageVolumes",
+     "allocatedStorage",
+     "autoMinorVersionUpgrade",
+     "availabilityZone",
+     "backupTarget",
+     "cACertificateIdentifier",
+     "copyTagsToSnapshot",
+     "customIamInstanceProfile",
+     "dBCapacityReservationIdentifier",
+     "dBInstanceClass",
+     "dBInstanceIdentifier",
+     "dBParameterGroupName",
+     "dBSubnetGroupName",
+     "databaseInsightsMode",
+     "dedicatedLogVolume",
+     "deletionProtection",
+     "domain",
+     "domainAuthSecretArn",
+     "domainDnsIps",
+     "domainFqdn",
+     "domainIAMRoleName",
+     "domainOu",
+     "enableCloudwatchLogsExports",
+     "enableCustomerOwnedIp",
+     "enableIAMDatabaseAuthentication",
+     "enablePerformanceInsights",
+     "iops",
+     "kmsKeyId",
+     "maxAllocatedStorage",
+     "monitoringInterval",
+     "monitoringRoleArn",
+     "multiAZ",
+     "networkType",
+     "optionGroupName",
+     "performanceInsightsKMSKeyId",
+     "performanceInsightsRetentionPeriod",
+     "port",
+     "preSignedUrl",
+     "processorFeatures",
+     "publiclyAccessible",
+     "replicaMode",
+     "sourceDBClusterIdentifier",
+     "sourceDBInstanceIdentifier",
+     "storageThroughput",
+     "storageType",
+     "tagSpecifications",
+     "tags",
+     "upgradeStorageConfig",
+     "useDefaultProcessorFeatures",
+     "vpcSecurityGroupIds"
+    ],
+    "CreateDBParameterGroup": [
+     "dBParameterGroupFamily",
+     "dBParameterGroupName",
+     "description",
+     "tags"
+    ],
+    "CreateDBProxy": [
+     "auth",
+     "dBProxyName",
+     "debugLogging",
+     "defaultAuthScheme",
+     "endpointNetworkType",
+     "engineFamily",
+     "idleClientTimeout",
+     "requireTLS",
+     "roleArn",
+     "tags",
+     "targetConnectionNetworkType",
+     "vpcSecurityGroupIds",
+     "vpcSubnetIds"
+    ],
+    "CreateDBProxyEndpoint": [
+     "dBProxyEndpointName",
+     "dBProxyName",
+     "endpointNetworkType",
+     "tags",
+     "targetRole",
+     "vpcSecurityGroupIds",
+     "vpcSubnetIds"
+    ],
+    "CreateDBSecurityGroup": [
+     "dBSecurityGroupDescription",
+     "dBSecurityGroupName",
+     "tags"
+    ],
+    "CreateDBShardGroup": [
+     "computeRedundancy",
+     "dBClusterIdentifier",
+     "dBShardGroupIdentifier",
+     "maxACU",
+     "minACU",
+     "publiclyAccessible",
+     "tags"
+    ],
+    "CreateDBSnapshot": [
+     "dBInstanceIdentifier",
+     "dBSnapshotIdentifier",
+     "tags"
+    ],
+    "CreateDBSubnetGroup": [
+     "dBSubnetGroupDescription",
+     "dBSubnetGroupName",
+     "subnetIds",
+     "tags"
+    ],
+    "CreateDataGroup": [
+     "additionalEncryptionContext",
+     "dBClusterIdentifier",
+     "dataGroupEndpointName",
+     "dataGroupName",
+     "enableEndpoint",
+     "kmsKeyId",
+     "tags"
+    ],
+    "CreateEventSubscription": [
+     "enabled",
+     "eventCategories",
+     "snsTopicArn",
+     "sourceIds",
+     "sourceType",
+     "subscriptionName",
+     "tags"
+    ],
+    "CreateGlobalCluster": [
+     "databaseName",
+     "deletionProtection",
+     "engine",
+     "engineLifecycleSupport",
+     "engineVersion",
+     "globalClusterIdentifier",
+     "sourceDBClusterIdentifier",
+     "storageEncrypted",
+     "tags"
+    ],
+    "CreateIntegration": [
+     "additionalEncryptionContext",
+     "dataFilter",
+     "dataRules",
+     "description",
+     "integrationName",
+     "kMSKeyId",
+     "sourceArn",
+     "tags",
+     "targetArn"
+    ],
+    "CreateOptionGroup": [
+     "engineName",
+     "majorEngineVersion",
+     "optionGroupDescription",
+     "optionGroupName",
+     "tags"
+    ],
+    "CreateTenantDatabase": [
+     "characterSetName",
+     "dBInstanceIdentifier",
+     "manageMasterUserPassword",
+     "masterUserPassword",
+     "masterUserSecretKmsKeyId",
+     "masterUsername",
+     "ncharCharacterSetName",
+     "tags",
+     "tenantDBName"
+    ],
+    "DeleteBlueGreenDeployment": [
+     "blueGreenDeploymentIdentifier",
+     "deleteTarget"
+    ],
+    "DeleteBranch": [
+     "branchName",
+     "dBClusterIdentifier"
+    ],
+    "DeleteCustomDBEngineVersion": [
+     "engine",
+     "engineVersion"
+    ],
+    "DeleteDBCluster": [
+     "dBClusterIdentifier",
+     "deleteAutomatedBackups",
+     "deleteDBInstances",
+     "finalDBSnapshotIdentifier",
+     "skipFinalSnapshot"
+    ],
+    "DeleteDBClusterAutomatedBackup": [
+     "dbClusterResourceId"
+    ],
+    "DeleteDBClusterEndpoint": [
+     "dBClusterEndpointIdentifier"
+    ],
+    "DeleteDBClusterGroup": [
+     "dBClusterGroupIdentifier",
+     "deleteAutomatedBackups"
+    ],
+    "DeleteDBClusterGroupAutomatedBackup": [
+     "dBClusterGroupResourceId"
+    ],
+    "DeleteDBClusterGroupSnapshot": [
+     "dBClusterGroupSnapshotIdentifier"
+    ],
+    "DeleteDBClusterParameterGroup": [
+     "dBClusterParameterGroupName"
+    ],
+    "DeleteDBClusterSnapshot": [
+     "dBClusterSnapshotIdentifier"
+    ],
+    "DeleteDBInstance": [
+     "dBInstanceIdentifier",
+     "deleteAutomatedBackups",
+     "finalDBSnapshotIdentifier",
+     "skipFinalSnapshot"
+    ],
+    "DeleteDBInstanceAutomatedBackup": [
+     "dBInstanceAutomatedBackupsArn",
+     "dbiResourceId"
+    ],
+    "DeleteDBParameterGroup": [
+     "dBParameterGroupName"
+    ],
+    "DeleteDBProxy": [
+     "dBProxyName"
+    ],
+    "DeleteDBProxyEndpoint": [
+     "dBProxyEndpointName"
+    ],
+    "DeleteDBSecurityGroup": [
+     "dBSecurityGroupName"
+    ],
+    "DeleteDBShardGroup": [
+     "dBShardGroupIdentifier"
+    ],
+    "DeleteDBSnapshot": [
+     "dBSnapshotIdentifier"
+    ],
+    "DeleteDBSubnetGroup": [
+     "dBSubnetGroupName"
+    ],
+    "DeleteDataGroup": [
+     "dataGroupIdentifier"
+    ],
+    "DeleteEventSubscription": [
+     "subscriptionName"
+    ],
+    "DeleteGlobalCluster": [
+     "globalClusterIdentifier"
+    ],
+    "DeleteIntegration": [
+     "integrationIdentifier"
+    ],
+    "DeleteOptionGroup": [
+     "optionGroupName"
+    ],
+    "DeleteTenantDatabase": [
+     "dBInstanceIdentifier",
+     "finalDBSnapshotIdentifier",
+     "skipFinalSnapshot",
+     "tenantDBName"
+    ],
+    "DeregisterDBProxyTargets": [
+     "dBClusterIdentifiers",
+     "dBInstanceIdentifiers",
+     "dBProxyName",
+     "targetGroupName"
+    ],
+    "DescribeAccountAttributes": [],
+    "DescribeBlueGreenDeployments": [
+     "blueGreenDeploymentIdentifier",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeBranches": [
+     "branchName",
+     "dBClusterIdentifier",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeCertificates": [
+     "certificateIdentifier",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBCapacityReservations": [
+     "dBCapacityReservationIdentifier",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBClusterAutomatedBackups": [
+     "dBClusterIdentifier",
+     "dbClusterResourceId",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBClusterBacktracks": [
+     "backtrackIdentifier",
+     "dBClusterIdentifier",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBClusterEndpoints": [
+     "dBClusterEndpointIdentifier",
+     "dBClusterIdentifier",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBClusterGroupAutomatedBackupMembers": [
+     "dBClusterGroupIdentifier",
+     "dBClusterGroupResourceId",
+     "dBClusterResourceId",
+     "marker",
+     "maxRecords",
+     "restoreToTime"
+    ],
+    "DescribeDBClusterGroupAutomatedBackups": [
+     "dBClusterGroupIdentifier",
+     "dBClusterGroupResourceId",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBClusterGroupSnapshots": [
+     "dBClusterGroupIdentifier",
+     "dBClusterGroupSnapshotIdentifier",
+     "filters",
+     "marker",
+     "maxRecords",
+     "snapshotType"
+    ],
+    "DescribeDBClusterGroups": [
+     "dBClusterGroupIdentifier",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBClusterParameterGroups": [
+     "dBClusterParameterGroupName",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBClusterParameters": [
+     "dBClusterParameterGroupName",
+     "filters",
+     "marker",
+     "maxRecords",
+     "source"
+    ],
+    "DescribeDBClusterSnapshotAttributes": [
+     "dBClusterSnapshotIdentifier"
+    ],
+    "DescribeDBClusterSnapshotDataGroups": [
+     "dBClusterSnapshotIdentifier",
+     "dataGroupIdentifier",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBClusterSnapshots": [
+     "dBClusterIdentifier",
+     "dBClusterSnapshotIdentifier",
+     "dbClusterResourceId",
+     "filters",
+     "includePublic",
+     "includeShared",
+     "marker",
+     "maxRecords",
+     "snapshotType"
+    ],
+    "DescribeDBClusters": [
+     "dBClusterIdentifier",
+     "filters",
+     "includeShared",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBEngineVersions": [
+     "dBParameterGroupFamily",
+     "defaultOnly",
+     "engine",
+     "engineVersion",
+     "filters",
+     "includeAll",
+     "listSupportedCharacterSets",
+     "listSupportedTimezones",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBInstanceAutomatedBackups": [
+     "dBInstanceAutomatedBackupsArn",
+     "dBInstanceIdentifier",
+     "dbiResourceId",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBInstances": [
+     "dBInstanceIdentifier",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBLogFiles": [
+     "dBInstanceIdentifier",
+     "fileLastWritten",
+     "fileSize",
+     "filenameContains",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBMajorEngineVersions": [
+     "engine",
+     "majorEngineVersion",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBParameterGroups": [
+     "dBParameterGroupName",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBParameters": [
+     "dBParameterGroupName",
+     "filters",
+     "marker",
+     "maxRecords",
+     "source"
+    ],
+    "DescribeDBProxies": [
+     "dBProxyName",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBProxyEndpoints": [
+     "dBProxyEndpointName",
+     "dBProxyName",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBProxyTargetGroups": [
+     "dBProxyName",
+     "filters",
+     "marker",
+     "maxRecords",
+     "targetGroupName"
+    ],
+    "DescribeDBProxyTargets": [
+     "dBProxyName",
+     "filters",
+     "marker",
+     "maxRecords",
+     "targetGroupName"
+    ],
+    "DescribeDBRecommendations": [
+     "filters",
+     "lastUpdatedAfter",
+     "lastUpdatedBefore",
+     "locale",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBSecurityGroups": [
+     "dBSecurityGroupName",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBShardGroups": [
+     "dBShardGroupIdentifier",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDBSnapshotAttributes": [
+     "dBSnapshotIdentifier"
+    ],
+    "DescribeDBSnapshotTenantDatabases": [
+     "dBInstanceIdentifier",
+     "dBSnapshotIdentifier",
+     "dbiResourceId",
+     "filters",
+     "marker",
+     "maxRecords",
+     "snapshotType"
+    ],
+    "DescribeDBSnapshots": [
+     "dBInstanceIdentifier",
+     "dBSnapshotIdentifier",
+     "dbiResourceId",
+     "filters",
+     "includePublic",
+     "includeShared",
+     "marker",
+     "maxRecords",
+     "snapshotType"
+    ],
+    "DescribeDBSubnetGroups": [
+     "dBSubnetGroupName",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeDataGroupRestoreWindows": [
+     "dBClusterAutomatedBackupsArn",
+     "dataGroupIdentifier",
+     "marker",
+     "maxRecords",
+     "restoreToTime"
+    ],
+    "DescribeDataGroups": [
+     "dBClusterIdentifier",
+     "dataGroupIdentifier",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeEngineDefaultClusterParameters": [
+     "dBParameterGroupFamily",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeEngineDefaultParameters": [
+     "dBParameterGroupFamily",
+     "filters",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeEventCategories": [
+     "filters",
+     "sourceType"
+    ],
+    "DescribeEventSubscriptions": [
+     "filters",
+     "marker",
+     "maxRecords",
+     "subscriptionName"
+    ],
+    "DescribeEvents": [
+     "duration",
+     "endTime",
+     "eventCategories",
+     "filters",
+     "marker",
+     "maxRecords",
+     "sourceIdentifier",
+     "sourceType",
+     "startTime"
+    ],
+    "DescribeExportTasks": [
+     "exportTaskIdentifier",
+     "filters",
+     "marker",
+     "maxRecords",
+     "sourceArn",
+     "sourceType"
+    ],
+    "DescribeGlobalClusters": [
+     "filters",
+     "globalClusterIdentifier",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeIntegrations": [
+     "filters",
+     "integrationIdentifier",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeOptionGroupOptions": [
+     "engineName",
+     "filters",
+     "majorEngineVersion",
+     "marker",
+     "maxRecords"
+    ],
+    "DescribeOptionGroups": [
+     "engineName",
+     "filters",
+     "majorEngineVersion",
+     "marker",
+     "maxRecords",
+     "optionGroupName"
+    ],
+    "DescribeOrderableDBInstanceOptions": [
+     "availabilityZoneGroup",
+     "dBInstanceClass",
+     "engine",
+     "engineVersion",
+     "filters",
+     "licenseModel",
+     "marker",
+     "maxRecords",
+     "vpc"
+    ],
+    "DescribePendingMaintenanceActions": [
+     "filters",
+     "marker",
+     "maxRecords",
+     "resourceIdentifier"
+    ],
+    "DescribeReservedDBInstances": [
+     "dBInstanceClass",
+     "duration",
+     "filters",
+     "leaseId",
+     "marker",
+     "maxRecords",
+     "multiAZ",
+     "offeringType",
+     "productDescription",
+     "reservedDBInstanceId",
+     "reservedDBInstancesOfferingId"
+    ],
+    "DescribeReservedDBInstancesOfferings": [
+     "dBInstanceClass",
+     "duration",
+     "filters",
+     "marker",
+     "maxRecords",
+     "multiAZ",
+     "offeringType",
+     "productDescription",
+     "reservedDBInstancesOfferingId"
+    ],
+    "DescribeServerlessV2PlatformVersions": [
+     "defaultOnly",
+     "engine",
+     "filters",
+     "includeAll",
+     "marker",
+     "maxRecords",
+     "serverlessV2PlatformVersion"
+    ],
+    "DescribeSourceRegions": [
+     "filters",
+     "marker",
+     "maxRecords",
+     "regionName"
+    ],
+    "DescribeTenantDatabases": [
+     "dBInstanceIdentifier",
+     "filters",
+     "marker",
+     "maxRecords",
+     "tenantDBName"
+    ],
+    "DescribeValidDBInstanceModifications": [
+     "dBInstanceIdentifier"
+    ],
+    "DisableHttpEndpoint": [
+     "resourceArn"
+    ],
+    "DownloadDBLogFilePortion": [
+     "dBInstanceIdentifier",
+     "logFileName",
+     "marker",
+     "numberOfLines"
+    ],
+    "EnableHttpEndpoint": [
+     "resourceArn"
+    ],
+    "FailoverDBCluster": [
+     "dBClusterIdentifier",
+     "targetDBInstanceIdentifier"
+    ],
+    "FailoverGlobalCluster": [
+     "allowDataLoss",
+     "globalClusterIdentifier",
+     "switchover",
+     "targetDbClusterIdentifier"
+    ],
+    "ListTagsForResource": [
+     "filters",
+     "resourceName"
+    ],
+    "ModifyActivityStream": [
+     "auditPolicyState",
+     "resourceArn"
+    ],
+    "ModifyCertificates": [
+     "certificateIdentifier",
+     "removeCustomerOverride"
+    ],
+    "ModifyCurrentDBClusterCapacity": [
+     "capacity",
+     "dBClusterIdentifier",
+     "secondsBeforeTimeout",
+     "timeoutAction"
+    ],
+    "ModifyCustomDBEngineVersion": [
+     "description",
+     "engine",
+     "engineVersion",
+     "status"
+    ],
+    "ModifyDBCapacityReservation": [
+     "capacityPerAvailabilityZone",
+     "dBCapacityReservationIdentifier",
+     "endDate",
+     "endDateType"
+    ],
+    "ModifyDBCluster": [
+     "allocatedStorage",
+     "allowEngineModeChange",
+     "allowMajorVersionUpgrade",
+     "applyImmediately",
+     "autoMinorVersionUpgrade",
+     "awsBackupRecoveryPointArn",
+     "backtrackWindow",
+     "backupRetentionPeriod",
+     "cACertificateIdentifier",
+     "cloudwatchLogsExportConfiguration",
+     "copyTagsToSnapshot",
+     "dBClusterGroupUpgradeWave",
+     "dBClusterIdentifier",
+     "dBClusterInstanceClass",
+     "dBClusterParameterGroupName",
+     "dBInstanceParameterGroupName",
+     "dBSubnetGroupName",
+     "databaseInsightsMode",
+     "deletionProtection",
+     "domain",
+     "domainIAMRoleName",
+     "enableGlobalWriteForwarding",
+     "enableHttpEndpoint",
+     "enableIAMDatabaseAuthentication",
+     "enableInternetAccessGateway",
+     "enableLimitlessDatabase",
+     "enableLocalWriteForwarding",
+     "enablePerformanceInsights",
+     "enableVPCNetworking",
+     "engineLifecycleSupport",
+     "engineMode",
+     "engineVersion",
+     "iops",
+     "manageMasterUserPassword",
+     "masterUserAuthenticationType",
+     "masterUserPassword",
+     "masterUserSecretKmsKeyId",
+     "monitoringInterval",
+     "monitoringRoleArn",
+     "networkType",
+     "newDBClusterIdentifier",
+     "optionGroupName",
+     "performanceInsightsKMSKeyId",
+     "performanceInsightsRetentionPeriod",
+     "port",
+     "preferredBackupWindow",
+     "preferredMaintenanceWindow",
+     "rotateMasterUserPassword",
+     "scalingConfiguration",
+     "serverlessV2ScalingConfiguration",
+     "storageType",
+     "vpcSecurityGroupIds"
+    ],
+    "ModifyDBClusterEndpoint": [
+     "dBClusterEndpointIdentifier",
+     "endpointType",
+     "excludedMembers",
+     "staticMembers"
+    ],
+    "ModifyDBClusterGroup": [
+     "adminUserPassword",
+     "adminUsername",
+     "applyImmediately",
+     "backupRetentionPeriod",
+     "copyTagsToSnapshot",
+     "dBClusterGroupIdentifier",
+     "deletionProtection",
+     "enableRouting",
+     "engineVersion",
+     "preferredBackupWindow",
+     "preferredMaintenanceWindow",
+     "routingEndpointConfiguration"
+    ],
+    "ModifyDBClusterParameterGroup": [
+     "dBClusterParameterGroupName",
+     "parameters"
+    ],
+    "ModifyDBClusterSnapshotAttribute": [
+     "attributeName",
+     "dBClusterSnapshotIdentifier",
+     "valuesToAdd",
+     "valuesToRemove"
+    ],
+    "ModifyDBInstance": [
+     "additionalStorageVolumes",
+     "allocatedStorage",
+     "allowMajorVersionUpgrade",
+     "applyImmediately",
+     "autoMinorVersionUpgrade",
+     "automationMode",
+     "awsBackupRecoveryPointArn",
+     "backupRetentionPeriod",
+     "cACertificateIdentifier",
+     "certificateRotationRestart",
+     "cloudwatchLogsExportConfiguration",
+     "copyTagsToSnapshot",
+     "dBCapacityReservationIdentifier",
+     "dBInstanceClass",
+     "dBInstanceIdentifier",
+     "dBParameterGroupName",
+     "dBPortNumber",
+     "dBSecurityGroups",
+     "dBSubnetGroupName",
+     "databaseInsightsMode",
+     "dedicatedLogVolume",
+     "deletionProtection",
+     "disableDomain",
+     "domain",
+     "domainAuthSecretArn",
+     "domainDnsIps",
+     "domainFqdn",
+     "domainIAMRoleName",
+     "domainOu",
+     "enableCustomerOwnedIp",
+     "enableIAMDatabaseAuthentication",
+     "enablePerformanceInsights",
+     "engine",
+     "engineLifecycleSupport",
+     "engineVersion",
+     "iops",
+     "licenseModel",
+     "manageMasterUserPassword",
+     "masterUserAuthenticationType",
+     "masterUserPassword",
+     "masterUserSecretKmsKeyId",
+     "maxAllocatedStorage",
+     "monitoringInterval",
+     "monitoringRoleArn",
+     "multiAZ",
+     "multiTenant",
+     "networkType",
+     "newDBInstanceIdentifier",
+     "optionGroupName",
+     "performanceInsightsKMSKeyId",
+     "performanceInsightsRetentionPeriod",
+     "preferredBackupWindow",
+     "preferredMaintenanceWindow",
+     "processorFeatures",
+     "promotionTier",
+     "publiclyAccessible",
+     "replicaMode",
+     "resumeFullAutomationModeMinutes",
+     "rotateMasterUserPassword",
+     "storageThroughput",
+     "storageType",
+     "tagSpecifications",
+     "tdeCredentialArn",
+     "tdeCredentialPassword",
+     "useDefaultProcessorFeatures",
+     "vpcSecurityGroupIds"
+    ],
+    "ModifyDBParameterGroup": [
+     "dBParameterGroupName",
+     "parameters"
+    ],
+    "ModifyDBProxy": [
+     "auth",
+     "dBProxyName",
+     "debugLogging",
+     "defaultAuthScheme",
+     "idleClientTimeout",
+     "newDBProxyName",
+     "requireTLS",
+     "roleArn",
+     "securityGroups"
+    ],
+    "ModifyDBProxyEndpoint": [
+     "dBProxyEndpointName",
+     "newDBProxyEndpointName",
+     "vpcSecurityGroupIds"
+    ],
+    "ModifyDBProxyTargetGroup": [
+     "connectionPoolConfig",
+     "dBProxyName",
+     "newName",
+     "targetGroupName"
+    ],
+    "ModifyDBRecommendation": [
+     "locale",
+     "recommendationId",
+     "recommendedActionUpdates",
+     "status"
+    ],
+    "ModifyDBShardGroup": [
+     "computeRedundancy",
+     "dBShardGroupIdentifier",
+     "maxACU",
+     "minACU"
+    ],
+    "ModifyDBSnapshot": [
+     "dBSnapshotIdentifier",
+     "engineVersion",
+     "optionGroupName"
+    ],
+    "ModifyDBSnapshotAttribute": [
+     "attributeName",
+     "dBSnapshotIdentifier",
+     "valuesToAdd",
+     "valuesToRemove"
+    ],
+    "ModifyDBSubnetGroup": [
+     "dBSubnetGroupDescription",
+     "dBSubnetGroupName",
+     "subnetIds"
+    ],
+    "ModifyDataGroup": [
+     "dataGroupEndpointName",
+     "dataGroupIdentifier",
+     "enableEndpoint"
+    ],
+    "ModifyEventSubscription": [
+     "enabled",
+     "eventCategories",
+     "snsTopicArn",
+     "sourceType",
+     "subscriptionName"
+    ],
+    "ModifyGlobalCluster": [
+     "allowMajorVersionUpgrade",
+     "deletionProtection",
+     "engineVersion",
+     "globalClusterIdentifier",
+     "newGlobalClusterIdentifier"
+    ],
+    "ModifyIntegration": [
+     "dataFilter",
+     "dataRules",
+     "description",
+     "integrationIdentifier",
+     "integrationName"
+    ],
+    "ModifyOptionGroup": [
+     "applyImmediately",
+     "optionGroupName",
+     "optionsToInclude",
+     "optionsToRemove"
+    ],
+    "ModifyTenantDatabase": [
+     "dBInstanceIdentifier",
+     "manageMasterUserPassword",
+     "masterUserPassword",
+     "masterUserSecretKmsKeyId",
+     "newTenantDBName",
+     "rotateMasterUserPassword",
+     "tenantDBName"
+    ],
+    "MoveDataGroup": [
+     "dataGroupIdentifier",
+     "moveOperation",
+     "targetDBClusterIdentifier"
+    ],
+    "PromoteReadReplica": [
+     "backupRetentionPeriod",
+     "dBInstanceIdentifier",
+     "preferredBackupWindow",
+     "tagSpecifications"
+    ],
+    "PromoteReadReplicaDBCluster": [
+     "dBClusterIdentifier"
+    ],
+    "PurchaseReservedDBInstancesOffering": [
+     "dBInstanceCount",
+     "reservedDBInstanceId",
+     "reservedDBInstancesOfferingId",
+     "tags"
+    ],
+    "RebootDBCluster": [
+     "dBClusterIdentifier"
+    ],
+    "RebootDBInstance": [
+     "dBInstanceIdentifier",
+     "forceFailover"
+    ],
+    "RebootDBShardGroup": [
+     "dBShardGroupIdentifier"
+    ],
+    "RegisterDBProxyTargets": [
+     "dBClusterIdentifiers",
+     "dBInstanceIdentifiers",
+     "dBProxyName",
+     "targetGroupName"
+    ],
+    "RemoveDBClusterFromDBClusterGroup": [
+     "dBClusterGroupIdentifier",
+     "dBClusterIdentifier"
+    ],
+    "RemoveFromGlobalCluster": [
+     "dbClusterIdentifier",
+     "globalClusterIdentifier"
+    ],
+    "RemoveRoleFromDBCluster": [
+     "dBClusterIdentifier",
+     "featureName",
+     "roleArn"
+    ],
+    "RemoveRoleFromDBInstance": [
+     "dBInstanceIdentifier",
+     "featureName",
+     "roleArn"
+    ],
+    "RemoveSourceIdentifierFromSubscription": [
+     "sourceIdentifier",
+     "subscriptionName"
+    ],
+    "RemoveTagsFromResource": [
+     "resourceName",
+     "tagKeys"
+    ],
+    "ResetDBClusterParameterGroup": [
+     "dBClusterParameterGroupName",
+     "parameters",
+     "resetAllParameters"
+    ],
+    "ResetDBParameterGroup": [
+     "dBParameterGroupName",
+     "parameters",
+     "resetAllParameters"
+    ],
+    "RestoreDBClusterFromS3": [
+     "associatedRoles",
+     "availabilityZones",
+     "backtrackWindow",
+     "backupRetentionPeriod",
+     "characterSetName",
+     "copyTagsToSnapshot",
+     "dBClusterIdentifier",
+     "dBClusterParameterGroupName",
+     "dBSubnetGroupName",
+     "databaseName",
+     "deletionProtection",
+     "domain",
+     "domainIAMRoleName",
+     "enableCloudwatchLogsExports",
+     "enableIAMDatabaseAuthentication",
+     "engine",
+     "engineLifecycleSupport",
+     "engineVersion",
+     "kmsKeyId",
+     "manageMasterUserPassword",
+     "masterUserPassword",
+     "masterUserSecretKmsKeyId",
+     "masterUsername",
+     "networkType",
+     "optionGroupName",
+     "port",
+     "preferredBackupWindow",
+     "preferredMaintenanceWindow",
+     "s3BucketName",
+     "s3IngestionRoleArn",
+     "s3Prefix",
+     "serverlessV2ScalingConfiguration",
+     "sourceEngine",
+     "sourceEngineVersion",
+     "storageEncrypted",
+     "storageType",
+     "tagSpecifications",
+     "tags",
+     "vpcSecurityGroupIds"
+    ],
+    "RestoreDBClusterFromSnapshot": [
+     "associatedRoles",
+     "availabilityZones",
+     "backtrackWindow",
+     "backupRetentionPeriod",
+     "copyTagsToSnapshot",
+     "dBClusterIdentifier",
+     "dBClusterInstanceClass",
+     "dBClusterParameterGroupName",
+     "dBSubnetGroupName",
+     "dataGroupRestoreConfigurations",
+     "databaseName",
+     "deletionProtection",
+     "domain",
+     "domainIAMRoleName",
+     "enableCloudwatchLogsExports",
+     "enableIAMDatabaseAuthentication",
+     "enableInternetAccessGateway",
+     "enablePerformanceInsights",
+     "enableVPCNetworking",
+     "engine",
+     "engineLifecycleSupport",
+     "engineMode",
+     "engineVersion",
+     "iops",
+     "kmsKeyId",
+     "monitoringInterval",
+     "monitoringRoleArn",
+     "networkType",
+     "optionGroupName",
+     "performanceInsightsKMSKeyId",
+     "performanceInsightsRetentionPeriod",
+     "port",
+     "preferredBackupWindow",
+     "publiclyAccessible",
+     "rdsCustomClusterConfiguration",
+     "scalingConfiguration",
+     "serverlessV2ScalingConfiguration",
+     "snapshotIdentifier",
+     "storageType",
+     "tagSpecifications",
+     "tags",
+     "vpcSecurityGroupIds"
+    ],
+    "RestoreDBClusterGroupFromSnapshot": [
+     "adminUserPassword",
+     "adminUsername",
+     "backupRetentionPeriod",
+     "copyTagsToSnapshot",
+     "dBClusterGroupIdentifier",
+     "dBClusterGroupSnapshotIdentifier",
+     "deletionProtection",
+     "enableRouting",
+     "memberClusterOverrides",
+     "memberClusterProvisioningConfiguration",
+     "preferredBackupWindow",
+     "preferredMaintenanceWindow",
+     "routingEndpointConfiguration",
+     "tagSpecifications",
+     "tags"
+    ],
+    "RestoreDBClusterGroupToPointInTime": [
+     "adminUserPassword",
+     "adminUsername",
+     "backupRetentionPeriod",
+     "copyTagsToSnapshot",
+     "dBClusterGroupIdentifier",
+     "deletionProtection",
+     "enableRouting",
+     "memberClusterOverrides",
+     "memberClusterProvisioningConfiguration",
+     "preferredBackupWindow",
+     "preferredMaintenanceWindow",
+     "restoreToTime",
+     "routingEndpointConfiguration",
+     "sourceDBClusterGroupIdentifier",
+     "sourceDBClusterGroupResourceId",
+     "tagSpecifications",
+     "tags",
+     "useLatestRestorableTime"
+    ],
+    "RestoreDBClusterToPointInTime": [
+     "associatedRoles",
+     "backtrackWindow",
+     "backupRetentionPeriod",
+     "copyTagsToSnapshot",
+     "dBClusterIdentifier",
+     "dBClusterInstanceClass",
+     "dBClusterParameterGroupName",
+     "dBSubnetGroupName",
+     "dataGroupRestoreConfigurations",
+     "deletionProtection",
+     "domain",
+     "domainIAMRoleName",
+     "enableCloudwatchLogsExports",
+     "enableIAMDatabaseAuthentication",
+     "enableInternetAccessGateway",
+     "enablePerformanceInsights",
+     "enableVPCNetworking",
+     "engineLifecycleSupport",
+     "engineMode",
+     "iops",
+     "kmsKeyId",
+     "monitoringInterval",
+     "monitoringRoleArn",
+     "networkType",
+     "optionGroupName",
+     "performanceInsightsKMSKeyId",
+     "performanceInsightsRetentionPeriod",
+     "port",
+     "preferredBackupWindow",
+     "publiclyAccessible",
+     "rdsCustomClusterConfiguration",
+     "restoreToTime",
+     "restoreType",
+     "scalingConfiguration",
+     "serverlessV2ScalingConfiguration",
+     "sourceDBClusterIdentifier",
+     "sourceDbClusterResourceId",
+     "storageType",
+     "tagSpecifications",
+     "tags",
+     "useLatestRestorableTime",
+     "vpcSecurityGroupIds"
+    ],
+    "RestoreDBInstanceFromDBSnapshot": [
+     "additionalStorageVolumes",
+     "allocatedStorage",
+     "autoMinorVersionUpgrade",
+     "availabilityZone",
+     "backupRetentionPeriod",
+     "backupTarget",
+     "cACertificateIdentifier",
+     "copyTagsToSnapshot",
+     "customIamInstanceProfile",
+     "dBCapacityReservationIdentifier",
+     "dBClusterSnapshotIdentifier",
+     "dBInstanceClass",
+     "dBInstanceIdentifier",
+     "dBName",
+     "dBParameterGroupName",
+     "dBSnapshotIdentifier",
+     "dBSubnetGroupName",
+     "dedicatedLogVolume",
+     "deletionProtection",
+     "domain",
+     "domainAuthSecretArn",
+     "domainDnsIps",
+     "domainFqdn",
+     "domainIAMRoleName",
+     "domainOu",
+     "enableCloudwatchLogsExports",
+     "enableCustomerOwnedIp",
+     "enableIAMDatabaseAuthentication",
+     "engine",
+     "engineLifecycleSupport",
+     "iops",
+     "kmsKeyId",
+     "licenseModel",
+     "manageMasterUserPassword",
+     "masterUserSecretKmsKeyId",
+     "multiAZ",
+     "networkType",
+     "optionGroupName",
+     "port",
+     "preferredBackupWindow",
+     "processorFeatures",
+     "publiclyAccessible",
+     "storageThroughput",
+     "storageType",
+     "tagSpecifications",
+     "tags",
+     "tdeCredentialArn",
+     "tdeCredentialPassword",
+     "useDefaultProcessorFeatures",
+     "vpcSecurityGroupIds"
+    ],
+    "RestoreDBInstanceFromS3": [
+     "additionalStorageVolumes",
+     "allocatedStorage",
+     "autoMinorVersionUpgrade",
+     "availabilityZone",
+     "backupRetentionPeriod",
+     "cACertificateIdentifier",
+     "copyTagsToSnapshot",
+     "dBCapacityReservationIdentifier",
+     "dBInstanceClass",
+     "dBInstanceIdentifier",
+     "dBName",
+     "dBParameterGroupName",
+     "dBSecurityGroups",
+     "dBSubnetGroupName",
+     "databaseInsightsMode",
+     "dedicatedLogVolume",
+     "deletionProtection",
+     "enableCloudwatchLogsExports",
+     "enableIAMDatabaseAuthentication",
+     "enablePerformanceInsights",
+     "engine",
+     "engineLifecycleSupport",
+     "engineVersion",
+     "iops",
+     "kmsKeyId",
+     "licenseModel",
+     "manageMasterUserPassword",
+     "masterUserPassword",
+     "masterUserSecretKmsKeyId",
+     "masterUsername",
+     "maxAllocatedStorage",
+     "monitoringInterval",
+     "monitoringRoleArn",
+     "multiAZ",
+     "networkType",
+     "optionGroupName",
+     "performanceInsightsKMSKeyId",
+     "performanceInsightsRetentionPeriod",
+     "port",
+     "preferredBackupWindow",
+     "preferredMaintenanceWindow",
+     "processorFeatures",
+     "publiclyAccessible",
+     "s3BucketName",
+     "s3IngestionRoleArn",
+     "s3Prefix",
+     "sourceEngine",
+     "sourceEngineVersion",
+     "storageEncrypted",
+     "storageThroughput",
+     "storageType",
+     "tagSpecifications",
+     "tags",
+     "useDefaultProcessorFeatures",
+     "vpcSecurityGroupIds"
+    ],
+    "RestoreDBInstanceToPointInTime": [
+     "additionalStorageVolumes",
+     "allocatedStorage",
+     "autoMinorVersionUpgrade",
+     "availabilityZone",
+     "backupRetentionPeriod",
+     "backupTarget",
+     "cACertificateIdentifier",
+     "copyTagsToSnapshot",
+     "customIamInstanceProfile",
+     "dBCapacityReservationIdentifier",
+     "dBInstanceClass",
+     "dBName",
+     "dBParameterGroupName",
+     "dBSubnetGroupName",
+     "dedicatedLogVolume",
+     "deletionProtection",
+     "domain",
+     "domainAuthSecretArn",
+     "domainDnsIps",
+     "domainFqdn",
+     "domainIAMRoleName",
+     "domainOu",
+     "enableCloudwatchLogsExports",
+     "enableCustomerOwnedIp",
+     "enableIAMDatabaseAuthentication",
+     "engine",
+     "engineLifecycleSupport",
+     "iops",
+     "kmsKeyId",
+     "licenseModel",
+     "manageMasterUserPassword",
+     "masterUserSecretKmsKeyId",
+     "maxAllocatedStorage",
+     "multiAZ",
+     "networkType",
+     "optionGroupName",
+     "port",
+     "preferredBackupWindow",
+     "processorFeatures",
+     "publiclyAccessible",
+     "restoreTime",
+     "sourceDBInstanceAutomatedBackupsArn",
+     "sourceDBInstanceIdentifier",
+     "sourceDbiResourceId",
+     "storageThroughput",
+     "storageType",
+     "tagSpecifications",
+     "tags",
+     "targetDBInstanceIdentifier",
+     "tdeCredentialArn",
+     "tdeCredentialPassword",
+     "useDefaultProcessorFeatures",
+     "useLatestRestorableTime",
+     "vpcSecurityGroupIds"
+    ],
+    "ResyncIntegration": [
+     "fullResync",
+     "integrationIdentifier",
+     "tables"
+    ],
+    "RevokeDBSecurityGroupIngress": [
+     "cIDRIP",
+     "dBSecurityGroupName",
+     "eC2SecurityGroupId",
+     "eC2SecurityGroupName",
+     "eC2SecurityGroupOwnerId"
+    ],
+    "StartActivityStream": [
+     "applyImmediately",
+     "engineNativeAuditFieldsIncluded",
+     "kmsKeyId",
+     "mode",
+     "resourceArn"
+    ],
+    "StartDBCluster": [
+     "dBClusterIdentifier"
+    ],
+    "StartDBInstance": [
+     "dBCapacityReservationIdentifier",
+     "dBInstanceIdentifier"
+    ],
+    "StartDBInstanceAutomatedBackupsReplication": [
+     "backupRetentionPeriod",
+     "kmsKeyId",
+     "preSignedUrl",
+     "sourceDBInstanceArn",
+     "tags"
+    ],
+    "StartExportTask": [
+     "exportOnly",
+     "exportTaskIdentifier",
+     "iamRoleArn",
+     "kmsKeyId",
+     "s3BucketName",
+     "s3Prefix",
+     "sourceArn"
+    ],
+    "StopActivityStream": [
+     "applyImmediately",
+     "resourceArn"
+    ],
+    "StopDBCluster": [
+     "dBClusterIdentifier"
+    ],
+    "StopDBInstance": [
+     "dBInstanceIdentifier",
+     "dBSnapshotIdentifier",
+     "detachFromDBCapacityReservation"
+    ],
+    "StopDBInstanceAutomatedBackupsReplication": [
+     "sourceDBInstanceArn"
+    ],
+    "SwitchoverBlueGreenDeployment": [
+     "blueGreenDeploymentIdentifier",
+     "switchoverTimeout"
+    ],
+    "SwitchoverGlobalCluster": [
+     "globalClusterIdentifier",
+     "targetDbClusterIdentifier"
+    ],
+    "SwitchoverReadReplica": [
+     "dBInstanceIdentifier"
     ]
    }
   }

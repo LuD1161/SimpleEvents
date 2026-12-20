@@ -506,6 +506,13 @@ func TestCatalogCoversEmittedEvents(t *testing.T) {
 	evs := run(t, 3000, 9, 2)
 	off, adm := storyHalves(t, 4)
 	evs = append(append(evs, off...), adm...)
+	// The API runs are driven whole (the documentation sweep's way): every operation of every captured service
+	// must be emitted.
+	source{}.Sweep(sdktest.Ctx(5), func(e sdk.Ev) { evs = append(evs, e) })
+	apiRows := map[string]bool{}
+	for _, id := range APIRunRowIDs() {
+		apiRows[id] = true
+	}
 	seen := map[string]bool{}
 	for _, e := range evs {
 		id, _ := cat.Namer()(rec(e))
@@ -514,8 +521,20 @@ func TestCatalogCoversEmittedEvents(t *testing.T) {
 			t.Errorf("emitted %s has no catalog row", id)
 		}
 	}
-	if len(seen) < len(rows)/2 {
-		t.Fatalf("run emitted only %d of %d catalogued events", len(seen), len(rows))
+	plain := 0
+	for id := range rows {
+		if !apiRows[id] {
+			plain++
+		}
+	}
+	plainSeen := len(seen) - len(apiRows)
+	if plainSeen < plain/2 {
+		t.Fatalf("run emitted only %d of %d catalogued events", plainSeen, plain)
+	}
+	for id := range apiRows {
+		if !seen[id] {
+			t.Errorf("the API runs do not emit %s", id)
+		}
 	}
 }
 
