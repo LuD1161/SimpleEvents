@@ -386,7 +386,7 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 				// A routine change that declares its timeline truth (the gcp source declares one for every
 				// write) joins the truth; the rows are built again once the stream is out.
 				if p.Timeline != nil && len(e.Changes) > 0 {
-					truthIn = append(truthIn, &e)
+					truthIn = append(truthIn, truthOnly(&e))
 					routineTruth = true
 				}
 				push(&e)
@@ -402,4 +402,17 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 			setTruth()
 		}
 	}, nil
+}
+
+// truthOnly is the part of a routine event the truth builder reads (timeline.RowsWithGaps and timeline.Gaps): time,
+// source, account, the label's event id, incident, scenario and duplicate flag, and the changes. A CloudTrail record
+// is kept as well, since the builder reads its account and Identity Center context; every other record is dropped.
+// A long run then holds a few fields per routine change until the stream is out, not the whole event.
+func truthOnly(e *core.Ev) *core.Ev {
+	s := &core.Ev{TS: e.TS, Source: e.Source, Account: e.Account, Changes: e.Changes,
+		Label: core.Label{EventID: e.Label.EventID, Incident: e.Label.Incident, Scenario: e.Label.Scenario, Duplicate: e.Label.Duplicate}}
+	if e.Source == "aws.cloudtrail" {
+		s.Record = e.Record
+	}
+	return s
 }
