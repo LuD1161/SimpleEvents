@@ -80,9 +80,10 @@ func apiDeniedRole(service string) string { return service + "-smoke-denied" }
 
 // apiNames are the resource names of a service's run, by placeholder: the same in every run of a seed and
 // drawn from the seed alone, so a run never moves the stream other traffic draws from. A name is
-// <service>-smoke-<what>-<4 characters>, the what being the kind of resource the name has an ARN for, else
-// what the member it was read from names (dBSubnetGroupName: subnetgroup); a master user name is dbadmin and
-// three digits.
+// <service>-smoke-<what>-<4 characters>, the what being what the review says it names, else the kind of resource
+// the name has an ARN for, else what the member it was read from names (dBSubnetGroupName: subnetgroup); a
+// master user name is dbadmin and three digits. A name that was a DNS name (the URL of an OIDC provider) stays
+// one under the domain it had.
 func apiNames(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 	r := rand.New(rand.NewPCG(c.Stable("aws-api-run", spec.Service, "names"), 0))
 	keys := make([]string, 0, len(spec.Names))
@@ -101,7 +102,10 @@ func apiNames(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 			out[ph] = string(name)
 			continue
 		}
-		what := n.Type
+		what := n.What
+		if what == "" {
+			what = n.Type
+		}
 		if what == "" {
 			what = apiWhat(n.Key)
 		}
@@ -109,7 +113,11 @@ func apiNames(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 		for i := range suffix {
 			suffix[i] = apiAlphabet[r.IntN(len(apiAlphabet))]
 		}
-		out[ph] = spec.Service + "-smoke-" + apiLower(what) + "-" + string(suffix)
+		name := spec.Service + "-smoke-" + apiLower(what) + "-" + string(suffix)
+		if n.Domain != "" {
+			name += "." + n.Domain
+		}
+		out[ph] = name
 	}
 	return out
 }
@@ -342,10 +350,21 @@ func apiVia(caller *Actor, via string) *Actor {
 	return &a
 }
 
+// apiUser is an IAM user among the callers of a run: the user the job created earlier in the run, with the key
+// it made for the user (both the ids the run drew for the placeholders CreateUser and CreateAccessKey returned),
+// calling from the job's address with the job's user agent. A long-lived key does not expire with a session.
+func apiUser(ci *Actor, account string, u apispec.User, names, ids map[string]string) *Actor {
+	id, k, name := ids[u.ID], ids[u.AccessKey], names[u.Name]
+	return &Actor{Kind: "iam_user", IP: ci.IP, UA: ci.UA, ExecEnv: ci.ExecEnv, AccessKey: k, Attribution: ci.Attribution,
+		Identity: map[string]any{"type": "IAMUser", "principalId": id, "arn": "arn:aws:iam::" + account + ":user/" + name,
+			"accountId": account, "accessKeyId": k, "userName": name}}
+}
+
 // apiRun is one replay of the API run of service in account and region, a CI job of repository repo: an OIDC
 // session, then each record of the spec in order, a record following the previous one after the capture's pause.
 // The records the role without permissions made follow an AssumeRole into that role; the job goes back to its
-// own session for the calls after them. The cadence queue may hand a run slots hours apart, so a session can
+// own session for the calls after them. The records an IAM user made (the one the run created) carry that user's
+// identity and key. The cadence queue may hand a run slots hours apart, so a session can
 // expire between two records: the calls the job still had would then be refused and leave no record, and the
 // workflow's next attempt starts a new session and goes on from there (a new OIDC record, a new AssumeRole).
 // Once it has, the next slot emits its record whatever the clock says: a slot that comes late again after a
@@ -357,6 +376,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 	var ci, denied *Actor
 	var began, session float64 // the start of the run, and of its current session
 	renewed := false           // the session was renewed since the last record
+	users := map[string]*Actor{}
 	var names, ids map[string]string
 	pos := 0
 	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
@@ -393,6 +413,11 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 				return e, 0, false
 			}
 			a = denied
+		case st.Caller != "" && st.Caller != "ci":
+			if users[st.Caller] == nil {
+				users[st.Caller] = apiUser(ci, account, spec.Users[st.Caller], names, ids)
+			}
+			a = users[st.Caller]
 		}
 		if st.Via != "" {
 			a = apiVia(a, st.Via)

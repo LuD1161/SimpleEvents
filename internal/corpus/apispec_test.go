@@ -33,6 +33,12 @@ const (
 	widgetCIARN    = "arn:aws:sts::" + widgetAccount + ":assumed-role/ci-oidc/api-coverage"
 	widgetNoARN    = "arn:aws:sts::" + widgetAccount + ":assumed-role/widget-smoke-denied/coverage"
 	widgetARN      = "arn:aws:widget:eu-west-1:" + widgetAccount + ":widget/" + widgetName
+	widgetOwner    = "wid-abcdef0123456789abcdef01234567" // a team's own label, shaped like an id
+	widgetEndpoint = "login.widget.example.com"
+	widgetOperator = "widgetOperator"
+	widgetUserID   = "AIDAEXAMPLE2222222222"
+	widgetUserKey  = "AKIAEXAMPLE222222222"
+	widgetUserARN  = "arn:aws:iam::" + widgetAccount + ":user/" + widgetOperator
 	widgetMessage  = "User: " + widgetNoARN + " is not authorized to perform: widget:DeleteWidget on resource: " + widgetARN + " because no identity-based policy allows the widget:DeleteWidget action"
 	widgetTemplate = "User: {caller} is not authorized to perform: {action} on resource: arn:aws:widget:{region}:{account}:widget/{r1} because no identity-based policy allows the {action} action"
 )
@@ -96,24 +102,41 @@ func widgetRecord(event string, n int, requestID, at, principal, arn string) map
 	return rec
 }
 
-// widgetCapture writes the capture and the botocore model of the widget service, and returns their folders.
+// widgetCapture writes the capture and the botocore model of the widget service, and returns their folders. With
+// more, the run also has a caller that is an IAM user, a record the service logged as made through itself after
+// the create, and two values only the review can place (an id-shaped name and a DNS name).
 func widgetCapture(t *testing.T) (capture, botocore string) {
+	return widgetCaptureWith(t, false)
+}
+
+func widgetCaptureWith(t *testing.T, more bool) (capture, botocore string) {
 	t.Helper()
 	capture, botocore = t.TempDir(), t.TempDir()
 	gzput(t, filepath.Join(botocore, "widget", widgetModel, "service-2.json.gz"),
 		`{"metadata":{"endpointPrefix":"widget","signingName":"widget"},"shapes":{"Engine":{"type":"string","enum":["WIDGET_V1","WIDGET_V2"]},"Status":{"type":"string","enum":["ACTIVE","INACTIVE"]}}}`)
-	put(t, filepath.Join(capture, "operations.csv"), "operation,called,read_only,cloudtrail_logged\n"+
-		"CreateWidget,yes,false,yes\nDeleteWidget,yes,false,partial\nDescribeWidgets,yes,true,yes\nPurgeWidget,yes,false,no\n")
+	operations := "CreateWidget,yes,false,yes\nDeleteWidget,yes,false,partial\nDescribeWidgets,yes,true,yes\nPurgeWidget,yes,false,no\n"
+	if more {
+		operations += "RefreshWidget,yes,true,yes\n" // a read the service makes itself
+	}
+	put(t, filepath.Join(capture, "operations.csv"), "operation,called,read_only,cloudtrail_logged\n"+operations)
+	callerList := [][4]string{{"CreateWidget", "valid", "admin", ""}, {"PurgeWidget", "valid", "admin", ""}, {"DescribeWidgets", "valid", "admin", ""},
+		{"DeleteWidget", "invalid-input", "admin", "client-error"}, {"DeleteWidget", "denied", "denied", "denied"}}
+	if more {
+		callerList = append(callerList, [4]string{"DescribeWidgets", "valid", "actor", "success"})
+	}
 	var calls strings.Builder
-	for i, c := range [][4]string{{"CreateWidget", "valid", "admin", ""}, {"PurgeWidget", "valid", "admin", ""}, {"DescribeWidgets", "valid", "admin", ""},
-		{"DeleteWidget", "invalid-input", "admin", "client-error"}, {"DeleteWidget", "denied", "denied", "denied"}} {
+	for i, c := range callerList {
 		fmt.Fprintf(&calls, `{"op":%q,"variant":%q,"who":%q,"outcome":%q,"request_id":"req-%d"}`+"\n", c[0], c[1], c[2], c[3], i+1)
 	}
 	put(t, filepath.Join(capture, "raw", "calls.jsonl"), calls.String())
-	put(t, filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"), fmt.Sprintf("request_id,op,who,outcome,logged,n_records,event_ids\n"+
+	csv := fmt.Sprintf("request_id,op,who,outcome,logged,n_records,event_ids\n"+
 		"req-1,CreateWidget,admin,,yes,1,%s\nreq-2,PurgeWidget,admin,,no,0,\nreq-3,DescribeWidgets,admin,,yes,1,%s\n"+
 		"req-4,DeleteWidget,admin,client-error,no,0,\nreq-5,DeleteWidget,denied,denied,yes,1,%s\n",
-		widgetEventID(1), widgetEventID(3), widgetEventID(4)))
+		widgetEventID(1), widgetEventID(3), widgetEventID(4))
+	if more {
+		csv += fmt.Sprintf("req-6,DescribeWidgets,actor,success,yes,1,%s\n", widgetEventID(7))
+	}
+	put(t, filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"), csv)
 
 	widget := map[string]any{"widgetName": widgetName, "status": "ACTIVE", "widgetId": widgetID}
 	look := map[string]any{"widgetName": widgetName}
@@ -131,7 +154,21 @@ func widgetCapture(t *testing.T) (capture, botocore string) {
 	refuse["errorCode"] = "AccessDenied"
 	refuse["errorMessage"] = widgetMessage
 	refuse["requestParameters"] = nil
-	for _, rec := range []map[string]any{create, poll1, poll2, describe, refuse} {
+	records := []map[string]any{create, poll1, poll2, describe, refuse}
+	if more {
+		create["requestParameters"].(map[string]any)["owner"] = widgetOwner
+		create["requestParameters"].(map[string]any)["providerUrl"] = widgetEndpoint
+		refresh := widgetRecord("RefreshWidget", 8, "", "2026-11-20T10:00:08Z", widgetCID, widgetCIARN)
+		refresh["userIdentity"].(map[string]any)["invokedBy"] = "widget.amazonaws.com"
+		refresh["sourceIPAddress"], refresh["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
+		refresh["requestParameters"] = look
+		mine := widgetRecord("DescribeWidgets", 7, "req-6", "2026-11-20T10:03:00Z", widgetUserID, widgetUserARN)
+		mine["userIdentity"] = map[string]any{"type": "IAMUser", "principalId": widgetUserID, "arn": widgetUserARN, "accountId": widgetAccount,
+			"accessKeyId": widgetUserKey, "userName": widgetOperator}
+		mine["requestParameters"] = look
+		records = append(records, refresh, mine)
+	}
+	for _, rec := range records {
 		raw, err := json.Marshal(rec)
 		if err != nil {
 			t.Fatal(err)
@@ -287,5 +324,92 @@ func TestBuildAPISpecRefusesTheMarker(t *testing.T) {
 	}
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Fatalf("a spec was written with the marker: %v", err)
+	}
+}
+
+// A caller that is an IAM user is kept as one: the placeholders of the user's name and of the ids of the user and
+// of its key, so the source replays the user's calls with the user the run created earlier. A record the service
+// logged as made through the caller's own session (invokedBy names the service) is kept as a record via the
+// service. Two values only the review can place are bound by it: a team's label that is shaped like an id, and a
+// DNS name that keeps its domain.
+func TestBuildAPISpecPlacesAUserARecordViaTheServiceAndReviewedNames(t *testing.T) {
+	capture, botocore := widgetCaptureWith(t, true)
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", "", report, out); err == nil {
+		t.Fatal("the first pass wrote a spec with nothing reviewed")
+	}
+	raw, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	// Unreviewed, the label reads as an id and the DNS name is left unplaced.
+	if !strings.Contains(strings.Join(r.IDs, "\n"), widgetOwner) || !strings.Contains(strings.Join(r.Literals, "\n")+strings.Join(r.Text, "\n"), widgetEndpoint) {
+		t.Fatalf("report: ids %q, literals %q, text %q", r.IDs, r.Literals, r.Text)
+	}
+	text := map[string]string{}
+	for _, v := range r.Text {
+		text[v] = "a widget of the test suite"
+	}
+	approved := APISpecReview{Literals: []string{widgetTemplate, "widget", "example", "com"}, Text: text, Messages: r.Messages, Numbers: r.Numbers,
+		Names: map[string]string{widgetOwner: "team", widgetEndpoint: "login"}}
+	raw, _ = json.Marshal(approved)
+	put(t, review, string(raw))
+	// Two names bound before widgetName renumber it in the refusal's template: the message is approved again as
+	// this build numbers it, and nothing else is left.
+	err = cfg.BuildAPISpec(capture, botocore, "widget", review, report, out)
+	raw, _ = os.ReadFile(report)
+	var again APISpecReport
+	_ = json.Unmarshal(raw, &again)
+	if err == nil || len(again.Unresolved) != 1 || !strings.Contains(again.Unresolved[0], "widget/{r3}") {
+		t.Fatalf("the refusal after the review: %v, unplaced %q", err, again.Unresolved)
+	}
+	approved.Messages = again.Messages
+	raw, _ = json.Marshal(approved)
+	put(t, review, string(raw))
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err != nil {
+		raw, _ = os.ReadFile(report)
+		_ = json.Unmarshal(raw, &again)
+		t.Fatalf("%v; unplaced: %q", err, again.Unresolved)
+	}
+	raw, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"ctcov", widgetID, widgetAuditID, widgetName, widgetOwner, widgetEndpoint, widgetOperator, widgetUserID, widgetUserKey} {
+		if strings.Contains(string(raw), s) {
+			t.Errorf("the spec keeps %q", s)
+		}
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantNames := map[string]apispec.Name{
+		"r1": {Key: "owner", What: "team"}, "r2": {Key: "providerUrl", What: "login", Domain: "widget.example.com"},
+		"r3": {Key: "widgetName", Type: "widget"}, "r4": {Key: "userName", Type: "user"},
+	}
+	if users, names := reflect.DeepEqual(spec.Users, map[string]apispec.User{"user": {Name: "{r4}", ID: "{i3}", AccessKey: "{i4}"}}), reflect.DeepEqual(spec.Names, wantNames); !users || !names || len(spec.Calls) != 4 {
+		t.Fatalf("spec: users equal %v (%+v), names equal %v (%+v), %d calls", users, spec.Users, names, spec.Names, len(spec.Calls))
+	}
+	create := spec.Calls[0]
+	if !reflect.DeepEqual(create.Params, map[string]any{"widgetName": apispec.Parts{apispec.Ref("r3")}, "description": "a widget of the test suite",
+		"engine": "WIDGET_V2", "status": "ACTIVE", "retentionDays": int64(30), "owner": apispec.Parts{apispec.Ref("r1")}, "providerUrl": apispec.Parts{apispec.Ref("r2")}}) {
+		t.Fatalf("CreateWidget: %+v", create.Params)
+	}
+	look := map[string]any{"widgetName": apispec.Parts{apispec.Ref("r3")}}
+	if len(create.After) != 2 ||
+		!reflect.DeepEqual(create.After[0], apispec.Step{Op: "DescribeWidgets", Message: "", Count: 2, Params: look, Keys: create.After[0].Keys}) ||
+		!reflect.DeepEqual(create.After[1], apispec.Step{Op: "RefreshWidget", Message: "", Via: "widget.amazonaws.com", Count: 1, Params: look, Keys: create.After[1].Keys}) {
+		t.Fatalf("the records after CreateWidget: %+v", create.After)
+	}
+	mine := spec.Calls[3]
+	if mine.Op != "DescribeWidgets" || mine.Caller != "user" || mine.Pause != 60 || len(mine.After) != 0 {
+		t.Fatalf("the user's call: %+v", mine)
 	}
 }

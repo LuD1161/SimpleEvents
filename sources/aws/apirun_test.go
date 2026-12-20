@@ -495,3 +495,53 @@ func TestAPISpecsSynthetic(t *testing.T) {
 		}
 	}
 }
+
+// The names of a run follow the spec: what a name is comes from what the review says it names, else the kind of
+// resource its ARN shows, else the member it was read from; a DNS name stays one under its domain; a master
+// user name is dbadmin and three digits. They are drawn from the seed alone, so two draws of one seed agree.
+func TestAPINamesFollowTheSpec(t *testing.T) {
+	t.Parallel()
+	spec := &apispec.Spec{Service: "widget", Names: map[string]apispec.Name{
+		"r1": {Key: "dBSubnetGroupName", Type: "subnet"}, "r2": {Key: "url", What: "oidc", Domain: "example.com"},
+		"r3": {Key: "masterUsername"}, "r4": {Key: "userName", Type: "user"}, "r5": {Key: "arn", Type: "user", What: "denied"},
+	}}
+	names := apiNames(sdktest.Ctx(3), spec)
+	for ph, re := range map[string]*regexp.Regexp{
+		"r1": regexp.MustCompile(`^widget-smoke-subnet-[a-z0-9]{4}$`), "r2": regexp.MustCompile(`^widget-smoke-oidc-[a-z0-9]{4}\.example\.com$`),
+		"r3": regexp.MustCompile(`^dbadmin[0-9]{3}$`), "r4": regexp.MustCompile(`^widget-smoke-user-[a-z0-9]{4}$`), "r5": regexp.MustCompile(`^widget-smoke-denied-[a-z0-9]{4}$`),
+	} {
+		if !re.MatchString(names[ph]) {
+			t.Errorf("%s: %q", ph, names[ph])
+		}
+	}
+	if again := apiNames(sdktest.Ctx(3), spec); !reflect.DeepEqual(again, names) {
+		t.Errorf("two draws of one seed differ: %v vs %v", names, again)
+	}
+	if other := apiNames(sdktest.Ctx(4), spec); reflect.DeepEqual(other, names) {
+		t.Errorf("two seeds drew the same names: %v", names)
+	}
+}
+
+// A caller that is an IAM user is the user the run created earlier: its name and its two ids are the ones the
+// run drew for the placeholders CreateUser and CreateAccessKey returned, and it calls from the job's address
+// with the job's user agent. The record carries the user's identity and key, and the job's attribution.
+func TestAPIUserIsTheUserTheRunMade(t *testing.T) {
+	t.Parallel()
+	ci := &Actor{Kind: "ci", IP: "192.0.2.10", UA: sdkUA, ExecEnv: "exec-env/github-actions", AccessKey: "ASIAEXAMPLEKEY",
+		Attribution: sdk.Attribution{Kind: "repo", Value: "example/widgets@refs/heads/main", Confidence: "high"}}
+	u := apiUser(ci, "100000000001", apispec.User{Name: "{r2}", ID: "{i3}", AccessKey: "{i4}"},
+		map[string]string{"{r2}": "widget-smoke-user-abcd"}, map[string]string{"{i3}": "AIDAEXAMPLE2222222222", "{i4}": "AKIAEXAMPLE222222222"})
+	if u.Kind != "iam_user" || u.IP != ci.IP || u.UA != ci.UA || u.ExecEnv != ci.ExecEnv || !reflect.DeepEqual(u.Attribution, ci.Attribution) || u.AccessKey != "AKIAEXAMPLE222222222" {
+		t.Fatalf("%+v", u)
+	}
+	e := Event(sdktest.Ctx(1), apiSweepStart+60, u, Call{Source: "widget.amazonaws.com", Name: "DescribeWidgets", Region: "us-east-1", Account: "100000000001",
+		ReadOnly: true, Params: map[string]any{"widgetName": "widget-smoke-user-abcd"}})
+	ident := sub(rec(e), "userIdentity")
+	if !reflect.DeepEqual(ident, map[string]any{"type": "IAMUser", "principalId": "AIDAEXAMPLE2222222222", "arn": "arn:aws:iam::100000000001:user/widget-smoke-user-abcd",
+		"accountId": "100000000001", "accessKeyId": "AKIAEXAMPLE222222222", "userName": "widget-smoke-user-abcd"}) {
+		t.Fatalf("userIdentity: %#v", ident)
+	}
+	if e.Label.Attribution == nil || !reflect.DeepEqual(*e.Label.Attribution, ci.Attribution) {
+		t.Fatalf("label: %+v", e.Label)
+	}
+}

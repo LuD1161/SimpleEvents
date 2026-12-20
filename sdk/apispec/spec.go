@@ -22,8 +22,17 @@ type Op struct {
 
 // Name is a name a person chose in the capture (a resource identifier), and what kind of resource it names.
 type Name struct {
-	Key  string `json:"key"`            // the first request or response member it was read from
-	Type string `json:"type,omitempty"` // resource type of its ARN (db, subgrp, role, ...), when it has one
+	Key    string `json:"key"`              // the first request or response member it was read from
+	Type   string `json:"type,omitempty"`   // resource type of its ARN (db, subgrp, role, ...), when it has one
+	What   string `json:"what,omitempty"`   // what it names, when the review says so (else its type, else the member)
+	Domain string `json:"domain,omitempty"` // the parent of a name that is a DNS name (login.example.com: example.com)
+}
+
+// User is a caller that is an IAM user: the placeholders of its name and of the ids of the user and of its key.
+type User struct {
+	Name      string `json:"name"`
+	ID        string `json:"id"`
+	AccessKey string `json:"accessKey"`
 }
 
 // ID is how an opaque id AWS generates is rebuilt: the text before the random part, the alphabet of that part
@@ -43,7 +52,7 @@ type Service struct {
 // Step is one record of the run.
 type Step struct {
 	Op       string `json:"op"`
-	Caller   string `json:"caller,omitempty"`   // ci or restricted; the call's own caller when empty
+	Caller   string `json:"caller,omitempty"`   // ci, restricted, or a key of Users; the call's own caller when empty
 	Service  string `json:"service,omitempty"`  // the DNS name of the AWS service that made it (a key of Services)
 	Params   any    `json:"params,omitempty"`   // the shape of requestParameters, nil for null
 	Response any    `json:"response,omitempty"` // the shape of responseElements, nil for null
@@ -72,8 +81,9 @@ type Spec struct {
 	IDs        map[string]ID      `json:"ids"`    // by placeholder, i1, i2, ...
 	Shapes     map[string]any     `json:"shapes"` // compiled shape by id (s1, s2, ...); a file holds them as JSON
 	Calls      []Call             `json:"calls"`
-	Keysets    [][]string         `json:"keysets"`  // top-level keys of a record, sorted
-	Services   map[string]Service `json:"services"` // by the service's DNS name
+	Keysets    [][]string         `json:"keysets"`         // top-level keys of a record, sorted
+	Services   map[string]Service `json:"services"`        // by the service's DNS name
+	Users      map[string]User    `json:"users,omitempty"` // the IAM users among the callers, by the Step's caller
 }
 
 // MaxRepeats is how many times a record that repeated in a row is replayed: a waiter polling for minutes is
@@ -106,6 +116,7 @@ type file struct {
 	Calls      []fileCall                 `json:"calls"`
 	Keysets    [][]string                 `json:"keysets"`
 	Services   map[string]Service         `json:"services"`
+	Users      map[string]User            `json:"users"`
 }
 
 type fileStep struct {
@@ -135,7 +146,10 @@ func Parse(data []byte) (*Spec, error) {
 		return nil, err
 	}
 	s := &Spec{About: f.About, Service: f.Service, Source: f.Source, Model: f.Model, Operations: f.Operations,
-		Keysets: f.Keysets, Services: f.Services}
+		Keysets: f.Keysets, Services: f.Services, Users: f.Users}
+	if s.Users == nil {
+		s.Users = map[string]User{}
+	}
 	// A file keys names and ids by the placeholder with its braces ({r1}); the compiled spec by its name.
 	s.Names = make(map[string]Name, len(f.Names))
 	for ph, n := range f.Names {
@@ -210,7 +224,9 @@ func Parse(data []byte) (*Spec, error) {
 		switch st.Caller {
 		case "", "ci", "restricted":
 		default:
-			errs = append(errs, fmt.Sprintf("%s: caller %q", where, st.Caller))
+			if _, ok := s.Users[st.Caller]; !ok {
+				errs = append(errs, fmt.Sprintf("%s: caller %q", where, st.Caller))
+			}
 		}
 		if st.Error != "" && st.Response != nil {
 			errs = append(errs, fmt.Sprintf("%s: a failed call has a response", where))
@@ -220,12 +236,17 @@ func Parse(data []byte) (*Spec, error) {
 		refs(where, st.Message)
 		return st
 	}
+	for label, u := range s.Users {
+		refs("user "+label, compileString(u.Name))
+		refs("user "+label, compileString(u.ID))
+		refs("user "+label, compileString(u.AccessKey))
+	}
 	s.Calls = make([]Call, len(f.Calls))
 	for i := range f.Calls {
 		c := &f.Calls[i]
 		where := fmt.Sprintf("call %d (%s)", i, c.Op)
 		if c.Caller == "" || c.Service != "" {
-			errs = append(errs, fmt.Sprintf("%s: a call is made by ci or restricted", where))
+			errs = append(errs, fmt.Sprintf("%s: a call is made by ci, restricted or a user", where))
 		}
 		call := Call{Step: step(where, c.fileStep)}
 		call.After = make([]Step, 0, len(c.After))

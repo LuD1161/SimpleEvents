@@ -15,6 +15,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/LuD1161/SimpleEvents/sdk/apispec"
 )
 
 // The API run spec of one AWS service (sources/aws/apidata/<service>.json) is derived data: the calls of one
@@ -30,6 +32,7 @@ type APISpecReview struct {
 	Text     map[string]string `json:"text"`     // the capture's free text (descriptions, tag values, made-up invalid values) and what replaces it
 	Messages []string          `json:"messages"` // approved errorMessage templates
 	Numbers  []string          `json:"numbers"`  // approved numbers of a million or more under a key that is not a size
+	Names    map[string]string `json:"names"`    // captured values to bind as names although no member names them as such (a tag value, a custom suffix), and what each names
 }
 
 // APISpecReport lists what the builder saw: every string and number it could not place, the names and ids it
@@ -46,8 +49,17 @@ type APISpecReport struct {
 }
 
 type apiSpecName struct {
-	Key  string `json:"key"`            // the first member the name was read from
-	Type string `json:"type,omitempty"` // resource type of its ARN (db, subgrp, role, ...)
+	Key    string `json:"key"`              // the first member the name was read from
+	Type   string `json:"type,omitempty"`   // resource type of its ARN (db, subgrp, role, ...)
+	What   string `json:"what,omitempty"`   // what the review says it names
+	Domain string `json:"domain,omitempty"` // the parent of a name that is a DNS name
+}
+
+// specUser is a caller that is an IAM user: the placeholders of its name and of the ids of the user and its key.
+type specUser struct {
+	Name      string `json:"name"`
+	ID        string `json:"id"`
+	AccessKey string `json:"accessKey"`
 }
 
 // apiSpecID is how the generator rebuilds an opaque id of the capture: the text before the random part, the
@@ -65,7 +77,7 @@ type specOp struct {
 
 type specCall struct {
 	Op       string      `json:"op"`
-	Caller   string      `json:"caller"`            // ci or restricted
+	Caller   string      `json:"caller"`            // ci, restricted or a user (a key of the spec's users)
 	Outcome  string      `json:"outcome,omitempty"` // empty for a success, error, denied
 	Error    string      `json:"error,omitempty"`
 	Params   *string     `json:"params"`   // the id of a shape, or null
@@ -78,11 +90,13 @@ type specCall struct {
 }
 
 // specAfter is a record logged between a call and the next one: the caller's own read that calls.jsonl does not
-// list (a waiter polling, a look before a change) or a read by an AWS service the call brought about.
+// list (a waiter polling, a look before a change), a read by an AWS service the call brought about, or a change
+// the service made through the caller's own session.
 type specAfter struct {
 	Op       string  `json:"op"`
-	Caller   string  `json:"caller,omitempty"`  // when it is not the call's own caller
-	Service  string  `json:"service,omitempty"` // the AWS service that made the call (a key of the spec's services)
+	Caller   string  `json:"caller,omitempty"`  // when it is not the call's own caller: another caller of the run
+	Service  string  `json:"service,omitempty"` // the AWS service that made the call through its service-linked role (a key of the spec's services)
+	Via      string  `json:"via,omitempty"`     // logged as made by this AWS service through the caller's own session
 	Params   *string `json:"params"`
 	Response *string `json:"response"`
 	Error    string  `json:"error,omitempty"`
@@ -108,8 +122,9 @@ type apiSpec struct {
 	IDs        map[string]apiSpecID       `json:"ids"`
 	Shapes     map[string]json.RawMessage `json:"shapes"`
 	Calls      []specCall                 `json:"calls"`
-	Keysets    [][]string                 `json:"keysets"`  // top-level keys of a record, sorted
-	Services   map[string]specService     `json:"services"` // by the service's DNS name
+	Keysets    [][]string                 `json:"keysets"`         // top-level keys of a record, sorted
+	Services   map[string]specService     `json:"services"`        // by the service's DNS name
+	Users      map[string]specUser        `json:"users,omitempty"` // the IAM users among the callers, by caller
 }
 
 var (
@@ -146,9 +161,13 @@ var (
 		"cloudformation": true, "ec2-instance-connect": true, "vpc": true, "root": true, "aws-service-role": true,
 	}
 	// specHidden is the value CloudTrail writes for a member the service does not log.
-	specHidden    = "HIDDEN_DUE_TO_SECURITY_REASONS"
-	specCallers   = map[string]string{"admin": "ci", "denied": "restricted"}
-	specAboutText = "API run spec: the calls of one coverage run of a test account, in order, with the shape of each call's CloudTrail record. Derived data built by corpus-tools api-spec; see corpus/SOURCES.md."
+	specHidden = "HIDDEN_DUE_TO_SECURITY_REASONS"
+	// specCallers maps the harness's name of a caller to the spec's: the job's own session, a role without
+	// permissions, or an IAM user (see specUsers). Any other label is unplaced.
+	specCallers     = map[string]string{"admin": "ci", "denied": "restricted", "actor": "user"}
+	specRoleCallers = map[string]bool{"ci": true, "restricted": true}
+	specDNSName     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+	specAboutText   = "API run spec: the calls of one coverage run of a test account, in order, with the shape of each call's CloudTrail record. Derived data built by corpus-tools api-spec; see corpus/SOURCES.md."
 )
 
 type apiSpecBuilder struct {
@@ -170,10 +189,13 @@ type apiSpecBuilder struct {
 	keysets                          map[string]int // sorted keys -> index
 	keysetList                       [][]string
 	services                         map[string]specService
+	users                            map[string]specUser        // the IAM users among the callers, by caller
 	principals                       map[string]string          // session issuer of the capture's callers -> ci or restricted
 	unresolved                       map[string]map[string]bool // value -> keys
 	bigNumbers                       map[string]bool
 	unlogged                         []string
+	named                            map[string]bool // the captured values the review binds as names
+	textWords                        map[string]bool // every word of a reviewed replacement: a token template accepts
 }
 
 func newAPISpecBuilder(service string) *apiSpecBuilder {
@@ -184,8 +206,9 @@ func newAPISpecBuilder(service string) *apiSpecBuilder {
 		accounts: map[string]string{}, names: map[string]string{}, nameInfo: map[string]apiSpecName{},
 		ids: map[string]string{}, idPat: map[string]apiSpecID{}, idKey: map[string]string{},
 		shapes: map[string]string{}, freeText: map[string]bool{}, messages: map[string]bool{},
-		keysets: map[string]int{}, services: map[string]specService{}, principals: map[string]string{},
-		unresolved: map[string]map[string]bool{}, bigNumbers: map[string]bool{},
+		keysets: map[string]int{}, services: map[string]specService{}, users: map[string]specUser{}, principals: map[string]string{},
+		unresolved: map[string]map[string]bool{}, bigNumbers: map[string]bool{}, named: map[string]bool{},
+		textWords: map[string]bool{},
 	}
 	for k := range specStructural {
 		b.structural[k] = true
@@ -214,6 +237,14 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	}
 	for _, n := range b.review.Numbers {
 		b.numbers[n] = true
+	}
+	for v := range b.review.Names {
+		b.named[v] = true
+	}
+	for _, r := range b.review.Text {
+		for _, w := range specWord.FindAllString(r, -1) {
+			b.textWords[w] = true
+		}
 	}
 	version, err := b.loadModel(botocore)
 	if err != nil {
@@ -279,10 +310,14 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	for k, v := range b.services {
 		services[k] = v
 	}
+	users := make(map[string]specUser, len(b.users))
+	for k, v := range b.users {
+		users[k] = v
+	}
 	spec := apiSpec{
 		About: specAboutText, Service: service, Source: b.source, Model: service + "/" + version,
 		Operations: ops, Names: names, IDs: ids, Shapes: shapes, Calls: specCalls,
-		Keysets: b.keysetList, Services: services,
+		Keysets: b.keysetList, Services: services, Users: users,
 	}
 	raw, err := json.Marshal(spec)
 	if err != nil {
@@ -290,6 +325,11 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	}
 	if err := b.leak(string(raw)); err != nil {
 		return err
+	}
+	// The file must load the way the source loads it: a replacement that names a placeholder nothing bound
+	// fails here, before the file is written.
+	if _, err := apispec.Parse(raw); err != nil {
+		return fmt.Errorf("the spec does not load: %w", err)
 	}
 	return os.WriteFile(out, append(raw, '\n'), 0o644)
 }
@@ -599,8 +639,9 @@ func readSpecRecord(path string) (map[string]any, error) {
 	return rec, nil
 }
 
-// collectNames binds every name a person chose: the value of a member that ends in Identifier or Name, and the
-// resource of an ARN. Public constants, ids, times, the account and the region are not names.
+// collectNames binds every name a person chose: the value of a member that ends in Identifier or Name, the
+// resource of an ARN, and the values the review names. Public constants, ids, times, the account and the region
+// are not names.
 func (b *apiSpecBuilder) collectNames(records []map[string]any) {
 	var arns []string
 	for _, rec := range records {
@@ -640,7 +681,7 @@ func (b *apiSpecBuilder) collectNames(records []map[string]any) {
 						return
 					}
 					v, typ = t, ty
-				case specNameKey.MatchString(key):
+				case specNameKey.MatchString(key), b.named[s]:
 					v = s
 				default:
 					return
@@ -664,18 +705,48 @@ func (b *apiSpecBuilder) collectNames(records []map[string]any) {
 		if b.skipName(v) {
 			continue
 		}
-		id := fmt.Sprintf("{r%d}", len(b.names)+1)
-		b.names[v] = id
-		b.nameInfo[id] = info[v]
-		b.nameBound = append(b.nameBound, v)
-		b.nameOrder = append(b.nameOrder, v)
+		b.bindName(v, info[v])
 	}
+}
+
+// bindName binds the captured value v as the next name and returns its placeholder. A name that is a DNS name
+// keeps its parent domain, whose labels must be public constants; the review may say what the name is. A name
+// first met while the records are placed (one a message names) is bound then, after the ones the calls use.
+func (b *apiSpecBuilder) bindName(v string, i apiSpecName) string {
+	if id, ok := b.names[v]; ok {
+		return id
+	}
+	if i.What == "" {
+		i.What = b.review.Names[v]
+	}
+	if d := specDomain(v); d != "" {
+		for _, label := range strings.Split(d, ".") {
+			if !b.isLiteral(label) && !b.structural[label] {
+				b.fail(d, "name domain")
+			}
+		}
+		i.Domain = d
+	}
+	id := fmt.Sprintf("{r%d}", len(b.names)+1)
+	b.names[v] = id
+	b.nameInfo[id] = i
+	b.nameBound = append(b.nameBound, v)
+	b.nameOrder = append(b.nameOrder, v)
 	sort.SliceStable(b.nameOrder, func(i, j int) bool {
 		if len(b.nameOrder[i]) != len(b.nameOrder[j]) {
 			return len(b.nameOrder[i]) > len(b.nameOrder[j])
 		}
 		return b.nameOrder[i] < b.nameOrder[j]
 	})
+	return id
+}
+
+// specDomain is the parent of a name that is a DNS name (example.com for login.example.com), else nothing.
+func specDomain(v string) string {
+	if i := strings.IndexByte(v, '.'); i > 0 && specDNSName.MatchString(v) {
+		return v[i+1:]
+	}
+	return ""
 }
 
 // specARNTail is the resource of an ARN and its type: role and name of arn:aws:iam::A:role/name, db and name of
@@ -697,6 +768,9 @@ func specARNTail(arn string) (tail, typ string, ok bool) {
 }
 
 func (b *apiSpecBuilder) skipName(v string) bool {
+	if b.named[v] {
+		return false
+	}
 	_, text := b.review.Text[v]
 	_, az := b.az(v)
 	if v == "" || text || az || b.isLiteral(v) || v == b.account || v == b.region || specTS.MatchString(v) || specDate.MatchString(v) {
@@ -734,6 +808,9 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 			b.fail(calls[e.call].Who, "who")
 			sc.Caller = calls[e.call].Who
 		}
+		if !specRoleCallers[sc.Caller] {
+			b.placeUser(sc.Caller, sub(rec, "userIdentity"))
+		}
 		if er, _ := rec["errorCode"].((string)); er != "" {
 			sc.Error, sc.Outcome = er, "error"
 			if er == "AccessDenied" {
@@ -755,6 +832,41 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 	return out
 }
 
+// placeUser records the IAM user behind a caller label: the placeholders of its name and of the ids of the user
+// and of its key, bound the way the records bind them, so a call the user makes carries the id CreateUser
+// returned. One label, one user.
+func (b *apiSpecBuilder) placeUser(caller string, ident map[string]any) {
+	arn := str(ident["arn"])
+	u := specUser{}
+	if name, ok := strings.CutPrefix(arn, "arn:aws:iam::"+b.account+":user/"); ok && name != "" && !strings.Contains(name, "/") {
+		if id, bound := b.names[name]; bound {
+			u.Name = id
+		} else if !b.skipName(name) {
+			u.Name = b.bindName(name, apiSpecName{Key: "userName", Type: "user"})
+		}
+	} else {
+		b.fail(arn, "user arn")
+	}
+	u.ID = b.identityID(str(ident["principalId"]), "principalId")
+	u.AccessKey = b.identityID(str(ident["accessKeyId"]), "accessKeyId")
+	if str(ident["type"]) != "IAMUser" || str(ident["accountId"]) != b.account || u.Name == "" {
+		b.fail(arn, "user identity")
+	}
+	if old, ok := b.users[caller]; ok && old != u {
+		b.fail(arn, "two users behind "+caller)
+	}
+	b.users[caller] = u
+}
+
+// identityID is the placeholder of an id of a caller's identity, which must look the way AWS builds one.
+func (b *apiSpecBuilder) identityID(v, key string) string {
+	if p, ok := wholeID(v); ok {
+		return b.bindID(v, p, key)
+	}
+	b.fail(v, key)
+	return ""
+}
+
 // recordMessage is the template of the record's errorMessage, if it has one.
 func (b *apiSpecBuilder) recordMessage(rec map[string]any, op string) string {
 	msg := str(rec["errorMessage"])
@@ -764,8 +876,9 @@ func (b *apiSpecBuilder) recordMessage(rec map[string]any, op string) string {
 	return b.message(msg, str(sub(rec, "userIdentity")["arn"]), op)
 }
 
-// after adds a record that follows call sc to it: the caller's own read (merged with the same read before it) or
-// a read by an AWS service.
+// after adds a record that follows call sc to it: the caller's own read (merged with the same read before it), a
+// read by an AWS service through its service-linked role, or a change the service made through the caller's own
+// session (IAM deleting the role a DeleteServiceLinkedRole asked for).
 func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64) {
 	rec := e.rec
 	ident := sub(rec, "userIdentity")
@@ -774,7 +887,17 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64) {
 	a.Params, a.Response = b.shapeRef(rec["requestParameters"]), b.shapeRef(rec["responseElements"])
 	a.Message = b.recordMessage(rec, a.Op)
 	if svc := str(ident["invokedBy"]); svc != "" {
-		a.Service = b.placeService(rec, svc)
+		if rec["sourceIPAddress"] != svc || rec["userAgent"] != svc {
+			b.fail(svc, "invokedBy")
+		}
+		if p := b.principals[specPrincipal(rec)]; p != "" {
+			a.Via, a.Caller = svc, p
+			if p == sc.Caller {
+				a.Caller = ""
+			}
+		} else {
+			a.Service = b.placeService(rec, svc)
+		}
 	} else if a.Caller = b.principals[specPrincipal(rec)]; a.Caller == "" {
 		b.fail(a.Op, "record by another principal after "+sc.Op)
 	} else if a.Caller == sc.Caller {
@@ -790,7 +913,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64) {
 // newRead says whether a is another read than p (another operation, caller, parameters or result); a waiter
 // polling repeats the same one.
 func (b *apiSpecBuilder) newRead(p, a specAfter) bool {
-	return p.Op != a.Op || p.Service != a.Service || p.Error != a.Error || p.Message != a.Message ||
+	return p.Op != a.Op || p.Service != a.Service || p.Via != a.Via || p.Error != a.Error || p.Message != a.Message ||
 		!sameShapeRef(p.Params, a.Params) || !sameShapeRef(p.Response, a.Response)
 }
 
@@ -890,7 +1013,7 @@ func (b *apiSpecBuilder) string(key, v string) any {
 		return "{date}"
 	}
 	if r, ok := b.review.Text[v]; ok {
-		return r
+		return strings.ReplaceAll(b.placement(r), "\x00", "")
 	}
 	if b.isLiteral(v) {
 		return v
@@ -917,8 +1040,42 @@ func (b *apiSpecBuilder) string(key, v string) any {
 	return v
 }
 
-// template builds the template of a string made of names, ids and structural tokens, such as a DNS name or the
-// resource of an ARN. ok is false when any other token is left.
+// placement is a reviewed replacement (see APISpecReview.Text) with the capture's names, accounts and ids it
+// still names placed, so a replacement may be written with a captured name in it (a metadata document naming
+// the provider's host) and follows the numbering of the build. The placeholders come back marked as in template.
+func (b *apiSpecBuilder) placement(r string) string {
+	r = b.replaceNames(r)
+	r = b.replaceAccountsAny(r)
+	r = replaceBound(r, b.region, "\x00{region}\x00")
+	r = b.replacePrefixedIDs(r, "text")
+	return specUUIDAny.ReplaceAllStringFunc(r, func(u string) string {
+		return b.bindID(u, apiSpecID{Kind: "uuid"}, "text")
+	})
+}
+
+// replaceAccountsAny is replaceAccounts for an account met here for the first time (a policy document that
+// names another account): it is bound as accountRef binds one, in the order of the build.
+func (b *apiSpecBuilder) replaceAccountsAny(s string) string {
+	locs := specAny12.FindAllStringIndex(s, -1)
+	if len(locs) == 0 {
+		return s
+	}
+	var sb strings.Builder
+	last := 0
+	for _, loc := range locs {
+		if !tokenStart(s, loc[0]) || !tokenEnd(s, loc[1]) {
+			continue
+		}
+		sb.WriteString(s[last:loc[0]])
+		sb.WriteString("\x00" + b.accountRef(s[loc[0]:loc[1]]) + "\x00")
+		last = loc[1]
+	}
+	sb.WriteString(s[last:])
+	return sb.String()
+}
+
+// template builds the template of a string made of names, reviewed text, ids and structural tokens, such as a
+// DNS name or the resource of an ARN. ok is false when any other token is left.
 func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 	if specAcct.MatchString(v) {
 		return b.accountRef(v), true
@@ -931,6 +1088,7 @@ func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 		return az, true
 	}
 	out := b.replaceNames(v)
+	out = b.replaceText(out)
 	out = b.replaceAccounts(out)
 	out = replaceBound(out, b.region, "\x00{region}\x00")
 	out = specDateAny.ReplaceAllString(out, "\x00{date}\x00")
@@ -940,7 +1098,7 @@ func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 	})
 	ok := true
 	out = specWord.ReplaceAllStringFunc(out, func(w string) string {
-		if w[0] == 0 || b.isLiteral(w) || b.structural[strings.ToLower(w)] || b.types[w] || b.typeWords[w] {
+		if w[0] == 0 || b.isLiteral(w) || b.structural[strings.ToLower(w)] || b.types[w] || b.typeWords[w] || b.textWords[w] {
 			return w
 		}
 		if specAcct.MatchString(w) {
@@ -969,9 +1127,9 @@ func (b *apiSpecBuilder) replaceNames(s string) string {
 	return s
 }
 
-// replaceText swaps the capture's free text left in an error message for its reviewed replacement, once the
-// names are placed: a key of one or two letters would match inside words, so those only replace whole values
-// (see string).
+// replaceText swaps the capture's free text left in a string for its reviewed replacement, once the names are
+// placed: a key of one or two letters would match inside words, so those only replace whole values (see string).
+// The replacement is placed too, so it may name the capture's names (see placement); its words are tokens.
 func (b *apiSpecBuilder) replaceText(s string) string {
 	keys := make([]string, 0, len(b.review.Text))
 	for k := range b.review.Text {
@@ -981,7 +1139,7 @@ func (b *apiSpecBuilder) replaceText(s string) string {
 	}
 	sort.Slice(keys, func(i, j int) bool { return len(keys[i]) > len(keys[j]) })
 	for _, k := range keys {
-		s = replaceBound(s, k, "\x00"+b.review.Text[k]+"\x00")
+		s = replaceBound(s, k, "\x00"+b.placement(b.review.Text[k])+"\x00")
 	}
 	return s
 }
@@ -1025,7 +1183,7 @@ func replaceBound(s, old, new string) string {
 			break
 		}
 		end := i + len(old)
-		if (i == 0 || !isAlnum(s[i-1])) && (end == len(s) || !isAlnum(s[end])) {
+		if tokenStart(s, i) && tokenEnd(s, end) {
 			sb.WriteString(s[:i])
 			sb.WriteString(new)
 		} else {
@@ -1035,6 +1193,29 @@ func replaceBound(s, old, new string) string {
 	}
 	sb.WriteString(s)
 	return sb.String()
+}
+
+// tokenStart and tokenEnd say whether a token of s may begin at i and end at end: at the string's edge or
+// beside a non-alphanumeric, or beside a percent escape (the %3A before the account of a URL-encoded policy
+// document ends with a letter).
+func tokenStart(s string, i int) bool {
+	return i == 0 || !isAlnum(s[i-1]) || escapeEnds(s, i)
+}
+
+func tokenEnd(s string, end int) bool {
+	return end == len(s) || !isAlnum(s[end]) || escapeStarts(s, end)
+}
+
+func escapeEnds(s string, i int) bool {
+	return i >= 3 && s[i-3] == '%' && isHexDigit(s[i-2]) && isHexDigit(s[i-1])
+}
+
+func escapeStarts(s string, i int) bool {
+	return i+2 < len(s) && s[i] == '%' && isHexDigit(s[i+1]) && isHexDigit(s[i+2])
+}
+
+func isHexDigit(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
 }
 
 // replacePrefixedIDs swaps every id of s that is a short prefix and a random part, such as sg-0c6fc224bb72c7996,
@@ -1153,6 +1334,12 @@ func (b *apiSpecBuilder) arn(v string) string {
 	}
 	if rest := parts[5]; !b.types[rest] {
 		t, ok := b.template("arn resource", rest)
+		if !ok {
+			// A resource the capture only names in a message (the user a denial names) is a name all the same.
+			if tail, typ, isName := specARNTail(v); isName && !b.skipName(tail) {
+				t, ok = strings.TrimSuffix(rest, tail)+b.bindName(tail, apiSpecName{Key: "arn", Type: typ}), true
+			}
+		}
 		if !ok {
 			b.fail(v, "arn resource")
 		}
