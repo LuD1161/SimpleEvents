@@ -35,8 +35,9 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
 
 - `corpus-tools api-spec` builds `sources/aws/apidata/<service>.json` from a capture: the calls in the
   captured order with the pauses between records, each record's top-level key set, the shape of its
-  `requestParameters`, `responseElements` and `resources` (lists cut to three items) and the template of
-  its error message, when the service logs one. Every string and number of the capture is placed before
+  `requestParameters`, `responseElements`, `resources`, `serviceEventDetails` and `additionalEventData`
+  (lists cut to three items), the `responseElements` a failed call keeps when the service logs one (KMS names
+  the key), and the template of its error message, when the service logs one. Every string and number of the capture is placed before
   the file is written: names, ids,
   accounts, Regions and times become placeholders (`{r1}`, `{i2}`, `{account}`, `{region}`, `{time}`, ...),
   the free text of the capture becomes reviewed replacements, and only reviewed public constants stay
@@ -48,9 +49,11 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   counted against the planned share): an OIDC session (`AssumeRoleWithWebIdentity`), then each record
   in order, the calls of the role without permissions after an `AssumeRole` into `<service>-smoke-denied`,
   the calls the capture made as an IAM user (IAM's actor, with the user the run created itself and that
-  user's own key), and the reads AWS services made after a call (Resource Explorer through its
-  service-linked role, RDS logging its proxy calls as made through itself) with the identity the capture
-  shows for them. Names are
+  user's own key), and the records AWS services logged after a call with the identity the capture shows
+  for them (Resource Explorer through its service-linked role, RDS logging its proxy calls as made through
+  itself, KMS rotating a key as its own event and synchronizing the replicas of a multi-region key through
+  its service-linked role, under its own path and in a session named by a UUID; a record logged in another
+  Region than the run's own takes the next Region of the world). Names are
   drawn from the seed alone and are the same in every run of a seed (the job reuses its resources); ids are
   new in every run; times are moments of the run. A time placeholder under a member that says when
   something was created is between the start of the run and the record.

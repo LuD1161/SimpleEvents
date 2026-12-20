@@ -250,9 +250,18 @@ var stsCredentialCalls = map[string]bool{
 	"GetSessionToken": true, "GetFederationToken": true,
 }
 
-// codeAlone is the one errorCode AWS logs without an errorMessage: GetCredentialReport's, as the IAM coverage
-// capture shows. Any other code alone is a record a generator dropped the message of.
+// codeAlone is the errorCode IAM logs without an errorMessage: GetCredentialReport's, as the IAM coverage capture
+// shows. Any other code alone is a record a generator dropped the message of, unless kmsFailure says the service
+// itself logs it so.
 const codeAlone = "CredentialReportNotReadyException"
+
+// kmsFailure is a KMS call that failed with the service's own exception, as the KMS coverage capture shows such a
+// record: KMS logs most of its exceptions with the code alone (InvalidCiphertextException,
+// UnsupportedOperationException, ...) and names the key in responseElements (CreateAlias: AlreadyExistsException).
+// An AccessDenied is IAM's: it always carries IAM's text and a null response.
+func kmsFailure(source, code string) bool {
+	return code != "AccessDenied" && source == "kms.amazonaws.com"
+}
 
 // awsReadOnly is the read/write nature of an API by name, or ok false when the name does not say.
 // Describe/List/Get/Head/Lookup are reads. Documented exceptions: STS credential calls are logged readOnly true,
@@ -467,17 +476,18 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.error_fields", Source: Kind, Citation: citeRecord,
-			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null; IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone.",
+			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null; IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone, KMS logs its own exceptions with the code alone and some with the key in responseElements. An AccessDenied always has IAM's text and no response.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
-				code, msg := sanity.Str(r.M, "errorCode"), sanity.Str(r.M, "errorMessage")
+				code, msg, source := sanity.Str(r.M, "errorCode"), sanity.Str(r.M, "errorMessage"), sanity.Str(r.M, "eventSource")
+				kms := kmsFailure(source, code)
 				var out []string
 				if code == "" && msg != "" {
 					out = append(out, fmt.Sprintf("errorMessage %q without errorCode", msg))
 				}
-				if code != "" && msg == "" && code != codeAlone {
+				if code != "" && msg == "" && code != codeAlone && !kms {
 					out = append(out, fmt.Sprintf("errorCode %q without errorMessage", code))
 				}
-				if code != "" && sanity.Get(r.M, "responseElements") != nil {
+				if code != "" && !kms && sanity.Get(r.M, "responseElements") != nil {
 					out = append(out, fmt.Sprintf("failed call (%s) has non-null responseElements", code))
 				}
 				return out
@@ -598,12 +608,13 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.source_ip", Source: Kind, Citation: citeRecord,
-			Description: "sourceIPAddress is an IP address, an AWS service DNS name (for calls an AWS service makes) or AWS Internal/<n>; an AWSService identity's sourceIPAddress is its invokedBy service.",
+			Description: "sourceIPAddress is an IP address, an AWS service DNS name (for calls an AWS service makes), AWS Internal (a service event, as KMS logs RotateKey) or AWS Internal/<n>; an AWSService identity's sourceIPAddress is its invokedBy service.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				ip := sanity.Str(r.M, "sourceIPAddress")
 				_, err := netip.ParseAddr(ip)
 				svc := awsServiceRe.MatchString(ip)
-				if err != nil && !svc && !strings.HasPrefix(ip, "AWS Internal/") {
+				internal := ip == internalCaller || strings.HasPrefix(ip, "AWS Internal/")
+				if err != nil && !svc && !internal {
 					return []string{fmt.Sprintf("sourceIPAddress %q is neither an IP nor an AWS service name", ip)}
 				}
 				if sanity.Str(r.M, "userIdentity.type") == "AWSService" && ip != sanity.Str(r.M, "userIdentity.invokedBy") {

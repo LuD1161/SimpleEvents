@@ -180,6 +180,7 @@ func TestSanityRulesRejectBrokenRecords(t *testing.T) {
 	s3 := find("s3", func(r *sanity.Rec) bool {
 		return sanity.Str(r.M, "eventSource") == "s3.amazonaws.com" && sanity.Str(r.M, "requestID") != ""
 	})
+	kms := find("kms", func(r *sanity.Rec) bool { return sanity.Str(r.M, "eventSource") == "kms.amazonaws.com" })
 	acct := w.AWSAccountIDs[0]
 	other := w.AWSAccountIDs[len(w.AWSAccountIDs)-1]
 	if acct == other {
@@ -234,6 +235,16 @@ func TestSanityRulesRejectBrokenRecords(t *testing.T) {
 		{"message without error code", "aws.error_fields", user, []func(map[string]any){set("errorCode", nil), set("errorMessage", "denied"), null("responseElements")}, "errorMessage \"denied\" without errorCode"},
 		{"failed call with response", "aws.error_fields", user, []func(map[string]any){set("errorCode", "AccessDenied"), set("errorMessage", "denied"),
 			set("responseElements", map[string]any{"x": "y"})}, "non-null responseElements"},
+		{"error code KMS logs alone", "aws.error_fields", kms, []func(map[string]any){set("errorCode", "InvalidCiphertextException"), set("errorMessage", nil),
+			null("responseElements")}, ""},
+		{"error code another service logs alone", "aws.error_fields", kms, []func(map[string]any){set("eventSource", "s3.amazonaws.com"),
+			set("errorCode", "NoSuchKey"), set("errorMessage", nil), null("responseElements")}, "errorCode \"NoSuchKey\" without errorMessage"},
+		{"KMS denial comes alone", "aws.error_fields", kms, []func(map[string]any){set("errorCode", "AccessDenied"), set("errorMessage", nil),
+			null("responseElements")}, "errorCode \"AccessDenied\" without errorMessage"},
+		{"KMS failed call names the key", "aws.error_fields", kms, []func(map[string]any){set("errorCode", "AlreadyExistsException"),
+			set("errorMessage", "An alias with the name x already exists"), set("responseElements", map[string]any{"keyId": "key/1"})}, ""},
+		{"KMS denial with a response", "aws.error_fields", kms, []func(map[string]any){set("errorCode", "AccessDenied"), set("errorMessage", "denied"),
+			set("responseElements", map[string]any{"keyId": "key/1"})}, "non-null responseElements"},
 		{"read with response", "aws.read_response_null", user, []func(map[string]any){set("eventName", "ListRoles"), set("readOnly", true),
 			set("responseElements", map[string]any{"x": "y"})}, "read-only ListRoles"},
 		{"credential call with response", "aws.read_response_null", user, []func(map[string]any){set("eventName", "AssumeRole"), set("readOnly", true),
@@ -243,6 +254,7 @@ func TestSanityRulesRejectBrokenRecords(t *testing.T) {
 		{"event time far from the event", "aws.event_time", user, []func(map[string]any){set("eventTime", "2001-01-01T00:00:00Z")}, "is not the event time"},
 		{"source ip garbage", "aws.source_ip", user, []func(map[string]any){set("sourceIPAddress", "not an address")}, "neither an IP"},
 		{"source ip internal", "aws.source_ip", user, []func(map[string]any){set("sourceIPAddress", "AWS Internal/3")}, ""},
+		{"source of a service event", "aws.source_ip", user, []func(map[string]any){set("sourceIPAddress", "AWS Internal"), set("eventType", "AwsServiceEvent")}, ""},
 		{"service from another service", "aws.source_ip", user, []func(map[string]any){set("userIdentity", map[string]any{"type": "AWSService", "invokedBy": "ec2.amazonaws.com"}),
 			set("sourceIPAddress", "lambda.amazonaws.com")}, "invokedBy"},
 		{"sdk names another service", "aws.user_agent_service", user, []func(map[string]any){set("eventSource", "iam.amazonaws.com"),

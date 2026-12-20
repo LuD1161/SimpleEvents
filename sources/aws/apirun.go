@@ -4,6 +4,7 @@ import (
 	"embed"
 	"io/fs"
 	"math/rand/v2"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -100,6 +101,14 @@ func apiNames(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 				name = append(name, apiDigits[r.IntN(len(apiDigits))])
 			}
 			out[ph] = string(name)
+			continue
+		}
+		switch n.What { // a caller's own role, named in a record: the run's roles, not a drawn name
+		case "ci-role":
+			out[ph] = c.World.CIRole
+			continue
+		case "denied-role":
+			out[ph] = apiDeniedRole(spec.Service)
 			continue
 		}
 		what := n.What
@@ -243,6 +252,9 @@ func (f *apiFill) ref(r apispec.Ref, c *sdk.Ctx, key string) string {
 		}
 		return f.account
 	case "region":
+		if n := apispec.RegionIndex(r); n > 0 {
+			return otherRegion(c.World.AWSRegions, f.region, n)
+		}
 		return f.region
 	case "caller":
 		return f.caller
@@ -278,7 +290,7 @@ func apiValue(v any, f *apiFill, c *sdk.Ctx, key string) any {
 		sort.Strings(keys)
 		out := make(map[string]any, len(t))
 		for _, k := range keys {
-			out[k] = apiValue(t[k], f, c, k)
+			out[f.mapKey(k, c)] = apiValue(t[k], f, c, k)
 		}
 		return out
 	case []any:
@@ -291,6 +303,29 @@ func apiValue(v any, f *apiFill, c *sdk.Ctx, key string) any {
 		return f.render(t, c, key)
 	}
 	return v
+}
+
+// otherRegion is the Region {regionN} becomes, N from 2 on: the N-1th Region of the world after the run's own
+// (a multi-region key's replica lives in another Region). Only Regions the world configured are named, so the
+// sanity rule aws.region holds for such a record too.
+func otherRegion(regions []string, own string, n int) string {
+	if len(regions) == 0 {
+		return own
+	}
+	i := slices.Index(regions, own)
+	if i < 0 {
+		i = 0
+	}
+	return regions[(i+n-1)%len(regions)]
+}
+
+// mapKey is the key an entry of a map comes under: a member name as it is, or what its placeholder becomes
+// ({r3}, the label of an encryption context, is a name of the run).
+func (f *apiFill) mapKey(k string, c *sdk.Ctx) string {
+	if r, ok := apispec.KeyRef(k); ok {
+		return f.ref(r, c, k)
+	}
+	return k
 }
 
 // apiObject is a shape as the map a record's requestParameters or responseElements holds; nil for a null.
@@ -312,12 +347,23 @@ func apiMessage(v any, f *apiFill, c *sdk.Ctx) string {
 func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apispec.Step, a *Actor, region string, began float64, names, ids map[string]string) sdk.Ev {
 	f := &apiFill{account: str(a.Identity, "accountId"), region: callRegion(spec.Source, region), caller: str(a.Identity, "arn"),
 		action: hostPrefix(spec.Source) + ":" + st.Op, ts: ts, began: began, names: names, ids: ids}
-	k := Call{Source: spec.Source, Name: st.Op, Region: f.region, Account: f.account, ReadOnly: spec.Operations[st.Op].ReadOnly}
+	if r, ok := apispec.KeyRef(st.Region); ok { // logged in another Region of the run: a multi-region key's replica
+		f.region = f.ref(r, c, "awsRegion")
+	}
+	k := Call{Source: spec.Source, Name: st.Op, Region: f.region, Account: f.account, ReadOnly: spec.Operations[st.Op].ReadOnly, EventType: st.Event}
+	if st.Details != nil {
+		k.Extra = map[string]any{"serviceEventDetails": apiObject(st.Details, f, c)}
+	}
+	if st.Additional != nil { // KMS names the key material a cryptographic call used
+		if k.Extra == nil {
+			k.Extra = map[string]any{}
+		}
+		k.Extra["additionalEventData"] = apiObject(st.Additional, f, c)
+	}
 	if st.Error != "" {
 		k.Err = &ErrInfo{Code: st.Error, Message: apiMessage(st.Message, f, c)}
-	} else {
-		k.Response = apiObject(st.Response, f, c)
 	}
+	k.Response = apiObject(st.Response, f, c) // with an error too: KMS names the key in responseElements when a call fails
 	k.Params = apiObject(st.Params, f, c)
 	if st.Resources != nil {
 		k.Resources, _ = apiValue(st.Resources, f, c, "resources").([]any)
@@ -327,12 +373,16 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apispec.Step, a *A
 
 // apiSteps lists the records of a spec in order, each call then the records logged after it. A record that
 // repeated in a row in the capture (a waiter polling) is kept up to apispec.MaxRepeats times: the polling shows,
-// without taking hundreds of slots. Each record's Pause is the seconds the capture had before it.
+// without taking hundreds of slots. Each record's Pause is the seconds the capture had before it. A record after
+// a call that names no caller is the call's caller's own (the spec leaves it out), and is replayed as that caller.
 func apiSteps(spec *apispec.Spec) []apispec.Step {
 	var out []apispec.Step
 	for _, call := range spec.Calls {
 		out = append(out, call.Step)
 		for _, a := range call.After {
+			if a.Caller == "" {
+				a.Caller = call.Caller
+			}
 			for n := min(max(a.Count, 1), apispec.MaxRepeats); n > 0; n-- {
 				out = append(out, a)
 			}
@@ -341,11 +391,15 @@ func apiSteps(spec *apispec.Spec) []apispec.Step {
 	return out
 }
 
-// apiService is an AWS service reading the account's resources after a call, through its service-linked role,
-// a session of its own for the record (the capture shows each such record with its own session start and key).
-// The record's shape is the one AutoScaling documents: invokedBy, the service's host as source and user agent,
-// no tlsDetails.
-func apiService(c *sdk.Ctx, account, svc, role, session string) *Actor {
+// apiService is an AWS service acting in the account after a call through its service-linked role, in a
+// session of its own for the record (the capture shows each such record with its own session start and key).
+// The role is under aws-service-role/<path>, the service's DNS name unless the spec says otherwise (KMS's
+// multi-region keys act through mrk.kms.amazonaws.com). The record's shape is the one AutoScaling documents:
+// invokedBy, the service's host as source and user agent, no tlsDetails.
+func apiService(c *sdk.Ctx, account, svc, path, role, session string) *Actor {
+	if path == "" {
+		path = svc
+	}
 	rid, k := "AROA"+"EXAMPLE"+c.StableB32(10, "role-id", account, role), key(c, true)
 	return &Actor{Kind: "service", IP: svc, UA: svc, AccessKey: k,
 		Attribution: sdk.Attribution{Kind: "aws_service", Value: svc, Confidence: "high"},
@@ -354,9 +408,30 @@ func apiService(c *sdk.Ctx, account, svc, role, session string) *Actor {
 			"arn":       "arn:aws:sts::" + account + ":assumed-role/" + role + "/" + session,
 			"accountId": account, "accessKeyId": k,
 			"sessionContext": map[string]any{
-				"sessionIssuer": issuer("Role", rid, "arn:aws:iam::"+account+":role/aws-service-role/"+svc+"/"+role, account, role),
+				"sessionIssuer": issuer("Role", rid, "arn:aws:iam::"+account+":role/aws-service-role/"+path+"/"+role, account, role),
 				"attributes":    attrs("", "false")},
 			"invokedBy": svc}}
+}
+
+// apiSession is the session name of a service's role as the spec says it: a name, or the id the run drew for
+// its placeholder (a service-linked role whose session is named by a UUID).
+func apiSession(session string, ids map[string]string) string {
+	if r, ok := apispec.KeyRef(session); ok {
+		return ids[string(r)]
+	}
+	return session
+}
+
+// internalCaller is what a service event logs as its source, its user agent and its invokedBy (userIdentity
+// holds the account and it alone): KMS's RotateKey, as KMS documents it.
+const internalCaller = "AWS Internal"
+
+// apiInternal is a service event of an AWS service (KMS rotating a key on demand): a record under the service's
+// name by no principal, with serviceEventDetails and no request id.
+func apiInternal(account, svc string) *Actor {
+	return &Actor{Kind: "service", IP: internalCaller, UA: internalCaller,
+		Attribution: sdk.Attribution{Kind: "aws_service", Value: svc, Confidence: "high"},
+		Identity:    map[string]any{"accountId": account, "invokedBy": internalCaller}}
 }
 
 // apiVia is the caller of a record the service logs as made through itself (userIdentity.invokedBy names the
@@ -424,9 +499,11 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 		st := steps[pos]
 		a := ci
 		switch {
+		case st.Event != "":
+			a = apiInternal(account, st.Service)
 		case st.Service != "":
 			svc := spec.Services[st.Service]
-			a = apiService(c, account, st.Service, svc.Role, svc.Session)
+			a = apiService(c, account, st.Service, svc.Path, svc.Role, apiSession(svc.Session, ids))
 		case st.Caller == "restricted":
 			if denied == nil {
 				e, d := assumeRole(c, ts, ci, account, apiDeniedRole(service), "APICoverage", ci.Attribution, scn{})
@@ -456,6 +533,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 // apiServiceNames are the console names of the services with a captured run.
 var apiServiceNames = map[string]string{
 	"iam": "IAM",
+	"kms": "AWS KMS",
 	"rds": "Amazon RDS",
 }
 

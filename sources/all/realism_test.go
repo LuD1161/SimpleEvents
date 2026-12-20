@@ -9,15 +9,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
 
+	"github.com/LuD1161/SimpleEvents/internal/cadence"
 	"github.com/LuD1161/SimpleEvents/internal/core"
 	"github.com/LuD1161/SimpleEvents/internal/engine"
 	"github.com/LuD1161/SimpleEvents/internal/score"
 	"github.com/LuD1161/SimpleEvents/internal/world"
+	"github.com/LuD1161/SimpleEvents/sdk/apispec"
 )
 
 const (
@@ -103,7 +107,9 @@ func TestNoIdenticalWriteRepeats(t *testing.T) {
 		case "aws.cloudtrail":
 			target = awsTarget(r)
 			resp, _ := r["responseElements"].(map[string]any)
-			fp = fmt.Sprint(r["eventName"], canon(r["requestParameters"]), resp["version"])
+			// A service event names what it did in serviceEventDetails (the snapshot a volume came from): two of
+			// them on the account are two writes.
+			fp = fmt.Sprint(r["eventName"], canon(r["requestParameters"]), canon(r["serviceEventDetails"]), resp["version"])
 			p, _ := r["requestParameters"].(map[string]any)
 			name := r["eventName"].(string)
 			switch name {
@@ -171,6 +177,18 @@ func count(evs []core.Ev) map[string]int {
 	return out
 }
 
+// plannedStats is the cadence's own account of a run's planned sequences, by source and kind: what was planned
+// in the window, what got a slot, what finished and what was dropped for want of slots.
+func plannedStats(t *testing.T, n int) map[string]cadence.Stats {
+	t.Helper()
+	_, stats := generate(t, world.Default(), 1, engine.Plan{Count: n, Start: realismEnd - week, End: realismEnd, Mix: defaultMix, PerScenario: 3})
+	out := map[string]cadence.Stats{}
+	for _, s := range stats {
+		out[s.Source] = s
+	}
+	return out
+}
+
 // Change volume is set by deploy cadence and per-person rates, not by -n: a 16-person company with three CI
 // pipelines has a few deploys per pipeline per working day, so tens of sessions and around a hundred writes a
 // week, whatever the event count.
@@ -180,6 +198,7 @@ func TestWeeklyChangeCounts(t *testing.T) {
 	// not change volume following -n.
 	bigEvs, smallEvs := run(t, 1, 60000, 1, defaultMix, nil), run(t, 1, 45000, 1, defaultMix, nil)
 	big, small := count(bigEvs), count(smallEvs)
+	bigPlanned, smallPlanned := plannedStats(t, 60000), plannedStats(t, 45000)
 	for _, c := range []struct {
 		key    string
 		lo, hi int
@@ -193,9 +212,28 @@ func TestWeeklyChangeCounts(t *testing.T) {
 			t.Errorf("%s: %d a week, want %d to %d", c.key, v, c.lo, c.hi)
 		}
 	}
-	for _, k := range []string{"aws AssumeRoleWithWebIdentity", "aws writes", "gcp writes"} {
-		if d := big[k] - small[k]; d < -3 || d > 3 {
-			t.Errorf("%s depends on -n: %d at 60000 events, %d at 45000", k, big[k], small[k])
+	if d := big["aws AssumeRoleWithWebIdentity"] - small["aws AssumeRoleWithWebIdentity"]; d < -3 || d > 3 {
+		t.Errorf("aws AssumeRoleWithWebIdentity depends on -n: %d at 60000 events, %d at 45000", big["aws AssumeRoleWithWebIdentity"], small["aws AssumeRoleWithWebIdentity"])
+	}
+	// Every planned change gets its slots at both sizes, none dropped: that is what keeps the volume of planned
+	// changes off -n. The write totals are not compared: they include the routine clickops (a person tagging a
+	// bucket), which are drawn per slot like the reads, so their small counts move with -n and with the seed.
+	for source, s := range bigPlanned {
+		other, ok := smallPlanned[source]
+		if !ok {
+			t.Fatalf("no %s sequence at 45000 events", source)
+		}
+		byKind := map[string]cadence.KindStats{}
+		for _, k := range other.Kinds {
+			byKind[k.Kind] = k
+		}
+		if len(byKind) != len(s.Kinds) {
+			t.Errorf("%s: %d kinds planned at 60000 events, %d at 45000", source, len(s.Kinds), len(byKind))
+		}
+		for _, k := range s.Kinds {
+			if o := byKind[k.Kind]; k.Dropped != 0 || k.Started != k.Planned || o.Planned != k.Planned || o.Started != k.Started || o.Dropped != 0 {
+				t.Errorf("%s %s: %+v at 60000 events, %+v at 45000; want the same sequences planned, each started, none dropped", source, k.Kind, k, o)
+			}
 		}
 	}
 	if share := float64(big["aws writes"]) / float64(big["aws.cloudtrail"]); share > 0.02 {
@@ -222,6 +260,7 @@ func TestWeeklyChangeCounts(t *testing.T) {
 	// sizes a run is under way with its reads and its writes, and all of it is in the account that is not
 	// production. A run that only renewed its session would show as reads alone.
 	staging := world.Default().AWSStaging
+	floor := shortestAPIRun(t) - 10 // less the session records, which are neither a read nor a write
 	for _, c := range []struct {
 		name string
 		evs  []core.Ev
@@ -240,11 +279,40 @@ func TestWeeklyChangeCounts(t *testing.T) {
 				reads++
 			}
 		}
-		if reads+writes < 200 || writes < 50 || elsewhere != 0 {
+		if reads+writes < floor || writes*5 < reads+writes || elsewhere != 0 {
 			t.Errorf("%s events: the API coverage run emitted %d reads and %d writes, %d of them outside the staging account",
 				c.name, reads, writes, elsewhere)
 		}
 	}
+}
+
+// shortestAPIRun is the number of records in the shortest captured API run, read from the embedded specs: a run
+// under way in a generated week has got at least that far.
+func shortestAPIRun(t *testing.T) int {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join("..", "aws", "apidata", "*.json"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no captured API run: %v", err)
+	}
+	shortest := math.MaxInt
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		spec, err := apispec.Parse(raw)
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		records := len(spec.Calls)
+		for _, c := range spec.Calls {
+			for _, a := range c.After {
+				records += min(max(a.Count, 1), apispec.MaxRepeats)
+			}
+		}
+		shortest = min(shortest, records)
+	}
+	return shortest
 }
 
 // Benign lookalikes of the planted attacks are present at their configured rates and carry no detections.

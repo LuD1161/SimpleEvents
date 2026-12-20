@@ -1667,7 +1667,7 @@ aws:
       per_day: 6  # instances launched per day
     api_run:                       # API coverage runs: each replays the captured run of one service, drawn at random
       per_week: 1  # runs a week, each of one service drawn among those with a captured run
-                    # A run is a background sequence: 250 to 450 records, about a hundred successful writes among
+                    # A run is a background sequence: 150 to 450 records, fifty to a hundred successful writes among
                     # them, that never delay a routine change and take only the slots the routine changes leave
                     # (outside schedule.max_share). At the README's 20,000 events a run is about 4% of the AWS
                     # events; one a week keeps the AWS writes of the baseline at a few hundred, where the realism

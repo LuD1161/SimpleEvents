@@ -337,29 +337,40 @@ func withAPIRunRows(rows []sdk.EventRow) []sdk.EventRow {
 	return rows
 }
 
-// apiRunRows documents the records of the API runs, one row per operation the captures called (a row is keyed by
-// the event name alone, so an operation of more than one service has one row naming them all). A run replays
-// the captured call, so the UI action behind it is the coverage run itself: the console page behind a given
-// call is not documented by the service and is not claimed here.
+// apiRunRows documents the records of the API runs, one row per operation the captures called or logged after a
+// call (a row is keyed by the event name alone, so an operation of more than one service has one row naming them
+// all). A run replays the captured call, so the UI action behind it is the coverage run itself: the console page
+// behind a given call is not documented by the service and is not claimed here.
 func apiRunRows() []sdk.EventRow {
 	type seen struct {
-		services []string
+		services []string // the services whose run makes the call
+		called   bool     // by the run itself; else only AWS logs it, after a call
 		denied   bool     // the capture also made the call from a role without permissions
 		user     bool     // or as the IAM user the run created
 		after    []string // records logged after the call, by the caller or an AWS service
+		event    bool     // logged as the service's own event (eventType AwsServiceEvent)
+		role     string   // through the service's service-linked role: its name
+		via      bool     // logged as made through the service (userIdentity.invokedBy)
+		region   bool     // logged in another Region of the run
+		follows  []string // the calls it follows
 	}
 	ops := map[string]*seen{}
+	seenOp := func(svc, op string) *seen {
+		s := ops[op]
+		if s == nil {
+			s = &seen{}
+			ops[op] = s
+		}
+		if !slices.Contains(s.services, svc) {
+			s.services = append(s.services, svc)
+		}
+		return s
+	}
 	for _, svc := range apiServices() {
 		spec := apiSpecSet()[svc]
 		for _, call := range spec.Calls {
-			s := ops[call.Op]
-			if s == nil {
-				s = &seen{}
-				ops[call.Op] = s
-			}
-			if !slices.Contains(s.services, svc) {
-				s.services = append(s.services, svc)
-			}
+			s := seenOp(svc, call.Op)
+			s.called = true
 			if call.Caller == "restricted" {
 				s.denied = true
 			}
@@ -368,7 +379,13 @@ func apiRunRows() []sdk.EventRow {
 			}
 			for _, a := range call.After {
 				what := a.Op
-				if a.Service != "" {
+				if a.Region != "" {
+					what += " in another Region"
+				}
+				switch {
+				case a.Event != "":
+					what += " as its own event"
+				case a.Service != "":
 					what += " by " + a.Service
 				}
 				if a.Via != "" {
@@ -376,6 +393,18 @@ func apiRunRows() []sdk.EventRow {
 				}
 				if !slices.Contains(s.after, what) {
 					s.after = append(s.after, what)
+				}
+				x := seenOp(svc, a.Op)
+				if a.Event != "" {
+					x.event = true
+				}
+				if a.Service != "" && a.Event == "" {
+					x.role = spec.Services[a.Service].Role
+				}
+				x.via = x.via || a.Via != ""
+				x.region = x.region || a.Region != ""
+				if !slices.Contains(x.follows, call.Op) {
+					x.follows = append(x.follows, call.Op)
 				}
 			}
 		}
@@ -394,24 +423,73 @@ func apiRunRows() []sdk.EventRow {
 				svcList[i] = svc
 			}
 		}
-		when := fmt.Sprintf("A CI job's API coverage run of %s calls it as the capture made it (`aws.events.api_run`: every operation the captures called is in the timeline with its captured record shape).", apiJoin(svcList))
-		if s.denied {
-			when += " The run also makes the call from a role without permissions (`" + apiDeniedRole(s.services[0]) + "`), which logs an `AccessDenied` with no request parameters."
+		svcs := apiJoin(svcList)
+		row := sdk.EventRow{ID: "AwsApiCall/" + op, Doc: sdk.EventDoc{
+			When: fmt.Sprintf("A CI job's API coverage run of %s calls it as the capture made it (`aws.events.api_run`: every operation the captures called is in the timeline with its captured record shape).", svcs),
+			UI:   "The " + svcs + " console, AWS CLI or an SDK (here the run's aws-sdk-go-v2 client).",
+		}}
+		var again string // how the capture logs the call again after another one
+		if s.via || s.region {
+			again = ", " + apiAgain(s.via, s.region)
 		}
-		if s.user {
-			when += " The run also makes the call as the IAM user it created earlier in the run, with that user's own key (`userIdentity.type` IAMUser)."
+		switch {
+		case !s.called && s.event:
+			row.ID, row.Doc.UI, row.Doc.Transitive = "AwsServiceEvent/"+op, "None: AWS does it.", "None."
+			row.Doc.When = fmt.Sprintf("After %s, %s logs `%s` as its own event (eventType AwsServiceEvent: no principal makes it, there is no requestID, and serviceEventDetails stands in for the parameters), as the capture showed (`aws.events.api_run`).",
+				apiCalls(s.follows), svcs, op)
+		case !s.called && s.role != "":
+			row.Doc.UI, row.Doc.Transitive = "None: AWS does it.", "None."
+			row.Doc.When = fmt.Sprintf("After %s, %s makes `%s` through its service-linked role `%s`: userIdentity is the role in a session and `invokedBy` names the service%s. As the capture showed (`aws.events.api_run`).",
+				apiCalls(s.follows), svcs, op, s.role, apiRegion(s.region))
+		case !s.called:
+			row.Doc.When = fmt.Sprintf("After %s, the run's own caller makes `%s` again%s, as the capture showed (`aws.events.api_run`).", apiCalls(s.follows), op, again)
+		default:
+			if s.denied {
+				row.Doc.When += " The run also makes the call from a role without permissions (`" + apiDeniedRole(s.services[0]) + "`), which logs an `AccessDenied` with no request parameters."
+			}
+			if s.user {
+				row.Doc.When += " The run also makes the call as the IAM user it created earlier in the run, with that user's own key (`userIdentity.type` IAMUser)."
+			}
+			if again != "" {
+				row.Doc.When += " The capture also logs it after " + apiCalls(s.follows) + again + ", as the run does."
+			}
+			if len(s.after) > 0 {
+				row.Doc.Transitive = "The run logs " + strings.Join(s.after, ", ") + " after it, as the capture did."
+			}
 		}
-		transitive := ""
-		if len(s.after) > 0 {
-			transitive = "The run logs " + strings.Join(s.after, ", ") + " after it, as the capture did."
-		}
-		rows = append(rows, sdk.EventRow{ID: "AwsApiCall/" + op, Doc: sdk.EventDoc{
-			When:       when,
-			UI:         "The " + apiJoin(svcList) + " console, AWS CLI or an SDK (here the run's aws-sdk-go-v2 client).",
-			Transitive: transitive,
-		}})
+		rows = append(rows, row)
 	}
 	return rows
+}
+
+// apiCalls names the calls an after-step follows.
+func apiCalls(calls []string) string {
+	quoted := make([]string, len(calls))
+	for i, c := range calls {
+		quoted[i] = "`" + c + "`"
+	}
+	return apiJoin(quoted)
+}
+
+// apiAgain says how the capture logs a call again after another one: in another Region of the run (a multi-region
+// key's replica), as made through the service, or both.
+func apiAgain(via, region bool) string {
+	var how []string
+	if region {
+		how = append(how, "in another Region of the run")
+	}
+	if via {
+		how = append(how, "logged as made through the service (`userIdentity.invokedBy`)")
+	}
+	return strings.Join(how, " and ")
+}
+
+// apiRegion says that some of the records land in another Region of the run.
+func apiRegion(region bool) string {
+	if region {
+		return "; some of the records land in another Region of the run"
+	}
+	return ""
 }
 
 // APIRunRowIDs are the catalog ids of the API run rows, one per operation the captures called.

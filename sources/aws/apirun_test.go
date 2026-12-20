@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -76,10 +77,45 @@ func apiShapeError(shape, got any, path string) string {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
+		// The key of a map's entry can be a placeholder ({r3}, the label of an encryption context is a name of
+		// the run): it stands for a key of the record the shape does not name itself. A placeholder key the shape
+		// gives a literal takes the entry holding that value ({"{r6}": "{r1}", "{r7}": "1"}); the others take what
+		// is left, in order.
+		var free []string
+		for k := range g {
+			if _, named := s[k]; !named {
+				free = append(free, k)
+			}
+		}
+		sort.Strings(free)
+		used, claimed := make([]bool, len(free)), map[string]int{}
+		for _, k := range keys {
+			if _, named := g[k]; named {
+				continue
+			}
+			if lit, ok := scalar(s[k]); ok {
+				for i, f := range free {
+					if v, ok := scalar(g[f]); !used[i] && ok && v == lit {
+						used[i], claimed[k] = true, i
+						break
+					}
+				}
+			}
+		}
 		for _, k := range keys {
 			x, ok := g[k]
 			if !ok {
-				return fmt.Sprintf("%s: no %s", path, k)
+				if _, ph := apispec.KeyRef(k); !ph || len(free) == 0 {
+					return fmt.Sprintf("%s: no %s", path, k)
+				}
+				i, ok := claimed[k]
+				for !ok && i < len(free) && used[i] {
+					i++
+				}
+				if i == len(free) {
+					return fmt.Sprintf("%s: no key left for %s", path, k)
+				}
+				x, used[i] = g[free[i]], true
 			}
 			if e := apiShapeError(s[k], x, path+"."+k); e != "" {
 				return e
@@ -179,6 +215,11 @@ func apiLeaksShape(shape, v any, accounts map[string]bool, path string, out *[]s
 		for k, x := range s {
 			apiLeaksShape(x, m[k], accounts, path+"."+k, out)
 		}
+		for k := range m { // a key the shape holds as a placeholder
+			if _, named := s[k]; !named {
+				apiLeaks(k, accounts, path, out)
+			}
+		}
 	case []any:
 		l, _ := v.([]any)
 		for i, x := range s {
@@ -189,6 +230,22 @@ func apiLeaksShape(shape, v any, accounts map[string]bool, path string, out *[]s
 	default:
 		apiLeaks(v, accounts, path, out)
 	}
+}
+
+// scalar is a string, number or bool as text that equals its own kind only (a shape's numbers are float64, a
+// record's can be an int), for pairing the entries of a map with the shape's keys.
+func scalar(v any) (string, bool) {
+	switch t := v.(type) {
+	case string:
+		return "s" + t, true
+	case float64:
+		return "n" + strconv.FormatFloat(t, 'g', -1, 64), true
+	case int:
+		return "n" + strconv.Itoa(t), true
+	case bool:
+		return strconv.FormatBool(t), true
+	}
+	return "", false
 }
 
 func apiKeys(rec map[string]any) []string {
@@ -258,6 +315,25 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		if e := apiShapeError(st.Resources, rec["resources"], where+".resources"); e != "" {
 			t.Errorf("%s: %s", service, e)
 		}
+		if e := apiShapeError(st.Details, rec["serviceEventDetails"], where+".serviceEventDetails"); e != "" {
+			t.Errorf("%s: %s", service, e)
+		}
+		if e := apiShapeError(st.Additional, rec["additionalEventData"], where+".additionalEventData"); e != "" {
+			t.Errorf("%s: %s", service, e)
+		}
+		if st.Region != "" { // logged in another Region of the run: one the world configured
+			if reg := str(rec, "awsRegion"); !slices.Contains(w.AWSRegions, reg) {
+				t.Errorf("%s: awsRegion %q", where, reg)
+			}
+		}
+		if st.Event != "" { // a service event: the account alone as principal, no request id, no tlsDetails
+			ident := sub(rec, "userIdentity")
+			if str(rec, "eventType") != st.Event || rec["requestID"] != nil || rec["tlsDetails"] != nil ||
+				str(rec, "sourceIPAddress") != internalCaller || str(rec, "userAgent") != internalCaller ||
+				len(ident) != 2 || str(ident, "accountId") != account || str(ident, "invokedBy") != internalCaller {
+				t.Errorf("%s: service event %v", where, rec)
+			}
+		}
 		if st.Message != nil {
 			if e := apiShapeError(st.Message, rec["errorMessage"], where+".errorMessage"); e != "" {
 				t.Errorf("%s: %s", service, e)
@@ -267,6 +343,8 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		apiLeaksShape(st.Params, rec["requestParameters"], accounts, where, &leaks)
 		apiLeaksShape(st.Response, rec["responseElements"], accounts, where, &leaks)
 		apiLeaksShape(st.Resources, rec["resources"], accounts, where, &leaks)
+		apiLeaksShape(st.Details, rec["serviceEventDetails"], accounts, where, &leaks)
+		apiLeaksShape(st.Additional, rec["additionalEventData"], accounts, where, &leaks)
 		if len(leaks) > 0 {
 			t.Errorf("%s: %s", service, strings.Join(leaks, "; "))
 		}
@@ -326,10 +404,31 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				denied++
 			case str(sub(rec, "userIdentity"), "type") == "IAMUser":
 				user++
+			case str(rec, "eventType") == "AwsServiceEvent":
+				// the service's own event, by no caller: checked record by record in apiRunRecords
 			default:
-				svc := str(sub(rec, "userIdentity"), "invokedBy")
-				if s, ok := spec.Services[svc]; !ok || s.Role != str(issuer, "userName") {
+				ident := sub(rec, "userIdentity")
+				svc := str(ident, "invokedBy")
+				s, ok := spec.Services[svc]
+				if !ok || s.Role != str(issuer, "userName") {
 					t.Errorf("%s: caller %v", service, issuer)
+				}
+				// The role's session is the name the spec gives, or a UUID the run drew for its placeholder; the
+				// role is under aws-service-role/<path>, the service's DNS name unless the spec says otherwise.
+				_, session, _ := strings.Cut(str(ident, "principalId"), ":")
+				if strings.HasPrefix(s.Session, "{i") {
+					if !uuidRe.MatchString(session) {
+						t.Errorf("%s: service session %q", service, session)
+					}
+				} else if session != s.Session {
+					t.Errorf("%s: service session %q, want %q", service, session, s.Session)
+				}
+				path := svc
+				if s.Path != "" {
+					path = s.Path
+				}
+				if want := "arn:aws:iam::" + account + ":role/aws-service-role/" + path + "/" + s.Role; str(issuer, "arn") != want {
+					t.Errorf("%s: issuer %q, want %q", service, str(issuer, "arn"), want)
 				}
 			}
 		}
@@ -437,12 +536,20 @@ func TestAPIRunMovesWhenEverySlotIsLate(t *testing.T) {
 	}
 }
 
-// A denial logs the documented IAM form, with the caller, the action and no request parameters.
+// A call IAM refuses logs the documented form, with the caller, the action and no request parameters; KMS's texts
+// end with a console link. The role without permissions gets what the capture shows it got: IAM's denial for
+// most of its calls, the service's own refusal for some, and what its policy allowed.
 func TestAPIRunDenials(t *testing.T) {
 	t.Parallel()
 	for _, service := range apiServices() {
 		spec := apiSpecSet()[service]
 		evs := mustDrive(t, service, 5, 1, "100000000001", "us-east-1")
+		refused := 0
+		for _, st := range apiSteps(spec) {
+			if st.Caller == "restricted" && st.Error == "AccessDenied" {
+				refused++
+			}
+		}
 		seen := 0
 		for _, e := range evs {
 			rec := rec(e)
@@ -458,15 +565,15 @@ func TestAPIRunDenials(t *testing.T) {
 			msg := str(rec, "errorMessage")
 			action := hostPrefix(spec.Source) + ":" + op
 			if !strings.HasPrefix(msg, "User: arn:aws:sts::100000000001:assumed-role/"+apiDeniedRole(service)+"/APICoverage is not authorized to perform: "+action+" ") ||
-				!strings.HasSuffix(msg, " because no identity-based policy allows the "+action+" action") {
+				!strings.Contains(msg, " because no identity-based policy allows the "+action+" action") {
 				t.Errorf("%s %s: message %q", service, op, msg)
 			}
 			if rec["requestParameters"] != nil {
 				t.Errorf("%s %s: a denied call has request parameters", service, op)
 			}
 		}
-		if seen != countCaller(spec, "restricted") {
-			t.Errorf("%s: %d denials of the %d calls the role without permissions made", service, seen, countCaller(spec, "restricted"))
+		if seen != refused {
+			t.Errorf("%s: %d denials of the %d the spec lists for the role without permissions", service, seen, refused)
 		}
 	}
 }
@@ -535,7 +642,13 @@ func TestAPISpecsSynthetic(t *testing.T) {
 		}
 		var leaks []string
 		apiLeaks(spec.Shapes, nil, "shapes", &leaks)
-		apiLeaks(spec.Calls, nil, "calls", &leaks)
+		var calls any // the calls as the file holds them: typed slices are not walked
+		if raw, err := json.Marshal(spec.Calls); err != nil {
+			t.Fatal(err)
+		} else if err := json.Unmarshal(raw, &calls); err != nil {
+			t.Fatal(err)
+		}
+		apiLeaks(calls, nil, "calls", &leaks)
 		if len(leaks) > 0 {
 			t.Errorf("%s: %s", service, strings.Join(leaks, "; "))
 		}
@@ -598,5 +711,56 @@ func TestAPIUserIsTheUserTheRunMade(t *testing.T) {
 	}
 	if e.Label.Attribution == nil || !reflect.DeepEqual(*e.Label.Attribution, ci.Attribution) {
 		t.Fatalf("label: %+v", e.Label)
+	}
+}
+
+// {regionN} is the N-1th Region of the world after the run's own, so a replica's record names a Region the world
+// configured; without Regions it names the run's own.
+func TestOtherRegion(t *testing.T) {
+	regions := []string{"us-east-1", "eu-west-1", "ap-south-1"}
+	for _, tc := range []struct {
+		own  string
+		n    int
+		want string
+	}{
+		{"us-east-1", 2, "eu-west-1"}, {"us-east-1", 3, "ap-south-1"}, {"eu-west-1", 2, "ap-south-1"},
+		{"ap-south-1", 2, "us-east-1"}, {"us-west-2", 2, "eu-west-1"},
+	} {
+		if got := otherRegion(regions, tc.own, tc.n); got != tc.want {
+			t.Errorf("otherRegion(%s, %d) = %s, want %s", tc.own, tc.n, got, tc.want)
+		}
+	}
+	if otherRegion(nil, "us-east-1", 2) != "us-east-1" {
+		t.Error("a world without Regions should keep the run's own")
+	}
+}
+
+// A failed call keeps the response its spec shows: KMS names the key in responseElements with an error
+// (CreateAlias: AlreadyExistsException). Most services log null then, and a spec's null stays null.
+func TestAPIRecordKeepsAResponseWithError(t *testing.T) {
+	t.Parallel()
+	c := sdktest.Ctx(1)
+	spec, err := apispec.Parse([]byte(`{"about":"a","service":"kms","source":"kms.amazonaws.com",
+	 "operations":{"CreateAlias":{"logged":"yes"},"DeleteAlias":{"logged":"yes"}},
+	 "names":{"{r1}":{"key":"aliasName","what":"alias"}},"ids":{"{i1}":{"kind":"uuid"}},
+	 "shapes":{"s1":{"keyId":"arn:aws:kms:{region}:{account}:key/{i1}"},"s2":{"aliasName":"{r1}"}},
+	 "keysets":[["eventID"]],
+	 "calls":[{"op":"CreateAlias","caller":"ci","params":"s2","error":"AlreadyExistsException","response":"s1","keys":0},
+	          {"op":"DeleteAlias","caller":"ci","params":"s2","error":"NotFoundException","keys":0}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Actor{Kind: "ci", IP: "192.0.2.10", UA: sdkUA, AccessKey: "ASIAEXAMPLEKEY", ExecEnv: "exec-env/github-actions",
+		Attribution: sdk.Attribution{Kind: "repo", Value: "example/widgets@refs/heads/main", Confidence: "high"},
+		Identity:    map[string]any{"type": "AssumedRole", "accountId": "100000000001", "arn": "arn:aws:sts::100000000001:assumed-role/ci/api-coverage"}}
+	names, ids := apiNames(c, spec), apiIDs(c, spec)
+	failed := rec(apiRecord(c, apiSweepStart+60, spec, spec.Calls[0].Step, a, "us-east-1", apiSweepStart, names, ids))
+	if resp, _ := failed["responseElements"].(map[string]any); failed["errorCode"] != "AlreadyExistsException" ||
+		resp["keyId"] != "arn:aws:kms:us-east-1:100000000001:key/"+ids["i1"] || failed["readOnly"] != false {
+		t.Fatalf("failed call: %v", failed)
+	}
+	null := rec(apiRecord(c, apiSweepStart+70, spec, spec.Calls[1].Step, a, "us-east-1", apiSweepStart, names, ids))
+	if response, set := null["responseElements"]; !set || response != nil || null["errorCode"] != "NotFoundException" {
+		t.Fatalf("a failed call the capture shows with no response: %v", null)
 	}
 }

@@ -258,8 +258,8 @@ var cases = []ruleCase{
 		both(set("eventSource", "kms.amazonaws.com"), set("eventName", "Decrypt"), set("readOnly", false)),
 		both(set("eventName", "PutBucketPolicy"), set("readOnly", true)),
 	}},
-	{rule: "aws.error_fields", source: awsK, pick: func(m map[string]any) bool { return strVal(m, "errorCode") != "" }, bad: []func(map[string]any){
-		set("responseElements", map[string]any{"x": "y"}), del("errorCode"),
+	{rule: "aws.error_fields", source: awsK, pick: eq("errorCode", "AccessDenied"), bad: []func(map[string]any){
+		set("responseElements", map[string]any{"x": "y"}), del("errorCode"), del("errorMessage"),
 	}},
 	{rule: "aws.read_response_null", source: awsK, pick: and(eq("eventName", "DescribeInstances")), bad: []func(map[string]any){
 		set("responseElements", map[string]any{"reservationSet": map[string]any{}}),

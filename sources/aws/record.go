@@ -16,7 +16,9 @@ var resType = map[string]string{
 	"aws_cloudtrail": "AWS::CloudTrail::Trail", "aws_instance": "AWS::EC2::Instance",
 }
 
-// ErrInfo is an errorCode and errorMessage pair: the call failed and has no responseElements.
+// ErrInfo is an errorCode and errorMessage pair: the call failed. Most services log responseElements as null
+// then, so a failed call leaves Response out; KMS names the key it was asked about (CreateAlias:
+// AlreadyExistsException), and a record of an API run keeps the response its spec shows.
 type ErrInfo struct{ Code, Message string }
 
 // Call describes one CloudTrail record and its ground truth, for Event.
@@ -27,7 +29,7 @@ type Call struct {
 	Resources                     []any // explicit `resources`, used when Res is nil
 	ReadOnly                      bool
 	Err                           *ErrInfo
-	EventType                     string // AwsApiCall (default) or AwsConsoleSignIn
+	EventType                     string // AwsApiCall (default), AwsConsoleSignIn or AwsServiceEvent
 	Extra                         map[string]any
 	Scenario, Incident            string
 	Story, Person                 string // story events: the story id and the email linking the person across sources
@@ -69,13 +71,16 @@ func record(c *sdk.Ctx, ts float64, a *Actor, k *Call) map[string]any {
 		"eventType": eventType, "managementEvent": true, "recipientAccountId": k.Account, "eventCategory": "Management",
 	}
 	if k.Err != nil {
-		rec["errorCode"], rec["responseElements"] = k.Err.Code, nil
+		rec["errorCode"] = k.Err.Code
 		if k.Err.Message != "" {
 			rec["errorMessage"] = k.Err.Message // IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone
 		}
 	}
 	if len(k.Resources) > 0 {
 		rec["resources"] = k.Resources
+	}
+	if eventType == "AwsServiceEvent" {
+		delete(rec, "requestID") // the service's own action, not an API request: KMS's RotateKey logs none
 	}
 	for ek, v := range k.Extra { // order does not matter: each key is set independently
 		rec[ek] = v
@@ -203,7 +208,7 @@ func Event(c *sdk.Ctx, ts float64, a *Actor, k Call) sdk.Ev {
 		k.Resources = []any{map[string]any{"accountId": k.Account, "type": resType[k.Res.Kind], "ARN": k.Res.ARN}}
 	}
 	rec := record(c, ts, a, &k)
-	write := !k.ReadOnly && k.Err == nil && (k.EventType == "" || k.EventType == "AwsApiCall") // a sign-in is not a change
+	write := !k.ReadOnly && k.Err == nil && k.EventType != "AwsConsoleSignIn" // a sign-in is not a change; a service event (a key rotated) is
 	var det []string
 	if write || k.EventType == "AwsConsoleSignIn" {
 		det = k.Detections
