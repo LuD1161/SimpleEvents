@@ -26,6 +26,7 @@ type Name struct {
 	Type   string `json:"type,omitempty"`   // resource type of its ARN (db, subgrp, role, ...), when it has one
 	What   string `json:"what,omitempty"`   // what it names, when the review says so (else its type, else the member)
 	Domain string `json:"domain,omitempty"` // the parent of a name that is a DNS name (login.example.com: example.com)
+	Of     string `json:"of,omitempty"`     // the name this one extends with a suffix of its own ({r1}): a secret's name in its ARN is the name asked for, a hyphen and six characters
 }
 
 // User is a caller that is an IAM user: the placeholders of its name and of the ids of the user and of its key.
@@ -43,28 +44,36 @@ type ID struct {
 	N      int    `json:"n,omitempty"`
 }
 
-// Service is an AWS service that reads the account's resources after a call, through its service-linked role.
+// Service is an AWS service that acts in the account after a call, through a role whose records name this
+// service's DNS name as their eventSource: its service-linked role under aws-service-role/<Path>/, or a role of
+// the account that another service assumes to run the account's code (AssumedBy: the execution role of the
+// Lambda function Secrets Manager calls to rotate a secret, whose calls to Secrets Manager and to KMS follow
+// the RotateSecret call).
 type Service struct {
-	Role    string `json:"role"`           // under aws-service-role/<Path>/
-	Session string `json:"session"`        // its session name, or the placeholder of the id the run draws for it
-	Path    string `json:"path,omitempty"` // when the role is not under aws-service-role/<service>: the service's part that acts
+	Role      string `json:"role"`                 // the role's name: under aws-service-role/<Path>/, or the account's own under role/ when AssumedBy is set
+	Session   string `json:"session"`              // its session name: a constant, or the placeholder of the id or the name the run draws for it (a function's session carries its name)
+	Path      string `json:"path,omitempty"`       // when the role is not under aws-service-role/<service>: the service's part that acts
+	AssumedBy string `json:"assumed_by,omitempty"` // the service that assumes the role to run code of the account's (lambda.amazonaws.com): its records are the function's own calls, from the function's address, with tlsDetails and no invokedBy, or made through the service (Via) on the function's behalf
 }
 
 // Step is one record of the run.
 type Step struct {
 	Op         string `json:"op"`
 	Caller     string `json:"caller,omitempty"`     // ci, restricted, or a key of Users; the call's own caller when empty
-	Service    string `json:"service,omitempty"`    // the DNS name of the AWS service that made it: a key of Services, or the service a service event names
+	Service    string `json:"service,omitempty"`    // the DNS name of the AWS service that made it, and the record's eventSource: a key of Services (its role), or the service a service event names
+	Api        string `json:"api,omitempty"`        // the service whose API a record in a caller's own session went to, when it is not this spec's own (its eventSource): Secrets Manager has KMS generate a data key for the caller, under invokedBy
+	ReadOnly   bool   `json:"read_only,omitempty"`  // read only as the service logs it: an operation of another service's API (api) or a service event's own action, else the operation's
 	Params     any    `json:"params,omitempty"`     // the shape of requestParameters, nil for null
 	Response   any    `json:"response,omitempty"`   // the shape of responseElements, nil for null; with an error too when the service logs one (KMS names the key)
 	Resources  any    `json:"resources,omitempty"`  // the shape of the resources array (IAM lists the entity a write touches), nil when the record has none
 	Error      string `json:"error,omitempty"`      // errorCode
-	Message    any    `json:"message,omitempty"`    // the errorMessage template: strings and Refs; absent when the service logs the code alone
-	Via        string `json:"via,omitempty"`        // logged as made by this AWS service: userIdentity.invokedBy, its host as source and user agent, no tlsDetails
+	Message    any    `json:"message,omitempty"`    // the errorMessage template: strings and Refs; absent when the service logs the code alone, and present alone when a service event says why it failed
+	Via        string `json:"via,omitempty"`        // logged as made under this name: userIdentity.invokedBy, and its host as source and user agent, no tlsDetails (a service event: AWS Internal, or the service's own name)
 	Region     string `json:"region,omitempty"`     // {regionN}: logged in another Region of the run than its own (a multi-region key's replica)
-	Event      string `json:"event,omitempty"`      // AwsServiceEvent: the service's own action, logged by no principal and without a requestID
+	Event      string `json:"event,omitempty"`      // AwsServiceEvent: the service's own action, logged by no principal (without a requestID when the service logs none)
 	Details    any    `json:"details,omitempty"`    // the shape of a service event's serviceEventDetails
-	Additional any    `json:"additional,omitempty"` // the shape of additionalEventData (KMS names the key material a cryptographic call used), nil when the record has none
+	Additional any    `json:"additional,omitempty"` // the shape of additionalEventData (KMS names the key material a cryptographic call used; a service event says what it did), nil when the record has none
+	RequestID  any    `json:"request_id,omitempty"` // the template of a requestID the service composed (a label and the secret's ARN; a batch call's children: {call}, the call's requestID, and the secret): absent when the record has none, or a UUID the run draws
 	Pause      int    `json:"pause,omitempty"`      // seconds after the previous record
 	Count      int    `json:"count,omitempty"`      // times in a row the record repeated in the capture
 	Keys       int    `json:"keys"`                 // index into Keysets: the record's top-level keys
@@ -101,13 +110,15 @@ type Parts []any
 
 // Ref is a placeholder in a shape or a message: rN (a name), iN (an id), account or accountN, region, or
 // regionN for another Region of the run (also as an Availability Zone, a region followed by a letter), time,
-// time-ms, date, caller (the caller's ARN) and action (<service>:<operation>).
+// time-ms, date, caller (the caller's ARN), action (<service>:<operation>) and call (the requestID of the call
+// the record follows, in a request_id alone).
 type Ref string
 
 var (
-	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-ms|date|caller|action)\}`)
+	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-ms|date|caller|action|call)\}`)
 	regionRef   = regexp.MustCompile(`^\{region(?:[2-9][0-9]*)?\}$`)
 	shapeID     = regexp.MustCompile(`^s[1-9][0-9]*$`)
+	dnsName     = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 )
 
 // file is a spec as its file holds it: shapes by id, and each record naming its shapes and its message template.
@@ -130,11 +141,14 @@ type fileStep struct {
 	Op         string  `json:"op"`
 	Caller     string  `json:"caller"`
 	Service    string  `json:"service"`
+	Api        string  `json:"api"`
 	Params     *string `json:"params"`
 	Response   *string `json:"response"`
 	Resources  *string `json:"resources"`
 	Error      string  `json:"error"`
 	Message    string  `json:"message"`
+	RequestID  string  `json:"request_id"`
+	ReadOnly   bool    `json:"read_only"`
 	Via        string  `json:"via"`
 	Region     string  `json:"region"`
 	Event      string  `json:"event"`
@@ -167,6 +181,7 @@ func Parse(data []byte) (*Spec, error) {
 	}
 	s.Names = make(map[string]Name, len(f.Names))
 	for ph, n := range f.Names {
+		n.Of = strings.Trim(n.Of, "{}")
 		s.Names[strings.Trim(ph, "{}")] = n
 	}
 	s.IDs = make(map[string]ID, len(f.IDs))
@@ -177,6 +192,22 @@ func Parse(data []byte) (*Spec, error) {
 		return nil, fmt.Errorf("%s: service, source, shapes, keysets and calls are required", s.name())
 	}
 	var errs []string
+	for ph, n := range s.Names {
+		seen := map[string]bool{ph: true}
+		for n.Of != "" { // the names each one extends end at a name of the run's own
+			if seen[n.Of] {
+				errs = append(errs, fmt.Sprintf("name {%s}: extends {%s}, itself or a name that extends it", ph, n.Of))
+				break
+			}
+			seen[n.Of] = true
+			next, ok := s.Names[n.Of]
+			if !ok {
+				errs = append(errs, fmt.Sprintf("name {%s}: of {%s} names no bound name", ph, n.Of))
+				break
+			}
+			n = next
+		}
+	}
 	for ph, id := range s.IDs {
 		switch id.Kind {
 		case "uuid":
@@ -200,14 +231,18 @@ func Parse(data []byte) (*Spec, error) {
 		}
 		s.Shapes[id] = v
 	}
-	// refs fails for a placeholder that names no bound name or id.
-	refs := func(where string, v any) {
+	// refs fails for a placeholder that names no bound name or id, and for {call} outside a request_id: it is the
+	// requestID of the call the record follows, which only a service's composed requestID names.
+	refs := func(where string, v any, callOK bool) {
 		for _, r := range Refs(v) {
 			if _, ok := s.Names[string(r)]; RefKind(r) == "r" && !ok {
 				errs = append(errs, fmt.Sprintf("%s: %s names no bound name", where, r))
 			}
 			if _, ok := s.IDs[string(r)]; RefKind(r) == "i" && !ok {
 				errs = append(errs, fmt.Sprintf("%s: %s names no bound id", where, r))
+			}
+			if RefKind(r) == "call" && !callOK {
+				errs = append(errs, fmt.Sprintf("%s: {call} is only for a request_id", where))
 			}
 		}
 	}
@@ -222,12 +257,22 @@ func Parse(data []byte) (*Spec, error) {
 		return v
 	}
 	step := func(where string, fs fileStep) Step {
-		st := Step{Op: fs.Op, Caller: fs.Caller, Service: fs.Service, Error: fs.Error, Via: fs.Via, Region: fs.Region, Event: fs.Event,
+		st := Step{Op: fs.Op, Caller: fs.Caller, Service: fs.Service, Api: fs.Api, ReadOnly: fs.ReadOnly, Error: fs.Error, Via: fs.Via, Region: fs.Region, Event: fs.Event,
 			Pause: fs.Pause, Count: fs.Count, Keys: fs.Keys, Params: shape(where+".params", fs.Params), Response: shape(where+".response", fs.Response),
 			Resources: shape(where+".resources", fs.Resources), Details: shape(where+".details", fs.Details),
 			Additional: shape(where+".additional", fs.Additional)}
 		if fs.Message != "" { // absent when the service logs the code alone
 			st.Message = compileString(fs.Message)
+		}
+		if fs.RequestID != "" {
+			st.RequestID = compileString(fs.RequestID)
+			refs(where+".request_id", st.RequestID, true)
+		}
+		if op, own := s.Operations[st.Op]; own {
+			if fs.ReadOnly {
+				errs = append(errs, fmt.Sprintf("%s: read_only is for a record of another service's API or a service event; %s is the spec's own operation", where, st.Op))
+			}
+			st.ReadOnly = op.ReadOnly
 		}
 		if st.Keys < 0 || st.Keys >= len(s.Keysets) {
 			errs = append(errs, fmt.Sprintf("%s: keyset %d", where, st.Keys))
@@ -238,17 +283,30 @@ func Parse(data []byte) (*Spec, error) {
 		if st.Event != "" && st.Event != "AwsServiceEvent" {
 			errs = append(errs, fmt.Sprintf("%s: unknown event type %q", where, st.Event))
 		}
-		if (st.Event != "") != (st.Details != nil) {
+		if st.Details != nil && st.Event == "" {
 			errs = append(errs, fmt.Sprintf("%s: serviceEventDetails only with eventType AwsServiceEvent", where))
 		}
 		switch {
-		case st.Event != "": // the service's own action: it names its service, and no role of the spec
+		case st.Event != "": // the service's own action: it names its service and the name it acts under, and no role of the spec
 			if st.Service == "" {
 				errs = append(errs, fmt.Sprintf("%s: a service event names its service", where))
+			}
+			if st.Via == "" {
+				errs = append(errs, fmt.Sprintf("%s: a service event says under what name it acts (via)", where))
+			}
+			if st.Details == nil && st.Additional == nil {
+				errs = append(errs, fmt.Sprintf("%s: a service event says what it did (details or additional)", where))
 			}
 		case st.Service != "":
 			if _, ok := s.Services[st.Service]; !ok {
 				errs = append(errs, fmt.Sprintf("%s: unknown service %q", where, st.Service))
+			}
+		case st.Api != "": // a call to another service's API, made in a caller's own session through this one
+			if !dnsName.MatchString(st.Api) || st.Api == s.Source {
+				errs = append(errs, fmt.Sprintf("%s: api %q is another service's DNS name", where, st.Api))
+			}
+			if st.Via == "" {
+				errs = append(errs, fmt.Sprintf("%s: a call to another service's API is made through this one (via)", where))
 			}
 		default:
 			if _, ok := s.Operations[st.Op]; !ok {
@@ -262,29 +320,37 @@ func Parse(data []byte) (*Spec, error) {
 				errs = append(errs, fmt.Sprintf("%s: caller %q", where, st.Caller))
 			}
 		}
-		refs(where, st.Params)
-		refs(where, st.Response)
-		refs(where, st.Resources)
-		refs(where, st.Details)
-		refs(where, st.Additional)
-		refs(where, st.Message)
+		refs(where, st.Params, false)
+		refs(where, st.Response, false)
+		refs(where, st.Resources, false)
+		refs(where, st.Details, false)
+		refs(where, st.Additional, false)
+		refs(where, st.Message, false)
 		return st
 	}
 	for label, u := range s.Users {
-		refs("user "+label, Ref(u.Name))
-		refs("user "+label, Ref(u.ID))
-		refs("user "+label, Ref(u.AccessKey))
+		refs("user "+label, Ref(u.Name), false)
+		refs("user "+label, Ref(u.ID), false)
+		refs("user "+label, Ref(u.AccessKey), false)
 	}
 	for name, svc := range s.Services {
 		if svc.Role == "" || svc.Session == "" {
 			errs = append(errs, "service "+name+": no role or session")
 		}
-		if strings.Contains(svc.Session, "{") && !strings.HasPrefix(svc.Session, "{i") {
-			errs = append(errs, fmt.Sprintf("service %s: session %q is a name or an id placeholder", name, svc.Session))
+		placeholderOf := func(what, v string) {
+			switch {
+			case !strings.Contains(v, "{"): // a constant
+			case strings.HasPrefix(v, "{r"), strings.HasPrefix(v, "{i"):
+				refs("service "+name+" "+what, Ref(strings.Trim(v, "{}")), false)
+			default:
+				errs = append(errs, fmt.Sprintf("service %s: %s %q is a name or an id placeholder", name, what, v))
+			}
 		}
-		if strings.HasPrefix(svc.Session, "{i") {
-			refs("service "+name, Ref(strings.Trim(svc.Session, "{}")))
+		if strings.Contains(svc.Role, "{") && svc.AssumedBy == "" {
+			errs = append(errs, fmt.Sprintf("service %s: role %q is a name placeholder: only a role another service assumes (assumed_by) is the account's own", name, svc.Role))
 		}
+		placeholderOf("role", svc.Role)
+		placeholderOf("session", svc.Session)
 	}
 	s.Calls = make([]Call, len(f.Calls))
 	for i := range f.Calls {
@@ -294,6 +360,7 @@ func Parse(data []byte) (*Spec, error) {
 			errs = append(errs, fmt.Sprintf("%s: a call is made by ci, restricted or a user", where))
 		}
 		call := Call{Step: step(where, c.fileStep)}
+		refs(where+".request_id", call.RequestID, false) // a call's own requestID cannot name the call it follows
 		call.After = make([]Step, 0, len(c.After))
 		for j := range c.After {
 			call.After = append(call.After, step(fmt.Sprintf("%s after %d", where, j), c.After[j]))
@@ -301,7 +368,7 @@ func Parse(data []byte) (*Spec, error) {
 		s.Calls[i] = call
 	}
 	for id, sh := range s.Shapes {
-		refs("shape "+id, sh)
+		refs("shape "+id, sh, false)
 	}
 	if len(errs) > 0 {
 		return nil, fmt.Errorf("%s: %s", s.name(), strings.Join(errs, "; "))
@@ -401,7 +468,7 @@ func Refs(v any) []Ref {
 	return out
 }
 
-// RefKind is the kind of a placeholder: r, i, account, region, time, time-ms, date, caller or action.
+// RefKind is the kind of a placeholder: r, i, account, region, time, time-ms, date, caller, action or call.
 func RefKind(r Ref) string {
 	s := string(r)
 	if i := strings.IndexAny(s, "0123456789"); i > 0 && (s[0] == 'r' || s[0] == 'i' || strings.HasPrefix(s, "account") || strings.HasPrefix(s, "region")) {

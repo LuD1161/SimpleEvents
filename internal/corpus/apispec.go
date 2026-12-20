@@ -35,6 +35,7 @@ type APISpecReview struct {
 	Messages []string          `json:"messages"` // approved errorMessage templates
 	Numbers  []string          `json:"numbers"`  // approved numbers of a million or more under a key that is not a size
 	Names    map[string]string `json:"names"`    // captured values to bind as names although no member names them as such (a tag value, a custom suffix), and what each names
+	Roles    map[string]string `json:"roles"`    // the roles of the account another AWS service assumes to run code of the account's, and that service (the execution role of a rotation function: lambda.amazonaws.com)
 }
 
 // APISpecReport lists what the builder saw: every string and number it could not place, the names and ids it
@@ -55,6 +56,7 @@ type apiSpecName struct {
 	Type   string `json:"type,omitempty"`   // resource type of its ARN (db, subgrp, role, ...)
 	What   string `json:"what,omitempty"`   // what the review says it names
 	Domain string `json:"domain,omitempty"` // the parent of a name that is a DNS name
+	Of     string `json:"of,omitempty"`     // the name this one extends: a secret's name in its ARN is the name asked for, a hyphen and six characters
 }
 
 // specUser is a caller that is an IAM user: the placeholders of its name and of the ids of the user and its key.
@@ -88,10 +90,13 @@ type specCall struct {
 	Message    string      `json:"message,omitempty"`
 	Region     string      `json:"region,omitempty"`     // {regionN} when the record is logged in another region than the run's own
 	Additional *string     `json:"additional,omitempty"` // the shape of additionalEventData (KMS names the key material a cryptographic call used)
+	RequestID  any         `json:"request_id,omitempty"` // the template of a requestID the service composed, when the record's is not a UUID
 	Pause      int         `json:"pause,omitempty"`      // seconds after the previous record: nothing under ten
 	Via        string      `json:"via,omitempty"`        // the record is logged as made by this AWS service (userIdentity.invokedBy, its host as source and user agent, no tlsDetails)
 	Keys       int         `json:"keys"`                 // index into the spec's keysets: the record's top-level keys
 	After      []specAfter `json:"after,omitempty"`
+
+	requestID string // the call's own requestID, which the records after it may name (not in the file)
 }
 
 // specAfter is a record logged between a call and the next one: the caller's own read that calls.jsonl does not
@@ -102,10 +107,13 @@ type specAfter struct {
 	Op         string  `json:"op"`
 	Caller     string  `json:"caller,omitempty"`     // when it is not the call's own caller: another caller of the run
 	Service    string  `json:"service,omitempty"`    // the DNS name of the AWS service that made it: a key of the spec's services, or the service a service event names
+	Api        string  `json:"api,omitempty"`        // the service whose API a record in a caller's own session went to, when it is not this spec's own (KMS generating a data key for the caller of Secrets Manager)
+	ReadOnly   bool    `json:"read_only,omitempty"`  // read only as logged, for an operation of another service's API or a service event's own action (the spec's own operations carry theirs)
 	Event      string  `json:"event,omitempty"`      // AwsServiceEvent: the service's own action, logged as made by no principal
 	Details    *string `json:"details,omitempty"`    // the shape of a service event's serviceEventDetails
 	Additional *string `json:"additional,omitempty"` // the shape of additionalEventData
-	Via        string  `json:"via,omitempty"`        // logged as made by this AWS service through the caller's own session
+	Via        string  `json:"via,omitempty"`        // logged as made under this name: through the service in the caller's own session, or the name a service event acts under
+	RequestID  any     `json:"request_id,omitempty"` // the template of a requestID the service composed ({call} is the requestID of the call it follows), when the record's is not a UUID
 	Params     *string `json:"params"`
 	Response   *string `json:"response"`
 	Resources  *string `json:"resources,omitempty"`
@@ -119,9 +127,10 @@ type specAfter struct {
 
 // specService is an AWS service that reads the account's resources after a call, through its service-linked role.
 type specService struct {
-	Role    string `json:"role"`           // under aws-service-role/<path>/
-	Session string `json:"session"`        // its session name, or the placeholder of the id it is drawn as
-	Path    string `json:"path,omitempty"` // when the role is not under aws-service-role/<service>: the service's part that acts (mrk.kms.amazonaws.com)
+	Role      string `json:"role"`                 // under aws-service-role/<path>/, or the account's own role under role/
+	Session   string `json:"session"`              // its session name, or the placeholder of the name or id it is drawn as
+	Path      string `json:"path,omitempty"`       // when the role is not under aws-service-role/<service>: the service's part that acts (mrk.kms.amazonaws.com)
+	AssumedBy string `json:"assumed_by,omitempty"` // the service that assumes the role to run code of the account's (a rotation function's execution role: lambda.amazonaws.com)
 }
 
 type apiSpec struct {
@@ -140,28 +149,40 @@ type apiSpec struct {
 }
 
 var (
-	specTS       = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$`)
-	specTSMilli  = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$`)
-	specDate     = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	specDateAny  = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
-	specUUID     = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	specUUIDAny  = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
-	specAcct     = regexp.MustCompile(`^[0-9]{12}$`)
-	specAny12    = regexp.MustCompile(`[0-9]{12}`)
-	specHexRun   = regexp.MustCompile(`^[0-9a-f]{12,}$`)
-	specBase32   = regexp.MustCompile(`^[A-Z2-7]{16,}$`)
-	specUpper4   = regexp.MustCompile(`^[A-Z]{4}$`)
-	specLower    = regexp.MustCompile(`^[a-z0-9]{12,}$`)
-	specDigits   = regexp.MustCompile(`^[0-9]{10,}$`)
-	specPrefix   = regexp.MustCompile(`^[A-Za-z]{1,12}(-[A-Za-z]{1,12}){0,2}$`)
-	specPrefixed = regexp.MustCompile(`[A-Za-z]{2,12}(-[A-Za-z]{1,12})?-[0-9A-Za-z]{12,}`)
-	specWord     = regexp.MustCompile(`\x00\{[^}]*\}\x00|[A-Za-z0-9]+`)
-	specARN      = regexp.MustCompile(`arn:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[^\s'"),;]*`)
-	specNameKey  = regexp.MustCompile(`(Identifier|[nN]ame)$`)
-	specFreeKey  = regexp.MustCompile(`(?i)(description|comment|tag|value|key)$`)
-	specSizeKey  = regexp.MustCompile(`(?i)(size|count|limit|bytes|iops|throughput|memory|max|min|quota|capacity|port|records|version)`)
-	specNumber   = regexp.MustCompile(`^[0-9]{1,9}(\.[0-9]{1,6})?$`)
-	specVersion  = regexp.MustCompile(`^\d+(\.\d+){1,3}$`)
+	specTS      = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$`)
+	specTSMilli = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$`)
+	specDate    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	specDateAny = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
+	specUUID    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	specUUIDAny = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+	// specClock is an ISO 8601 time inside a longer string (the time in a requestID a service composed).
+	specClock = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})`)
+	// specTypeWord is the type of a resource in an ARN before an opaque id (key/<uuid>).
+	specTypeWord = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
+	// specARNID is an ARN inside a requestID a service composed: its resource ends before a colon (the time of a
+	// deletion follows one) and a hyphenated word (the state of a replication) is part of it.
+	specARNID = regexp.MustCompile(`arn:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[^\s'"),;:]*`)
+	// specBraced is a placeholder as the builders write them ({r1}, {account}): protected again after a template
+	// was placed inside a string that is still read word by word.
+	specBraced = regexp.MustCompile(`\{[^}]*\}`)
+	// specSecretSuffix splits the name AWS gives a secret in its ARN: the name asked for, a hyphen and six characters.
+	specSecretSuffix = regexp.MustCompile(`^(.+)-[A-Za-z0-9]{6}$`)
+	specAcct         = regexp.MustCompile(`^[0-9]{12}$`)
+	specAny12        = regexp.MustCompile(`[0-9]{12}`)
+	specHexRun       = regexp.MustCompile(`^[0-9a-f]{12,}$`)
+	specBase32       = regexp.MustCompile(`^[A-Z2-7]{16,}$`)
+	specUpper4       = regexp.MustCompile(`^[A-Z]{4}$`)
+	specLower        = regexp.MustCompile(`^[a-z0-9]{12,}$`)
+	specDigits       = regexp.MustCompile(`^[0-9]{10,}$`)
+	specPrefix       = regexp.MustCompile(`^[A-Za-z]{1,12}(-[A-Za-z]{1,12}){0,2}$`)
+	specPrefixed     = regexp.MustCompile(`[A-Za-z]{2,12}(-[A-Za-z]{1,12})?-[0-9A-Za-z]{12,}`)
+	specWord         = regexp.MustCompile(`\x00\{[^}]*\}\x00|[A-Za-z0-9]+`)
+	specARN          = regexp.MustCompile(`arn:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[^\s'"),;]*`)
+	specNameKey      = regexp.MustCompile(`(Identifier|[nN]ame)$`)
+	specFreeKey      = regexp.MustCompile(`(?i)(description|comment|tag|value|key)$`)
+	specSizeKey      = regexp.MustCompile(`(?i)(size|count|limit|bytes|iops|throughput|memory|max|min|quota|capacity|port|records|version)`)
+	specNumber       = regexp.MustCompile(`^[0-9]{1,9}(\.[0-9]{1,6})?$`)
+	specVersion      = regexp.MustCompile(`^\d+(\.\d+){1,3}$`)
 	// specStructural are the tokens an ARN or a DNS name is built from, besides the service's own names. Any
 	// other token of such a string is unresolved until it is reviewed as a literal.
 	specStructural = map[string]bool{
@@ -197,6 +218,7 @@ type apiSpecBuilder struct {
 	regions                          map[string]string // another region of the capture -> {regionN}
 	literals, enum, numbers          map[string]bool
 	structural, types, typeWords     map[string]bool
+	ops                              map[string]specOp // the operations the capture called (operations.csv)
 	accounts                         map[string]string // another 12-digit account of the capture -> {accountN}
 	names                            map[string]string // captured name -> binding
 	nameInfo                         map[string]apiSpecName
@@ -284,6 +306,7 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	if err != nil {
 		return err
 	}
+	b.ops = ops
 	records, events, err := b.loadRecords(filepath.Join(capture, "cloudtrail"), calls, match)
 	if err != nil {
 		return err
@@ -620,11 +643,13 @@ func readSpecCSV(path string) ([]map[string]string, error) {
 }
 
 // specEvent is one record of the capture in time order: the record of call (negative for a record no call of
-// calls.jsonl lists).
+// calls.jsonl lists). order is the call it sorts after: its own for a call's record, the call whose csv row
+// lists it for one that follows a call (the children of a batch call), the count of the calls for any other.
 type specEvent struct {
-	rec  map[string]any
-	call int
-	at   float64
+	rec   map[string]any
+	call  int
+	order int
+	at    float64
 }
 
 // loadRecords reads every record of the capture in time order. out[i] is the record of call i (nil where none);
@@ -666,38 +691,50 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 		}
 		return all[i].id < all[j].id
 	})
-	if match == nil {
-		// A capture without calls-vs-cloudtrail.csv: the call's own record is the earliest with its requestID
-		// that names the call's operation in the call's region (a multi-region key's replica is created under
-		// the caller's request id, in another region, as another operation); the other records with that
-		// requestID follow the call.
-		byRequest := map[string][]loaded{}
-		for _, r := range all {
-			if rid := str(r.rec["requestID"]); rid != "" {
-				byRequest[rid] = append(byRequest[rid], r)
+	// The call's own record, when the capture does not say which it is: the earliest with its requestID that
+	// names the call's operation in the call's region (a multi-region key's replica is created under the
+	// caller's request id, in another region, as another operation); the other records with that requestID
+	// follow the call.
+	byRequest := map[string][]loaded{}
+	for _, r := range all {
+		if rid := str(r.rec["requestID"]); rid != "" {
+			byRequest[rid] = append(byRequest[rid], r)
+		}
+	}
+	ownRecord := func(c specRawCall) string {
+		own, best := "", -1
+		for _, r := range byRequest[c.Request] {
+			score := 0
+			if str(r.rec["eventName"]) == c.Op {
+				score += 2
+			}
+			if str(r.rec["awsRegion"]) == c.Region {
+				score++
+			}
+			if score > best {
+				own, best = r.id, score
 			}
 		}
+		return own
+	}
+	if match == nil { // a capture without calls-vs-cloudtrail.csv
 		match = map[string]specMatch{}
 		for _, c := range calls {
-			own, best := "", -1
-			for _, r := range byRequest[c.Request] {
-				score := 0
-				if str(r.rec["eventName"]) == c.Op {
-					score += 2
-				}
-				if str(r.rec["awsRegion"]) == c.Region {
-					score++
-				}
-				if score > best {
-					own, best = r.id, score
-				}
-			}
-			if own != "" {
+			if own := ownRecord(c); own != "" {
 				match[c.Request] = specMatch{Logged: "yes", EventIDs: own}
 			}
 		}
 	}
-	owner := map[string]int{} // event id -> call
+	// A call's own record is the one the csv names that scores best (the call's operation in its region); the
+	// other held records its row lists follow it before any later call of the same second (the children of a
+	// batch call, which carry its requestID). A call the csv says was logged naming no held record gets its
+	// own record found by its requestID, as without the csv.
+	held := make(map[string]loaded, len(all))
+	for _, r := range all {
+		held[r.id] = r
+	}
+	owner := map[string]int{}   // event id -> the call whose own record it is
+	follows := map[string]int{} // event id -> the call a record follows, as its csv row says
 	out := make([]map[string]any, len(calls))
 	for i, c := range calls {
 		m, ok := match[c.Request]
@@ -705,14 +742,40 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 			b.unlogged = append(b.unlogged, fmt.Sprintf("%s %s %s %s", c.Op, c.Variant, c.Who, c.Outcome))
 			continue
 		}
-		owner[strings.TrimSpace(strings.Split(m.EventIDs, "|")[0])] = i
+		own, best := "", -1
+		for _, id := range specIDs(m.EventIDs) {
+			r, ok := held[id]
+			if !ok {
+				continue
+			}
+			score := 0
+			if str(r.rec["eventName"]) == c.Op {
+				score += 2
+			}
+			if str(r.rec["awsRegion"]) == c.Region {
+				score++
+			}
+			if score > best {
+				own, best = id, score
+			}
+			follows[id] = i
+		}
+		if own == "" {
+			own = ownRecord(c)
+		}
+		if own != "" {
+			owner[own] = i
+			delete(follows, own)
+		}
 	}
 	events := make([]specEvent, len(all))
 	for i, r := range all {
-		events[i] = specEvent{rec: r.rec, call: -1, at: r.at}
+		events[i] = specEvent{rec: r.rec, call: -1, order: len(calls), at: r.at}
 		if c, ok := owner[r.id]; ok {
-			events[i].call = c
+			events[i].call, events[i].order = c, c
 			out[c] = r.rec
+		} else if c, ok := follows[r.id]; ok {
+			events[i].order = c
 		}
 		if b.source == "" {
 			b.source, _ = r.rec["eventSource"].(string)
@@ -723,22 +786,28 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 	if b.source == "" || b.region == "" || !specAcct.MatchString(b.account) {
 		return nil, nil, fmt.Errorf("%s: no record names the service, the region and the account", dir)
 	}
-	// Same second: the call's own record comes before the ones that follow it, two calls keep the order of
-	// calls.jsonl, and the rest go by event id: two builds of one capture give the same spec whatever order
-	// the records were read in.
+	// Same second: a call's own record comes before the records its csv row lists, two calls keep the order of
+	// calls.jsonl, and a record no row lists (the service acting on its own meanwhile) goes by event id after
+	// the last call of the second: two builds of one capture give the same spec whatever order the records were
+	// read in.
 	sort.SliceStable(events, func(i, j int) bool {
 		if events[i].at != events[j].at {
 			return events[i].at < events[j].at
 		}
+		if events[i].order != events[j].order {
+			return events[i].order < events[j].order
+		}
 		if (events[i].call >= 0) != (events[j].call >= 0) {
 			return events[i].call >= 0
-		}
-		if events[i].call >= 0 {
-			return events[i].call < events[j].call
 		}
 		return str(events[i].rec["eventID"]) < str(events[j].rec["eventID"])
 	})
 	return out, events, nil
+}
+
+// specIDs are the event ids a csv row lists for a call: one, or more apart (the children of a batch call).
+func specIDs(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == '|' || r == ';' || r == ' ' || r == '\t' })
 }
 
 // specPause is the seconds between two records as the spec keeps them: nothing under ten seconds, steps of ten
@@ -927,14 +996,23 @@ func (b *apiSpecBuilder) collectNames(records []map[string]any) {
 }
 
 // bindName binds the captured value v as the next name and returns its placeholder. A name that is a DNS name
-// keeps its parent domain, whose labels must be public constants; the review may say what the name is. A name
-// first met while the records are placed (one a message names) is bound then, after the ones the calls use.
+// keeps its parent domain, whose labels must be public constants; the review may say what the name is; a secret's
+// name in its ARN (the name asked for and six characters) extends the name asked for. A name first met while the
+// records are placed (one a message names) is bound then, after the ones the calls use.
 func (b *apiSpecBuilder) bindName(v string, i apiSpecName) string {
 	if id, ok := b.names[v]; ok {
 		return id
 	}
 	if i.What == "" {
 		i.What = b.review.Names[v]
+	}
+	if i.Of == "" && i.Type == "secret" {
+		// Secrets Manager names a secret in its ARN: the name asked for, a hyphen and six characters.
+		if head := specSecretSuffix.FindStringSubmatch(v); head != nil {
+			if ph, bound := b.names[head[1]]; bound {
+				i.Of = ph
+			}
+		}
 	}
 	if d := specDomain(v); d != "" {
 		for _, label := range strings.Split(d, ".") {
@@ -1018,6 +1096,8 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 		}
 		rec := e.rec
 		sc := specCall{Op: calls[e.call].Op, Caller: specCaller(calls[e.call].Who), Keys: b.keyset(rec), Region: b.stepRegion(rec)}
+		sc.requestID = str(rec["requestID"])
+		sc.RequestID = b.requestID(rec, "")
 		if last > 0 {
 			sc.Pause = specPause(e.at - last)
 		}
@@ -1107,26 +1187,44 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64) {
 		b.shapeRef(rec["responseElements"], a.Op, "responseElements"), b.shapeRef(rec["resources"], a.Op, "resources")
 	a.Message = b.recordMessage(rec, a.Op)
 	a.Additional = b.shapeRef(rec["additionalEventData"], a.Op, "additionalEventData")
+	a.RequestID = b.requestID(rec, sc.requestID)
+	if _, own := b.ops[a.Op]; !own { // KMS's API that Secrets Manager went to, or the service's own event: no operation of the csv says it
+		a.ReadOnly = rec["readOnly"] == true
+	}
 	if svc := str(ident["invokedBy"]); svc != "" {
 		p := b.principals[specPrincipal(rec)]
 		switch {
 		case str(ident["type"]) == "": // the service's own event: no principal, the service's name alone
-			a.Service, a.Event = b.placeInternal(rec), str(rec["eventType"])
+			a.Service, a.Via = b.placeInternal(rec)
+			a.Event = str(rec["eventType"])
 			a.Details = b.shapeRef(rec["serviceEventDetails"], a.Op, "serviceEventDetails")
 		case rec["sourceIPAddress"] != svc || rec["userAgent"] != svc:
 			b.fail(svc, "invokedBy")
 		case p != "":
-			a.Via, a.Caller = svc, p
+			a.Via, a.Caller, a.Api = svc, p, b.otherAPI(rec)
 			if p == sc.Caller {
 				a.Caller = ""
 			}
 		default:
-			a.Service = b.placeService(rec, svc)
+			if p := b.principals[specPrincipal(rec)]; p != "" {
+				a.Via, a.Api = svc, b.otherAPI(rec)
+				if p != sc.Caller {
+					a.Caller = p
+				}
+			} else if serviceLinked(rec, b.account) {
+				a.Service = b.placeService(rec, svc)
+			} else {
+				a.Via, a.Service = svc, b.placeFunction(rec) // the service made the call for a function of the account
+			}
 		}
-	} else if a.Caller = b.principals[specPrincipal(rec)]; a.Caller == "" {
+	} else if p := b.principals[specPrincipal(rec)]; p != "" {
+		if a.Caller = p; p == sc.Caller {
+			a.Caller = ""
+		}
+	} else if accountRole(rec, b.account) {
+		a.Service = b.placeFunction(rec) // a function the service invoked makes its own calls
+	} else {
 		b.fail(a.Op, "record by another principal after "+sc.Op)
-	} else if a.Caller == sc.Caller {
-		a.Caller = ""
 	}
 	if n := len(sc.After); n > 0 && !b.newRead(sc.After[n-1], a) {
 		sc.After[n-1].Count++
@@ -1138,8 +1236,18 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64) {
 // newRead says whether a is another read than p (another operation, caller, parameters or result); a waiter
 // polling repeats the same one.
 func (b *apiSpecBuilder) newRead(p, a specAfter) bool {
-	return p.Op != a.Op || p.Service != a.Service || p.Via != a.Via || p.Error != a.Error || p.Message != a.Message ||
+	return p.Op != a.Op || p.Service != a.Service || p.Api != a.Api || p.Via != a.Via || p.Error != a.Error || p.Message != a.Message ||
+		fmt.Sprint(p.RequestID) != fmt.Sprint(a.RequestID) ||
 		!sameShapeRef(p.Params, a.Params) || !sameShapeRef(p.Response, a.Response) || !sameShapeRef(p.Additional, a.Additional)
+}
+
+// otherAPI is the service whose API a record in a caller's own session went to through this one: its eventSource,
+// when that is not the spec's own service (Secrets Manager has KMS generate a data key for the caller).
+func (b *apiSpecBuilder) otherAPI(rec map[string]any) string {
+	if src := str(rec["eventSource"]); src != b.source {
+		return src
+	}
+	return ""
 }
 
 func sameShapeRef(p, a *string) bool {
@@ -1147,6 +1255,22 @@ func sameShapeRef(p, a *string) bool {
 		return p == a
 	}
 	return *p == *a
+}
+
+// serviceLinked says whether the record was made through an AWS service-linked role: the session issuer is
+// under aws-service-role/.
+func serviceLinked(rec map[string]any, account string) bool {
+	arn := str(sub(sub(sub(rec, "userIdentity"), "sessionContext"), "sessionIssuer")["arn"])
+	return strings.Contains(arn, ":iam::"+account+":role/aws-service-role/")
+}
+
+// accountRole says whether the record was made through a role of the account (arn:aws:iam::<account>:role/<name>),
+// not a service-linked one.
+func accountRole(rec map[string]any, account string) bool {
+	ident := sub(rec, "userIdentity")
+	issuer := sub(sub(ident, "sessionContext"), "sessionIssuer")
+	return str(ident["type"]) == "AssumedRole" && str(ident["invokedBy"]) == "" && str(issuer["userName"]) != "" &&
+		str(issuer["arn"]) == "arn:aws:iam::"+account+":role/"+str(issuer["userName"])
 }
 
 // placeService places a record an AWS service made in the account through its service-linked role: invokedBy, the
@@ -1171,6 +1295,9 @@ func (b *apiSpecBuilder) placeService(rec map[string]any, svc string) string {
 		s.Path = path
 	}
 	old, placed := b.services[svc]
+	if placed && (old.Role != s.Role || old.Path != s.Path) {
+		b.fail(str(ident["arn"]), "two roles behind "+svc)
+	}
 	switch {
 	case !specUUID.MatchString(session):
 		if !b.literals[session] {
@@ -1185,19 +1312,95 @@ func (b *apiSpecBuilder) placeService(rec map[string]any, svc string) string {
 	return svc
 }
 
-// placeInternal places a service event: the service's own action after the call (KMS rotating a key on demand),
-// logged as made by AWS Internal under no principal, with no request id and with serviceEventDetails. It returns
-// the service the record names in eventSource: a service event is made by no role, so the spec's services (its
-// service-linked roles) are left as they are.
-func (b *apiSpecBuilder) placeInternal(rec map[string]any) string {
+// placeFunction places a record a function of the account made: the execution role of a function the capture's
+// service invoked (the Lambda function Secrets Manager calls to rotate a secret), making the call itself or
+// through another service on its behalf. invokedBy is absent, and the issuer is a role of the account that is
+// not one of the run's callers. The review says which service assumes the role (Roles). The service is the
+// record's eventSource, so the same role stands under each service the function called.
+func (b *apiSpecBuilder) placeFunction(rec map[string]any) string {
 	ident := sub(rec, "userIdentity")
 	svc := str(rec["eventSource"])
-	if str(rec["eventType"]) != "AwsServiceEvent" || svc == "" || str(ident["type"]) != "" || str(ident["arn"]) != "" ||
-		str(ident["accountId"]) != b.account || str(ident["invokedBy"]) != "AWS Internal" ||
-		rec["sourceIPAddress"] != "AWS Internal" || rec["userAgent"] != "AWS Internal" || rec["requestID"] != nil || rec["serviceEventDetails"] == nil {
-		b.fail(str(ident["invokedBy"]), "service event")
+	issuer := sub(sub(ident, "sessionContext"), "sessionIssuer")
+	role, arn := str(issuer["userName"]), str(issuer["arn"])
+	_, session, _ := strings.Cut(str(ident["principalId"]), ":")
+	partition := strings.Join(strings.SplitN(arn, ":", 3)[:2], ":")
+	if str(ident["type"]) != "AssumedRole" || role == "" || session == "" || arn != partition+":iam::"+b.account+":role/"+role {
+		b.fail(str(ident["arn"]), "function role")
 	}
+	s := specService{Role: role, AssumedBy: b.review.Roles[role]}
+	if s.AssumedBy == "" {
+		b.fail(role, "role")
+	}
+	if !b.skipName(role) {
+		s.Role = b.bindName(role, apiSpecName{Key: "role"})
+	}
+	if old, placed := b.services[svc]; placed && (old.Role != s.Role || old.AssumedBy != s.AssumedBy) {
+		b.fail(str(ident["arn"]), "two roles behind "+svc)
+	}
+	switch {
+	case specUUID.MatchString(session):
+		s.Session = b.bindID(session, apiSpecID{Kind: "uuid"}, "session")
+	case !b.skipName(session):
+		s.Session = b.bindName(session, apiSpecName{Key: "session"}) // a Lambda function's session carries its name
+	case !b.literals[session]:
+		b.fail(session, "function session")
+	}
+	b.services[svc] = s
 	return svc
+}
+
+// placeInternal places a service event: the service's own action after the call (KMS rotating a key on demand,
+// Secrets Manager replicating or deleting a secret), logged under no principal. It returns the service the record
+// names in eventSource and the name it acts under (userIdentity.invokedBy, the source address and the user agent:
+// AWS Internal for KMS, the service's own name for Secrets Manager). What it did is in serviceEventDetails or in
+// additionalEventData, and it has a requestID or none: the record's keyset says which. A service event is made by
+// no role, so the spec's services (its roles) are left as they are.
+func (b *apiSpecBuilder) placeInternal(rec map[string]any) (svc, via string) {
+	ident := sub(rec, "userIdentity")
+	svc, via = str(rec["eventSource"]), str(ident["invokedBy"])
+	if str(rec["eventType"]) != "AwsServiceEvent" || svc == "" || str(ident["type"]) != "" || str(ident["arn"]) != "" ||
+		str(ident["accountId"]) != b.account || (via != "AWS Internal" && via != svc) ||
+		rec["sourceIPAddress"] != via || rec["userAgent"] != via ||
+		(rec["serviceEventDetails"] == nil && rec["additionalEventData"] == nil) {
+		b.fail(via, "service event")
+	}
+	return svc, via
+}
+
+// requestID is the template of a requestID a service composed, when the record's is not a UUID (which the run
+// draws itself): Secrets Manager names the secret in the requestID of a rotation, a replication or a deletion, and
+// gives the children of a batch call the call's own requestID before the secret. call is the requestID of the
+// call the record follows: a composed requestID that starts with it names it ({call}).
+func (b *apiSpecBuilder) requestID(rec map[string]any, call string) any {
+	rid := str(rec["requestID"])
+	if rid == "" || specUUID.MatchString(rid) {
+		return nil
+	}
+	out := rid
+	if call != "" && strings.HasPrefix(rid, call) {
+		out = "\x00{call}\x00" + strings.TrimPrefix(rid, call)
+	}
+	out = b.replaceNames(out)
+	out = specClock.ReplaceAllString(out, "\x00{time}\x00")
+	// The ARN is placed whole: its placeholders are protected as the ones above are, and its other words (the
+	// partition, the service, the resource type) are the ARN's own.
+	out = specARNID.ReplaceAllStringFunc(out, func(a string) string {
+		return "\x00" + specBraced.ReplaceAllString(b.arn(a), "\x00$0\x00") + "\x00"
+	})
+	out = specUUIDAny.ReplaceAllStringFunc(out, func(u string) string {
+		return "\x00" + b.bindID(u, apiSpecID{Kind: "uuid"}, "requestID") + "\x00"
+	})
+	out = b.replaceAccounts(out)
+	out = b.replaceRegions(out)
+	out = b.replacePrefixedIDs(out, "requestID")
+	// The words left (Rotation, SecretsManagerDelete, Forced) are the service's constants, for the review to place.
+	out = specWord.ReplaceAllStringFunc(out, func(w string) string {
+		if w[0] != 0 && !b.isLiteral(w) && !b.structural[strings.ToLower(w)] && !b.types[w] && !b.typeWords[w] && !specNumber.MatchString(w) {
+			b.fail(w, "requestID")
+		}
+		return w
+	})
+	return strings.ReplaceAll(out, "\x00", "")
 }
 
 // mapKey places the key of an entry of the map under member (the label of an encryption context): a reviewed
@@ -1406,6 +1609,26 @@ func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 		return w
 	})
 	return strings.ReplaceAll(out, "\x00", ""), ok
+}
+
+// bindMessageNames binds, as names, the values the review names that a message holds, no call used, and that
+// hold a bound name (a denial naming the role the denied call would have created, named after the run): left
+// alone, replaceNames would split them. They are bound whole, longest first, standing between non-alphanumerics.
+func (b *apiSpecBuilder) bindMessageNames(s string) string {
+	var unbound []string
+	for v := range b.review.Names {
+		if _, bound := b.names[v]; bound || !strings.Contains(s, v) {
+			continue
+		}
+		if slices.ContainsFunc(b.nameBound, func(n string) bool { return n != v && strings.Contains(v, n) }) {
+			unbound = append(unbound, v)
+		}
+	}
+	sort.SliceStable(unbound, func(i, j int) bool { return len(unbound[i]) > len(unbound[j]) })
+	for _, v := range unbound {
+		s = replaceBound(s, v, "\x00"+b.bindName(v, apiSpecName{Key: "errorMessage"})+"\x00")
+	}
+	return s
 }
 
 // replaceNames swaps every bound name of s for its placeholder, longest first: a name that contains another is
@@ -1634,6 +1857,13 @@ func (b *apiSpecBuilder) arn(v string) string {
 		b.fail(v, "arn account")
 	}
 	if rest := parts[5]; !b.types[rest] {
+		// A resource that is an opaque id behind its type (a KMS key: key/<uuid>) is the type and the id.
+		if head, tail, slash := strings.Cut(rest, "/"); slash && !strings.ContainsAny(head, "/:") && specTypeWord.MatchString(head) {
+			if p, isID := wholeID(tail); isID {
+				parts[5] = head + "/" + b.bindID(tail, p, "arn resource")
+				return strings.Join(parts, ":")
+			}
+		}
 		t, ok := b.template("arn resource", rest)
 		if !ok {
 			// A resource the capture only names in a message (the user a denial names) is a name all the same.
@@ -1657,6 +1887,7 @@ func (b *apiSpecBuilder) message(msg, caller, op string) string {
 		out = replaceBound(out, caller, "\x00{caller}\x00")
 	}
 	out = replaceBound(out, strings.TrimSuffix(b.source, ".amazonaws.com")+":"+op, "\x00{action}\x00")
+	out = b.bindMessageNames(out) // before the bound names: a name that holds another (a role named after the run) is one name
 	out = b.replaceNames(out)
 	out = specARN.ReplaceAllStringFunc(out, b.arn)
 	out = b.replaceText(out)

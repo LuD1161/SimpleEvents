@@ -90,6 +90,10 @@ func gzput(t *testing.T, path, text string) {
 
 func widgetEventID(n int) string { return fmt.Sprintf("%08x-1111-4111-8111-111111111111", n) }
 
+// widgetRequestID is a call's requestID: a UUID, as the API services log them (a service that composes its own,
+// as Secrets Manager does, has a template in the spec).
+func widgetRequestID(n int) string { return fmt.Sprintf("%08x-2222-4222-8222-222222222222", n) }
+
 // widgetRecord is a CloudTrail record of the capture; requestID is empty for a record no call lists.
 func widgetRecord(event string, n int, requestID, at, principal, arn string) map[string]any {
 	rec := map[string]any{
@@ -136,31 +140,33 @@ func widgetCaptureWith(t *testing.T, more bool) (capture, botocore string) {
 	}
 	var calls strings.Builder
 	for i, c := range callerList {
-		fmt.Fprintf(&calls, `{"op":%q,"variant":%q,"who":%q,"outcome":%q,"request_id":"req-%d"}`+"\n", c[0], c[1], c[2], c[3], i+1)
+		fmt.Fprintf(&calls, `{"op":%q,"variant":%q,"who":%q,"outcome":%q,"request_id":%q}`+"\n", c[0], c[1], c[2], c[3], widgetRequestID(i+1))
 	}
 	put(t, filepath.Join(capture, "raw", "calls.jsonl"), calls.String())
 	csv := fmt.Sprintf("request_id,op,who,outcome,logged,n_records,event_ids\n"+
-		"req-1,CreateWidget,admin,,yes,1,%s\nreq-2,PurgeWidget,admin,,no,0,\nreq-3,DescribeWidgets,admin,,yes,1,%s\n"+
-		"req-4,DeleteWidget,admin,client-error,no,0,\nreq-5,DeleteWidget,denied,denied,yes,1,%s\n",
+		widgetRequestID(1)+",CreateWidget,admin,,yes,1,%s\n"+widgetRequestID(2)+",PurgeWidget,admin,,no,0,\n"+
+		widgetRequestID(3)+",DescribeWidgets,admin,,yes,1,%s\n"+widgetRequestID(4)+",DeleteWidget,admin,client-error,no,0,\n"+
+		widgetRequestID(5)+",DeleteWidget,denied,denied,yes,1,%s\n",
 		widgetEventID(1), widgetEventID(3), widgetEventID(4))
 	if more {
-		csv += fmt.Sprintf("req-6,DescribeWidgets,actor,success,yes,1,%s\nreq-7,GetWidgetReport,admin,client-error,yes,1,%s\n", widgetEventID(7), widgetEventID(9))
+		csv += fmt.Sprintf(widgetRequestID(6)+",DescribeWidgets,actor,success,yes,1,%s\n"+widgetRequestID(7)+",GetWidgetReport,admin,client-error,yes,1,%s\n",
+			widgetEventID(7), widgetEventID(9))
 	}
 	put(t, filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"), csv)
 
 	widget := map[string]any{"widgetName": widgetName, "status": "ACTIVE", "widgetId": widgetID}
 	look := map[string]any{"widgetName": widgetName}
-	create := widgetRecord("CreateWidget", 1, "req-1", "2026-11-20T10:00:00Z", widgetCID, widgetCIARN)
+	create := widgetRecord("CreateWidget", 1, widgetRequestID(1), "2026-11-20T10:00:00Z", widgetCID, widgetCIARN)
 	create["requestParameters"] = map[string]any{"widgetName": widgetName, "description": widgetText, "engine": "WIDGET_V2", "status": "ACTIVE", "retentionDays": 30}
 	create["responseElements"] = map[string]any{"widgetArn": widgetARN, "widgetId": widgetID, "auditId": widgetAuditID, "createdAt": "2026-11-20T10:00:01Z", "lastModifiedTime": 1763932800}
 	poll1 := widgetRecord("DescribeWidgets", 5, "", "2026-11-20T10:00:05Z", widgetCID, widgetCIARN)
 	poll1["requestParameters"] = look
 	poll2 := widgetRecord("DescribeWidgets", 6, "", "2026-11-20T10:00:05Z", widgetCID, widgetCIARN)
 	poll2["requestParameters"] = look
-	describe := widgetRecord("DescribeWidgets", 3, "req-3", "2026-11-20T10:01:00Z", widgetCID, widgetCIARN)
+	describe := widgetRecord("DescribeWidgets", 3, widgetRequestID(3), "2026-11-20T10:01:00Z", widgetCID, widgetCIARN)
 	describe["requestParameters"] = look
 	describe["responseElements"] = map[string]any{"widgets": []any{widget, widget, widget, widget}}
-	refuse := widgetRecord("DeleteWidget", 4, "req-5", "2026-11-20T10:02:00Z", "ROLEPRINCIPAL00002:coverage", widgetNoARN)
+	refuse := widgetRecord("DeleteWidget", 4, widgetRequestID(5), "2026-11-20T10:02:00Z", "ROLEPRINCIPAL00002:coverage", widgetNoARN)
 	refuse["errorCode"] = "AccessDenied"
 	refuse["errorMessage"] = widgetMessage
 	refuse["requestParameters"] = nil
@@ -172,11 +178,11 @@ func widgetCaptureWith(t *testing.T, more bool) (capture, botocore string) {
 		refresh["userIdentity"].(map[string]any)["invokedBy"] = "widget.amazonaws.com"
 		refresh["sourceIPAddress"], refresh["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
 		refresh["requestParameters"] = look
-		mine := widgetRecord("DescribeWidgets", 7, "req-6", "2026-11-20T10:03:00Z", widgetUserID, widgetUserARN)
+		mine := widgetRecord("DescribeWidgets", 7, widgetRequestID(6), "2026-11-20T10:03:00Z", widgetUserID, widgetUserARN)
 		mine["userIdentity"] = map[string]any{"type": "IAMUser", "principalId": widgetUserID, "arn": widgetUserARN, "accountId": widgetAccount,
 			"accessKeyId": widgetUserKey, "userName": widgetOperator}
 		mine["requestParameters"] = look
-		report := widgetRecord("GetWidgetReport", 9, "req-7", "2026-11-20T10:04:00Z", widgetCID, widgetCIARN)
+		report := widgetRecord("GetWidgetReport", 9, widgetRequestID(7), "2026-11-20T10:04:00Z", widgetCID, widgetCIARN)
 		report["errorCode"], report["requestParameters"] = "WidgetReportNotReadyException", nil
 		refuse["resources"] = []any{map[string]any{"accountId": widgetAccount, "type": "AWS::Widget::Widget", "ARN": widgetARN}}
 		records = append(records, refresh, mine, report)
@@ -306,7 +312,7 @@ func TestBuildAPISpecWritesAReviewedSpec(t *testing.T) {
 		!reflect.DeepEqual(create.Response, map[string]any{
 			"widgetArn": apispec.Parts{"arn:aws:widget:", apispec.Ref("region"), ":", apispec.Ref("account"), ":widget/", apispec.Ref("r1")}, "widgetId": apispec.Parts{apispec.Ref("i2")}, "auditId": apispec.Parts{apispec.Ref("i1")},
 			"createdAt": apispec.Parts{apispec.Ref("time")}, "lastModifiedTime": int64(1763932800)}) ||
-		len(create.After) != 1 || !reflect.DeepEqual(create.After[0], apispec.Step{Op: "DescribeWidgets", Count: 2, Params: map[string]any{"widgetName": apispec.Parts{apispec.Ref("r1")}}, Keys: poll}) {
+		len(create.After) != 1 || !reflect.DeepEqual(create.After[0], apispec.Step{Op: "DescribeWidgets", ReadOnly: true, Count: 2, Params: map[string]any{"widgetName": apispec.Parts{apispec.Ref("r1")}}, Keys: poll}) {
 		t.Fatalf("CreateWidget: %+v", create)
 	}
 	describe := spec.Calls[1]
@@ -417,8 +423,8 @@ func TestBuildAPISpecPlacesAUserARecordViaTheServiceAndReviewedNames(t *testing.
 	}
 	look := map[string]any{"widgetName": apispec.Parts{apispec.Ref("r3")}}
 	if len(create.After) != 2 ||
-		!reflect.DeepEqual(create.After[0], apispec.Step{Op: "DescribeWidgets", Count: 2, Params: look, Keys: create.After[0].Keys}) ||
-		!reflect.DeepEqual(create.After[1], apispec.Step{Op: "RefreshWidget", Via: "widget.amazonaws.com", Count: 1, Params: look, Keys: create.After[1].Keys}) {
+		!reflect.DeepEqual(create.After[0], apispec.Step{Op: "DescribeWidgets", ReadOnly: true, Count: 2, Params: look, Keys: create.After[0].Keys}) ||
+		!reflect.DeepEqual(create.After[1], apispec.Step{Op: "RefreshWidget", ReadOnly: true, Via: "widget.amazonaws.com", Count: 1, Params: look, Keys: create.After[1].Keys}) {
 		t.Fatalf("the records after CreateWidget: %+v", create.After)
 	}
 	mine := spec.Calls[3]
@@ -456,10 +462,10 @@ func widgetCaptureWide(t *testing.T) (capture, botocore string) {
 		            "ReplicateWidgetResult":{"type":"structure","members":{"replicaArn":{"shape":"String"}}}}}`)
 	put(t, filepath.Join(capture, "operations.csv"), "operation,called,read_only,cloudtrail_logged\nCreateWidget,yes,false,yes\nReplicateWidget,yes,false,yes\n")
 	put(t, filepath.Join(capture, "raw", "calls.jsonl"),
-		`{"op":"CreateWidget","variant":"valid","who":"admin","outcome":"","request_id":"req-1","region":"eu-west-1"}`+"\n"+
-			`{"op":"ReplicateWidget","variant":"valid","who":"admin-usw2","outcome":"","request_id":"req-2","region":"eu-west-1"}`+"\n")
+		fmt.Sprintf(`{"op":"CreateWidget","variant":"valid","who":"admin","outcome":"","request_id":%q,"region":"eu-west-1"}`+"\n"+
+			`{"op":"ReplicateWidget","variant":"valid","who":"admin-usw2","outcome":"","request_id":%q,"region":"eu-west-1"}`+"\n", widgetRequestID(1), widgetRequestID(2)))
 	look := map[string]any{"widgetName": widgetName}
-	create := widgetRecord("CreateWidget", 1, "req-1", "2026-11-20T10:00:00Z", widgetCID, widgetCIARN)
+	create := widgetRecord("CreateWidget", 1, widgetRequestID(1), "2026-11-20T10:00:00Z", widgetCID, widgetCIARN)
 	create["requestParameters"] = map[string]any{"widgetName": widgetName, "encryptionContext": map[string]any{widgetLabel: "on", "re": "1"}}
 	create["responseElements"] = map[string]any{"widgetArn": widgetARN, "widgetId": widgetID}
 	create["additionalEventData"] = map[string]any{"widgetMaterialId": "wmat-" + strings.Repeat("0123456789abcdef", 4)}
@@ -471,10 +477,10 @@ func widgetCaptureWide(t *testing.T) (capture, botocore string) {
 	rotate["eventType"] = "AwsServiceEvent"
 	rotate["resources"] = []any{map[string]any{"accountId": widgetAccount, "type": "AWS::Widget::Widget", "ARN": widgetARN}}
 	rotate["serviceEventDetails"] = map[string]any{"rotation": "ON_DEMAND", "widgetId": widgetID}
-	replica := widgetRecord("CreateWidget", 6, "req-2", "2026-11-20T10:00:59Z", widgetCID, widgetCIARN)
+	replica := widgetRecord("CreateWidget", 6, widgetRequestID(2), "2026-11-20T10:00:59Z", widgetCID, widgetCIARN)
 	replica["awsRegion"] = "us-west-2"
 	replica["requestParameters"], replica["responseElements"] = look, map[string]any{"widgetArn": widgetReplicaARN, "widgetId": widgetID}
-	replicate := widgetRecord("ReplicateWidget", 7, "req-2", "2026-11-20T10:01:00Z", widgetCID, widgetCIARN)
+	replicate := widgetRecord("ReplicateWidget", 7, widgetRequestID(2), "2026-11-20T10:01:00Z", widgetCID, widgetCIARN)
 	replicate["requestParameters"], replicate["responseElements"] = look, map[string]any{"replicaArn": widgetReplicaARN}
 	for _, rec := range []map[string]any{create, sync1, sync2, rotate, replica, replicate} {
 		raw, err := json.Marshal(rec)
@@ -489,7 +495,7 @@ func widgetCaptureWide(t *testing.T) (capture, botocore string) {
 // widgetServiceRead is a record the service's role made: invokedBy, source and user agent name the service, the
 // session issuer is the role under its own path, and the session is named by a UUID.
 func widgetServiceRead(session string, n int, at string) map[string]any {
-	rec := widgetRecord("SynchronizeWidget", n, fmt.Sprintf("req-s%d", n), at, widgetSLRID+":"+session, "arn:aws:sts::"+widgetAccount+":assumed-role/"+widgetSLR+"/"+session)
+	rec := widgetRecord("SynchronizeWidget", n, widgetRequestID(100+n), at, widgetSLRID+":"+session, "arn:aws:sts::"+widgetAccount+":assumed-role/"+widgetSLR+"/"+session)
 	rec["userIdentity"].(map[string]any)["invokedBy"] = "widget.amazonaws.com"
 	rec["userIdentity"].(map[string]any)["sessionContext"] = map[string]any{
 		"sessionIssuer": map[string]any{"type": "Role", "principalId": widgetSLRID, "accountId": widgetAccount, "userName": widgetSLR,
@@ -582,7 +588,7 @@ func TestBuildAPISpecPlacesAnotherRegionAServiceAndAServiceEvent(t *testing.T) {
 		!slices.Contains(spec.Keysets[sync.Keys], "requestID") || slices.Contains(spec.Keysets[sync.Keys], "tlsDetails") {
 		t.Errorf("the service's two reads as one session of the run: %+v, keys %v", sync, spec.Keysets[sync.Keys])
 	}
-	if !reflect.DeepEqual(rotate, apispec.Step{Op: "RotateWidget", Service: "widget.amazonaws.com", Event: "AwsServiceEvent", Count: 1, Keys: rotate.Keys,
+	if !reflect.DeepEqual(rotate, apispec.Step{Op: "RotateWidget", Service: "widget.amazonaws.com", Via: "AWS Internal", Event: "AwsServiceEvent", Count: 1, Keys: rotate.Keys,
 		Resources: []any{map[string]any{"accountId": apispec.Parts{apispec.Ref("account")}, "type": "AWS::Widget::Widget", "ARN": arn}},
 		Details:   map[string]any{"rotation": "ON_DEMAND", "widgetId": id}}) ||
 		slices.Contains(spec.Keysets[rotate.Keys], "requestID") || !slices.Contains(spec.Keysets[rotate.Keys], "serviceEventDetails") {
@@ -595,6 +601,189 @@ func TestBuildAPISpecPlacesAnotherRegionAServiceAndAServiceEvent(t *testing.T) {
 	replicate := spec.Calls[1]
 	if !reflect.DeepEqual(replicate.Step, apispec.Step{Op: "ReplicateWidget", Caller: "ci", Keys: replicate.Keys, Params: name, Response: map[string]any{"replicaArn": replicaARN}}) {
 		t.Errorf("ReplicateWidget, made from the job's session in another Region: %+v", replicate)
+	}
+}
+
+const (
+	widgetRotator    = widgetName + "-rotator" // the account's role the service assumes, and the session's name
+	widgetRotatorID  = "AROAEXAMPLE6666666666"
+	widgetKeyID      = "5f0e8d3c-9a7b-4c2d-8e1f-0a9b8c7d6e5f"
+	widgetDeniedRole = widgetName + "-denied" // named by the denial alone
+	widgetRotateMsg  = "The rotation of " + widgetARN + " failed"
+)
+
+// widgetCaptureRotation is a run whose service acts after a call: in the caller's own session, through another
+// service's API (KMS generating a data key), through a function it invokes (the function's execution role, in a
+// session named after the function, calling the service and another one through it), and as its own event under
+// its own name, with additionalEventData, a requestID it composed and the reason it failed. The children of a
+// batch call carry the call's requestID, and a denial names a role no call used.
+func widgetCaptureRotation(t *testing.T) (capture, botocore string) {
+	t.Helper()
+	capture, botocore = t.TempDir(), t.TempDir()
+	gzput(t, filepath.Join(botocore, "widget", widgetModel, "service-2.json.gz"),
+		`{"metadata":{"endpointPrefix":"widget","signingName":"widget"},"shapes":{}}`)
+	put(t, filepath.Join(capture, "operations.csv"), "operation,called,read_only,cloudtrail_logged\nCreateWidget,yes,false,yes\nBatchGetWidget,yes,true,yes\nGetWidget,yes,true,yes\n"+
+		"DeleteWidget,yes,false,yes\n")
+	var calls strings.Builder
+	for i, c := range [][4]string{{"CreateWidget", "valid", "admin", ""}, {"BatchGetWidget", "valid", "admin", ""}, {"DeleteWidget", "denied", "denied", "denied"}} {
+		fmt.Fprintf(&calls, `{"op":%q,"variant":%q,"who":%q,"outcome":%q,"request_id":%q}`+"\n", c[0], c[1], c[2], c[3], widgetRequestID(i+1))
+	}
+	put(t, filepath.Join(capture, "raw", "calls.jsonl"), calls.String())
+	put(t, filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"), "request_id,op,who,outcome,logged,n_records,event_ids\n"+
+		widgetRequestID(1)+",CreateWidget,admin,,yes,1,"+widgetEventID(1)+"\n"+widgetRequestID(2)+",BatchGetWidget,admin,,yes,1,"+widgetEventID(4)+"\n"+
+		widgetRequestID(3)+",DeleteWidget,denied,denied,yes,1,"+widgetEventID(6)+"\n")
+	look := map[string]any{"widgetName": widgetName}
+	create := widgetRecord("CreateWidget", 1, widgetRequestID(1), "2026-11-20T10:00:00Z", widgetCID, widgetCIARN)
+	create["requestParameters"], create["responseElements"] = look, map[string]any{"widgetArn": widgetARN, "widgetId": widgetID}
+	sync := widgetRecord("SynchronizeWidget", 2, widgetRequestID(11), "2026-11-20T10:00:03Z", widgetRotatorID+":"+widgetRotator,
+		"arn:aws:sts::"+widgetAccount+":assumed-role/"+widgetRotator+"/"+widgetRotator)
+	sync["userIdentity"].(map[string]any)["sessionContext"] = map[string]any{
+		"sessionIssuer": map[string]any{"type": "Role", "principalId": widgetRotatorID, "accountId": widgetAccount, "userName": widgetRotator,
+			"arn": "arn:aws:iam::" + widgetAccount + ":role/" + widgetRotator},
+		"attributes": map[string]any{"creationDate": "2026-11-20T10:00:03Z", "mfaAuthenticated": "false"}}
+	sync["requestParameters"] = look
+	wrap := widgetRecord("GenerateKey", 8, widgetRequestID(13), "2026-11-20T10:00:02Z", widgetCID, widgetCIARN) // the caller's own session, through the service
+	wrap["eventSource"], wrap["readOnly"] = "kms.amazonaws.com", true
+	wrap["userIdentity"].(map[string]any)["invokedBy"] = "widget.amazonaws.com"
+	wrap["sourceIPAddress"], wrap["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
+	wrap["requestParameters"], wrap["responseElements"] = map[string]any{"keyId": widgetKeyID}, nil
+	gen := widgetRecord("GenerateKey", 7, widgetRequestID(12), "2026-11-20T10:00:05Z", widgetRotatorID+":"+widgetRotator,
+		"arn:aws:sts::"+widgetAccount+":assumed-role/"+widgetRotator+"/"+widgetRotator)
+	gen["eventSource"] = "kms.amazonaws.com"
+	gen["userIdentity"].(map[string]any)["invokedBy"] = "widget.amazonaws.com"
+	gen["userIdentity"].(map[string]any)["sessionContext"] = sync["userIdentity"].(map[string]any)["sessionContext"]
+	gen["sourceIPAddress"], gen["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
+	gen["requestParameters"], gen["responseElements"] = map[string]any{"keyId": widgetKeyID}, nil
+	rotate := widgetRecord("RotateWidget", 3, "", "2026-11-20T10:00:08Z", "", "")
+	rotate["userIdentity"] = map[string]any{"accountId": widgetAccount, "invokedBy": "widget.amazonaws.com"}
+	rotate["sourceIPAddress"], rotate["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
+	rotate["requestParameters"], rotate["responseElements"] = nil, nil
+	rotate["eventType"] = "AwsServiceEvent"
+	rotate["additionalEventData"] = map[string]any{"widgetArn": widgetARN, "kmsKeyArn": "arn:aws:kms:eu-west-1:" + widgetAccount + ":key/" + widgetKeyID,
+		"secretArn": "arn:aws:widget:eu-west-1:" + widgetAccount + ":secret/" + widgetName + "-Ab12Cd"}
+	rotate["requestID"] = "Rotation-" + widgetARN
+	rotate["errorMessage"] = widgetRotateMsg
+	batch := widgetRecord("BatchGetWidget", 4, widgetRequestID(2), "2026-11-20T10:00:12Z", widgetCID, widgetCIARN)
+	batch["requestParameters"], batch["responseElements"] = map[string]any{}, nil
+	child := widgetRecord("GetWidget", 5, widgetRequestID(2)+":"+widgetARN, "2026-11-20T10:00:12Z", widgetCID, widgetCIARN)
+	child["requestParameters"], child["responseElements"] = look, nil
+	refuse := widgetRecord("DeleteWidget", 6, widgetRequestID(3), "2026-11-20T10:00:15Z", "ROLEPRINCIPAL00002:coverage", widgetNoARN)
+	refuse["errorCode"], refuse["requestParameters"] = "AccessDenied", nil
+	refuse["errorMessage"] = "User: " + widgetNoARN + " is not authorized to perform: widget:DeleteWidget on resource: " + widgetDeniedRole +
+		" because no identity-based policy allows the widget:DeleteWidget action"
+	for _, rec := range []map[string]any{create, wrap, sync, gen, rotate, batch, child, refuse} {
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", rec["eventName"].(string)+"-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	return capture, botocore
+}
+
+// The builder places a call to another service's API in the caller's own session, a function the service invoked
+// (its execution role, in a session named after it), calling the service and another one through it, the service's own event under its own name with additionalEventData, a
+// requestID it composed and the reason it failed, the children of a batch call under its requestID ({call}), an
+// opaque id behind its type in an ARN (key/<uuid>) and a role a denial names alone: the review's names are bound
+// whole before a name they hold.
+func TestBuildAPISpecPlacesAnAccountRoleAComposedRequestIDAndAMessage(t *testing.T) {
+	capture, botocore := widgetCaptureRotation(t)
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", "", report, out); err == nil {
+		t.Fatal("the first pass wrote a spec with nothing reviewed")
+	}
+	raw, _ := os.ReadFile(report)
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	if unplaced := strings.Join(r.Unresolved, "\n"); !strings.Contains(unplaced, widgetRotator+"  <-  role") {
+		t.Fatalf("the report does not ask who assumes the function's role: %q", r.Unresolved)
+	}
+	var err error
+	for range 3 { // each pass's report names the messages as the review lets the builder read them
+		raw, _ := os.ReadFile(report)
+		if err := json.Unmarshal(raw, &r); err != nil {
+			t.Fatal(err)
+		}
+		approved := APISpecReview{Literals: r.Literals, Messages: r.Messages, Roles: map[string]string{widgetRotator: "lambda.amazonaws.com"},
+			Names: map[string]string{widgetRotator: "rotation function role", widgetDeniedRole: "the role the denied job would have had"}}
+		raw, _ = json.Marshal(approved)
+		put(t, review, string(raw))
+		if err = cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err == nil {
+			break
+		}
+	}
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+	if !slices.Contains(r.Literals, "Rotation") {
+		t.Errorf("the report does not list the word of the composed requestID: %q", r.Literals)
+	}
+	raw, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"ctcov", widgetID, widgetName, widgetRotator, widgetRotatorID, widgetKeyID, widgetDeniedRole,
+		widgetRequestID(1), widgetRequestID(2), widgetRequestID(3), widgetRequestID(11)} {
+		if strings.Contains(string(raw), s) {
+			t.Errorf("the spec keeps %q", s)
+		}
+	}
+	for what, re := range leaks {
+		if what == "arn" {
+			continue // the shapes keep the ARN's service and resource type
+		}
+		if loc := re.FindStringIndex(string(raw)); loc != nil {
+			t.Errorf("the spec contains a %s: %q", what, raw[loc[0]:loc[1]])
+		}
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	arn := apispec.Parts{"arn:aws:widget:", apispec.Ref("region"), ":", apispec.Ref("account"), ":widget/", apispec.Ref("r1")}
+	fn := apispec.Service{Role: "{r2}", Session: "{r2}", AssumedBy: "lambda.amazonaws.com"}
+	if !reflect.DeepEqual(spec.Services, map[string]apispec.Service{"widget.amazonaws.com": fn, "kms.amazonaws.com": fn}) ||
+		!reflect.DeepEqual(spec.Names, map[string]apispec.Name{"r1": {Key: "widgetName", Type: "widget"}, "r2": {Key: "role", What: "rotation function role"},
+			"r3": {Key: "arn", Type: "secret", Of: "r1"}, "r4": {Key: "errorMessage", What: "the role the denied job would have had"}}) ||
+		!reflect.DeepEqual(spec.IDs, map[string]apispec.ID{"i1": {Prefix: "wid-", Kind: "hex", N: 32}, "i2": {Kind: "uuid"}}) || len(spec.Calls) != 3 {
+		t.Fatalf("spec: services %+v, names %+v, ids %+v, %d calls", spec.Services, spec.Names, spec.IDs, len(spec.Calls))
+	}
+	name := map[string]any{"widgetName": apispec.Parts{apispec.Ref("r1")}}
+	create, batch, refuse := spec.Calls[0], spec.Calls[1], spec.Calls[2]
+	if wrap := create.After[0]; !reflect.DeepEqual(wrap, apispec.Step{Op: "GenerateKey", Api: "kms.amazonaws.com", ReadOnly: true, Via: "widget.amazonaws.com", Count: 1,
+		Params: map[string]any{"keyId": apispec.Parts{apispec.Ref("i2")}}, Keys: wrap.Keys}) || len(create.After) != 4 {
+		t.Errorf("the caller's own call to another service's API, through the service: %+v", wrap)
+	}
+	sync, gen, rotate := create.After[1], create.After[2], create.After[3]
+	if !reflect.DeepEqual(sync, apispec.Step{Op: "SynchronizeWidget", Service: "widget.amazonaws.com", Count: 1, Params: name, Keys: sync.Keys}) {
+		t.Errorf("the function's own call, in a session named after it: %+v", sync)
+	}
+	if !reflect.DeepEqual(gen, apispec.Step{Op: "GenerateKey", Service: "kms.amazonaws.com", Via: "widget.amazonaws.com", Count: 1,
+		Params: map[string]any{"keyId": apispec.Parts{apispec.Ref("i2")}}, Keys: gen.Keys}) {
+		t.Errorf("the function's call to another service, made through the capture's service: %+v", gen)
+	}
+	if !reflect.DeepEqual(rotate, apispec.Step{Op: "RotateWidget", Service: "widget.amazonaws.com", Via: "widget.amazonaws.com", Event: "AwsServiceEvent", Count: 1, Keys: rotate.Keys,
+		Additional: map[string]any{"widgetArn": arn, "kmsKeyArn": apispec.Parts{"arn:aws:kms:", apispec.Ref("region"), ":", apispec.Ref("account"), ":key/", apispec.Ref("i2")},
+			"secretArn": apispec.Parts{"arn:aws:widget:", apispec.Ref("region"), ":", apispec.Ref("account"), ":secret/", apispec.Ref("r3")}},
+		RequestID: apispec.Parts{"Rotation-arn:aws:widget:", apispec.Ref("region"), ":", apispec.Ref("account"), ":widget/", apispec.Ref("r1")},
+		Message:   apispec.Parts{"The rotation of arn:aws:widget:", apispec.Ref("region"), ":", apispec.Ref("account"), ":widget/", apispec.Ref("r1"), " failed"}}) ||
+		!slices.Contains(spec.Keysets[rotate.Keys], "requestID") || !slices.Contains(spec.Keysets[rotate.Keys], "additionalEventData") ||
+		slices.Contains(spec.Keysets[rotate.Keys], "errorCode") || slices.Contains(spec.Keysets[rotate.Keys], "serviceEventDetails") {
+		t.Errorf("the service's own event, with the requestID it composed and why it failed: %+v, keys %v", rotate, spec.Keysets[rotate.Keys])
+	}
+	if !reflect.DeepEqual(batch.Step, apispec.Step{Op: "BatchGetWidget", Caller: "ci", ReadOnly: true, Keys: batch.Keys, Params: map[string]any{}}) || len(batch.After) != 1 ||
+		!reflect.DeepEqual(batch.After[0], apispec.Step{Op: "GetWidget", ReadOnly: true, RequestID: apispec.Parts{apispec.Ref("call"), ":arn:aws:widget:", apispec.Ref("region"), ":", apispec.Ref("account"),
+			":widget/", apispec.Ref("r1")}, Params: name, Count: 1, Keys: batch.After[0].Keys}) {
+		t.Errorf("the batch call and its child under the call's requestID: %+v, %+v", batch.Step, batch.After)
+	}
+	if !reflect.DeepEqual(refuse.Step, apispec.Step{Op: "DeleteWidget", Caller: "restricted", Error: "AccessDenied", Keys: refuse.Keys,
+		Message: apispec.Parts{"User: ", apispec.Ref("caller"), " is not authorized to perform: ", apispec.Ref("action"), " on resource: ", apispec.Ref("r4"),
+			" because no identity-based policy allows the ", apispec.Ref("action"), " action"}}) {
+		t.Errorf("the denial naming a role no call used: %+v", refuse)
 	}
 }
 
