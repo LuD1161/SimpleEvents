@@ -126,3 +126,30 @@ func TestLeftOutSectionMakesSourceUnavailable(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+// A configuration written before the gcp source knew Secret Manager, VPC networks and GKE (default.yaml of aed104f,
+// edited; internal/config/testdata) still runs every scenario: the scenarios whose resources it does not configure
+// plant nothing instead of failing, and the others plant as usual.
+func TestOldGCPConfigRunsAllScenarios(t *testing.T) {
+	path := filepath.Join("..", "config", "testdata", "gcp-aed104f.yaml")
+	labels := filepath.Join(t.TempDir(), "labels.jsonl")
+	r := run(t, "generate", "-n", "5000", "--seed", "1", "--days", "7", "--end", fixed, "--sources", "gcp=1",
+		"--scenarios", "all", "--per-scenario", "1", "-q", "--config", path, "--labels", labels)
+	if r.code != 0 {
+		t.Fatalf("exit %d:\n%s", r.code, r.err)
+	}
+	b, err := os.ReadFile(labels)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(b)
+	for _, name := range []string{"gcp_secrets_bulk_access", "gcp_vpc_flow_logs_disabled", "gcp_gke_control_plane_open_to_world",
+		"gcp_gke_legacy_abac_enabled"} {
+		if strings.Contains(got, `"`+name+`"`) {
+			t.Errorf("%s planted without its resources configured", name)
+		}
+	}
+	if !strings.Contains(got, `"gcs_bucket_made_public"`) {
+		t.Error("the configured scenarios planted nothing")
+	}
+}

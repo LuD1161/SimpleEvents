@@ -377,11 +377,17 @@ var secretBulkAccessScenario = sdk.Scenario{Name: "gcp_secrets_bulk_access", Sou
 	Detections: []string{"gcp_secret_bulk_access"}, Stratus: "gcp.credential-access.secretmanager-retrieve-secrets",
 	Attack: "T1555.006", GenAt: scSecretsBulk, Class: sdk.ClassAttack}
 
+// With no gcp.secret_manager section (a configuration written before the gcp source knew Secret Manager) or no
+// prod secret, the scenario plants nothing, as the GKE and VPC network scenarios do without their resources.
 func scSecretsBulk(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {
-	b := c.World.GCP.SecretManager.BulkAccess
+	sm := c.World.GCP.SecretManager
+	project := prod(c)
+	if sm == nil || len(secretsIn(c.World, project)) == 0 {
+		return nil
+	}
+	b := sm.BulkAccess
 	p := sdk.PickPresent(c, c.World.ActivePeople, ts)
 	a := personActor(p, false, c.IPIn(c.World.Net.Unfamiliar))
-	project := prod(c)
 	secrets := slices.Clone(secretsIn(c.World, project))
 	c.RNG.Shuffle(len(secrets), func(i, j int) { secrets[i], secrets[j] = secrets[j], secrets[i] })
 	secrets = secrets[:min(cadence.IntIn(c.RNG, b.Secrets), len(secrets))]
