@@ -647,6 +647,7 @@ func widgetCaptureRotation(t *testing.T) (capture, botocore string) {
 	wrap["userIdentity"].(map[string]any)["invokedBy"] = "widget.amazonaws.com"
 	wrap["sourceIPAddress"], wrap["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
 	wrap["requestParameters"], wrap["responseElements"] = map[string]any{"keyId": widgetKeyID}, nil
+	wrap["vpcEndpointId"], wrap["vpcEndpointAccountId"], wrap["sharedEventID"] = "AWS Internal", "AWS Internal", widgetRequestID(14) // as EC2's frontend's calls to KMS
 	gen := widgetRecord("GenerateKey", 7, widgetRequestID(12), "2026-11-20T10:00:05Z", widgetRotatorID+":"+widgetRotator,
 		"arn:aws:sts::"+widgetAccount+":assumed-role/"+widgetRotator+"/"+widgetRotator)
 	gen["eventSource"] = "kms.amazonaws.com"
@@ -654,6 +655,7 @@ func widgetCaptureRotation(t *testing.T) (capture, botocore string) {
 	gen["userIdentity"].(map[string]any)["sessionContext"] = sync["userIdentity"].(map[string]any)["sessionContext"]
 	gen["sourceIPAddress"], gen["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
 	gen["requestParameters"], gen["responseElements"] = map[string]any{"keyId": widgetKeyID}, nil
+	gen["vpcEndpointId"], gen["vpcEndpointAccountId"], gen["sharedEventID"] = "widget.amazonaws.com", "widget.amazonaws.com", widgetRequestID(15) // as Secrets Manager's
 	rotate := widgetRecord("RotateWidget", 3, "", "2026-11-20T10:00:08Z", "", "")
 	rotate["userIdentity"] = map[string]any{"accountId": widgetAccount, "invokedBy": "widget.amazonaws.com"}
 	rotate["sourceIPAddress"], rotate["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
@@ -754,7 +756,7 @@ func TestBuildAPISpecPlacesAnAccountRoleAComposedRequestIDAndAMessage(t *testing
 	}
 	name := map[string]any{"widgetName": apispec.Parts{apispec.Ref("r1")}}
 	create, batch, refuse := spec.Calls[0], spec.Calls[1], spec.Calls[2]
-	if wrap := create.After[0]; !reflect.DeepEqual(wrap, apispec.Step{Op: "GenerateKey", Api: "kms.amazonaws.com", ReadOnly: true, Via: "widget.amazonaws.com", Count: 1,
+	if wrap := create.After[0]; !reflect.DeepEqual(wrap, apispec.Step{Op: "GenerateKey", Api: "kms.amazonaws.com", ReadOnly: true, Via: "widget.amazonaws.com", Endpoint: "AWS Internal", Count: 1,
 		Params: map[string]any{"keyId": apispec.Parts{apispec.Ref("i2")}}, Keys: wrap.Keys}) || len(create.After) != 4 {
 		t.Errorf("the caller's own call to another service's API, through the service: %+v", wrap)
 	}

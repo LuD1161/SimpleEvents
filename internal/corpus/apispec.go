@@ -113,6 +113,7 @@ type specAfter struct {
 	Details    *string `json:"details,omitempty"`    // the shape of a service event's serviceEventDetails
 	Additional *string `json:"additional,omitempty"` // the shape of additionalEventData
 	Via        string  `json:"via,omitempty"`        // logged as made under this name: through the service in the caller's own session, or the name a service event acts under
+	Endpoint   string  `json:"endpoint,omitempty"`   // the vpcEndpointId and vpcEndpointAccountId a call to another service's API logs, when they are not the service it came through
 	RequestID  any     `json:"request_id,omitempty"` // the template of a requestID the service composed ({call} is the requestID of the call it follows), when the record's is not a UUID
 	Params     *string `json:"params"`
 	Response   *string `json:"response"`
@@ -1241,6 +1242,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64) {
 	if _, own := b.ops[a.Op]; !own { // KMS's API that Secrets Manager went to, or the service's own event: no operation of the csv says it
 		a.ReadOnly = rec["readOnly"] == true
 	}
+	a.Endpoint = b.endpoint(rec)
 	if svc := str(ident["invokedBy"]); svc != "" {
 		p := b.principals[specPrincipal(rec)]
 		switch {
@@ -1286,9 +1288,32 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64) {
 // newRead says whether a is another read than p (another operation, caller, parameters or result); a waiter
 // polling repeats the same one.
 func (b *apiSpecBuilder) newRead(p, a specAfter) bool {
-	return p.Op != a.Op || p.Service != a.Service || p.Api != a.Api || p.Via != a.Via || p.Error != a.Error || p.Message != a.Message ||
+	return p.Op != a.Op || p.Service != a.Service || p.Api != a.Api || p.Via != a.Via || p.Endpoint != a.Endpoint || p.Error != a.Error || p.Message != a.Message ||
 		fmt.Sprint(p.RequestID) != fmt.Sprint(a.RequestID) ||
 		!sameShapeRef(p.Params, a.Params) || !sameShapeRef(p.Response, a.Response) || !sameShapeRef(p.Additional, a.Additional)
+}
+
+// endpoint is what a record logged through a service (KMS's, or EC2's own image service's) names as
+// vpcEndpointId and vpcEndpointAccountId when that is not the service it came through: EC2 has KMS and itself
+// log AWS Internal. Secrets Manager, whose function's and caller's calls KMS logs with its own name, is left
+// out, as the run names the service by default.
+func (b *apiSpecBuilder) endpoint(rec map[string]any) string {
+	v, acct := str(rec["vpcEndpointId"]), str(rec["vpcEndpointAccountId"])
+	if v == "" && acct == "" {
+		return ""
+	}
+	svc := str(sub(rec, "userIdentity")["invokedBy"])
+	switch {
+	case v == "" || acct == "":
+		b.fail(v+acct, "vpcEndpoint")
+	case v != acct:
+		b.fail(v+" / "+acct, "vpcEndpoint")
+	case v != svc && v != "AWS Internal":
+		b.fail(v, "vpcEndpointId")
+	case v == svc:
+		return ""
+	}
+	return v
 }
 
 // otherAPI is the service whose API a record in a caller's own session went to through this one: its eventSource,

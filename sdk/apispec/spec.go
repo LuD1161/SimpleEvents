@@ -70,6 +70,7 @@ type Step struct {
 	Error      string `json:"error,omitempty"`      // errorCode
 	Message    any    `json:"message,omitempty"`    // the errorMessage template: strings and Refs; absent when the service logs the code alone, and present alone when a service event says why it failed
 	Via        string `json:"via,omitempty"`        // logged as made under this name: userIdentity.invokedBy, and its host as source and user agent, no tlsDetails (a service event: AWS Internal, or the service's own name)
+	Endpoint   string `json:"endpoint,omitempty"`   // the vpcEndpointId and vpcEndpointAccountId a record logged through a service names, when they are not the service it came through: AWS Internal, as EC2's frontend has KMS log its calls
 	Region     string `json:"region,omitempty"`     // {regionN}: logged in another Region of the run than its own (a multi-region key's replica)
 	Event      string `json:"event,omitempty"`      // AwsServiceEvent: the service's own action, logged by no principal (without a requestID when the service logs none)
 	Details    any    `json:"details,omitempty"`    // the shape of a service event's serviceEventDetails
@@ -101,6 +102,10 @@ type Spec struct {
 	Services   map[string]Service `json:"services"`        // by the service's DNS name
 	Users      map[string]User    `json:"users,omitempty"` // the IAM users among the callers, by the Step's caller
 }
+
+// AWSInternal is what a record of AWS's own making names as its source, or as the endpoint a service's
+// frontend went through to another service's API.
+const AWSInternal = "AWS Internal"
 
 // MaxRepeats is how many times a record that repeated in a row is replayed: a waiter polling for minutes is
 // shown polling, at the capture's interval, without taking hundreds of slots.
@@ -151,6 +156,7 @@ type fileStep struct {
 	RequestID  string  `json:"request_id"`
 	ReadOnly   bool    `json:"read_only"`
 	Via        string  `json:"via"`
+	Endpoint   string  `json:"endpoint"`
 	Region     string  `json:"region"`
 	Event      string  `json:"event"`
 	Details    *string `json:"details"`
@@ -262,7 +268,7 @@ func Parse(data []byte) (*Spec, error) {
 		return v
 	}
 	step := func(where string, fs fileStep) Step {
-		st := Step{Op: fs.Op, Caller: fs.Caller, Service: fs.Service, Api: fs.Api, ReadOnly: fs.ReadOnly, Error: fs.Error, Via: fs.Via, Region: fs.Region, Event: fs.Event,
+		st := Step{Op: fs.Op, Caller: fs.Caller, Service: fs.Service, Api: fs.Api, ReadOnly: fs.ReadOnly, Error: fs.Error, Via: fs.Via, Endpoint: fs.Endpoint, Region: fs.Region, Event: fs.Event,
 			Pause: fs.Pause, Count: fs.Count, Keys: fs.Keys, Params: shape(where+".params", fs.Params), Response: shape(where+".response", fs.Response),
 			Resources: shape(where+".resources", fs.Resources), Details: shape(where+".details", fs.Details),
 			Additional: shape(where+".additional", fs.Additional)}
@@ -316,6 +322,14 @@ func Parse(data []byte) (*Spec, error) {
 		default:
 			if _, ok := s.Operations[st.Op]; !ok {
 				errs = append(errs, fmt.Sprintf("%s: %s is not an operation of the spec", where, st.Op))
+			}
+		}
+		if st.Endpoint != "" {
+			if st.Endpoint != AWSInternal {
+				errs = append(errs, fmt.Sprintf("%s: endpoint %q is not %s", where, st.Endpoint, AWSInternal))
+			}
+			if st.Via == "" || st.Event != "" {
+				errs = append(errs, fmt.Sprintf("%s: endpoint is for a record logged through a service, not a service event or the caller's own", where))
 			}
 		}
 		switch st.Caller {

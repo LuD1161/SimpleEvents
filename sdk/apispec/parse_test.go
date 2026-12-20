@@ -14,7 +14,7 @@ import (
 // a function's execution role another service assumes (a session that is a name), the first service as its own
 // event in another Region under AWS Internal, the second as its own event under its own name with additionalEventData,
 // a message alone and a requestID it composed, the children of a call carrying its requestID ({call}), a call
-// to another service's API in the caller's own session, a record
+// to another service's API in the caller's own session (through AWS Internal as its endpoint), a record
 // with resources and with additionalEventData, a failed call that logs a response (as KMS does), one that logs
 // the code alone, and a message template.
 const full = `{"about":"a","service":"svc","source":"svc.amazonaws.com","model":"svc/2026-01-01",
@@ -35,7 +35,7 @@ const full = `{"about":"a","service":"svc","source":"svc.amazonaws.com","model":
             {"op":"Rotate","service":"svc.amazonaws.com","event":"AwsServiceEvent","via":"AWS Internal","details":"s4","region":"{region2}","pause":5,"keys":0},
             {"op":"Delete","service":"rot.amazonaws.com","event":"AwsServiceEvent","via":"rot.amazonaws.com","additional":"s5","pause":5,"keys":1,
              "request_id":"Deletion-arn:aws:svc:{region}:{account}:x/{r1} at {time}","message":"The deletion of {r1} failed"},
-            {"op":"GenerateKey","api":"kms.amazonaws.com","via":"svc.amazonaws.com","read_only":true,"pause":1,"keys":1}]},
+            {"op":"GenerateKey","api":"kms.amazonaws.com","via":"svc.amazonaws.com","endpoint":"AWS Internal","read_only":true,"pause":1,"keys":1}]},
   {"op":"Read","caller":"user","message":"User {caller} on {action} at {time} {account2}","resources":null,"keys":1},
   {"op":"APICall","caller":"restricted","error":"AccessDenied","response":"s2","keys":1,"after":[{"op":"Sync","service":"rot.amazonaws.com","keys":1}]}
  ]}`
@@ -95,7 +95,7 @@ func TestParseCompilesEveryEntry(t *testing.T) {
 	}
 	// A call to another service's API in the caller's own session, through this one: the API's service and the name it is made under.
 	k := c.After[4]
-	if k.Op != "GenerateKey" || k.Api != "kms.amazonaws.com" || k.Via != "svc.amazonaws.com" || k.Caller != "" || k.Service != "" || k.Pause != 1 {
+	if k.Op != "GenerateKey" || k.Api != "kms.amazonaws.com" || k.Via != "svc.amazonaws.com" || k.Endpoint != "AWS Internal" || k.Caller != "" || k.Service != "" || k.Pause != 1 {
 		t.Errorf("a call to another service's API: %+v", k)
 	}
 	// Read only: the operation's for the spec's own operations, the step's for a record of another service's API.
@@ -169,6 +169,12 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"shape id", replace(`"shapes":{"s1":{`, `"shapes":{"x1":{`), `shape id "x1"`},
 		{"name no bound", replace(`"s1":{"name":"{r1}"`, `"s1":{"name":"{r7}"`), "r7 names no bound name"},
 		{"id no bound", replace(`"y":"{i2}"`, `"y":"{i9}"`), "i9 names no bound id"},
+		{"an endpoint that is not AWS Internal", replace(`"endpoint":"AWS Internal"`, `"endpoint":"svc.amazonaws.com"`), `endpoint "svc.amazonaws.com" is not AWS Internal`},
+		{"an endpoint on a service event", replace(`"op":"Rotate","service":"svc.amazonaws.com","event":"AwsServiceEvent","via":"AWS Internal",`,
+			`"op":"Rotate","service":"svc.amazonaws.com","event":"AwsServiceEvent","via":"AWS Internal","endpoint":"AWS Internal",`),
+			"endpoint is for a record logged through a service"},
+		{"an endpoint on the caller's own record", replace(`"op":"Sync","service":"rot.amazonaws.com","keys":1`, `"op":"Sync","service":"rot.amazonaws.com","endpoint":"AWS Internal","keys":1`),
+			"endpoint is for a record logged through a service"},
 		{"map key no bound", replace(`"context":{"{r1}":"on"}`, `"context":{"{r7}":"on"}`), "shape s4: r7 names no bound name"},
 		{"keyset", replace(`"resources":"s3","pause":10,"keys":0`, `"resources":"s3","pause":10,"keys":5`), "keyset 5"},
 		{"unknown service", replace(`"service":"rot.amazonaws.com","keys":1}`, `"service":"other.amazonaws.com","keys":1}`), `unknown service "other.amazonaws.com"`},
