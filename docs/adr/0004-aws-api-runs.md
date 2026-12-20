@@ -37,7 +37,10 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   captured order with the pauses between records, each record's top-level key set, the shape of its
   `requestParameters`, `responseElements`, `resources`, `serviceEventDetails` and `additionalEventData`
   (lists cut to three items), the `responseElements` a failed call keeps when the service logs one (KMS names
-  the key), and the template of its error message, when the service logs one. Every string and number of the capture is placed before
+  the key, Secrets Manager the secret), the template of a requestID the service composed (Secrets Manager's own
+  events name the secret and the time; the children of a batch call carry the call's own requestID), the
+  `read_only` of a record that is not one of the spec's own operations (another service's API, a service
+  event's own action), and the template of its error message, when the service logs one. Every string and number of the capture is placed before
   the file is written: names, ids,
   accounts, Regions and times become placeholders (`{r1}`, `{i2}`, `{account}`, `{region}`, `{time}`, ...),
   the free text of the capture becomes reviewed replacements, and only reviewed public constants stay
@@ -52,9 +55,13 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   user's own key), and the records AWS services logged after a call with the identity the capture shows
   for them (Resource Explorer through its service-linked role, RDS logging its proxy calls as made through
   itself, KMS rotating a key as its own event and synchronizing the replicas of a multi-region key through
-  its service-linked role, under its own path and in a session named by a UUID; a record logged in another
-  Region than the run's own takes the next Region of the world). Names are
-  drawn from the seed alone and are the same in every run of a seed (the job reuses its resources); ids are
+  its service-linked role, under its own path and in a session named by a UUID; Secrets Manager logging its
+  replication, deletion and rotation as its own events with a requestID it composed, invoking its rotation
+  function, whose execution role is a role of the account and whose session is the function's name, and
+  having KMS decrypt or generate a data key for the caller in the caller's own session under `invokedBy`; a
+  record logged in another Region than the run's own takes the next Region of the world). Names are
+  drawn from the seed alone and are the same in every run of a seed (the job reuses its resources), a
+  secret's name in its ARN being the name asked for with the suffix AWS adds; ids are
   new in every run; times are moments of the run. A time placeholder under a member that says when
   something was created is between the start of the run and the record.
 - The spec lives in `sources/aws/apidata/` and not in `corpus/` because the source embeds it, and a source

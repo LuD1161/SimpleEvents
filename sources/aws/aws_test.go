@@ -606,7 +606,7 @@ func TestBaselineMix(t *testing.T) {
 		switch {
 		case rec(e)["errorCode"] != nil:
 			errs++
-			if rec(e)["responseElements"] != nil {
+			if rec(e)["responseElements"] != nil && e.Label.Lookalike != "api_run" { // an API run keeps the response its capture logged
 				t.Fatal("failed call with a response")
 			}
 		case *e.Label.Write:

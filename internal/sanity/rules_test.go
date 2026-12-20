@@ -252,15 +252,44 @@ var cases = []ruleCase{
 		bad:  []func(map[string]any){set("requestID", "c6f55930-6bea-47ca-915c-6dbe4daa8db1"), set("requestID", "47b8e8d397dce7a6")}},
 	{rule: "aws.request_id_format", source: awsK, pick: eq("eventSource", "ec2.amazonaws.com"),
 		bad: []func(map[string]any){set("requestID", "47B8E8D397DCE7A6")}},
+	// Secrets Manager composes requestIDs: a service event's names the secret, a batch call's children carry the
+	// call's own and the secret.
+	{rule: "aws.request_id_format", source: awsK, pick: and(eq("eventSource", "ec2.amazonaws.com"), func(m map[string]any) bool { return strVal(m, "requestID") != "" }),
+		good: both(set("eventSource", "secretsmanager.amazonaws.com"), set("eventType", "AwsServiceEvent"),
+			set("requestID", "Rotation-arn:aws:secretsmanager:us-east-1:111111111111:secret:app-AbCdEf-1f2e3d4c-5b6a-7890-abcd-ef1234567890")),
+		bad: []func(map[string]any){
+			set("requestID", "Rotation-arn:aws:iam::111111111111:role/app"),
+			set("requestID", "SecretDeleteMessage:arn:aws:secretsmanager:us-east-1:111111111111:secret:app-AbCdEf"),
+			both(set("eventSource", "kms.amazonaws.com"), set("requestID", "Rotation-arn:aws:secretsmanager:us-east-1:111111111111:secret:app-AbCdEf-1f2e3d4c-5b6a-7890-abcd-ef1234567890")),
+			both(set("eventType", "AwsApiCall"), set("requestID", "c6f55930-6bea-47ca-915c-6dbe4daa8db1:app:1")),
+		}},
 	{rule: "aws.read_only", source: awsK, pick: eq("eventName", "DescribeInstances"), bad: []func(map[string]any){
 		set("readOnly", false), set("readOnly", "true"),
 		both(set("eventName", "AssumeRole"), set("readOnly", false)),
 		both(set("eventSource", "kms.amazonaws.com"), set("eventName", "Decrypt"), set("readOnly", false)),
 		both(set("eventName", "PutBucketPolicy"), set("readOnly", true)),
+		both(set("eventName", "ValidateResourcePolicy"), set("readOnly", false)),
+		both(set("eventName", "RotateSecret"), set("readOnly", true)),
 	}},
 	{rule: "aws.error_fields", source: awsK, pick: eq("errorCode", "AccessDenied"), bad: []func(map[string]any){
 		set("responseElements", map[string]any{"x": "y"}), del("errorCode"), del("errorMessage"),
 	}},
+	// A Secrets Manager failure names the secret in responseElements; its RotationFailed event has the message alone.
+	{rule: "aws.error_fields", source: awsK, pick: eq("errorCode", "AccessDenied"),
+		good: both(set("eventSource", "secretsmanager.amazonaws.com"), set("errorCode", "ResourceExistsException"),
+			set("responseElements", map[string]any{"arn": "arn:aws:secretsmanager:us-east-1:111111111111:secret:app-AbCdEf"})),
+		bad: []func(map[string]any){
+			set("errorCode", "AccessDenied"),
+			set("eventSource", "s3.amazonaws.com"),
+			set("errorMessage", nil),
+		}},
+	{rule: "aws.error_fields", source: awsK, pick: eq("errorCode", "AccessDenied"),
+		good: both(set("eventSource", "secretsmanager.amazonaws.com"), set("eventType", "AwsServiceEvent"), del("errorCode")),
+		bad: []func(map[string]any){
+			set("eventType", "AwsApiCall"),
+			set("eventSource", "kms.amazonaws.com"),
+			both(set("errorCode", "ResourceNotFoundException"), set("errorMessage", nil)),
+		}},
 	{rule: "aws.read_response_null", source: awsK, pick: and(eq("eventName", "DescribeInstances")), bad: []func(map[string]any){
 		set("responseElements", map[string]any{"reservationSet": map[string]any{}}),
 	}},

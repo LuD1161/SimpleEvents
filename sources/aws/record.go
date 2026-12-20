@@ -18,7 +18,8 @@ var resType = map[string]string{
 
 // ErrInfo is an errorCode and errorMessage pair: the call failed. Most services log responseElements as null
 // then, so a failed call leaves Response out; KMS names the key it was asked about (CreateAlias:
-// AlreadyExistsException), and a record of an API run keeps the response its spec shows.
+// AlreadyExistsException), and a record of an API run keeps the response its spec shows. A service event may say
+// why it failed with the message alone (Secrets Manager's RotationFailed has no errorCode).
 type ErrInfo struct{ Code, Message string }
 
 // Call describes one CloudTrail record and its ground truth, for Event.
@@ -31,6 +32,8 @@ type Call struct {
 	Err                           *ErrInfo
 	EventType                     string // AwsApiCall (default), AwsConsoleSignIn or AwsServiceEvent
 	Extra                         map[string]any
+	RequestID                     string   // a requestID the service composed (a batch call's children carry its own): used as it is; empty, one is drawn
+	Keyset                        []string // the keys the captured record had (an API run's spec): the record is shaped to them; nil, as record builds it
 	Scenario, Incident            string
 	Story, Person                 string // story events: the story id and the email linking the person across sources
 	Detections                    []string
@@ -39,7 +42,8 @@ type Call struct {
 // requestID returns the record's requestID. Amazon S3 records carry the 16-character uppercase hexadecimal request
 // id S3 returns (x-amz-request-id), as in the examples at
 // https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-understanding-s3-entries.html; other
-// services use a UUID. Both branches draw two 64-bit values, so the choice never shifts the RNG for later draws.
+// services use a UUID. Both branches draw two 64-bit values, so the choice never shifts the RNG for later draws,
+// and a record whose requestID the service composed draws one all the same.
 func requestID(c *sdk.Ctx, source string) string {
 	if source == "s3.amazonaws.com" {
 		hi, _ := c.RNG.Uint64(), c.RNG.Uint64()
@@ -71,7 +75,9 @@ func record(c *sdk.Ctx, ts float64, a *Actor, k *Call) map[string]any {
 		"eventType": eventType, "managementEvent": true, "recipientAccountId": k.Account, "eventCategory": "Management",
 	}
 	if k.Err != nil {
-		rec["errorCode"] = k.Err.Code
+		if k.Err.Code != "" {
+			rec["errorCode"] = k.Err.Code
+		}
 		if k.Err.Message != "" {
 			rec["errorMessage"] = k.Err.Message // IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone
 		}
@@ -79,8 +85,11 @@ func record(c *sdk.Ctx, ts float64, a *Actor, k *Call) map[string]any {
 	if len(k.Resources) > 0 {
 		rec["resources"] = k.Resources
 	}
-	if eventType == "AwsServiceEvent" {
+	switch {
+	case eventType == "AwsServiceEvent" && k.RequestID == "":
 		delete(rec, "requestID") // the service's own action, not an API request: KMS's RotateKey logs none
+	case k.RequestID != "":
+		rec["requestID"] = k.RequestID // composed by the service: the children of a batch call carry the call's own, a rotation names the secret
 	}
 	for ek, v := range k.Extra { // order does not matter: each key is set independently
 		rec[ek] = v
@@ -103,7 +112,43 @@ func record(c *sdk.Ctx, ts float64, a *Actor, k *Call) map[string]any {
 			"clientProvidedHostHeader": apiHost(k.Source, k.Region)}
 	}
 	addShape(c, ts, a, k, rec)
+	if k.Keyset != nil {
+		apiRunKeys(c, rec, a, k)
+	}
 	return rec
+}
+
+// apiRunKeys shapes a record of an API run to the keys the captured record had (the spec's keyset): a key of the
+// keyset the record lacks is filled here, and a key the record has that the capture's lacked is dropped.
+// TestAPIRunKeysets holds the two to each other for every spec, so nothing is dropped in practice.
+func apiRunKeys(c *sdk.Ctx, rec map[string]any, a *Actor, k *Call) {
+	keys := k.Keyset
+	keep := make(map[string]bool, len(keys))
+	for _, key := range keys {
+		keep[key] = true
+		if _, ok := rec[key]; ok {
+			continue
+		}
+		switch key {
+		case "sharedEventID":
+			rec[key] = c.UUID() // a record that went through a service's endpoint, as the capture shows with vpcEndpointId
+		case "vpcEndpointId", "vpcEndpointAccountId":
+			// Secrets Manager going to KMS for a function it invoked: the record names the service as the
+			// endpoint the request came through.
+			via, _ := a.Identity["invokedBy"].(string)
+			if via == "" {
+				panic("aws: " + k.Name + " has vpcEndpointId without a service it came through")
+			}
+			rec[key] = via
+		default:
+			panic("aws: " + k.Name + " has a key the engine does not fill: " + key)
+		}
+	}
+	for key := range rec {
+		if !keep[key] {
+			delete(rec, key)
+		}
+	}
 }
 
 // userAgent is the user agent of a's call to source's API name: the client's configured user agent

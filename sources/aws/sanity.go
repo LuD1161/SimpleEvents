@@ -251,22 +251,35 @@ var stsCredentialCalls = map[string]bool{
 }
 
 // codeAlone is the errorCode IAM logs without an errorMessage: GetCredentialReport's, as the IAM coverage capture
-// shows. Any other code alone is a record a generator dropped the message of, unless kmsFailure says the service
-// itself logs it so.
+// shows. Any other code alone is a record a generator dropped the message of, unless codeAloneService says the
+// service itself logs it so.
 const codeAlone = "CredentialReportNotReadyException"
 
-// kmsFailure is a KMS call that failed with the service's own exception, as the KMS coverage capture shows such a
-// record: KMS logs most of its exceptions with the code alone (InvalidCiphertextException,
-// UnsupportedOperationException, ...) and names the key in responseElements (CreateAlias: AlreadyExistsException).
-// An AccessDenied is IAM's: it always carries IAM's text and a null response.
-func kmsFailure(source, code string) bool {
+// ownFailure is a call that failed with the service's own exception (not IAM's AccessDenied), as the KMS and
+// Secrets Manager coverage captures show such a record: the service names what it was asked about in
+// responseElements (KMS CreateAlias: AlreadyExistsException; Secrets Manager CreateSecret:
+// ResourceExistsException, PutSecretValue: ResourceNotFoundException). An AccessDenied is IAM's: it always
+// carries IAM's text and a null response.
+func ownFailure(source, code string) bool {
+	return code != "AccessDenied" && (source == "kms.amazonaws.com" || source == "secretsmanager.amazonaws.com")
+}
+
+// codeAloneService is a failure the service logs with the code alone: KMS's own exceptions
+// (InvalidCiphertextException, UnsupportedOperationException, ...). Secrets Manager always adds the message.
+func codeAloneService(source, code string) bool {
 	return code != "AccessDenied" && source == "kms.amazonaws.com"
 }
 
+// eventFailure is a service event that says why it failed with the message alone: Secrets Manager's
+// RotationFailed carries an errorMessage and no errorCode.
+func eventFailure(source, eventType string) bool {
+	return source == "secretsmanager.amazonaws.com" && eventType == "AwsServiceEvent"
+}
+
 // awsReadOnly is the read/write nature of an API by name, or ok false when the name does not say.
-// Describe/List/Get/Head/Lookup are reads. Documented exceptions: STS credential calls are logged readOnly true,
-// and KMS cryptographic operations (Decrypt, Encrypt, GenerateDataKey*, Sign, Verify) are reads; a console
-// sign-in is logged readOnly false.
+// Describe/List/Get/Head/Lookup/Filter/Validate/BatchGet are reads. Documented exceptions: STS credential calls
+// are logged readOnly true, and KMS cryptographic operations (Decrypt, Encrypt, GenerateDataKey*, Sign, Verify)
+// are reads; a console sign-in is logged readOnly false.
 func awsReadOnly(source, name string) (readOnly, ok bool) {
 	switch {
 	case stsCredentialCalls[name] || name == "GetCallerIdentity":
@@ -277,14 +290,15 @@ func awsReadOnly(source, name string) (readOnly, ok bool) {
 	case name == "ConsoleLogin":
 		return false, true
 	}
-	for _, p := range []string{"Describe", "List", "Get", "Head", "Lookup", "Filter"} {
+	for _, p := range []string{"Describe", "List", "Get", "Head", "Lookup", "Filter", "Validate", "BatchGet"} {
 		if strings.HasPrefix(name, p) {
 			return true, true
 		}
 	}
 	for _, p := range []string{"Create", "Delete", "Put", "Update", "Attach", "Detach", "Authorize", "Revoke", "Modify",
 		"Run", "Stop", "Start", "Terminate", "Tag", "Untag", "Enable", "Disable", "Set", "Add", "Remove", "Associate",
-		"Disassociate", "Replace", "Reset", "Upload", "Restore", "Import", "Copy", "Register", "Deregister"} {
+		"Disassociate", "Replace", "Reset", "Upload", "Restore", "Import", "Copy", "Register", "Deregister",
+		"Cancel", "Rotate", "Replicate", "Synchronize"} {
 		if strings.HasPrefix(name, p) {
 			return false, true
 		}
@@ -296,6 +310,17 @@ var (
 	s3RequestIDRe = regexp.MustCompile(`^[0-9A-F]{16}$`)
 	awsTimeRe     = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$`)
 	awsServiceRe  = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)*\.amazonaws\.com$`)
+	// secretsARN is a secret's ARN as Secrets Manager names it in a requestID it composed: the name runs to the
+	// next colon or the end, and has no whitespace.
+	secretsARN = `arn:aws:secretsmanager:[a-z0-9-]+:\d{12}:secret:[^:\s]+`
+	// secretsEventIDRe is the requestID of a Secrets Manager service event: what happened, a hyphen and the
+	// secret (Rotation-<ARN>-<version id>, Replication-<ARN>-1-SecretVersions-1, MetadataReplication-<ARN>-2-false,
+	// StatusMessage-Metadata-<ARN>-SUCCESS-us-west-2-1, RemoveReplication-<ARN>-4), or a deletion's message
+	// (SecretDeleteMessage:<ARN>:<time>:Forced), as the coverage capture shows.
+	secretsEventIDRe = regexp.MustCompile(`^(?:[A-Za-z]+-)+` + secretsARN + `$|^SecretDeleteMessage:` + secretsARN + `:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ:Forced$`)
+	// secretsChildIDRe is the requestID of a record Secrets Manager made for a batch call: the call's own
+	// requestID and the secret it read, by ARN or by name.
+	secretsChildIDRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:(?:` + secretsARN + `|[^:\s]+)$`)
 )
 
 // AWSRules are the CloudTrail value rules.
@@ -441,17 +466,22 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.request_id_format", Source: Kind, Citation: citeS3Entries,
-			Description: "requestID, when present, is a UUID for API services, and for Amazon S3 the 16-character uppercase hexadecimal request id S3 returns (x-amz-request-id), as in the S3 CloudTrail examples.",
+			Description: "requestID, when present, is a UUID for API services, and for Amazon S3 the 16-character uppercase hexadecimal request id S3 returns (x-amz-request-id), as in the S3 CloudTrail examples. Secrets Manager composes its own: a service event's names the secret (Rotation-arn:aws:secretsmanager:<region>:<account>:secret:<name>-<version id>, SecretDeleteMessage:<ARN>:<time>:Forced), and a record it makes for a batch call carries the call's requestID and the secret (<uuid>:<ARN or name>).",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				id := sanity.Str(r.M, "requestID")
 				if id == "" {
 					return nil
 				}
-				if sanity.Str(r.M, "eventSource") == "s3.amazonaws.com" {
+				switch sanity.Str(r.M, "eventSource") {
+				case "s3.amazonaws.com":
 					if !s3RequestIDRe.MatchString(id) {
 						return []string{fmt.Sprintf("S3 requestID %q is not 16 uppercase hex characters", id)}
 					}
 					return nil
+				case "secretsmanager.amazonaws.com":
+					if secretsEventIDRe.MatchString(id) || secretsChildIDRe.MatchString(id) {
+						return nil
+					}
 				}
 				if err := sanity.ValidUUID(id); err != nil {
 					return []string{"requestID: " + err.Error()}
@@ -461,7 +491,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.read_only", Source: Kind, Citation: citeRecord,
-			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter are true, Create/Delete/Put/Update/Attach/... are false; documented exceptions: STS credential calls and KMS cryptographic operations are read-only, ConsoleLogin is not.",
+			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter/Validate/BatchGet are true, Create/Delete/Put/Update/Attach/.../Cancel/Rotate/Replicate/Synchronize are false; documented exceptions: STS credential calls and KMS cryptographic operations are read-only, ConsoleLogin is not.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				want, ok := awsReadOnly(sanity.Str(r.M, "eventSource"), sanity.Str(r.M, "eventName"))
 				got, isBool := sanity.Get(r.M, "readOnly").(bool)
@@ -476,18 +506,17 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.error_fields", Source: Kind, Citation: citeRecord,
-			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null; IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone, KMS logs its own exceptions with the code alone and some with the key in responseElements. An AccessDenied always has IAM's text and no response.",
+			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null. IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone; KMS logs its own exceptions with the code alone, and some name the key in responseElements; Secrets Manager's own exceptions name the secret in responseElements, and its RotationFailed service event has the message alone. An AccessDenied always has IAM's text and no response.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				code, msg, source := sanity.Str(r.M, "errorCode"), sanity.Str(r.M, "errorMessage"), sanity.Str(r.M, "eventSource")
-				kms := kmsFailure(source, code)
 				var out []string
-				if code == "" && msg != "" {
+				if code == "" && msg != "" && !eventFailure(source, sanity.Str(r.M, "eventType")) {
 					out = append(out, fmt.Sprintf("errorMessage %q without errorCode", msg))
 				}
-				if code != "" && msg == "" && code != codeAlone && !kms {
+				if code != "" && msg == "" && code != codeAlone && !codeAloneService(source, code) {
 					out = append(out, fmt.Sprintf("errorCode %q without errorMessage", code))
 				}
-				if code != "" && !kms && sanity.Get(r.M, "responseElements") != nil {
+				if code != "" && !ownFailure(source, code) && sanity.Get(r.M, "responseElements") != nil {
 					out = append(out, fmt.Sprintf("failed call (%s) has non-null responseElements", code))
 				}
 				return out
@@ -608,7 +637,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.source_ip", Source: Kind, Citation: citeRecord,
-			Description: "sourceIPAddress is an IP address, an AWS service DNS name (for calls an AWS service makes), AWS Internal (a service event, as KMS logs RotateKey) or AWS Internal/<n>; an AWSService identity's sourceIPAddress is its invokedBy service.",
+			Description: "sourceIPAddress is an IP address, an AWS service DNS name (for calls an AWS service makes, and Secrets Manager's service events), AWS Internal (a service event, as KMS logs RotateKey) or AWS Internal/<n>; an AWSService identity's sourceIPAddress is its invokedBy service.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				ip := sanity.Str(r.M, "sourceIPAddress")
 				_, err := netip.ParseAddr(ip)

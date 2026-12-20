@@ -269,6 +269,8 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 	steps := apiSteps(spec)
 	emitted := map[string]int{}
 	users := map[string]map[string]any{} // the identity of each IAM user among the callers, as first met
+	lastCallID := ""                     // the requestID of the last call's own record, which its children carry
+	callerARN := map[string]string{}     // each caller's ARN as its latest own record shows it
 	if len(evs) == 0 || str0(rec(evs[0]), "eventName") != "AssumeRoleWithWebIdentity" {
 		t.Fatalf("%s: the run does not start with the OIDC session", service)
 	}
@@ -297,7 +299,7 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		k++
 		emitted[st.Op]++
 		where := fmt.Sprintf("%s record %d (%s)", service, i, st.Op)
-		if str(rec, "eventSource") != spec.Source || str(rec, "eventName") != st.Op {
+		if str(rec, "eventSource") != apiStepSource(spec, st) || str(rec, "eventName") != st.Op {
 			t.Fatalf("%s: is %s %s", where, str(rec, "eventSource"), str(rec, "eventName"))
 		}
 		if want := spec.Keysets[st.Keys]; !reflect.DeepEqual(apiKeys(rec), want) {
@@ -326,11 +328,15 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 				t.Errorf("%s: awsRegion %q", where, reg)
 			}
 		}
-		if st.Event != "" { // a service event: the account alone as principal, no request id, no tlsDetails
+		if st.Event != "" { // a service event: the account alone as principal, under the name the spec says, no tlsDetails, and a requestID only when the service composed one
 			ident := sub(rec, "userIdentity")
-			if str(rec, "eventType") != st.Event || rec["requestID"] != nil || rec["tlsDetails"] != nil ||
-				str(rec, "sourceIPAddress") != internalCaller || str(rec, "userAgent") != internalCaller ||
-				len(ident) != 2 || str(ident, "accountId") != account || str(ident, "invokedBy") != internalCaller {
+			via := st.Via
+			if via == "" {
+				via = internalCaller
+			}
+			if str(rec, "eventType") != st.Event || (rec["requestID"] != nil) != (st.RequestID != nil) || rec["tlsDetails"] != nil ||
+				str(rec, "sourceIPAddress") != via || str(rec, "userAgent") != via ||
+				len(ident) != 2 || str(ident, "accountId") != account || str(ident, "invokedBy") != via {
 				t.Errorf("%s: service event %v", where, rec)
 			}
 		}
@@ -338,6 +344,27 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 			if e := apiShapeError(st.Message, rec["errorMessage"], where+".errorMessage"); e != "" {
 				t.Errorf("%s: %s", service, e)
 			}
+		}
+		// A record whose requestID the service did not compose carries a UUID of its own (a service event that
+		// logs none is checked above), except the child of a batch call, which carries the call's.
+		rid := str(rec, "requestID")
+		if parts, ok := st.RequestID.(apispec.Parts); ok && slices.Contains(parts, any(apispec.Ref("call"))) {
+			if lastCallID == "" || !strings.HasPrefix(rid, lastCallID+":") {
+				t.Errorf("%s: requestID %q does not carry the call's %q", where, rid, lastCallID)
+			}
+		} else if st.Event == "" && st.RequestID == nil && (rec["requestID"] == nil || !uuidRe.MatchString(rid) || rid == lastCallID) {
+			t.Errorf("%s: requestID %q is not a UUID of its own", where, rid)
+		}
+		if st.call {
+			lastCallID = rid
+		}
+		if ident := sub(rec, "userIdentity"); st.Api != "" { // the caller's own session, to another service's API through this one
+			// The role is the caller's own (the session may have been renewed since its last record).
+			if str(rec, "eventType") != "AwsApiCall" || str(ident, "invokedBy") != st.Via || str(ident, "arn") != callerARN[st.Caller] {
+				t.Errorf("%s: a call to another service's API under %v", where, ident)
+			}
+		} else if str(ident, "invokedBy") == "" && str(ident, "type") == "AssumedRole" {
+			callerARN[st.Caller] = str(ident, "arn")
 		}
 		var leaks []string
 		apiLeaksShape(st.Params, rec["requestParameters"], accounts, where, &leaks)
@@ -410,24 +437,49 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				ident := sub(rec, "userIdentity")
 				svc := str(ident, "invokedBy")
 				s, ok := spec.Services[svc]
-				if !ok || s.Role != str(issuer, "userName") {
-					t.Errorf("%s: caller %v", service, issuer)
+				names := apiNames(sdktest.Ctx(11), spec)
+				if !ok && svc == "" {
+					// A function the service invoked calls directly: under the service it called, by its role,
+					// which is a name of the run (the same role stands under each service it called).
+					for name, cand := range spec.Services {
+						if cand.AssumedBy != "" && names[strings.Trim(cand.Role, "{}")] == str(issuer, "userName") {
+							svc, s, ok = name, cand, true
+							break
+						}
+					}
 				}
-				// The role's session is the name the spec gives, or a UUID the run drew for its placeholder; the
-				// role is under aws-service-role/<path>, the service's DNS name unless the spec says otherwise.
+				if !ok {
+					t.Errorf("%s: caller %v", service, issuer)
+					break
+				}
+				// The role's session is the name the spec gives, a name of the run (a function's), or a UUID the
+				// run drew for its placeholder; a service-linked role is under aws-service-role/<path>, the
+				// service's DNS name unless the spec says otherwise, and a function's execution role under role/.
 				_, session, _ := strings.Cut(str(ident, "principalId"), ":")
-				if strings.HasPrefix(s.Session, "{i") {
+				switch {
+				case strings.HasPrefix(s.Session, "{i"):
 					if !uuidRe.MatchString(session) {
 						t.Errorf("%s: service session %q", service, session)
 					}
-				} else if session != s.Session {
+				case strings.HasPrefix(s.Session, "{r"):
+					if session != names[strings.Trim(s.Session, "{}")] {
+						t.Errorf("%s: function session %q, want %q", service, session, names[strings.Trim(s.Session, "{}")])
+					}
+				case session != s.Session:
 					t.Errorf("%s: service session %q, want %q", service, session, s.Session)
 				}
 				path := svc
 				if s.Path != "" {
 					path = s.Path
 				}
-				if want := "arn:aws:iam::" + account + ":role/aws-service-role/" + path + "/" + s.Role; str(issuer, "arn") != want {
+				role, want := s.Role, "arn:aws:iam::"+account+":role/aws-service-role/"+path+"/"+s.Role
+				if s.AssumedBy != "" {
+					role, want = names[strings.Trim(s.Role, "{}")], "arn:aws:iam::"+account+":role/"+names[strings.Trim(s.Role, "{}")]
+				}
+				if s.Role != str(issuer, "userName") && role != str(issuer, "userName") {
+					t.Errorf("%s: caller %v", service, issuer)
+				}
+				if str(issuer, "arn") != want {
 					t.Errorf("%s: issuer %q, want %q", service, str(issuer, "arn"), want)
 				}
 			}
@@ -451,21 +503,96 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 
 // countCaller is how many records of the spec the ci or the restricted caller makes: a record after a call is
 // its caller's own unless the spec says otherwise.
+// countCaller is how many records of the run a caller makes to the service's own API: a record that went to
+// another service's API (api) is not counted, as the test reads the records by eventSource.
 func countCaller(spec *apispec.Spec, caller string) int {
 	n := 0
 	for _, st := range apiSteps(spec) {
-		if st.Service == "" && apiStepCaller(st) == caller {
+		if st.Service == "" && st.Api == "" && apiStepCaller(st) == caller {
 			n++
 		}
 	}
 	return n
 }
 
-func apiStepCaller(st apispec.Step) string {
+func apiStepCaller(st apiStep) string {
 	if st.Caller != "" {
 		return st.Caller
 	}
 	return "ci"
+}
+
+// A function the service invoked (Secrets Manager's rotation Lambda) calls with its execution role for the whole
+// run: one identity in every record (the principal, the key and the address), AssumedRole under the role with the
+// session the function's name and no invokedBy on its direct calls; its calls that go through the service carry
+// invokedBy, the service as the endpoint and a sharedEventID, as the capture shows. The label attributes them
+// to the service that assumes the role.
+func TestAPIRunFunctionActor(t *testing.T) {
+	t.Parallel()
+	spec := apiSpecSet()["secretsmanager"]
+	if svc := spec.Services["secretsmanager.amazonaws.com"]; svc.AssumedBy == "" || svc.Role == "" || svc.Session == "" {
+		t.Fatalf("the spec's function service: %+v", svc)
+	}
+	w := sdktest.World()
+	account, region := w.AWSStaging, w.AWSRegions[0]
+	evs := mustDrive(t, "secretsmanager", 11, 0, account, region)
+	names := apiNames(sdktest.Ctx(11), spec)
+	svc := spec.Services["secretsmanager.amazonaws.com"]
+	role, session := names[strings.Trim(svc.Role, "{}")], names[strings.Trim(svc.Session, "{}")]
+	direct, through := 0, 0
+	var first map[string]any
+	for _, e := range evs {
+		rec := rec(e)
+		ident := sub(rec, "userIdentity")
+		issuer := sub(sub(ident, "sessionContext"), "sessionIssuer")
+		if str(issuer, "userName") != role {
+			continue
+		}
+		if e.Label.Attribution == nil || e.Label.Attribution.Kind != "aws_service" || e.Label.Attribution.Value != svc.AssumedBy {
+			t.Errorf("%s: attribution %v, want the service that assumes the role", str(rec, "eventName"), e.Label.Attribution)
+		}
+		same := map[string]any{"principalId": ident["principalId"], "accessKeyId": ident["accessKeyId"], "arn": ident["arn"]}
+		if first == nil {
+			first = same
+		} else if !reflect.DeepEqual(same, first) {
+			t.Fatalf("%s: the function's identity changed from %v to %v", str(rec, "eventName"), first, same)
+		}
+		if str(ident, "type") != "AssumedRole" || str(ident, "principalId") != str(issuer, "principalId")+":"+session ||
+			str(ident, "arn") != "arn:aws:sts::"+account+":assumed-role/"+role+"/"+session || str(issuer, "type") != "Role" ||
+			str(issuer, "arn") != "arn:aws:iam::"+account+":role/"+role || !strings.Contains(str(issuer, "principalId"), "EXAMPLE") ||
+			!strings.HasPrefix(str(ident, "accessKeyId"), "ASIA") || !strings.Contains(str(ident, "accessKeyId"), "EXAMPLE") ||
+			str(ident, "invokedBy") == "" && rec["tlsDetails"] == nil {
+			t.Errorf("function identity %v", ident)
+		}
+		switch {
+		case str(ident, "invokedBy") == "":
+			direct++
+			if rec["vpcEndpointId"] != nil || rec["sharedEventID"] != nil {
+				t.Errorf("%s: a direct call of the function carries endpoint keys: %v", str(rec, "eventName"), rec)
+			}
+		case str(ident, "invokedBy") == "secretsmanager.amazonaws.com":
+			through++
+			if str(rec, "eventSource") != "kms.amazonaws.com" || str(rec, "vpcEndpointId") != "secretsmanager.amazonaws.com" ||
+				str(rec, "vpcEndpointAccountId") != "secretsmanager.amazonaws.com" || !uuidRe.MatchString(str0(rec, "sharedEventID")) {
+				t.Errorf("a call of the function through the service: %v", rec)
+			}
+		default:
+			t.Errorf("%s: invokedBy %q", str(rec, "eventName"), str(ident, "invokedBy"))
+		}
+	}
+	wantDirect, wantThrough := 0, 0
+	for _, call := range spec.Calls {
+		for _, a := range call.After { // the function's records, the service events apart
+			if a.Event == "" && a.Service == "secretsmanager.amazonaws.com" {
+				wantDirect++
+			} else if a.Event == "" && a.Service == "kms.amazonaws.com" {
+				wantThrough++
+			}
+		}
+	}
+	if direct != wantDirect || through != wantThrough {
+		t.Errorf("%d direct and %d through the service, want %d and %d", direct, through, wantDirect, wantThrough)
+	}
 }
 
 // The planner lists the API coverage run as a background sequence, and every record of it carries the name of
@@ -564,8 +691,11 @@ func TestAPIRunDenials(t *testing.T) {
 			op := str(rec, "eventName")
 			msg := str(rec, "errorMessage")
 			action := hostPrefix(spec.Source) + ":" + op
+			// IAM's denial says why: no identity-based policy allows the action, or a resource-based policy denies it
+			// explicitly (a secret whose policy denies the role).
 			if !strings.HasPrefix(msg, "User: arn:aws:sts::100000000001:assumed-role/"+apiDeniedRole(service)+"/APICoverage is not authorized to perform: "+action+" ") ||
-				!strings.Contains(msg, " because no identity-based policy allows the "+action+" action") {
+				!(strings.Contains(msg, " because no identity-based policy allows the "+action+" action") ||
+					strings.HasSuffix(msg, " with an explicit deny in a resource-based policy")) {
 				t.Errorf("%s %s: message %q", service, op, msg)
 			}
 			if rec["requestParameters"] != nil {
@@ -606,9 +736,15 @@ func TestAPIRunDeterministic(t *testing.T) {
 		if i1, i2 := apiIDs(c1, spec), apiIDs(c1, spec); reflect.DeepEqual(i1, i2) {
 			t.Errorf("%s: ids repeat between runs", service)
 		}
-		for ph, n := range apiNames(c1, spec) {
-			if captureRe.MatchString(n) || len(n) > 63 {
+		drawn := apiNames(c1, spec)
+		for ph, n := range drawn {
+			// A name is short enough for any service's identifier (63), but a secret's name in its ARN, which
+			// AWS lengthens by the suffix: the name it extends is within the limit, and Secrets Manager allows 512.
+			if captureRe.MatchString(n) || len(n) > 63 && (spec.Names[ph].Of == "" || len(n) > 512) {
 				t.Errorf("%s: name %s of %s", service, n, ph)
+			}
+			if base := spec.Names[ph].Of; base != "" && (!strings.HasPrefix(n, drawn[base]+"-") || len(n) != len(drawn[base])+7) {
+				t.Errorf("%s: name %s of %s does not extend %s (%s)", service, n, ph, base, drawn[base])
 			}
 		}
 		for ph, id := range apiIDs(c1, spec) {
@@ -744,9 +880,10 @@ func TestAPIRecordKeepsAResponseWithError(t *testing.T) {
 	 "operations":{"CreateAlias":{"logged":"yes"},"DeleteAlias":{"logged":"yes"}},
 	 "names":{"{r1}":{"key":"aliasName","what":"alias"}},"ids":{"{i1}":{"kind":"uuid"}},
 	 "shapes":{"s1":{"keyId":"arn:aws:kms:{region}:{account}:key/{i1}"},"s2":{"aliasName":"{r1}"}},
-	 "keysets":[["eventID"]],
-	 "calls":[{"op":"CreateAlias","caller":"ci","params":"s2","error":"AlreadyExistsException","response":"s1","keys":0},
-	          {"op":"DeleteAlias","caller":"ci","params":"s2","error":"NotFoundException","keys":0}]}`))
+	 "keysets":[["awsRegion","errorCode","errorMessage","eventID","eventName","eventSource","eventTime","eventType","readOnly",
+	             "requestID","requestParameters","responseElements","userIdentity"]],
+	 "calls":[{"op":"CreateAlias","caller":"ci","params":"s2","error":"AlreadyExistsException","message":"The alias {r1} already exists.","response":"s1","keys":0},
+	          {"op":"DeleteAlias","caller":"ci","params":"s2","error":"NotFoundException","message":"Alias {r1} is not found.","keys":0}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -754,12 +891,12 @@ func TestAPIRecordKeepsAResponseWithError(t *testing.T) {
 		Attribution: sdk.Attribution{Kind: "repo", Value: "example/widgets@refs/heads/main", Confidence: "high"},
 		Identity:    map[string]any{"type": "AssumedRole", "accountId": "100000000001", "arn": "arn:aws:sts::100000000001:assumed-role/ci/api-coverage"}}
 	names, ids := apiNames(c, spec), apiIDs(c, spec)
-	failed := rec(apiRecord(c, apiSweepStart+60, spec, spec.Calls[0].Step, a, "us-east-1", apiSweepStart, names, ids))
+	failed := rec(apiRecord(c, apiSweepStart+60, spec, apiStep{Step: spec.Calls[0].Step, call: true}, a, "us-east-1", apiSweepStart, names, ids, ""))
 	if resp, _ := failed["responseElements"].(map[string]any); failed["errorCode"] != "AlreadyExistsException" ||
 		resp["keyId"] != "arn:aws:kms:us-east-1:100000000001:key/"+ids["i1"] || failed["readOnly"] != false {
 		t.Fatalf("failed call: %v", failed)
 	}
-	null := rec(apiRecord(c, apiSweepStart+70, spec, spec.Calls[1].Step, a, "us-east-1", apiSweepStart, names, ids))
+	null := rec(apiRecord(c, apiSweepStart+70, spec, apiStep{Step: spec.Calls[1].Step, call: true}, a, "us-east-1", apiSweepStart, names, ids, ""))
 	if response, set := null["responseElements"]; !set || response != nil || null["errorCode"] != "NotFoundException" {
 		t.Fatalf("a failed call the capture shows with no response: %v", null)
 	}
