@@ -74,7 +74,6 @@ var catalogGaps = map[string]string{
 	// GCP schema 1 predates these calls, and scenario files cannot render GCP actions yet (generate refuses them).
 	"gcp.audit/google.identity.sts.v1.SecurityTokenService.ExchangeToken": gcpGap,
 	"gcp.audit/GenerateAccessToken":                                       gcpGap,
-	"gcp.audit/SetIamPolicy":                                              gcpGap,
 	"gcp.audit/google.iam.admin.v1.CreateServiceAccount":                  gcpGap,
 	"gcp.audit/google.iam.admin.v1.SetIAMPolicy":                          gcpGap,
 	"gcp.audit/google.iam.admin.v1.DisableServiceAccount":                 gcpGap,
