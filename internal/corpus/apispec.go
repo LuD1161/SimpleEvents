@@ -1372,6 +1372,11 @@ func (b *apiSpecBuilder) message(msg, caller, op string) string {
 	out = b.replaceNames(out)
 	out = specARN.ReplaceAllStringFunc(out, b.arn)
 	out = b.replaceText(out)
+	// A UUID is bound whole before the accounts are replaced: a service names a resource in a message as a UUID
+	// whose last block is an account id (an RDS integration), and it is one id, not an account and a fragment.
+	out = specUUIDAny.ReplaceAllStringFunc(out, func(u string) string {
+		return "\x00" + b.bindID(u, apiSpecID{Kind: "uuid"}, "errorMessage") + "\x00"
+	})
 	out = b.replaceAccounts(out)
 	out = replaceBound(out, b.region, "\x00{region}\x00")
 	out = b.replacePrefixedIDs(out, "errorMessage")

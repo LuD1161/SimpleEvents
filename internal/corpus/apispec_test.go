@@ -436,3 +436,17 @@ func TestBuildAPISpecPlacesAUserARecordViaTheServiceAndReviewedNames(t *testing.
 		t.Fatalf("GetWidgetReport: %+v", notReady)
 	}
 }
+
+// A UUID inside an errorMessage is an id too, bound whole before the account it ends with: RDS names an
+// integration as a zero UUID whose last group is an account id, and the template keeps it one id.
+func TestAPISpecEmbeddedUUIDInMessage(t *testing.T) {
+	b := newAPISpecBuilder("widget")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	const template = "The integration [{i1}] could not be found in the current AWS Region."
+	id := "00000000-0000-0000-0000-" + widgetAccount
+	b.review.Messages = []string{template}
+	if got := b.message("The integration ["+id+"] could not be found in the current AWS Region.", "ci", "DescribeIntegrations"); got != template ||
+		b.idPat[id] != (apiSpecID{Kind: "uuid"}) {
+		t.Fatalf("got %q, id %v", got, b.idPat[id])
+	}
+}
