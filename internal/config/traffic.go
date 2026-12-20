@@ -1005,7 +1005,8 @@ var AWSChangeKinds = []string{"aws_s3_bucket", "aws_security_group", "aws_iam_ro
 
 // GCPChangeKinds are the Terraform kinds a GCP deploy or hand change can write.
 var GCPChangeKinds = []string{"google_storage_bucket", "google_compute_firewall", "google_compute_instance", "google_service_account", "google_logging_project_sink",
-	"google_compute_network", "google_compute_subnetwork"}
+	"google_compute_network", "google_compute_subnetwork",
+	"google_container_cluster", "google_container_node_pool"}
 
 func (v *validator) owner(path string, o NetworkOwner) {
 	if o.ASNs < 1 || o.ASNs > 16 {
@@ -1147,6 +1148,7 @@ func (v *validator) validateTraffic() {
 		v.rate(lp+"bucket_group_grant", l.BucketGroupGrant.Rate)
 		v.gcloudCommands("gcp.gcloud_commands", g.GCloudCommands)
 		v.gcpSecretManager(g)
+		v.validateGKE(g)
 	}
 	if ok := c.Okta; ok != nil {
 		b := ok.Baseline

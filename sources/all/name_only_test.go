@@ -225,6 +225,16 @@ func init() {
 				ip, err := netip.ParseAddr(fmt.Sprint(at(gcpReq(e), "requestMetadata.callerIp")))
 				return !strings.HasSuffix(who, ".gserviceaccount.com") && err == nil && unfamiliar.Contains(ip)
 			}, "google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion")},
+		pair{name: "gke_authorized_networks", scenario: "gcp_gke_control_plane_open_to_world", detection: "gcp_gke_control_plane_public", mix: gcp,
+			naive: named("gcp.audit", nil, "google.container.v1.ClusterManager.UpdateCluster"),
+			correct: named("gcp.audit", func(e core.Ev) bool { // 0.0.0.0/0 among the control plane's authorized networks
+				bs, _ := at(gcpReq(e), "request.update.desiredControlPlaneEndpointsConfig.ipEndpointsConfig.authorizedNetworksConfig.cidrBlocks").([]any)
+				return slices.ContainsFunc(bs, func(b any) bool { m, _ := b.(map[string]any); return m["cidrBlock"] == "0.0.0.0/0" })
+			}, "google.container.v1.ClusterManager.UpdateCluster")},
+		pair{name: "gke_legacy_abac_off", scenario: "gcp_gke_legacy_abac_enabled", detection: "gcp_gke_legacy_abac_enabled", mix: gcp,
+			naive: named("gcp.audit", nil, "google.container.v1.ClusterManager.SetLegacyAbac"),
+			correct: named("gcp.audit", func(e core.Ev) bool { return at(gcpReq(e), "request.enabled") == true },
+				"google.container.v1.ClusterManager.SetLegacyAbac")},
 		pair{name: "internal_oauth_app", scenario: "github_oauth_app_created", detection: "github_oauth_app_created", mix: github,
 			naive: named("github.audit", nil, "oauth_application.create"),
 			correct: named("github.audit", func(e core.Ev) bool { // an owner session from an unfamiliar network

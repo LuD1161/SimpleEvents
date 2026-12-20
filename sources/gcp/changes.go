@@ -62,6 +62,7 @@ func plan(w *sdk.World) []cadence.Spec {
 		}},
 	}
 	specs = append(specs, networkSpecs(w, pickProject)...) // VPC networks (network.go)
+	specs = append(specs, gkeSpecs(w)...)                  // GKE (gke.go)
 	return append(specs, secretSpecs(w, pickProject)...)   // Secret Manager (secretmanager.go)
 }
 
@@ -224,6 +225,8 @@ func stateful(c *sdk.Ctx, ts float64, a actor, r sdk.Resource) sdk.Ev {
 		return ev(c, ts, a, p, "iam.googleapis.com", "google.iam.admin.v1.PatchServiceAccount", r.ARN,
 			"service_account", map[string]string{"email_id": r.Name, "unique_id": saUniqueID(c, r)},
 			"iam.serviceAccounts.update", true, r.Managed, req, nil, nil, false, "baseline", "", nil)
+	case gkeClusterKind, gkeNodePoolKind:
+		return gkeStateful(c, ts, a, r, "baseline", "")
 	}
 	s.sink = otherString(c, sinkFilters, s.sink)
 	req := mustStruct(map[string]any{"sinkName": r.ARN, "sink": map[string]any{"name": r.Name, "filter": s.sink}})

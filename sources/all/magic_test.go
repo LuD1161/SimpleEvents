@@ -68,6 +68,9 @@ var allowed = map[string]string{
 	"okta/lookalikes.go:temporaryAdminGrant:0": "no busy horizon: the grant and the revocation are single events hours apart",
 	"gcp/lookalikes.go:debugSink:60":           "unit conversion: keep_minutes to seconds",
 	"gcp/network.go:nextFlow:1":                "a draw among the other settings: n-1 of them, offset past the current one",
+	"gcp/gke.go:gkeBatchNodePool:60":           "unit conversion: keep_minutes to seconds",
+	"gcp/gke.go:gkeTestCluster:60":             "unit conversion: keep_minutes to seconds",
+	"gcp/gke.go:otherIndex:1":                  "a draw over the n-1 indices other than the current one",
 	// Scheduling mechanics.
 	"cadence/cadence.go:package:52.0": "unit conversion: 52 weeks in 12 months",
 	"cadence/cadence.go:package:12.0": "unit conversion: 52 weeks in 12 months",

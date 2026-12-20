@@ -26,5 +26,5 @@ func GCP(line []byte) []conformance.Violation {
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(line, &le); err != nil {
 		return []conformance.Violation{{Check: "protojson_strict", Detail: conformance.FirstLine(err.Error())}}
 	}
-	return nil
+	return GKERequest(line)
 }

@@ -395,6 +395,8 @@ func change(c *sdk.Ctx, ts float64, a actor, r sdk.Resource, scenario, incident 
 		return ev(c, ts, a, p, "iam.googleapis.com", "google.iam.admin.v1.PatchServiceAccount", r.ARN,
 			"service_account", map[string]string{"email_id": r.Name, "unique_id": saUniqueID(c, r)},
 			"iam.serviceAccounts.update", true, managed, req, nil, nil, false, scenario, incident, nil)
+	case gkeClusterKind, gkeNodePoolKind:
+		return gkeStateful(c, ts, a, r, scenario, incident)
 	default: // google_logging_project_sink
 		return ev(c, ts, a, p, "logging.googleapis.com", "google.logging.v2.ConfigServiceV2.UpdateSink", r.ARN,
 			"logging_sink", map[string]string{"name": r.Name}, "logging.sinks.update", true, managed,
@@ -494,7 +496,7 @@ func (source) Scenarios() []sdk.Scenario {
 		{Name: "gcp_firewall_open_to_world", Source: Kind, Summary: "A console-created firewall rule opens SSH/RDP to 0.0.0.0/0.", Detections: []string{"gcp_firewall_open_world"}, Attack: "T1578", GenAt: scFirewallOpen, Class: sdk.ClassMisconfiguration},
 		{Name: "gcp_logging_sink_deleted", Source: Kind, Summary: "The SIEM export sink is deleted.", Detections: []string{"gcp_logging_sink_deleted"}, Stratus: "gcp.defense-evasion.delete-logging-sink", Attack: "T1562.001", GenAt: scSinkDeleted, Class: sdk.ClassAttack},
 		{Name: "gcp_platform_remediation", Source: Kind, Summary: "The remediation tool's own service account removes a public binding; must be tagged actor_is_platform.", GenAt: scPlatform, Class: sdk.ClassBenignControl},
-	}, append(append(actorScenarios(), secretBulkAccessScenario), networkScenarios()...)...) // Secret Manager: secretmanager.go; VPC networks: network.go
+	}, append(append(append(actorScenarios(), secretBulkAccessScenario), networkScenarios()...), gkeScenarios()...)...) // Secret Manager: secretmanager.go; VPC networks: network.go; GKE: gke.go
 }
 
 func scBucketPublic(c *sdk.Ctx, ts float64, inc string) []sdk.Ev {

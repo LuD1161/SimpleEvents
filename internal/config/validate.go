@@ -482,6 +482,7 @@ func (v *validator) validateGCP() {
 		unique(v, path+".instances", r.Instances, func(x GCPInstance) string { return x.Name })
 		unique(v, path+".service_accounts", r.ServiceAccounts, func(x GCPResource) string { return x.Name })
 		unique(v, path+".log_sinks", r.LogSinks, func(x GCPResource) string { return x.Name })
+		v.gkeClusters(path+".gke_clusters", r.GKEClusters)
 		for j, in := range r.Instances {
 			if !digitsRe.MatchString(in.ID) {
 				v.addf(fmt.Sprintf("%s.instances[%d].id", path, j), "%q is not a numeric instance id", in.ID)

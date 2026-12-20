@@ -49,6 +49,11 @@ type (
 	GCPReaders          = config.GCPReaders
 	GCPResource         = config.GCPResource
 	GCPWrites           = config.GCPWrites
+	GCPGKE              = config.GCPGKE
+	GKECluster          = config.GKECluster
+	GKENodePool         = config.GKENodePool
+	GKETemporary        = config.GKETemporary
+	GKELookalikes       = config.GKELookalikes
 	GitHub              = config.GitHub
 	GitHubActions       = config.GitHubActions
 	GitHubActors        = config.GitHubActors

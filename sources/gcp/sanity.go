@@ -61,6 +61,11 @@ var gcpMethods = []gcpMethod{
 	{smList, secretProjectRe, secretRType}, {smCreate, secretProjectRe, secretRType},
 	{smAdd, secretRe, secretRType}, {smDelete, secretRe, secretRType}, {smSetIam, secretRe, secretRType},
 	{smAccess, secretVersionRe, secretRType}, {smDestroy, secretVersionRe, secretRType},
+	// GKE (gke.go): node pool methods name a node pool under its cluster; the other ClusterManager methods the cluster.
+	{gkeCreateNodePool, gkeNodePoolRe, "gke_nodepool"},
+	{gkeDeleteNodePool, gkeNodePoolRe, "gke_nodepool"},
+	{gkeSetNodePoolSize, gkeNodePoolRe, "gke_nodepool"},
+	{gkeRPC, gkeClusterRe, "gke_cluster"},
 }
 
 func gcpMethodOf(m string) (gcpMethod, bool) {
@@ -331,5 +336,5 @@ func GCPRules() []sanity.Rule {
 				return nil
 			},
 		},
-	}, netRules()...) // VPC networks (network_sanity.go)
+	}, append(netRules(), gkeRules()...)...) // VPC networks (network_sanity.go); GKE (gke_catalog.go)
 }

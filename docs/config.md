@@ -479,6 +479,14 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.resources[].subnetworks[].region` | string | yes | none | Region of the subnetwork: one of gcp.regions. |
 | `gcp.resources[].subnetworks[].cidr` | string | yes | none | Primary IPv4 range (ipCidrRange), a private (RFC 1918) prefix. |
 | `gcp.resources[].subnetworks[].terraform` | string | no | none | Resource name in Terraform state; left out, the subnetwork is not managed in Terraform. |
+| `gcp.resources[].gke_clusters` | list of mappings | no | none | google_container_cluster resources, each with its google_container_node_pool resources. |
+| `gcp.resources[].gke_clusters[].name` | string | yes | none | Cluster name: 1 to 40 lowercase letters, digits and dashes, starting with a letter. |
+| `gcp.resources[].gke_clusters[].location` | string | yes | none | Region (regional cluster) or zone (zonal cluster), for example us-central1. |
+| `gcp.resources[].gke_clusters[].terraform` | string | no | none | Resource name in Terraform state (google_container_cluster); left out, the cluster is not managed in Terraform. |
+| `gcp.resources[].gke_clusters[].node_pools` | list of mappings | yes | none | The cluster's node pools; at least one. |
+| `gcp.resources[].gke_clusters[].node_pools[].name` | string | yes | none | Node pool name. |
+| `gcp.resources[].gke_clusters[].node_pools[].nodes` | integer | yes | none | Node count at the start of the run, >= 1. |
+| `gcp.resources[].gke_clusters[].node_pools[].terraform` | string | no | none | Resource name in Terraform state (google_container_node_pool); left out, the node pool is not managed in Terraform. |
 | `gcp.baseline` | mapping | yes | none | Routine Cloud Audit Logs traffic. |
 | `gcp.baseline.prod_share` | number | yes | `0.7` | Share of events in the prod project; the rest go to staging. In [0, 1]. |
 | `gcp.baseline.readers` | mapping | yes | none | Who makes a read (every routine event is a data access read). Shares that must sum to 1. |
@@ -555,6 +563,38 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.lookalikes.bucket_group_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.lookalikes.bucket_group_grant.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.lookalikes.bucket_group_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.gke` | mapping | no | none | Google Kubernetes Engine traffic: node pool sizes, temporary node pools and clusters, and the GKE lookalikes. The clusters themselves are gcp.resources[].gke_clusters. Left out, the gcp source emits no GKE entries; it is required when a project lists gke_clusters. |
+| `gcp.gke.node_count` | mapping | yes | none | Node counts a node pool is resized to (SetNodePoolSize) and a new node pool starts with. |
+| `gcp.gke.node_count.min` | integer | yes | `1` | Least value, >= 1. |
+| `gcp.gke.node_count.max` | integer | yes | `10` | Greatest value, >= min. |
+| `gcp.gke.machine_types` | list of string | yes | `[e2-standard-4, e2-standard-8, n2-standard-4]` | Compute Engine machine types of the node pools and clusters the generator creates. |
+| `gcp.gke.batch_node_pool` | mapping | yes | none | A person creates a temporary node pool (batch-<hex>) in a cluster with gcloud for a batch job, and deletes it again (CreateNodePool, then DeleteNodePool). |
+| `gcp.gke.batch_node_pool.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.gke.batch_node_pool.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.gke.batch_node_pool.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.gke.batch_node_pool.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.gke.batch_node_pool.keep_minutes` | mapping | yes | none | Minutes from creating it to deleting it. |
+| `gcp.gke.batch_node_pool.keep_minutes.min` | number | yes | `60` | Least value, >= 0. |
+| `gcp.gke.batch_node_pool.keep_minutes.max` | number | yes | `480` | Greatest value, >= min. |
+| `gcp.gke.test_cluster` | mapping | yes | none | Terraform in CI creates a short-lived cluster (ci-test-<hex>) in the staging project for integration tests, and deletes it again (CreateCluster, then DeleteCluster). |
+| `gcp.gke.test_cluster.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.gke.test_cluster.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.gke.test_cluster.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.gke.test_cluster.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.gke.test_cluster.keep_minutes` | mapping | yes | none | Minutes from creating it to deleting it. |
+| `gcp.gke.test_cluster.keep_minutes.min` | number | yes | `30` | Least value, >= 0. |
+| `gcp.gke.test_cluster.keep_minutes.max` | number | yes | `120` | Greatest value, >= min. |
+| `gcp.gke.lookalikes` | mapping | yes | none | Benign, unlabelled GKE changes that resemble the planted GKE scenarios; they follow the clock. |
+| `gcp.gke.lookalikes.authorized_networks` | mapping | yes | none | Terraform in CI sets a managed cluster's control-plane authorized networks to the company's VPN and CI ranges (UpdateCluster). The planted gcp_gke_control_plane_open_to_world adds 0.0.0.0/0 from the console. |
+| `gcp.gke.lookalikes.authorized_networks.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.gke.lookalikes.authorized_networks.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.gke.lookalikes.authorized_networks.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.gke.lookalikes.authorized_networks.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `gcp.gke.lookalikes.legacy_abac_off` | mapping | yes | none | Terraform in CI turns legacy ABAC off on a managed cluster (SetLegacyAbac with enabled false); an apply finding it already off sets the cluster's authorized networks instead (the authorized_networks lookalike's write). The planted gcp_gke_legacy_abac_enabled turns it on with gcloud. |
+| `gcp.gke.lookalikes.legacy_abac_off.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `gcp.gke.lookalikes.legacy_abac_off.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `gcp.gke.lookalikes.legacy_abac_off.per_week` | number | no | `4` | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `gcp.gke.lookalikes.legacy_abac_off.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
 | `gcp.gcloud_commands` | list of mappings | yes | none | The gcloud command a person runs for each method they call from gcloud. It is the command/<command> part of the gcloud user agent (requestMetadata.callerSuppliedUserAgent). Every method the gcp source lets a person call from gcloud needs an entry; a method left out gets the entry of the built-in default.yaml, so a configuration written before the source learned a method keeps loading, and an entry given here always wins. |
 | `gcp.gcloud_commands[].method` | string | yes | none | protoPayload.methodName, as the gcp source writes it. |
 | `gcp.gcloud_commands[].command` | string | yes | none | The gcloud command in the dotted form gcloud writes into its user agent, for example gcloud.compute.instances.list. |
@@ -1467,6 +1507,16 @@ gcp:
         - {name: prod-vpc-us-central1, network: prod-vpc, region: us-central1, cidr: 10.10.0.0/20, terraform: prod_vpc_us_central1}
         - {name: prod-vpc-europe-west1, network: prod-vpc, region: europe-west1, cidr: 10.10.16.0/20, terraform: prod_vpc_europe_west1}
         - {name: prod-mgmt-us-central1, network: prod-mgmt, region: us-central1, cidr: 10.20.0.0/24}
+      # google_container_cluster with its google_container_node_pool resources. location: region or zone;
+      # nodes: the node pool's size at the start of the run.
+      gke_clusters:
+        - name: prod-main
+          location: us-central1
+          terraform: prod_main
+          node_pools:
+            - {name: default-pool, nodes: 3, terraform: prod_main_default}
+            - {name: workers, nodes: 6, terraform: prod_main_workers}
+            - {name: spot-pool, nodes: 2}   # added by hand, not in Terraform
     - project: staging             # the same shapes in the staging project
       buckets:
         - {name: example-staging-media, location: us, terraform: media}
@@ -1490,6 +1540,13 @@ gcp:
       subnetworks:
         - {name: staging-vpc-us-central1, network: staging-vpc, region: us-central1, cidr: 10.30.0.0/20, terraform: staging_vpc_us_central1}
         - {name: staging-mgmt-us-central1, network: staging-mgmt, region: us-central1, cidr: 10.40.0.0/24}
+      gke_clusters:
+        - name: staging-main
+          location: us-central1
+          terraform: staging_main
+          node_pools:
+            - {name: default-pool, nodes: 2, terraform: staging_main_default}
+            - {name: spot-pool, nodes: 1}
   # Routine Cloud Audit Logs traffic. Groups marked "sum to 1" must add up to 1.
   baseline:
     prod_share: 0.7                # share of events in the prod project; the rest go to staging
@@ -1531,6 +1588,21 @@ gcp:
       gap_seconds: {min: 5, max: 60}  # from the new key to deleting the old one
     bucket_group_grant:            # Terraform grants a team's Google group read access to a managed bucket
       per_week: 3  # occurrences per week
+  # Google Kubernetes Engine (container.googleapis.com). Rates: our choice, as for the lookalikes.
+  gke:
+    node_count: {min: 1, max: 10}  # node counts a node pool is resized to, and a new node pool's size
+    machine_types: [e2-standard-4, e2-standard-8, n2-standard-4]  # machine types of the node pools the generator creates
+    batch_node_pool:               # a person creates a temporary node pool for a batch job with gcloud, then deletes it
+      per_week: 1  # occurrences per week
+      keep_minutes: {min: 60, max: 480}  # from creating the node pool to deleting it
+    test_cluster:                  # Terraform in CI creates a short-lived staging cluster for integration tests, then deletes it
+      per_week: 2  # occurrences per week
+      keep_minutes: {min: 30, max: 120}  # from creating the cluster to deleting it
+    lookalikes:                    # benign, unlabelled changes that resemble a planted GKE scenario
+      authorized_networks:         # Terraform sets a cluster's control-plane authorized networks to the VPN and CI ranges
+        per_week: 3  # occurrences per week
+      legacy_abac_off:             # Terraform turns legacy ABAC off on a cluster (already off: it changes the networks)
+        per_week: 4  # Terraform applies per week
   # The gcloud command behind each method a person calls from gcloud: gcloud writes it into its user agent as
   # command/<command> (googlecloudsdk/core/transport.py, MakeUserAgentString). Every such method needs an entry.
   gcloud_commands:
@@ -1556,6 +1628,11 @@ gcp:
     - {method: v1.compute.networks.addPeering, command: gcloud.compute.networks.peerings.create}
     - {method: v1.compute.networks.removePeering, command: gcloud.compute.networks.peerings.delete}
     - {method: v1.compute.subnetworks.patch, command: gcloud.compute.networks.subnets.update}
+    - {method: google.container.v1.ClusterManager.UpdateCluster, command: gcloud.container.clusters.update}
+    - {method: google.container.v1.ClusterManager.SetLegacyAbac, command: gcloud.container.clusters.update}
+    - {method: google.container.v1.ClusterManager.SetNodePoolSize, command: gcloud.container.clusters.resize}
+    - {method: google.container.v1.ClusterManager.CreateNodePool, command: gcloud.container.node-pools.create}
+    - {method: google.container.v1.ClusterManager.DeleteNodePool, command: gcloud.container.node-pools.delete}
   # Secret Manager. Leave it out to emit no Secret Manager entries (then gcp.baseline.reads may not name
   # AccessSecretVersion). Rates and sizes are our choice, not measured from a real project (docs/decisions.md).
   secret_manager:

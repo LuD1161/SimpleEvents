@@ -27,6 +27,9 @@ type methodChange struct {
 	// op, when set, is the op of every path: the method adds or removes one member of the collection the path
 	// names, which the record identifies whatever its request field is called (networks.addPeering, removePeering).
 	op string
+	// parent: the entity belongs to the resource its resourceName names without the last two segments (a GKE node
+	// pool's cluster), kept in related.
+	parent bool
 }
 
 var methodChanges = map[string]methodChange{
@@ -68,6 +71,16 @@ var methodChanges = map[string]methodChange{
 	"v1.compute.subnetworks.delete":     {action: "delete"},
 	"v1.compute.routes.insert":          {action: "create", paths: []string{"destRange", "priority", "nextHopGateway", "tags"}},
 	"v1.compute.routes.delete":          {action: "delete"},
+
+	// GKE (gke.go): request fields of the ClusterManager RPCs,
+	// https://cloud.google.com/kubernetes-engine/docs/reference/rest/v1/projects.locations.clusters
+	gkeCreateCluster:   {action: "create", paths: []string{"nodePools", "controlPlaneEndpointsConfig"}},
+	gkeUpdateCluster:   {action: "update", paths: []string{"desiredControlPlaneEndpointsConfig"}},
+	gkeSetLegacyAbac:   {action: "update", paths: []string{"enabled"}},
+	gkeDeleteCluster:   {action: "delete"},
+	gkeCreateNodePool:  {action: "create", paths: []string{"initialNodeCount", "config"}, parent: true},
+	gkeSetNodePoolSize: {action: "update", paths: []string{"nodeCount"}, parent: true},
+	gkeDeleteNodePool:  {action: "delete", parent: true},
 }
 
 // truthChanges is the timeline truth of one successful write x by a.
@@ -86,6 +99,10 @@ func truthChanges(c *sdk.Ctx, a actor, x call) []sdk.Change {
 	if m.child {
 		subject = x.response.GetFields()["name"].GetStringValue()
 		entity = "gcp:" + subject
+	}
+	if m.parent {
+		parts := strings.Split(x.resourceName, "/")
+		related = []string{"gcp:" + strings.Join(parts[:len(parts)-2], "/")}
 	}
 	ch := sdk.Change{Subject: subject, Entity: entity, Action: m.action, SourceAction: x.method,
 		ActorRaw: actorRaw(a), ActorEntity: actorPerson(a), Related: related, Lifetime: lifetime(c, entity, m.action)}

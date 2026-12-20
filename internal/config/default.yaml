@@ -575,6 +575,16 @@ gcp:
         - {name: prod-vpc-us-central1, network: prod-vpc, region: us-central1, cidr: 10.10.0.0/20, terraform: prod_vpc_us_central1}
         - {name: prod-vpc-europe-west1, network: prod-vpc, region: europe-west1, cidr: 10.10.16.0/20, terraform: prod_vpc_europe_west1}
         - {name: prod-mgmt-us-central1, network: prod-mgmt, region: us-central1, cidr: 10.20.0.0/24}
+      # google_container_cluster with its google_container_node_pool resources. location: region or zone;
+      # nodes: the node pool's size at the start of the run.
+      gke_clusters:
+        - name: prod-main
+          location: us-central1
+          terraform: prod_main
+          node_pools:
+            - {name: default-pool, nodes: 3, terraform: prod_main_default}
+            - {name: workers, nodes: 6, terraform: prod_main_workers}
+            - {name: spot-pool, nodes: 2}   # added by hand, not in Terraform
     - project: staging             # the same shapes in the staging project
       buckets:
         - {name: example-staging-media, location: us, terraform: media}
@@ -598,6 +608,13 @@ gcp:
       subnetworks:
         - {name: staging-vpc-us-central1, network: staging-vpc, region: us-central1, cidr: 10.30.0.0/20, terraform: staging_vpc_us_central1}
         - {name: staging-mgmt-us-central1, network: staging-mgmt, region: us-central1, cidr: 10.40.0.0/24}
+      gke_clusters:
+        - name: staging-main
+          location: us-central1
+          terraform: staging_main
+          node_pools:
+            - {name: default-pool, nodes: 2, terraform: staging_main_default}
+            - {name: spot-pool, nodes: 1}
   # Routine Cloud Audit Logs traffic. Groups marked "sum to 1" must add up to 1.
   baseline:
     prod_share: 0.7                # share of events in the prod project; the rest go to staging
@@ -639,6 +656,21 @@ gcp:
       gap_seconds: {min: 5, max: 60}  # from the new key to deleting the old one
     bucket_group_grant:            # Terraform grants a team's Google group read access to a managed bucket
       per_week: 3  # occurrences per week
+  # Google Kubernetes Engine (container.googleapis.com). Rates: our choice, as for the lookalikes.
+  gke:
+    node_count: {min: 1, max: 10}  # node counts a node pool is resized to, and a new node pool's size
+    machine_types: [e2-standard-4, e2-standard-8, n2-standard-4]  # machine types of the node pools the generator creates
+    batch_node_pool:               # a person creates a temporary node pool for a batch job with gcloud, then deletes it
+      per_week: 1  # occurrences per week
+      keep_minutes: {min: 60, max: 480}  # from creating the node pool to deleting it
+    test_cluster:                  # Terraform in CI creates a short-lived staging cluster for integration tests, then deletes it
+      per_week: 2  # occurrences per week
+      keep_minutes: {min: 30, max: 120}  # from creating the cluster to deleting it
+    lookalikes:                    # benign, unlabelled changes that resemble a planted GKE scenario
+      authorized_networks:         # Terraform sets a cluster's control-plane authorized networks to the VPN and CI ranges
+        per_week: 3  # occurrences per week
+      legacy_abac_off:             # Terraform turns legacy ABAC off on a cluster (already off: it changes the networks)
+        per_week: 4  # Terraform applies per week
   # The gcloud command behind each method a person calls from gcloud: gcloud writes it into its user agent as
   # command/<command> (googlecloudsdk/core/transport.py, MakeUserAgentString). Every such method needs an entry.
   gcloud_commands:
@@ -664,6 +696,11 @@ gcp:
     - {method: v1.compute.networks.addPeering, command: gcloud.compute.networks.peerings.create}
     - {method: v1.compute.networks.removePeering, command: gcloud.compute.networks.peerings.delete}
     - {method: v1.compute.subnetworks.patch, command: gcloud.compute.networks.subnets.update}
+    - {method: google.container.v1.ClusterManager.UpdateCluster, command: gcloud.container.clusters.update}
+    - {method: google.container.v1.ClusterManager.SetLegacyAbac, command: gcloud.container.clusters.update}
+    - {method: google.container.v1.ClusterManager.SetNodePoolSize, command: gcloud.container.clusters.resize}
+    - {method: google.container.v1.ClusterManager.CreateNodePool, command: gcloud.container.node-pools.create}
+    - {method: google.container.v1.ClusterManager.DeleteNodePool, command: gcloud.container.node-pools.delete}
   # Secret Manager. Leave it out to emit no Secret Manager entries (then gcp.baseline.reads may not name
   # AccessSecretVersion). Rates and sizes are our choice, not measured from a real project (docs/decisions.md).
   secret_manager:

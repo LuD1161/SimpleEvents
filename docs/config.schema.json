@@ -2235,6 +2235,195 @@
           },
           "type": "array"
         },
+        "gke": {
+          "additionalProperties": false,
+          "description": "Google Kubernetes Engine traffic: node pool sizes, temporary node pools and clusters, and the GKE lookalikes. The clusters themselves are gcp.resources[].gke_clusters. Left out, the gcp source emits no GKE entries; it is required when a project lists gke_clusters.",
+          "properties": {
+            "batch_node_pool": {
+              "additionalProperties": false,
+              "description": "A person creates a temporary node pool (batch-<hex>) in a cluster with gcloud for a batch job, and deletes it again (CreateNodePool, then DeleteNodePool).",
+              "properties": {
+                "keep_minutes": {
+                  "additionalProperties": false,
+                  "description": "Minutes from creating it to deleting it.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "keep_minutes"
+              ],
+              "type": "object"
+            },
+            "lookalikes": {
+              "additionalProperties": false,
+              "description": "Benign, unlabelled GKE changes that resemble the planted GKE scenarios; they follow the clock.",
+              "properties": {
+                "authorized_networks": {
+                  "additionalProperties": false,
+                  "description": "Terraform in CI sets a managed cluster's control-plane authorized networks to the company's VPN and CI ranges (UpdateCluster). The planted gcp_gke_control_plane_open_to_world adds 0.0.0.0/0 from the console.",
+                  "properties": {
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "legacy_abac_off": {
+                  "additionalProperties": false,
+                  "description": "Terraform in CI turns legacy ABAC off on a managed cluster (SetLegacyAbac with enabled false); an apply finding it already off sets the cluster's authorized networks instead (the authorized_networks lookalike's write). The planted gcp_gke_legacy_abac_enabled turns it on with gcloud.",
+                  "properties": {
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "authorized_networks",
+                "legacy_abac_off"
+              ],
+              "type": "object"
+            },
+            "machine_types": {
+              "description": "Compute Engine machine types of the node pools and clusters the generator creates.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "node_count": {
+              "additionalProperties": false,
+              "description": "Node counts a node pool is resized to (SetNodePoolSize) and a new node pool starts with.",
+              "properties": {
+                "max": {
+                  "description": "Greatest value, >= min.",
+                  "type": "integer"
+                },
+                "min": {
+                  "description": "Least value, >= 1.",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
+            },
+            "test_cluster": {
+              "additionalProperties": false,
+              "description": "Terraform in CI creates a short-lived cluster (ci-test-<hex>) in the staging project for integration tests, and deletes it again (CreateCluster, then DeleteCluster).",
+              "properties": {
+                "keep_minutes": {
+                  "additionalProperties": false,
+                  "description": "Minutes from creating it to deleting it.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "keep_minutes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "node_count",
+            "machine_types",
+            "batch_node_pool",
+            "test_cluster",
+            "lookalikes"
+          ],
+          "type": "object"
+        },
         "lookalikes": {
           "additionalProperties": false,
           "description": "Benign, unlabelled sequences that resemble planted attacks; they follow the clock.",
@@ -2596,6 +2785,59 @@
                   },
                   "required": [
                     "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "gke_clusters": {
+                "description": "google_container_cluster resources, each with its google_container_node_pool resources.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "location": {
+                      "description": "Region (regional cluster) or zone (zonal cluster), for example us-central1.",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "Cluster name: 1 to 40 lowercase letters, digits and dashes, starting with a letter.",
+                      "type": "string"
+                    },
+                    "node_pools": {
+                      "description": "The cluster's node pools; at least one.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "description": "Node pool name.",
+                            "type": "string"
+                          },
+                          "nodes": {
+                            "description": "Node count at the start of the run, >= 1.",
+                            "type": "integer"
+                          },
+                          "terraform": {
+                            "description": "Resource name in Terraform state (google_container_node_pool); left out, the node pool is not managed in Terraform.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "nodes"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state (google_container_cluster); left out, the cluster is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "location",
+                    "node_pools"
                   ],
                   "type": "object"
                 },

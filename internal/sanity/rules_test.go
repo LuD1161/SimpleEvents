@@ -385,6 +385,10 @@ var cases = []ruleCase{
 	}},
 	{rule: "gcp.audited_resource_labels", source: gcpK, pick: eq("resource.type", "audited_resource"), bad: []func(map[string]any){
 		set("resource.labels.method", "google.cloud.secretmanager.v1.SecretManagerService.GetSecret")}},
+	{rule: "gcp.gke_request", source: gcpK, pick: eq("protoPayload.methodName", "google.container.v1.ClusterManager.UpdateCluster"), bad: []func(map[string]any){
+		set("protoPayload.request.name", "projects/example-prod-111111/locations/us-central1/clusters/other"),
+		set("protoPayload.request.@type", "type.googleapis.com/google.container.v1.SetLabelsRequest"),
+		set("resource.labels.cluster_name", "other")}},
 	{rule: "gcp.caller_ip", source: gcpK, bad: []func(map[string]any){set("protoPayload.requestMetadata.callerIp", "somewhere")}},
 	// Okta
 	{rule: "okta.id_prefix", source: okK, pick: func(m map[string]any) bool { return strVal(m, "target.0.type") == "AppInstance" }, bad: []func(map[string]any){

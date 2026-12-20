@@ -94,6 +94,26 @@ entity_types:
     live: [enabled]
     terminal: [destroyed]
     bind_keys: {secret: gcp.secretmanager.secret, state: [enabled]}
+  # GKE (sources/gcp/gke.go). A cluster's control plane is public when its authorized networks include 0.0.0.0/0.
+  gcp.container.cluster:
+    doc: A GKE cluster.
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys: {project: string, name: string, managed: bool}
+    attributes:
+      control_plane_public: {values: ["true", "false"], when_created: "false"}
+      legacy_abac: {values: ["true", "false"], when_created: "false"}
+  gcp.container.node_pool:
+    doc: A node pool of a GKE cluster.
+    parent: gcp.container.cluster
+    parent_key: cluster
+    states: [absent, exists, deleted]
+    live: [exists]
+    terminal: [deleted]
+    named: true
+    bind_keys: {cluster: gcp.container.cluster, name: string, managed: bool}
 
 default_results: [success, permission_denied, auth_rejected]
 results:
@@ -110,6 +130,7 @@ visibility:
 named_values:
   gcs_policy: {values: [all_users_read, project_private], public: [all_users_read], source: "all_users_read from the design; project_private proposed"}
   flow_logs: {values: [enabled, disabled], source: "Subnetwork.logConfig.enable, https://cloud.google.com/compute/docs/reference/rest/v1/subnetworks"}
+  gke_authorized_networks: {values: [company_ranges, anywhere], public: [anywhere], source: "company_ranges: the VPN and CI ranges Terraform writes; anywhere adds 0.0.0.0/0 (sources/gcp/gke.go)"}
 
 actions:
   gcp.iam.CreateServiceAccountKey:
@@ -203,6 +224,42 @@ actions:
      fields: {route: {type: gcp.compute.route, required: true}},
      transitions: [{entity: route, from: [exists], to: deleted}],
      change: {entity: route, action: delete}}
+  # GKE: change rows name the field each write sets, as gcp records carry it (sources/gcp/gke.go).
+  gcp.container.CreateCluster:
+    {catalog: google.container.v1.ClusterManager.CreateCluster, group: A, write: true,
+     creates: {cluster: {type: gcp.container.cluster, state: exists, required: true}},
+     change: {entity: cluster, action: create}}
+  gcp.container.UpdateCluster:
+    {catalog: google.container.v1.ClusterManager.UpdateCluster, group: A, write: true,
+     fields: {cluster: {type: gcp.container.cluster, required: true}, authorized_networks: {template: gke_authorized_networks, required: true}},
+     sets: [{entity: cluster, attr: control_plane_public, value: "true", when: {authorized_networks: [anywhere]}},
+            {entity: cluster, attr: control_plane_public, value: "false", when: {authorized_networks: [company_ranges]}}],
+     change: {entity: cluster, action: update, path: desiredControlPlaneEndpointsConfig, op: set}}
+  gcp.container.SetLegacyAbac:
+    {catalog: google.container.v1.ClusterManager.SetLegacyAbac, group: A, write: true,
+     fields: {cluster: {type: gcp.container.cluster, required: true}, enabled: {type: bool, required: true}},
+     sets: [{entity: cluster, attr: legacy_abac, value: "true", when: {enabled: ["true"]}},
+            {entity: cluster, attr: legacy_abac, value: "false", when: {enabled: ["false"]}}],
+     change: {entity: cluster, action: update, path: enabled, op: set}}
+  gcp.container.DeleteCluster:
+    {catalog: google.container.v1.ClusterManager.DeleteCluster, group: A, write: true,
+     fields: {cluster: {type: gcp.container.cluster, required: true}},
+     transitions: [{entity: cluster, from: [exists], to: deleted}],
+     change: {entity: cluster, action: delete}}
+  gcp.container.CreateNodePool:
+    {catalog: google.container.v1.ClusterManager.CreateNodePool, group: A, write: true,
+     fields: {cluster: {type: gcp.container.cluster, required: true}},
+     creates: {node_pool: {type: gcp.container.node_pool, state: exists, required: true, parent: cluster}},
+     change: {entity: node_pool, action: create}}
+  gcp.container.SetNodePoolSize:
+    {catalog: google.container.v1.ClusterManager.SetNodePoolSize, group: A, write: true,
+     fields: {node_pool: {type: gcp.container.node_pool, required: true}, node_count: {type: int, required: true}},
+     change: {entity: node_pool, action: update, path: nodeCount, op: set}}
+  gcp.container.DeleteNodePool:
+    {catalog: google.container.v1.ClusterManager.DeleteNodePool, group: A, write: true,
+     fields: {node_pool: {type: gcp.container.node_pool, required: true}},
+     transitions: [{entity: node_pool, from: [exists], to: deleted}],
+     change: {entity: node_pool, action: delete}}
   # Group B: needs a record shape and a cited catalog row before it ships.
   gcp.iam.DisableServiceAccountKey:
     {group: B, write: true,
