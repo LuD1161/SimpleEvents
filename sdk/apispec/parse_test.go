@@ -7,8 +7,9 @@ import (
 )
 
 // full is a spec with every kind of entry: ids of each kind, a name with a domain and one that extends another
-// (a secret's name in its ARN), a shape holding numbers, a
-// list and a string that goes on after a placeholder, a map keyed by a placeholder, a user among the callers,
+// (a secret's name in its ARN), a shape holding numbers and a time as a
+// JSON number of milliseconds ({epoch-ms}), a list and a string that goes on after a placeholder, a map keyed by a
+// placeholder, a user among the callers,
 // a service acting after a call through its service-linked role (under its own path, in a session the run draws),
 // a function's execution role another service assumes (a session that is a name), the first service as its own
 // event in another Region under AWS Internal, the second as its own event under its own name with additionalEventData,
@@ -19,8 +20,9 @@ import (
 const full = `{"about":"a","service":"svc","source":"svc.amazonaws.com","model":"svc/2026-01-01",
  "operations":{"APICall":{"readOnly":false,"logged":"yes"},"Read":{"readOnly":true,"logged":"partial"},"Rotate":{"readOnly":false,"logged":"yes"}},
  "names":{"{r1}":{"key":"name","type":"db","what":"team","domain":"example.com"},"{r2}":{"key":"arn","type":"secret","of":"{r1}","what":"team"}},
- "ids":{"{i1}":{"kind":"hex","n":12},"{i2}":{"kind":"uuid"},"{i3}":{"kind":"base32","n":20},"{i4}":{"kind":"lower","n":10},"{i5}":{"kind":"digits","n":8}},
- "shapes":{"s1":{"name":"{r1}","n":1.5,"m":2,"list":["{i1}","{r1}y"]},"s2":{"y":"{i2}"},"s3":[{"arn":"arn:aws:svc:{region}:{account}:x/{r1}"},{"arn":"arn:aws:svc:{region}:{account}:secret/{r2}"}],
+ "ids":{"{i1}":{"kind":"hex","n":12},"{i2}":{"kind":"uuid"},"{i3}":{"kind":"base32","n":20},"{i4}":{"kind":"lower","n":10},"{i5}":{"kind":"digits","n":8},
+         "{i6}":{"kind":"b64","n":43},"{i7}":{"kind":"b64url","n":300},"{i8}":{"prefix":"02:","kind":"hexpairs","n":5}},
+ "shapes":{"s1":{"name":"{r1}","n":1.5,"m":2,"list":["{i1}","{r1}y"]},"s2":{"y":"{i2}","launchTime":"{epoch-ms}"},"s3":[{"arn":"arn:aws:svc:{region}:{account}:x/{r1}"},{"arn":"arn:aws:svc:{region}:{account}:secret/{r2}"}],
            "s4":{"rotation":"ON_DEMAND","context":{"{r1}":"on"}},"s5":{"keyMaterialId":"{i2}"}},
  "keysets":[["eventID"],["eventID","errorCode"]],
  "services":{"svc.amazonaws.com":{"role":"Role","session":"{i2}","path":"mrk.svc.amazonaws.com"},
@@ -49,7 +51,8 @@ func TestParseCompilesEveryEntry(t *testing.T) {
 	if s.Model != "svc/2026-01-01" || s.Users["user"] != (User{Name: "r1", ID: "i3", AccessKey: "i5"}) ||
 		s.Names["r1"] != (Name{Key: "name", Type: "db", What: "team", Domain: "example.com"}) ||
 		s.Names["r2"] != (Name{Key: "arn", Type: "secret", What: "team", Of: "r1"}) || s.IDs["i1"] != (ID{Kind: "hex", N: 12}) ||
-		s.IDs["i2"] != (ID{Kind: "uuid"}) || len(s.Keysets) != 2 ||
+		s.IDs["i2"] != (ID{Kind: "uuid"}) || s.IDs["i6"] != (ID{Kind: "b64", N: 43}) || s.IDs["i7"] != (ID{Kind: "b64url", N: 300}) ||
+		s.IDs["i8"] != (ID{Prefix: "02:", Kind: "hexpairs", N: 5}) || len(s.Keysets) != 2 ||
 		s.Services["svc.amazonaws.com"] != (Service{Role: "Role", Session: "{i2}", Path: "mrk.svc.amazonaws.com"}) ||
 		s.Services["rot.amazonaws.com"] != (Service{Role: "{r1}", Session: "{r1}", AssumedBy: "lambda.amazonaws.com"}) {
 		t.Fatalf("model, users, names, ids, services or keysets: %+v", s)
@@ -57,6 +60,7 @@ func TestParseCompilesEveryEntry(t *testing.T) {
 	c := s.Calls[0]
 	p := c.Params.(map[string]any)
 	if p["n"] != float64(1.5) || p["m"] != int64(2) || !reflect.DeepEqual(c.Response.(map[string]any)["y"], Parts{Ref("i2")}) ||
+		!reflect.DeepEqual(c.Response.(map[string]any)["launchTime"], Parts{Ref("epoch-ms")}) ||
 		len(c.Resources.([]any)) != 2 ||
 		!reflect.DeepEqual(c.Resources.([]any)[1], map[string]any{"arn": Parts{"arn:aws:svc:", Ref("region"), ":", Ref("account"), ":secret/", Ref("r2")}}) ||
 		c.Pause != 10 || c.Message != nil || c.Error != "" || c.Count != 0 || c.Region != "" || c.Event != "" || c.Details != nil ||
@@ -160,9 +164,11 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"id of no character", replace(`"{i1}":{"kind":"hex","n":12}`, `"{i1}":{"kind":"hex","n":0}`), "i1: id of 0 characters"},
 		{"id too long", replace(`"{i1}":{"kind":"hex","n":12}`, `"{i1}":{"kind":"hex","n":129}`), "i1: id of 129 characters"},
 		{"id of unknown kind", replace(`"{i1}":{"kind":"hex","n":12}`, `"{i1}":{"kind":"oct","n":12}`), `i1: unknown id kind "oct"`},
+		{"a digest too long", replace(`"{i6}":{"kind":"b64","n":43}`, `"{i6}":{"kind":"b64","n":129}`), "i6: id of 129 characters"},
+		{"an encoded message too long", replace(`"{i7}":{"kind":"b64url","n":300}`, `"{i7}":{"kind":"b64url","n":4097}`), "i7: id of 4097 characters"},
 		{"shape id", replace(`"shapes":{"s1":{`, `"shapes":{"x1":{`), `shape id "x1"`},
 		{"name no bound", replace(`"s1":{"name":"{r1}"`, `"s1":{"name":"{r7}"`), "r7 names no bound name"},
-		{"id no bound", replace(`"y":"{i2}"`, `"y":"{i8}"`), "i8 names no bound id"},
+		{"id no bound", replace(`"y":"{i2}"`, `"y":"{i9}"`), "i9 names no bound id"},
 		{"map key no bound", replace(`"context":{"{r1}":"on"}`, `"context":{"{r7}":"on"}`), "shape s4: r7 names no bound name"},
 		{"keyset", replace(`"resources":"s3","pause":10,"keys":0`, `"resources":"s3","pause":10,"keys":5`), "keyset 5"},
 		{"unknown service", replace(`"service":"rot.amazonaws.com","keys":1}`, `"service":"other.amazonaws.com","keys":1}`), `unknown service "other.amazonaws.com"`},
@@ -185,7 +191,7 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"session name no bound", replace(`"role":"{r1}","session":"{r1}","assumed_by"`, `"role":"{r1}","session":"{r7}","assumed_by"`), "service rot.amazonaws.com session: r7 names no bound name"},
 		{"call in a message", replace(`at {time} {account2}`, `at {time} {call}`), "{call} is only for a request_id"},
 		{"call in a call's request_id", replace(`{"op":"Read","caller":"user","message"`, `{"op":"Read","caller":"user","request_id":"{call}","message"`), "{call} is only for a request_id"},
-		{"call in a shape", replace(`"s2":{"y":"{i2}"}`, `"s2":{"y":"{call}"}`), "shape s2: {call} is only for a request_id"},
+		{"call in a shape", replace(`"s2":{"y":"{i2}","launchTime":"{epoch-ms}"}`, `"s2":{"y":"{i2}","launchTime":"{call}"}`), "shape s2: {call} is only for a request_id"},
 		{"a name extending one that is not bound", replace(`"of":"{r1}"`, `"of":"{r7}"`), "name {r2}: of {r7} names no bound name"},
 		{"a name extending itself", replace(`"of":"{r1}"`, `"of":"{r2}"`), "name {r2}: extends {r2}, itself or a name that extends it"},
 		{"two names extending each other", replace(`"what":"team","domain"`, `"of":"{r2}","what":"team","domain"`), "name {r1}: extends {r1}, itself or a name that extends it"},

@@ -157,8 +157,23 @@ var (
 	specUUIDAny = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 	// specClock is an ISO 8601 time inside a longer string (the time in a requestID a service composed).
 	specClock = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})`)
-	// specTypeWord is the type of a resource in an ARN before an opaque id (key/<uuid>).
-	specTypeWord = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
+	// specTypeWord is the type of a resource in an ARN before an opaque id (key/<uuid>, network-interface/eni-…).
+	specTypeWord = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
+	// specB64 is the base64 of a digest with its padding: the SHA-256 fingerprint of a key pair (43 characters
+	// and an equals sign) or an MD5 one (22 and two); specB64URL is a long base64url token (the encoded
+	// authorization failure message of EC2's denials); specHexPairs is a run of colon-separated hex pairs (the
+	// MAC of a network interface, the MD5 fingerprint of a key pair); specOrgID is an organization of AWS
+	// Organizations (o- and ten to twelve characters: o-exampleorg1 in the documentation).
+	specB64      = regexp.MustCompile(`^(?:[A-Za-z0-9+/]{43}=|[A-Za-z0-9+/]{22}==)$`)
+	specB64URL   = regexp.MustCompile(`[A-Za-z0-9_-]{64,}`)
+	specHexPairs = regexp.MustCompile(`^(?:[0-9a-f]{2}:){2,}[0-9a-f]{2}$`)
+	specOrgID    = regexp.MustCompile(`^o-[a-z0-9]{10,12}$`)
+	// specEpochMS is a time as a JSON number of milliseconds since the epoch (2001 to 2286), under a member that
+	// says when (launchTime); specPrivateDNS is the name EC2 gives a private address: ip-a-b-c-d under a domain.
+	specIPv4       = regexp.MustCompile(`^\d{1,3}(?:\.\d{1,3}){3}$`)
+	specEpochMS    = regexp.MustCompile(`^1[0-9]{12}$`)
+	specTimeKey    = regexp.MustCompile(`(?i)time$`)
+	specPrivateDNS = regexp.MustCompile(`^ip-(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.`)
 	// specARNID is an ARN inside a requestID a service composed: its resource ends before a colon (the time of a
 	// deletion follows one) and a hyphenated word (the state of a replication) is part of it.
 	specARNID = regexp.MustCompile(`arn:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[^\s'"),;:]*`)
@@ -235,6 +250,7 @@ type apiSpecBuilder struct {
 	services                         map[string]specService
 	users                            map[string]specUser        // the IAM users among the callers, by caller
 	principals                       map[string]string          // session issuer of the capture's callers -> ci or restricted
+	callerARNs                       map[string]bool            // the assumed-role ARNs of the capture's callers: a record that names one (createdBy) names the caller
 	unresolved                       map[string]map[string]bool // value -> keys
 	bigNumbers                       map[string]bool
 	unlogged                         []string
@@ -251,6 +267,7 @@ func newAPISpecBuilder(service string) *apiSpecBuilder {
 		ids: map[string]string{}, idPat: map[string]apiSpecID{}, idKey: map[string]string{},
 		shapes: map[string]string{}, freeText: map[string]bool{}, messages: map[string]bool{},
 		keysets: map[string]int{}, services: map[string]specService{}, users: map[string]specUser{}, principals: map[string]string{},
+		callerARNs: map[string]bool{},
 		unresolved: map[string]map[string]bool{}, bigNumbers: map[string]bool{}, named: map[string]bool{},
 		textWords: map[string]bool{},
 	}
@@ -317,6 +334,17 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	for _, e := range events {
 		if e.call < 0 {
 			records = append(records, e.rec)
+		}
+	}
+	// The assumed-role ARNs of the callers: one names a session, not a resource, so a record that names it (a
+	// launch template's createdBy) names the caller, and no name is bound of its session. A user's ARN names the
+	// user, a resource like another.
+	for _, rec := range records {
+		if rec == nil {
+			continue
+		}
+		if arn := str(sub(rec, "userIdentity")["arn"]); strings.Contains(arn, ":assumed-role/") {
+			b.callerARNs[arn] = true
 		}
 	}
 	b.collectNames(records)
@@ -646,10 +674,11 @@ func readSpecCSV(path string) ([]map[string]string, error) {
 // calls.jsonl lists). order is the call it sorts after: its own for a call's record, the call whose csv row
 // lists it for one that follows a call (the children of a batch call), the count of the calls for any other.
 type specEvent struct {
-	rec   map[string]any
-	call  int
-	order int
-	at    float64
+	rec     map[string]any
+	call    int
+	follows int // the call a record follows by name: a child of the call its csv row lists, or a record carrying the call's requestID
+	order   int
+	at      float64
 }
 
 // loadRecords reads every record of the capture in time order. out[i] is the record of call i (nil where none);
@@ -735,6 +764,7 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 	}
 	owner := map[string]int{}   // event id -> the call whose own record it is
 	follows := map[string]int{} // event id -> the call a record follows, as its csv row says
+	byCall := map[string]int{}  // the requestID of a logged call -> the call: a record carrying it follows the call
 	out := make([]map[string]any, len(calls))
 	for i, c := range calls {
 		m, ok := match[c.Request]
@@ -742,6 +772,7 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 			b.unlogged = append(b.unlogged, fmt.Sprintf("%s %s %s %s", c.Op, c.Variant, c.Who, c.Outcome))
 			continue
 		}
+		byCall[c.Request] = i
 		own, best := "", -1
 		for _, id := range specIDs(m.EventIDs) {
 			r, ok := held[id]
@@ -770,12 +801,16 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 	}
 	events := make([]specEvent, len(all))
 	for i, r := range all {
-		events[i] = specEvent{rec: r.rec, call: -1, order: len(calls), at: r.at}
+		events[i] = specEvent{rec: r.rec, call: -1, follows: -1, order: len(calls), at: r.at}
 		if c, ok := owner[r.id]; ok {
 			events[i].call, events[i].order = c, c
 			out[c] = r.rec
 		} else if c, ok := follows[r.id]; ok {
-			events[i].order = c
+			events[i].order, events[i].follows = c, c
+		} else if c, ok := byCall[str(r.rec["requestID"])]; ok {
+			// A record no row lists that carries a call's requestID follows that call, not the one whose record
+			// comes before it in time: EC2 has KMS describe the EBS key under the caller's request id.
+			events[i].order, events[i].follows = c, c
 		}
 		if b.source == "" {
 			b.source, _ = r.rec["eventSource"].(string)
@@ -958,7 +993,7 @@ func (b *apiSpecBuilder) collectNames(records []map[string]any) {
 				switch {
 				case strings.HasPrefix(s, "arn:"):
 					t, ty, ok := specARNTail(s)
-					if !ok || (ty == "" && b.types[t]) {
+					if !ok || (ty == "" && b.types[t]) || b.callerARNs[s] {
 						return
 					}
 					v, typ = t, ty
@@ -1014,7 +1049,13 @@ func (b *apiSpecBuilder) bindName(v string, i apiSpecName) string {
 			}
 		}
 	}
-	if d := specDomain(v); d != "" {
+	if m := specPrivateDNS.FindStringSubmatch(v); m != nil && b.named[strings.Join(m[1:], ".")] {
+		// EC2 names a private address in a DNS name, ip-a-b-c-d. The address is a name of the run too (the review
+		// says so), bound here when the DNS name is met first.
+		addr := strings.Join(m[1:], ".")
+		i.Of = b.bindName(addr, apiSpecName{Key: "privateIpAddress", What: b.review.Names[addr]})
+	}
+	if d := specDomain(v); d != "" && !specIPv4.MatchString(v) { // an address is shaped like a DNS name and is none
 		for _, label := range strings.Split(d, ".") {
 			if !b.isLiteral(label) && !b.structural[label] {
 				b.fail(d, "name domain")
@@ -1080,9 +1121,12 @@ func (b *apiSpecBuilder) isLiteral(v string) bool {
 }
 
 // buildCalls turns the records of the capture, in time order, into the spec: each logged call with the records
-// that follow it before the next call.
+// that follow it before the next call. A record that follows a call by name (a child of the call, or one carrying
+// its requestID) goes to that call although other calls' records come before it in time: EC2 deletes the
+// instance's network interface fifteen seconds after the TerminateInstances call, under its request id.
 func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []specCall {
 	out := make([]specCall, 0, len(calls))
+	pos := map[int]int{} // a call -> its place in out
 	var last float64
 	for _, e := range events {
 		if e.call < 0 {
@@ -1090,7 +1134,11 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 				b.fail(str(e.rec["eventID"]), "record before the first call")
 				continue
 			}
-			b.after(&out[len(out)-1], e, last)
+			to := &out[len(out)-1]
+			if p, ok := pos[e.follows]; ok {
+				to = &out[p]
+			}
+			b.after(to, e, last)
 			last = e.at
 			continue
 		}
@@ -1110,7 +1158,7 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 		}
 		if er, _ := rec["errorCode"].((string)); er != "" {
 			sc.Error, sc.Outcome = er, "error"
-			if er == "AccessDenied" {
+			if er == "AccessDenied" || er == "Client.UnauthorizedOperation" { // IAM's denial, EC2's own
 				sc.Outcome = "denied"
 			}
 		}
@@ -1125,6 +1173,7 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 			sc.Via = via
 		}
 		b.principals[specPrincipal(rec)] = sc.Caller
+		pos[e.call] = len(out)
 		out = append(out, sc)
 		last = e.at
 	}
@@ -1176,8 +1225,9 @@ func (b *apiSpecBuilder) recordMessage(rec map[string]any, op string) string {
 }
 
 // after adds a record that follows call sc to it: the caller's own read (merged with the same read before it), a
-// read by an AWS service through its service-linked role, or a change the service made through the caller's own
-// session (IAM deleting the role a DeleteServiceLinkedRole asked for).
+// read by an AWS service through its service-linked role, a change the service made through the caller's own
+// session (IAM deleting the role a DeleteServiceLinkedRole asked for), or a child of the call that carries its
+// requestID (the KMS read EC2 makes for the caller, the network interface EC2 deletes after an instance).
 func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64) {
 	rec := e.rec
 	ident := sub(rec, "userIdentity")
@@ -1370,9 +1420,14 @@ func (b *apiSpecBuilder) placeInternal(rec map[string]any) (svc, via string) {
 // requestID is the template of a requestID a service composed, when the record's is not a UUID (which the run
 // draws itself): Secrets Manager names the secret in the requestID of a rotation, a replication or a deletion, and
 // gives the children of a batch call the call's own requestID before the secret. call is the requestID of the
-// call the record follows: a composed requestID that starts with it names it ({call}).
+// call the record follows: a composed requestID that starts with it names it ({call}), and so does a record that
+// carries the call's own requestID, a UUID like the call's (the KMS read EC2 makes for the caller, the network
+// interface EC2 deletes after an instance).
 func (b *apiSpecBuilder) requestID(rec map[string]any, call string) any {
 	rid := str(rec["requestID"])
+	if call != "" && rid == call {
+		return "{call}"
+	}
 	if rid == "" || specUUID.MatchString(rid) {
 		return nil
 	}
@@ -1482,6 +1537,9 @@ func (b *apiSpecBuilder) shape(cur, key string, v any) any {
 		}
 		return out
 	case json.Number:
+		if specEpochMS.MatchString(t.String()) && specTimeKey.MatchString(key) {
+			return "{epoch-ms}" // EC2 writes when an instance was launched as a JSON number of milliseconds
+		}
 		if f, err := t.Float64(); err == nil && (f >= 1e6 || f <= -1e6) && !specSizeKey.MatchString(key) && !b.numbers[t.String()] {
 			b.bigNumbers[t.String()] = true
 		}
@@ -1507,6 +1565,9 @@ func (b *apiSpecBuilder) string(key, v string) any {
 	if r, ok := b.review.Text[v]; ok {
 		return strings.ReplaceAll(b.placement(r), "\x00", "")
 	}
+	if id, ok := b.names[v]; ok { // before the constants: an address (172.31.1.93) reads as a version number
+		return id
+	}
 	if b.isLiteral(v) {
 		return v
 	}
@@ -1516,8 +1577,8 @@ func (b *apiSpecBuilder) string(key, v string) any {
 	if specRegion.MatchString(v) {
 		return b.regionRef(v)
 	}
-	if id, ok := b.names[v]; ok {
-		return id
+	if b.callerARNs[v] {
+		return "{caller}" // a response names the caller itself (a launch template's createdBy is its creator's ARN)
 	}
 	if strings.HasPrefix(v, "arn:") {
 		return b.arn(v)
@@ -1779,6 +1840,20 @@ func wholeID(v string) (apiSpecID, bool) {
 		}
 		return p, true
 	}
+	if specB64.MatchString(v) {
+		return apiSpecID{Kind: "b64", N: strings.IndexByte(v, '=')}, true // base64 of a digest, padded as it is
+	}
+	if specHexPairs.MatchString(v) {
+		// A MAC of EC2 is 02 (locally administered) and five bytes; the MD5 fingerprint of a key pair is sixteen.
+		if n := strings.Count(v, ":") + 1; n == 6 && strings.HasPrefix(v, "02:") {
+			return apiSpecID{Prefix: "02:", Kind: "hexpairs", N: 5}, true
+		} else {
+			return apiSpecID{Kind: "hexpairs", N: n}, true
+		}
+	}
+	if specOrgID.MatchString(v) {
+		return apiSpecID{Prefix: "o-", Kind: "lower", N: len(v) - 2}, true
+	}
 	if i := strings.LastIndexByte(v, '-'); i > 0 && i+1 < len(v) && specPrefix.MatchString(v[:i]) && !strings.Contains(v[:i], specMarker) {
 		if k, ok := idKind(v[i+1:]); ok {
 			return apiSpecID{Prefix: v[:i+1], Kind: k, N: len(v) - i - 1}, true
@@ -1857,14 +1932,24 @@ func (b *apiSpecBuilder) arn(v string) string {
 		b.fail(v, "arn account")
 	}
 	if rest := parts[5]; !b.types[rest] {
-		// A resource that is an opaque id behind its type (a KMS key: key/<uuid>) is the type and the id.
-		if head, tail, slash := strings.Cut(rest, "/"); slash && !strings.ContainsAny(head, "/:") && specTypeWord.MatchString(head) {
+		// A resource that is an opaque id behind its type (a KMS key: key/<uuid>, an EC2 network interface:
+		// network-interface/eni-…) is the type and the id.
+		head, tail, slash := strings.Cut(rest, "/")
+		typed := slash && !strings.ContainsAny(head, "/:") && specTypeWord.MatchString(head)
+		if typed {
 			if p, isID := wholeID(tail); isID {
 				parts[5] = head + "/" + b.bindID(tail, p, "arn resource")
 				return strings.Join(parts, ":")
 			}
 		}
 		t, ok := b.template("arn resource", rest)
+		if !ok && typed && (b.enum[head] || b.types[head]) {
+			// Behind a type the model knows (key-pair) the resource is placed on its own: in a message a name is
+			// placed before the ARN is read, and the type's own words (key, pair) are no constants.
+			if behind, placed := b.template("arn resource", tail); placed {
+				t, ok = head+"/"+behind, true
+			}
+		}
 		if !ok {
 			// A resource the capture only names in a message (the user a denial names) is a name all the same.
 			if tail, typ, isName := specARNTail(v); isName && !b.skipName(tail) {
@@ -1889,6 +1974,9 @@ func (b *apiSpecBuilder) message(msg, caller, op string) string {
 	out = replaceBound(out, strings.TrimSuffix(b.source, ".amazonaws.com")+":"+op, "\x00{action}\x00")
 	out = b.bindMessageNames(out) // before the bound names: a name that holds another (a role named after the run) is one name
 	out = b.replaceNames(out)
+	out = specB64URL.ReplaceAllStringFunc(out, func(w string) string { // an EC2 denial's encoded authorization failure message
+		return "\x00" + b.bindID(w, apiSpecID{Kind: "b64url", N: len(w)}, "errorMessage") + "\x00"
+	})
 	out = specARN.ReplaceAllStringFunc(out, b.arn)
 	out = b.replaceText(out)
 	// A UUID is bound whole before the accounts are replaced: a service names a resource in a message as a UUID

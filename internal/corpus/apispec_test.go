@@ -836,3 +836,197 @@ func TestAPISpecEmbeddedUUIDInMessage(t *testing.T) {
 		t.Fatalf("got %q, id %v", got, b.idPat[id])
 	}
 }
+
+// The ids of EC2 that are neither hex nor base32: a key pair's fingerprint (the base64 of a digest, as it is
+// padded), the MAC of a network interface (02, locally administered, and five bytes), an MD5 fingerprint (sixteen
+// pairs) and an organization of AWS Organizations.
+func TestAPISpecIDsOfEC2(t *testing.T) {
+	b := newAPISpecBuilder("ec2")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	for i, tc := range []struct {
+		key, v string
+		want   apiSpecID
+	}{
+		{"keyFingerprint", strings.Repeat("A", 43) + "=", apiSpecID{Kind: "b64", N: 43}},
+		{"keyFingerprint", strings.Repeat("A", 22) + "==", apiSpecID{Kind: "b64", N: 22}},
+		{"macAddress", "02:11:22:33:44:55", apiSpecID{Prefix: "02:", Kind: "hexpairs", N: 5}},
+		{"keyFingerprint", "01:02:03:04:05:06:07:08:09:0a:0b:0c:0d:0e:0f:10", apiSpecID{Kind: "hexpairs", N: 16}},
+		{"organizationArn", "o-exampleorg1", apiSpecID{Prefix: "o-", Kind: "lower", N: 11}},
+	} {
+		if got, ok := wholeID(tc.v); !ok || got != tc.want {
+			t.Errorf("%s: wholeID = %+v, %v", tc.key, got, ok)
+		}
+		if s := b.string(tc.key, tc.v); s != fmt.Sprintf("{i%d}", i+1) || b.idPat[tc.v] != tc.want {
+			t.Errorf("%s: placed as %q, %+v", tc.key, s, b.idPat[tc.v])
+		}
+	}
+}
+
+// An EC2 denial ends with an encoded authorization failure message, a long base64url token: an id of its own
+// kind, as long as the captured one.
+func TestAPISpecEncodedAuthorizationFailureIsAnID(t *testing.T) {
+	b := newAPISpecBuilder("ec2")
+	b.account, b.region, b.source = widgetAccount, "eu-west-1", "ec2.amazonaws.com"
+	blob := strings.Repeat("Qk3_", 32)
+	const template = "You are not authorized to perform this operation. Encoded authorization failure message: {i1}"
+	b.review.Messages = []string{template}
+	if got := b.message("You are not authorized to perform this operation. Encoded authorization failure message: "+blob, "ci", "DeleteKeyPair"); got != template ||
+		b.idPat[blob] != (apiSpecID{Kind: "b64url", N: len(blob)}) {
+		t.Fatalf("got %q, id %v", got, b.idPat[blob])
+	}
+}
+
+// EC2 writes when an instance was launched as a JSON number of milliseconds since the epoch: a time of the run
+// under a member that says when ({epoch-ms}); a number of that size under any other member is one to review.
+func TestAPISpecEpochMilliseconds(t *testing.T) {
+	b := newAPISpecBuilder("ec2")
+	if got := b.shape("", "launchTime", json.Number("1763932800000")); got != "{epoch-ms}" {
+		t.Errorf("launchTime: %v", got)
+	}
+	if got := b.shape("", "launchTime", json.Number("30")); got != json.Number("30") || len(b.bigNumbers) != 0 {
+		t.Errorf("a small launchTime: %v, big numbers %v", got, b.bigNumbers)
+	}
+	if got := b.shape("", "instanceNumber", json.Number("1763932800000")); got != json.Number("1763932800000") || len(b.bigNumbers) != 1 {
+		t.Errorf("a big number under another member: %v, big numbers %v", got, b.bigNumbers)
+	}
+}
+
+// EC2 names a private address in the DNS name it gives an instance, ip-a-b-c-d.ec2.internal: the name extends the
+// address, which the review makes a name of the run, bound when the DNS name is met first. An address itself is
+// no DNS name, although it is shaped like one.
+func TestAPISpecDNSNameOfAnAddress(t *testing.T) {
+	b := newAPISpecBuilder("ec2")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	b.structural["ec2"], b.literals["internal"] = true, true
+	b.review.Names = map[string]string{"10.0.1.5": "private address"}
+	b.named["10.0.1.5"] = true
+	if got := b.bindName("ip-10-0-1-5.ec2.internal", apiSpecName{Key: "privateDnsName"}); got != "{r2}" ||
+		b.names["10.0.1.5"] != "{r1}" || b.nameInfo["{r1}"] != (apiSpecName{Key: "privateIpAddress", What: "private address"}) ||
+		b.nameInfo["{r2}"] != (apiSpecName{Key: "privateDnsName", Domain: "ec2.internal", Of: "{r1}"}) || len(b.unresolved) != 0 {
+		t.Fatalf("names %v, info %+v %+v, unresolved %v", b.names, b.nameInfo["{r1}"], b.nameInfo["{r2}"], b.unresolved)
+	}
+	c := newAPISpecBuilder("ec2")
+	c.account, c.region = widgetAccount, "eu-west-1"
+	if got := c.bindName("10.0.1.5", apiSpecName{Key: "privateIpAddress"}); got != "{r1}" || c.nameInfo["{r1}"].Domain != "" {
+		t.Fatalf("an address is no DNS name: %q %+v", got, c.nameInfo["{r1}"])
+	}
+}
+
+// An EC2 resource in an ARN can be an id behind a hyphenated type (network-interface/eni-…), and a name behind a
+// type the model knows (key-pair/<name>): the name is placed on its own, as a message places it before the ARN
+// is read, and no name is bound of its placeholder.
+func TestAPISpecARNOfEC2(t *testing.T) {
+	b := newAPISpecBuilder("ec2")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	if got := b.arn("arn:aws:ec2:eu-west-1:" + widgetAccount + ":network-interface/eni-0abcdef012345678"); got != "arn:aws:ec2:{region}:{account}:network-interface/{i1}" ||
+		b.idPat["eni-0abcdef012345678"] != (apiSpecID{Prefix: "eni-", Kind: "hex", N: 16}) {
+		t.Fatalf("network interface: %q, %v", got, b.idPat)
+	}
+	b.enum["key-pair"], b.names["team1-key"] = true, "{r1}"
+	got := strings.ReplaceAll(b.arn("arn:aws:ec2:eu-west-1:"+widgetAccount+":key-pair/\x00{r1}\x00"), "\x00", "")
+	if got != "arn:aws:ec2:{region}:{account}:key-pair/{r1}" || len(b.names) != 1 || len(b.unresolved) != 0 {
+		t.Fatalf("key pair: %q, names %v, unresolved %v", got, b.names, b.unresolved)
+	}
+}
+
+// A record that names the caller's own assumed-role ARN (a launch template's createdBy) names the caller, and a
+// bound name is placed before the constants: a private address reads as a version number.
+func TestAPISpecCallerARNAndAnAddressThatReadsAsAVersion(t *testing.T) {
+	b := newAPISpecBuilder("ec2")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	b.callerARNs[widgetCIARN] = true
+	b.names["10.0.1.5"] = "{r1}"
+	if got := b.string("createdBy", widgetCIARN); got != "{caller}" {
+		t.Errorf("createdBy: %q", got)
+	}
+	if got := b.string("privateIpAddress", "10.0.1.5"); got != "{r1}" {
+		t.Errorf("a bound address: %q", got)
+	}
+}
+
+// A record that carries the call's own requestID, a UUID, names the call ({call}); any other UUID is drawn anew.
+func TestAPISpecRequestIDOfTheCall(t *testing.T) {
+	b := newAPISpecBuilder("ec2")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	call := widgetRequestID(21)
+	if got := b.requestID(map[string]any{"requestID": call}, call); got != "{call}" {
+		t.Errorf("the call's own: %v", got)
+	}
+	if got := b.requestID(map[string]any{"requestID": widgetRequestID(22)}, call); got != nil {
+		t.Errorf("another UUID: %v", got)
+	}
+}
+
+// A record no row lists that carries a call's requestID follows that call, whatever record comes before it in
+// time, and keeps the call's requestID ({call}): EC2 has KMS describe the EBS key under the caller's request id,
+// and deletes the instance's network interface fifteen seconds after a TerminateInstances call under it.
+func TestBuildAPISpecARecordWithTheCallRequestIDFollowsTheCall(t *testing.T) {
+	capture, botocore := widgetCapture(t)
+	for _, r := range []struct {
+		n         int
+		requestID string
+		at        string
+	}{{11, widgetRequestID(11), "2026-11-20T10:03:00Z"}, {12, widgetRequestID(12), "2026-11-20T10:03:05Z"}, {13, widgetRequestID(11), "2026-11-20T10:03:15Z"}} {
+		rec := widgetRecord("DescribeWidgets", r.n, r.requestID, r.at, widgetCID, widgetCIARN)
+		rec["requestParameters"] = map[string]any{"widgetName": widgetName}
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", "DescribeWidgets-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	add(t, filepath.Join(capture, "raw", "calls.jsonl"), fmt.Sprintf(`{"op":"DescribeWidgets","variant":"first","who":"admin","outcome":"success","request_id":%q}`+"\n"+
+		`{"op":"DescribeWidgets","variant":"second","who":"admin","outcome":"success","request_id":%q}`+"\n", widgetRequestID(11), widgetRequestID(12)))
+	add(t, filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"), fmt.Sprintf(widgetRequestID(11)+",DescribeWidgets,admin,,yes,1,%s\n"+
+		widgetRequestID(12)+",DescribeWidgets,admin,,yes,1,%s\n", widgetEventID(11), widgetEventID(12)))
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", "", report, out); err == nil {
+		t.Fatal("the first pass wrote a spec with nothing reviewed")
+	}
+	raw, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	text := map[string]string{}
+	for _, v := range r.Text {
+		text[v] = "a widget of the test suite"
+	}
+	raw, _ = json.Marshal(APISpecReview{Literals: r.Literals, Text: text, Messages: r.Messages, Numbers: r.Numbers})
+	put(t, review, string(raw))
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spec.Calls) != 5 {
+		t.Fatalf("calls: %+v", spec.Calls)
+	}
+	first, second := spec.Calls[3], spec.Calls[4]
+	if first.Op != "DescribeWidgets" || second.Op != "DescribeWidgets" || len(second.After) != 0 || len(first.After) != 1 ||
+		!reflect.DeepEqual(first.After[0], apispec.Step{Op: "DescribeWidgets", ReadOnly: true, Count: 1, Params: map[string]any{"widgetName": apispec.Parts{apispec.Ref("r1")}},
+			RequestID: apispec.Parts{apispec.Ref("call")}, Pause: 10, Keys: first.Keys}) {
+		t.Fatalf("the read carrying the first call's requestID does not follow it: %+v, %+v", first, second)
+	}
+}
+
+// add appends text to a file of the capture.
+func add(t *testing.T, path, text string) {
+	t.Helper()
+	old, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, path, string(old)+text)
+}

@@ -37,7 +37,8 @@ type User struct {
 }
 
 // ID is how an opaque id AWS generates is rebuilt: the text before the random part, the alphabet of that part
-// (hex, base32, lower, digits or uuid) and its length.
+// (hex, base32, lower, digits, uuid, b64, b64url or hexpairs: colon-separated hex pairs) and its length. A b64 id
+// is N base64 characters padded to a multiple of four, as a SHA-256 fingerprint of a key pair is.
 type ID struct {
 	Prefix string `json:"prefix,omitempty"`
 	Kind   string `json:"kind"`
@@ -110,12 +111,12 @@ type Parts []any
 
 // Ref is a placeholder in a shape or a message: rN (a name), iN (an id), account or accountN, region, or
 // regionN for another Region of the run (also as an Availability Zone, a region followed by a letter), time,
-// time-ms, date, caller (the caller's ARN), action (<service>:<operation>) and call (the requestID of the call
-// the record follows, in a request_id alone).
+// time-ms, epoch-ms (a JSON number of milliseconds since the epoch), date, caller (the caller's ARN), action
+// (<service>:<operation>) and call (the requestID of the call the record follows, in a request_id alone).
 type Ref string
 
 var (
-	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-ms|date|caller|action|call)\}`)
+	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-ms|epoch-ms|date|caller|action|call)\}`)
 	regionRef   = regexp.MustCompile(`^\{region(?:[2-9][0-9]*)?\}$`)
 	shapeID     = regexp.MustCompile(`^s[1-9][0-9]*$`)
 	dnsName     = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
@@ -211,8 +212,12 @@ func Parse(data []byte) (*Spec, error) {
 	for ph, id := range s.IDs {
 		switch id.Kind {
 		case "uuid":
-		case "hex", "base32", "lower", "digits":
+		case "hex", "base32", "lower", "digits", "b64", "hexpairs":
 			if id.N <= 0 || id.N > 128 {
+				errs = append(errs, fmt.Sprintf("%s: id of %d characters", ph, id.N))
+			}
+		case "b64url": // an encoded message of EC2's denials: hundreds of characters
+			if id.N <= 0 || id.N > 4096 {
 				errs = append(errs, fmt.Sprintf("%s: id of %d characters", ph, id.N))
 			}
 		default:
@@ -468,7 +473,7 @@ func Refs(v any) []Ref {
 	return out
 }
 
-// RefKind is the kind of a placeholder: r, i, account, region, time, time-ms, date, caller, action or call.
+// RefKind is the kind of a placeholder: r, i, account, region, time, time-ms, epoch-ms, date, caller, action or call.
 func RefKind(r Ref) string {
 	s := string(r)
 	if i := strings.IndexAny(s, "0123456789"); i > 0 && (s[0] == 'r' || s[0] == 'i' || strings.HasPrefix(s, "account") || strings.HasPrefix(s, "region")) {

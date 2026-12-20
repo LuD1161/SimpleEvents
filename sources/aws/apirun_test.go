@@ -346,10 +346,11 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 			}
 		}
 		// A record whose requestID the service did not compose carries a UUID of its own (a service event that
-		// logs none is checked above), except the child of a batch call, which carries the call's.
+		// logs none is checked above), except a child of the call or a record the service logs under the call's
+		// requestID, which carries it: alone, or before what the service composed.
 		rid := str(rec, "requestID")
 		if parts, ok := st.RequestID.(apispec.Parts); ok && slices.Contains(parts, any(apispec.Ref("call"))) {
-			if lastCallID == "" || !strings.HasPrefix(rid, lastCallID+":") {
+			if lastCallID == "" || rid != lastCallID && !strings.HasPrefix(rid, lastCallID+":") {
 				t.Errorf("%s: requestID %q does not carry the call's %q", where, rid, lastCallID)
 			}
 		} else if st.Event == "" && st.RequestID == nil && (rec["requestID"] == nil || !uuidRe.MatchString(rid) || rid == lastCallID) {
