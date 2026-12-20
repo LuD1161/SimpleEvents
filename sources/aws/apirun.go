@@ -348,18 +348,22 @@ func apiVia(caller *Actor, via string) *Actor {
 // own session for the calls after them. The cadence queue may hand a run slots hours apart, so a session can
 // expire between two records: the calls the job still had would then be refused and leave no record, and the
 // workflow's next attempt starts a new session and goes on from there (a new OIDC record, a new AssumeRole).
+// Once it has, the next slot emits its record whatever the clock says: a slot that comes late again after a
+// renewal meets a job that has just signed in, and a run whose every slot is late would otherwise renew its
+// session forever and never move.
 func apiRun(service string, repo int, account, region string) cadence.Next {
 	spec := apiSpecSet()[service]
 	steps := apiSteps(spec)
 	var ci, denied *Actor
 	var began, session float64 // the start of the run, and of its current session
+	renewed := false           // the session was renewed since the last record
 	var names, ids map[string]string
 	pos := 0
 	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
-		if ci != nil && ts > session+apiSessionSeconds {
+		if ci != nil && !renewed && ts > session+apiSessionSeconds {
 			// The session expired between two slots: the calls the job still had would be refused and leave no
 			// record, so the workflow's next attempt starts a new session and goes on from there.
-			session = ts
+			session, renewed = ts, true
 			rec, a := ciSession(c, ts, account, ciRepo(c, repo), apiSessionSeconds)
 			a.UA = sdkUA
 			ci, denied = a, nil
@@ -394,6 +398,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 			a = apiVia(a, st.Via)
 		}
 		pos++
+		renewed = false
 		var gap float64
 		if pos < len(steps) {
 			gap = float64(steps[pos].Pause)

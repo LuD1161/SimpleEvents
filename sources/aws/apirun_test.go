@@ -363,6 +363,25 @@ func TestAPIRunRenewsSession(t *testing.T) {
 	}
 }
 
+// Slots can come so rarely that every one of them is past the session: a run would then renew its session at
+// every slot and never emit a record. After a renewal the next slot emits its record whatever the clock says (the
+// job has just signed in). Every record is still emitted once, in order, in the captured shape.
+func TestAPIRunMovesWhenEverySlotIsLate(t *testing.T) {
+	t.Parallel()
+	for _, service := range apiServices() {
+		spec := apiSpecSet()[service]
+		steps := apiSteps(spec)
+		evs, err := apiDriveEvery(service, 9, 0, "100000000001", "us-east-1", apiSweepStart, 13*3600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		emitted := apiRunRecords(t, service, spec, evs, "100000000001")
+		if s := emitted["AssumeRoleWithWebIdentity"]; s < 2 || s > len(steps)+1 {
+			t.Errorf("%s: %d sessions for %d records thirteen hours apart", service, s, len(steps))
+		}
+	}
+}
+
 // A denial logs the documented IAM form, with the caller, the action and no request parameters.
 func TestAPIRunDenials(t *testing.T) {
 	t.Parallel()

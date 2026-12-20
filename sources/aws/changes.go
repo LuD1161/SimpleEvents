@@ -80,6 +80,9 @@ func plan(w *sdk.World) []cadence.Spec {
 			// One service per run, drawn among those with a captured run: a smoke test against the account that
 			// is not production, from one CI repository, in one of the company's Regions.
 			services, regions := apiServices(), w.AWSRegions
+			if len(services) == 0 || len(regions) == 0 {
+				return nil // no captured run to replay, or no Region to run it in
+			}
 			repo := 0
 			if n := len(w.CIRepos); n > 0 {
 				repo = r.IntN(n)
