@@ -208,9 +208,10 @@ func apiIDs(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 			s = c.UUID()
 		case "b64":
 			n := id.N / 4 * 3 // the bytes whose base64 has N characters before the padding
-			if id.N%4 == 3 {
+			switch id.N % 4 {
+			case 3:
 				n += 2
-			} else if id.N%4 == 2 {
+			case 2:
 				n++
 			}
 			raw := make([]byte, n)
