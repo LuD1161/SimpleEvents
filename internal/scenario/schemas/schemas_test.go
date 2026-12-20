@@ -128,10 +128,14 @@ func TestCatalogRowsHaveActions(t *testing.T) {
 		}
 		for _, row := range c.Rows {
 			k := c.Kind + "/" + row.ID
-			if !named[k] && catalogGaps[k] == "" {
+			gap := catalogGaps[k]
+			if named[k] && gap == awsAPIRunGap {
+				gap = "" // a row the runs share with a scenario action: both make the event, and it is no gap
+			}
+			if !named[k] && gap == "" {
 				t.Errorf("catalog row %s has no scenario action and is not a known gap", k)
 			}
-			if named[k] && catalogGaps[k] != "" {
+			if named[k] && gap != "" {
 				t.Errorf("catalog row %s has an action now; drop it from catalogGaps", k)
 			}
 		}
