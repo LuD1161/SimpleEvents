@@ -18,6 +18,12 @@ import (
 	"github.com/LuD1161/SimpleEvents/sdk/sdktest"
 )
 
+// An IAM user's id and an access key id carry their type in the first four letters.
+var (
+	apiUserID = regexp.MustCompile(`^AIDA[A-Z2-7]{17}$`)
+	apiKeyID  = regexp.MustCompile(`^AKIA[A-Z2-7]{16}$`)
+)
+
 // apiDrive runs one API run of service to its end from start, a slot every twelve seconds plus the pause each
 // record asks for, and returns its events in order.
 func apiDrive(service string, seed int64, repo int, account, region string, start float64) ([]sdk.Ev, error) {
@@ -163,6 +169,28 @@ func apiLeaks(v any, accounts map[string]bool, path string, out *[]string) {
 	}
 }
 
+// apiLeaksShape applies apiLeaks to the literal leaves of a record block: a leaf the shape draws (a Parts of
+// placeholders and reviewed text) is the run's own, and the literals are the spec's.
+func apiLeaksShape(shape, v any, accounts map[string]bool, path string, out *[]string) {
+	switch s := shape.(type) {
+	case nil, apispec.Parts:
+	case map[string]any:
+		m, _ := v.(map[string]any)
+		for k, x := range s {
+			apiLeaksShape(x, m[k], accounts, path+"."+k, out)
+		}
+	case []any:
+		l, _ := v.([]any)
+		for i, x := range s {
+			if i < len(l) {
+				apiLeaksShape(x, l[i], accounts, path+"["+strconv.Itoa(i)+"]", out)
+			}
+		}
+	default:
+		apiLeaks(v, accounts, path, out)
+	}
+}
+
 func apiKeys(rec map[string]any) []string {
 	keys := make([]string, 0, len(rec))
 	for k := range rec {
@@ -183,6 +211,7 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 	}
 	steps := apiSteps(spec)
 	emitted := map[string]int{}
+	users := map[string]map[string]any{} // the identity of each IAM user among the callers, as first met
 	if len(evs) == 0 || str0(rec(evs[0]), "eventName") != "AssumeRoleWithWebIdentity" {
 		t.Fatalf("%s: the run does not start with the OIDC session", service)
 	}
@@ -226,16 +255,40 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		if e := apiShapeError(st.Response, rec["responseElements"], where+".responseElements"); e != "" {
 			t.Errorf("%s: %s", service, e)
 		}
-		if st.Error != "" {
+		if e := apiShapeError(st.Resources, rec["resources"], where+".resources"); e != "" {
+			t.Errorf("%s: %s", service, e)
+		}
+		if st.Message != nil {
 			if e := apiShapeError(st.Message, rec["errorMessage"], where+".errorMessage"); e != "" {
 				t.Errorf("%s: %s", service, e)
 			}
 		}
 		var leaks []string
-		apiLeaks(rec["requestParameters"], accounts, where, &leaks)
-		apiLeaks(rec["responseElements"], accounts, where, &leaks)
+		apiLeaksShape(st.Params, rec["requestParameters"], accounts, where, &leaks)
+		apiLeaksShape(st.Response, rec["responseElements"], accounts, where, &leaks)
+		apiLeaksShape(st.Resources, rec["resources"], accounts, where, &leaks)
 		if len(leaks) > 0 {
 			t.Errorf("%s: %s", service, strings.Join(leaks, "; "))
+		}
+		ident := sub(rec, "userIdentity")
+		if spec.Users[st.Caller].Name != "" { // the user the run created: one identity for all of its records
+			if first, seen := users[st.Caller]; seen {
+				if !reflect.DeepEqual(ident, first) {
+					t.Errorf("%s: the user's identity changed from %v", where, first)
+				}
+			} else {
+				users[st.Caller] = ident
+				if name := str(ident, "userName"); str(ident, "type") != "IAMUser" || str(ident, "accountId") != account ||
+					str(ident, "arn") != "arn:aws:iam::"+account+":user/"+name ||
+					!apiUserID.MatchString(str(ident, "principalId")) || !apiKeyID.MatchString(str(ident, "accessKeyId")) ||
+					!strings.Contains(str(ident, "principalId"), "EXAMPLE") || !strings.Contains(str(ident, "accessKeyId"), "EXAMPLE") {
+					t.Errorf("%s: userIdentity %v", where, ident)
+				}
+			}
+		}
+		if st.Via != "" && (str(ident, "invokedBy") != st.Via || str(rec, "sourceIPAddress") != st.Via ||
+			str(rec, "userAgent") != st.Via || rec["tlsDetails"] != nil) {
+			t.Errorf("%s: not logged through %s: invokedBy %q, source %q, agent %q", where, st.Via, str(ident, "invokedBy"), str(rec, "sourceIPAddress"), str(rec, "userAgent"))
 		}
 	}
 	if k != len(steps) {
@@ -259,7 +312,7 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				t.Errorf("%s: %s is logged but never emitted", service, op)
 			}
 		}
-		ci, denied := 0, 0
+		ci, denied, user := 0, 0, 0
 		for _, e := range evs[1:] {
 			rec := rec(e)
 			if str(rec, "eventSource") != spec.Source {
@@ -271,6 +324,8 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				ci++
 			case str(issuer, "userName") == apiDeniedRole(service):
 				denied++
+			case str(sub(rec, "userIdentity"), "type") == "IAMUser":
+				user++
 			default:
 				svc := str(sub(rec, "userIdentity"), "invokedBy")
 				if s, ok := spec.Services[svc]; !ok || s.Role != str(issuer, "userName") {
@@ -278,9 +333,9 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				}
 			}
 		}
-		if denied != countCaller(spec, "restricted") || ci != countCaller(spec, "ci") {
-			t.Errorf("%s: %d records from the denied role and %d from the CI role, want %d and %d", service, denied, ci,
-				countCaller(spec, "restricted"), countCaller(spec, "ci"))
+		if denied != countCaller(spec, "restricted") || ci != countCaller(spec, "ci") || user != countCaller(spec, "user") {
+			t.Errorf("%s: %d records from the denied role, %d from the CI role and %d from the user, want %d, %d and %d", service, denied, ci, user,
+				countCaller(spec, "restricted"), countCaller(spec, "ci"), countCaller(spec, "user"))
 		}
 
 		// The records pass the source's own sanity rules and are plain JSON.
@@ -529,8 +584,8 @@ func TestAPIUserIsTheUserTheRunMade(t *testing.T) {
 	t.Parallel()
 	ci := &Actor{Kind: "ci", IP: "192.0.2.10", UA: sdkUA, ExecEnv: "exec-env/github-actions", AccessKey: "ASIAEXAMPLEKEY",
 		Attribution: sdk.Attribution{Kind: "repo", Value: "example/widgets@refs/heads/main", Confidence: "high"}}
-	u := apiUser(ci, "100000000001", apispec.User{Name: "{r2}", ID: "{i3}", AccessKey: "{i4}"},
-		map[string]string{"{r2}": "widget-smoke-user-abcd"}, map[string]string{"{i3}": "AIDAEXAMPLE2222222222", "{i4}": "AKIAEXAMPLE222222222"})
+	u := apiUser(ci, "100000000001", apispec.User{Name: "r2", ID: "i3", AccessKey: "i4"},
+		map[string]string{"r2": "widget-smoke-user-abcd"}, map[string]string{"i3": "AIDAEXAMPLE2222222222", "i4": "AKIAEXAMPLE222222222"})
 	if u.Kind != "iam_user" || u.IP != ci.IP || u.UA != ci.UA || u.ExecEnv != ci.ExecEnv || !reflect.DeepEqual(u.Attribution, ci.Attribution) || u.AccessKey != "AKIAEXAMPLE222222222" {
 		t.Fatalf("%+v", u)
 	}

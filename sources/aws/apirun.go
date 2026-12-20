@@ -139,6 +139,11 @@ func apiIDs(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 			s = c.Hex(id.N)
 		case "base32":
 			s = c.B32(id.N)
+			if apiMarked(id) {
+				// An id of IAM (AKIA, AIDA, AROA, ANPA, ...) is visibly fake, as every key and role id of this
+				// source is: the EXAMPLE marker after the type.
+				s = "EXAMPLE" + c.B32(id.N-len("EXAMPLE"))
+			}
 		case "lower":
 			s = strings.ToLower(c.B32(id.N))
 		case "digits":
@@ -151,6 +156,12 @@ func apiIDs(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 		out[ph] = id.Prefix + s
 	}
 	return out
+}
+
+// apiMarked says whether an id of the spec is one of IAM's: a base32 id whose first letters name its type
+// (AKIA, AIDA, AROA, ANPA, AGPA, AIPA, ASCA, APKA, ACCA, VAHK) and is long enough to carry the marker.
+func apiMarked(id apispec.ID) bool {
+	return id.Kind == "base32" && id.Prefix != "" && id.N > len("EXAMPLE")
 }
 
 // apiWhat is what a name names, from the member it was read from: the suffix Identifier, Name or Arn and the
@@ -301,6 +312,9 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apispec.Step, a *A
 		k.Response = apiObject(st.Response, f, c)
 	}
 	k.Params = apiObject(st.Params, f, c)
+	if st.Resources != nil {
+		k.Resources, _ = apiValue(st.Resources, f, c, "resources").([]any)
+	}
 	return Event(c, ts, a, k)
 }
 
@@ -434,6 +448,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 
 // apiServiceNames are the console names of the services with a captured run.
 var apiServiceNames = map[string]string{
+	"iam": "IAM",
 	"rds": "Amazon RDS",
 }
 

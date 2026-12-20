@@ -76,34 +76,36 @@ type specOp struct {
 }
 
 type specCall struct {
-	Op       string      `json:"op"`
-	Caller   string      `json:"caller"`            // ci, restricted or a user (a key of the spec's users)
-	Outcome  string      `json:"outcome,omitempty"` // empty for a success, error, denied
-	Error    string      `json:"error,omitempty"`
-	Params   *string     `json:"params"`   // the id of a shape, or null
-	Response *string     `json:"response"` // the id of a shape, or null
-	Message  string      `json:"message,omitempty"`
-	Pause    int         `json:"pause,omitempty"` // seconds after the previous record: nothing under ten
-	Via      string      `json:"via,omitempty"`   // the record is logged as made by this AWS service (userIdentity.invokedBy, its host as source and user agent, no tlsDetails)
-	Keys     int         `json:"keys"`            // index into the spec's keysets: the record's top-level keys
-	After    []specAfter `json:"after,omitempty"`
+	Op        string      `json:"op"`
+	Caller    string      `json:"caller"`            // ci, restricted or a user (a key of the spec's users)
+	Outcome   string      `json:"outcome,omitempty"` // empty for a success, error, denied
+	Error     string      `json:"error,omitempty"`
+	Params    *string     `json:"params"`              // the id of a shape, or null
+	Response  *string     `json:"response"`            // the id of a shape, or null
+	Resources *string     `json:"resources,omitempty"` // the id of the shape of the resources array, when the record has one
+	Message   string      `json:"message,omitempty"`
+	Pause     int         `json:"pause,omitempty"` // seconds after the previous record: nothing under ten
+	Via       string      `json:"via,omitempty"`   // the record is logged as made by this AWS service (userIdentity.invokedBy, its host as source and user agent, no tlsDetails)
+	Keys      int         `json:"keys"`            // index into the spec's keysets: the record's top-level keys
+	After     []specAfter `json:"after,omitempty"`
 }
 
 // specAfter is a record logged between a call and the next one: the caller's own read that calls.jsonl does not
 // list (a waiter polling, a look before a change), a read by an AWS service the call brought about, or a change
 // the service made through the caller's own session.
 type specAfter struct {
-	Op       string  `json:"op"`
-	Caller   string  `json:"caller,omitempty"`  // when it is not the call's own caller: another caller of the run
-	Service  string  `json:"service,omitempty"` // the AWS service that made the call through its service-linked role (a key of the spec's services)
-	Via      string  `json:"via,omitempty"`     // logged as made by this AWS service through the caller's own session
-	Params   *string `json:"params"`
-	Response *string `json:"response"`
-	Error    string  `json:"error,omitempty"`
-	Message  string  `json:"message,omitempty"`
-	Pause    int     `json:"pause,omitempty"` // seconds after the previous record
-	Count    int     `json:"count"`           // times in a row it repeated
-	Keys     int     `json:"keys"`
+	Op        string  `json:"op"`
+	Caller    string  `json:"caller,omitempty"`  // when it is not the call's own caller: another caller of the run
+	Service   string  `json:"service,omitempty"` // the AWS service that made the call through its service-linked role (a key of the spec's services)
+	Via       string  `json:"via,omitempty"`     // logged as made by this AWS service through the caller's own session
+	Params    *string `json:"params"`
+	Response  *string `json:"response"`
+	Resources *string `json:"resources,omitempty"`
+	Error     string  `json:"error,omitempty"`
+	Message   string  `json:"message,omitempty"`
+	Pause     int     `json:"pause,omitempty"` // seconds after the previous record
+	Count     int     `json:"count"`           // times in a row it repeated
+	Keys      int     `json:"keys"`
 }
 
 // specService is an AWS service that reads the account's resources after a call, through its service-linked role.
@@ -138,6 +140,7 @@ var (
 	specAny12    = regexp.MustCompile(`[0-9]{12}`)
 	specHexRun   = regexp.MustCompile(`^[0-9a-f]{12,}$`)
 	specBase32   = regexp.MustCompile(`^[A-Z2-7]{16,}$`)
+	specUpper4   = regexp.MustCompile(`^[A-Z]{4}$`)
 	specLower    = regexp.MustCompile(`^[a-z0-9]{12,}$`)
 	specDigits   = regexp.MustCompile(`^[0-9]{10,}$`)
 	specPrefix   = regexp.MustCompile(`^[A-Za-z]{1,12}(-[A-Za-z]{1,12}){0,2}$`)
@@ -817,7 +820,7 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 				sc.Outcome = "denied"
 			}
 		}
-		sc.Params, sc.Response = b.shapeRef(rec["requestParameters"]), b.shapeRef(rec["responseElements"])
+		sc.Params, sc.Response, sc.Resources = b.shapeRef(rec["requestParameters"]), b.shapeRef(rec["responseElements"]), b.shapeRef(rec["resources"])
 		sc.Message = b.recordMessage(rec, sc.Op)
 		if via := str(sub(rec, "userIdentity")["invokedBy"]); via != "" {
 			if rec["sourceIPAddress"] != via || rec["userAgent"] != via {
@@ -884,7 +887,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64) {
 	ident := sub(rec, "userIdentity")
 	a := specAfter{Op: str(rec["eventName"]), Pause: specPause(e.at - last), Keys: b.keyset(rec), Count: 1}
 	a.Error = str(rec["errorCode"])
-	a.Params, a.Response = b.shapeRef(rec["requestParameters"]), b.shapeRef(rec["responseElements"])
+	a.Params, a.Response, a.Resources = b.shapeRef(rec["requestParameters"]), b.shapeRef(rec["responseElements"]), b.shapeRef(rec["resources"])
 	a.Message = b.recordMessage(rec, a.Op)
 	if svc := str(ident["invokedBy"]); svc != "" {
 		if rec["sourceIPAddress"] != svc || rec["userAgent"] != svc {
@@ -943,15 +946,18 @@ func (b *apiSpecBuilder) placeService(rec map[string]any, svc string) string {
 	return svc
 }
 
-// shapeRef stores the shape of a request or response block once and returns the id of the shape, or nil for a
-// block the record has as null.
+// shapeRef stores the shape of a request, response or resources block once and returns the id of the shape, or
+// nil for a block the record has as null.
 func (b *apiSpecBuilder) shapeRef(v any) *string {
 	if v == nil {
 		return nil
 	}
 	shaped := v
-	if m, ok := v.(map[string]any); ok {
-		shaped = b.shape("", m)
+	switch t := v.(type) {
+	case map[string]any:
+		shaped = b.shape("", t)
+	case []any:
+		shaped = b.shape("", t)
 	}
 	raw, err := json.Marshal(shaped)
 	if err != nil {
@@ -1183,7 +1189,9 @@ func replaceBound(s, old, new string) string {
 			break
 		}
 		end := i + len(old)
-		if tokenStart(s, i) && tokenEnd(s, end) {
+		// A token boundary is needed only beside an alphanumeric edge of the key: a path (/ctcov/) is replaced
+		// inside an ARN's resource (user/ctcov/name) as well.
+		if (!isAlnum(old[0]) || tokenStart(s, i)) && (!isAlnum(old[len(old)-1]) || tokenEnd(s, end)) {
 			sb.WriteString(s[:i])
 			sb.WriteString(new)
 		} else {
@@ -1255,7 +1263,12 @@ func wholeID(v string) (apiSpecID, bool) {
 		return apiSpecID{Kind: "uuid"}, true
 	}
 	if k, ok := idKind(v); ok {
-		return apiSpecID{Kind: k, N: len(v)}, true
+		p := apiSpecID{Kind: k, N: len(v)}
+		if k == "base32" && specUpper4.MatchString(v[:4]) {
+			// ANPA, AROA, AKIA, AGPA: the type of an IAM id is its first four letters.
+			p.Prefix, p.N = v[:4], len(v)-4
+		}
+		return p, true
 	}
 	if i := strings.LastIndexByte(v, '-'); i > 0 && i+1 < len(v) && specPrefix.MatchString(v[:i]) {
 		if k, ok := idKind(v[i+1:]); ok {

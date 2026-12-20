@@ -286,6 +286,11 @@ var awsBaseRows = []sdk.EventRow{
 		UI:         "IAM console → Users → Security credentials → Access keys → Actions → Delete.",
 		Transitive: "Same as deactivation, but permanent: later calls with the key are rejected at authentication and leave no record (`auth_rejected`).",
 	}},
+	{ID: "AwsApiCall/DeleteUser", Doc: sdk.EventDoc{
+		When:       "An IAM user is removed by the offboarding cleanup, once its keys, policies and other attached items are gone (IAM answers DeleteConflict otherwise).",
+		UI:         "IAM console → Users → Delete.",
+		Transitive: "The record lists the user in `resources` as `AWS::IAM::User`. Calls with the user's keys, and with sessions they minted, are rejected and leave no record (`auth_rejected`).",
+	}},
 }
 
 // Read rows share their trigger and transitive text; only the UI path differs.
@@ -307,8 +312,30 @@ var lambdaDoc = sdk.EventDoc{
 	Transitive: "The next invocation runs the new code; invocations are not management events.",
 }
 
-// awsEventRows documents every aws.cloudtrail event: the rows above and those of the API runs.
-var awsEventRows = append(slices.Clone(awsBaseRows), apiRunRows()...)
+// awsEventRows documents every aws.cloudtrail event: the rows above, with the API runs added to the rows of the
+// operations a flow above already emits, and a row for each of the others.
+var awsEventRows = withAPIRunRows(slices.Clone(awsBaseRows))
+
+// withAPIRunRows adds the API runs to the base rows. A row is keyed by the event name alone, so an operation a
+// flow above already emits keeps its row and gains the run as one more way it is made; each other operation
+// gets the run's row.
+func withAPIRunRows(rows []sdk.EventRow) []sdk.EventRow {
+	index := make(map[string]int, len(rows))
+	for i, r := range rows {
+		index[r.ID] = i
+	}
+	for _, r := range apiRunRows() {
+		if i, ok := index[r.ID]; ok {
+			rows[i].Doc.When = strings.TrimSuffix(rows[i].Doc.When, ".") + "; " + strings.ToLower(r.Doc.When[:1]) + r.Doc.When[1:]
+			if r.Doc.Transitive != "" {
+				rows[i].Doc.Transitive = strings.TrimSpace(rows[i].Doc.Transitive + " " + r.Doc.Transitive)
+			}
+			continue
+		}
+		rows = append(rows, r)
+	}
+	return rows
+}
 
 // apiRunRows documents the records of the API runs, one row per operation the captures called (a row is keyed by
 // the event name alone, so an operation of more than one service has one row naming them all). A run replays
@@ -318,6 +345,7 @@ func apiRunRows() []sdk.EventRow {
 	type seen struct {
 		services []string
 		denied   bool     // the capture also made the call from a role without permissions
+		user     bool     // or as the IAM user the run created
 		after    []string // records logged after the call, by the caller or an AWS service
 	}
 	ops := map[string]*seen{}
@@ -335,10 +363,16 @@ func apiRunRows() []sdk.EventRow {
 			if call.Caller == "restricted" {
 				s.denied = true
 			}
+			if call.Caller != "" && call.Caller != "ci" && call.Caller != "restricted" {
+				s.user = true
+			}
 			for _, a := range call.After {
 				what := a.Op
 				if a.Service != "" {
 					what += " by " + a.Service
+				}
+				if a.Via != "" {
+					what += " through " + a.Via
 				}
 				if !slices.Contains(s.after, what) {
 					s.after = append(s.after, what)
@@ -363,6 +397,9 @@ func apiRunRows() []sdk.EventRow {
 		when := fmt.Sprintf("A CI job's API coverage run of %s calls it as the capture made it (`aws.events.api_run`: every operation the captures called is in the timeline with its captured record shape).", apiJoin(svcList))
 		if s.denied {
 			when += " The run also makes the call from a role without permissions (`" + apiDeniedRole(s.services[0]) + "`), which logs an `AccessDenied` with no request parameters."
+		}
+		if s.user {
+			when += " The run also makes the call as the IAM user it created earlier in the run, with that user's own key (`userIdentity.type` IAMUser)."
 		}
 		transitive := ""
 		if len(s.after) > 0 {
@@ -396,15 +433,4 @@ func apiJoin(items []string) string {
 		return items[0]
 	}
 	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
-}
-
-// accessKeyRows document the access key and user lifecycle calls built in accesskeys.go. They join awsEventRows
-// when a baseline flow or scenario emits them: the documentation generator rejects a row no event matches, so
-// whoever wires a builder in appends its row to awsEventRows in the same change.
-var accessKeyRows = []sdk.EventRow{
-	{ID: "AwsApiCall/DeleteUser", Doc: sdk.EventDoc{
-		When:       "An IAM user is removed, once its keys, policies and other attached items are gone (IAM answers DeleteConflict otherwise).",
-		UI:         "IAM console → Users → Delete.",
-		Transitive: "The record lists the user in `resources` as `AWS::IAM::User`. Calls with the user's keys, and with sessions they minted, are rejected and leave no record (`auth_rejected`).",
-	}},
 }

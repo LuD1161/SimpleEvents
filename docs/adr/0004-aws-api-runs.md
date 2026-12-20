@@ -35,8 +35,9 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
 
 - `corpus-tools api-spec` builds `sources/aws/apidata/<service>.json` from a capture: the calls in the
   captured order with the pauses between records, each record's top-level key set, the shape of its
-  `requestParameters` and `responseElements` (lists cut to three items) and the template of its error
-  message. Every string and number of the capture is placed before the file is written: names, ids,
+  `requestParameters`, `responseElements` and `resources` (lists cut to three items) and the template of
+  its error message, when the service logs one. Every string and number of the capture is placed before
+  the file is written: names, ids,
   accounts, Regions and times become placeholders (`{r1}`, `{i2}`, `{account}`, `{region}`, `{time}`, ...),
   the free text of the capture becomes reviewed replacements, and only reviewed public constants stay
   (engine names, enum values, parameter names). The review file that names them, and the capture, stay
@@ -46,8 +47,10 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   background sequence in the cadence queue: it takes only the slots the routine changes leave and is not
   counted against the planned share): an OIDC session (`AssumeRoleWithWebIdentity`), then each record
   in order, the calls of the role without permissions after an `AssumeRole` into `<service>-smoke-denied`,
-  and the reads AWS services made after a call (Resource Explorer through its service-linked role, RDS
-  logging its proxy calls as made through itself) with the identity the capture shows for them. Names are
+  the calls the capture made as an IAM user (IAM's actor, with the user the run created itself and that
+  user's own key), and the reads AWS services made after a call (Resource Explorer through its
+  service-linked role, RDS logging its proxy calls as made through itself) with the identity the capture
+  shows for them. Names are
   drawn from the seed alone and are the same in every run of a seed (the job reuses its resources); ids are
   new in every run; times are moments of the run. A time placeholder under a member that says when
   something was created is between the start of the run and the record.

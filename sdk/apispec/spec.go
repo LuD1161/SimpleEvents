@@ -51,17 +51,18 @@ type Service struct {
 
 // Step is one record of the run.
 type Step struct {
-	Op       string `json:"op"`
-	Caller   string `json:"caller,omitempty"`   // ci, restricted, or a key of Users; the call's own caller when empty
-	Service  string `json:"service,omitempty"`  // the DNS name of the AWS service that made it (a key of Services)
-	Params   any    `json:"params,omitempty"`   // the shape of requestParameters, nil for null
-	Response any    `json:"response,omitempty"` // the shape of responseElements, nil for null
-	Error    string `json:"error,omitempty"`    // errorCode
-	Message  any    `json:"message,omitempty"`  // the errorMessage template: strings and Refs
-	Via      string `json:"via,omitempty"`      // logged as made by this AWS service: userIdentity.invokedBy, its host as source and user agent, no tlsDetails
-	Pause    int    `json:"pause,omitempty"`    // seconds after the previous record
-	Count    int    `json:"count,omitempty"`    // times in a row the record repeated in the capture
-	Keys     int    `json:"keys"`               // index into Keysets: the record's top-level keys
+	Op        string `json:"op"`
+	Caller    string `json:"caller,omitempty"`    // ci, restricted, or a key of Users; the call's own caller when empty
+	Service   string `json:"service,omitempty"`   // the DNS name of the AWS service that made it (a key of Services)
+	Params    any    `json:"params,omitempty"`    // the shape of requestParameters, nil for null
+	Response  any    `json:"response,omitempty"`  // the shape of responseElements, nil for null
+	Resources any    `json:"resources,omitempty"` // the shape of the resources array (IAM lists the entity a write touches), nil when the record has none
+	Error     string `json:"error,omitempty"`     // errorCode
+	Message   any    `json:"message,omitempty"`   // the errorMessage template: strings and Refs; absent when the service logs the code alone
+	Via       string `json:"via,omitempty"`       // logged as made by this AWS service: userIdentity.invokedBy, its host as source and user agent, no tlsDetails
+	Pause     int    `json:"pause,omitempty"`     // seconds after the previous record
+	Count     int    `json:"count,omitempty"`     // times in a row the record repeated in the capture
+	Keys      int    `json:"keys"`                // index into Keysets: the record's top-level keys
 }
 
 // Call is one API call of the run and the records logged between it and the next one.
@@ -120,17 +121,18 @@ type file struct {
 }
 
 type fileStep struct {
-	Op       string  `json:"op"`
-	Caller   string  `json:"caller"`
-	Service  string  `json:"service"`
-	Params   *string `json:"params"`
-	Response *string `json:"response"`
-	Error    string  `json:"error"`
-	Message  string  `json:"message"`
-	Via      string  `json:"via"`
-	Pause    int     `json:"pause"`
-	Count    int     `json:"count"`
-	Keys     int     `json:"keys"`
+	Op        string  `json:"op"`
+	Caller    string  `json:"caller"`
+	Service   string  `json:"service"`
+	Params    *string `json:"params"`
+	Response  *string `json:"response"`
+	Resources *string `json:"resources"`
+	Error     string  `json:"error"`
+	Message   string  `json:"message"`
+	Via       string  `json:"via"`
+	Pause     int     `json:"pause"`
+	Count     int     `json:"count"`
+	Keys      int     `json:"keys"`
 }
 
 type fileCall struct {
@@ -146,11 +148,13 @@ func Parse(data []byte) (*Spec, error) {
 		return nil, err
 	}
 	s := &Spec{About: f.About, Service: f.Service, Source: f.Source, Model: f.Model, Operations: f.Operations,
-		Keysets: f.Keysets, Services: f.Services, Users: f.Users}
-	if s.Users == nil {
-		s.Users = map[string]User{}
+		Keysets: f.Keysets, Services: f.Services}
+	// A file keys names, ids and a user's placeholders by the placeholder with its braces ({r1}); the compiled
+	// spec by its name.
+	s.Users = make(map[string]User, len(f.Users))
+	for label, u := range f.Users {
+		s.Users[label] = User{Name: strings.Trim(u.Name, "{}"), ID: strings.Trim(u.ID, "{}"), AccessKey: strings.Trim(u.AccessKey, "{}")}
 	}
-	// A file keys names and ids by the placeholder with its braces ({r1}); the compiled spec by its name.
 	s.Names = make(map[string]Name, len(f.Names))
 	for ph, n := range f.Names {
 		s.Names[strings.Trim(ph, "{}")] = n
@@ -210,7 +214,10 @@ func Parse(data []byte) (*Spec, error) {
 	step := func(where string, fs fileStep) Step {
 		st := Step{Op: fs.Op, Caller: fs.Caller, Service: fs.Service, Error: fs.Error, Via: fs.Via, Pause: fs.Pause,
 			Count: fs.Count, Keys: fs.Keys, Params: shape(where+".params", fs.Params), Response: shape(where+".response", fs.Response),
-			Message: compileString(fs.Message)}
+			Resources: shape(where+".resources", fs.Resources)}
+		if fs.Message != "" { // absent when the service logs the code alone
+			st.Message = compileString(fs.Message)
+		}
 		if st.Keys < 0 || st.Keys >= len(s.Keysets) {
 			errs = append(errs, fmt.Sprintf("%s: keyset %d", where, st.Keys))
 		}
@@ -233,13 +240,14 @@ func Parse(data []byte) (*Spec, error) {
 		}
 		refs(where, st.Params)
 		refs(where, st.Response)
+		refs(where, st.Resources)
 		refs(where, st.Message)
 		return st
 	}
 	for label, u := range s.Users {
-		refs("user "+label, compileString(u.Name))
-		refs("user "+label, compileString(u.ID))
-		refs("user "+label, compileString(u.AccessKey))
+		refs("user "+label, Ref(u.Name))
+		refs("user "+label, Ref(u.ID))
+		refs("user "+label, Ref(u.AccessKey))
 	}
 	s.Calls = make([]Call, len(f.Calls))
 	for i := range f.Calls {

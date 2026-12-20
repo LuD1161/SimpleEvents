@@ -266,7 +266,7 @@ func TestLookalikes(t *testing.T) {
 	n := map[string]int{}
 	var prevFail = map[string]float64{}
 	for _, e := range evs {
-		if e.Label.Scenario != "baseline" {
+		if e.Label.Scenario != "baseline" || apiRun(e) { // a replay of a capture, checked apart: see apiRun
 			continue
 		}
 		if len(e.Label.Detections) != 0 {

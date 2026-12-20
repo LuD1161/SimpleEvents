@@ -463,12 +463,12 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.error_fields", Source: Kind, Citation: citeRecord,
-			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null.",
+			Description: "errorCode and errorMessage appear only on a failed call, an errorMessage only with its errorCode (IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone), and a failed call has responseElements null.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				code, msg := sanity.Str(r.M, "errorCode"), sanity.Str(r.M, "errorMessage")
 				var out []string
-				if (code == "") != (msg == "") {
-					out = append(out, fmt.Sprintf("errorCode %q with errorMessage %q", code, msg))
+				if code == "" && msg != "" {
+					out = append(out, fmt.Sprintf("errorMessage %q without errorCode", msg))
 				}
 				if code != "" && sanity.Get(r.M, "responseElements") != nil {
 					out = append(out, fmt.Sprintf("failed call (%s) has non-null responseElements", code))

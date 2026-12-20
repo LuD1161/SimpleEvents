@@ -69,7 +69,10 @@ func record(c *sdk.Ctx, ts float64, a *Actor, k *Call) map[string]any {
 		"eventType": eventType, "managementEvent": true, "recipientAccountId": k.Account, "eventCategory": "Management",
 	}
 	if k.Err != nil {
-		rec["errorCode"], rec["errorMessage"], rec["responseElements"] = k.Err.Code, k.Err.Message, nil
+		rec["errorCode"], rec["responseElements"] = k.Err.Code, nil
+		if k.Err.Message != "" {
+			rec["errorMessage"] = k.Err.Message // IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone
+		}
 	}
 	if len(k.Resources) > 0 {
 		rec["resources"] = k.Resources
