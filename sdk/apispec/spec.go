@@ -105,6 +105,8 @@ type Step struct {
 	Pause      int    `json:"pause,omitempty"`      // seconds after the previous record
 	Count      int    `json:"count,omitempty"`      // times in a row the record repeated in the capture
 	Keys       int    `json:"keys"`                 // index into Keysets: the record's top-level keys
+	EventName  string `json:"event_name,omitempty"` // the record's eventName when the service logs the call under another name than Op (Lambda's API version suffix: CreateFunction20150331; a denied Invoke is Invoke20150331)
+	Data       bool   `json:"data,omitempty"`       // a data event: eventCategory Data and managementEvent false (Lambda's Invoke)
 }
 
 // Call is one API call of the run and the records logged between it and the next one.
@@ -221,6 +223,8 @@ type fileStep struct {
 	Pause      int     `json:"pause"`
 	Count      int     `json:"count"`
 	Keys       int     `json:"keys"`
+	EventName  string  `json:"event_name"`
+	Data       bool    `json:"data"`
 }
 
 type fileCall struct {

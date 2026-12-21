@@ -187,9 +187,13 @@ var (
 	specTS      = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$`)
 	specTSMilli = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$`)
 	specDate    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	specDateAny = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
-	specUUID    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	specUUIDAny = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+	// specTSOffset is a time with milliseconds and a numeric UTC offset (Lambda's lastModified), specTSText one
+	// written out in English (an event source mapping's lastModified: Nov 20, 2026, 10:00:00 AM).
+	specTSOffset = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}\+0000$`)
+	specTSText   = regexp.MustCompile(`^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}, \d{4}, \d{1,2}:\d{2}:\d{2} (AM|PM)$`)
+	specDateAny  = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
+	specUUID     = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	specUUIDAny  = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 	// specClock is an ISO 8601 time inside a longer string (the time in a requestID a service composed).
 	specClock = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})`)
 	// specTypeWord is the type of a resource in an ARN before an opaque id (key/<uuid>, network-interface/eni-…).
@@ -1396,6 +1400,10 @@ func (b *apiSpecBuilder) collectNames(records []map[string]any) {
 		if b.skipName(v) {
 			continue
 		}
+		if i := info[v]; i.Key == "" {
+			i.Key = "value" // met only under map keys that are names: a tag's value
+			info[v] = i
+		}
 		b.bindName(v, info[v])
 	}
 }
@@ -1586,6 +1594,12 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 				b.fail(via, "invokedBy")
 			}
 			sc.Via = via
+			if awsService(sub(rec, "userIdentity")) {
+				sc.Identity = "service" // the service logs the call as its own: Lambda's InvokeExecution for an InvokeAsync
+			}
+		}
+		if !awsService(sub(rec, "userIdentity")) {
+			b.principals[specPrincipal(rec)] = sc.Caller
 		}
 		if p := specPrincipal(rec); p != "" { // an anonymous request names no principal
 			b.principals[p] = sc.Caller
@@ -1827,7 +1841,7 @@ func (b *apiSpecBuilder) newRead(p, a specAfter) bool {
 	return p.Op != a.Op || p.Service != a.Service || p.Api != a.Api || p.Via != a.Via || p.Endpoint != a.Endpoint || p.Error != a.Error || p.Message != a.Message ||
 		p.Data != a.Data || p.Agent != a.Agent || p.Event != a.Event || p.Caller != a.Caller ||
 		fmt.Sprint(p.RequestID) != fmt.Sprint(a.RequestID) || fmt.Sprint(p.Issuer) != fmt.Sprint(a.Issuer) ||
-		p.Identity != a.Identity || p.Source != a.Source || p.Host != a.Host || p.session != a.session || p.role != a.role ||
+		p.Identity != a.Identity || p.Data != a.Data || p.Source != a.Source || p.Host != a.Host || p.session != a.session || p.role != a.role ||
 		!sameShapeRef(p.Params, a.Params) || !sameShapeRef(p.Response, a.Response) || !sameShapeRef(p.Additional, a.Additional)
 }
 

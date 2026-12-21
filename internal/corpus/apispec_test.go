@@ -1122,6 +1122,32 @@ func TestAPISpecEpochMilliseconds(t *testing.T) {
 	}
 }
 
+// Lambda writes a durable execution's times as JSON numbers of seconds with milliseconds ({epoch-s}) under a
+// member named a timestamp, a function's lastModified with milliseconds and a +0000 offset ({time-offset}) and an
+// event source mapping's written out in English ({time-text}).
+func TestAPISpecLambdaTimes(t *testing.T) {
+	b := newAPISpecBuilder("lambda")
+	if got := b.shape("", "startTimestamp", json.Number("1795000000.250")); got != "{epoch-s}" {
+		t.Errorf("startTimestamp: %v", got)
+	}
+	if got := b.shape("", "stopTimestamp", json.Number("1795000000")); got != "{epoch-s}" {
+		t.Errorf("a whole stopTimestamp: %v", got)
+	}
+	if got := b.shape("", "memorySize", json.Number("1795000000.250")); got != json.Number("1795000000.250") {
+		t.Errorf("a number of that size under another member: %v", got)
+	}
+	for v, want := range map[string]string{
+		"2026-11-20T10:00:00.250+0000": "{time-offset}", "Nov 20, 2026, 10:00:00 AM": "{time-text}", "Jan 2, 2026, 9:04:05 PM": "{time-text}",
+	} {
+		if got := b.string("lastModified", v); got != want {
+			t.Errorf("%q: %v, want %s", v, got, want)
+		}
+	}
+	if got := b.string("lastModified", "2026-11-20T10:00:00+0100"); got == "{time-offset}" {
+		t.Errorf("an offset other than UTC is placed as %v", got)
+	}
+}
+
 // EC2 names a private address in the DNS name it gives an instance, ip-a-b-c-d.ec2.internal: the name extends the
 // address, which the review makes a name of the run, bound when the DNS name is met first. An address itself is
 // no DNS name, although it is shaped like one.
