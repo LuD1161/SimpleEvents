@@ -366,6 +366,7 @@ func apiRunRows() []sdk.EventRow {
 		denied   []string // the services whose run also makes the call from a role without permissions
 		denials  []string // what each of them logs for it: IAM's AccessDenied with no request parameters, or EC2's Client.UnauthorizedOperation with them
 		user     bool     // or as the IAM user the run created
+		data     bool     // logged as a data event (CloudWatch's metric APIs)
 		after    []string // records logged after the call, by the caller or an AWS service
 		own      way      // the run's own caller makes it again (in another Region, or through the service)
 		ownHows  []string // how, in order of first appearance: plainly, in another Region, under a name (AWS Internal, a service of the same service)
@@ -471,6 +472,7 @@ func apiRunRows() []sdk.EventRow {
 		for _, call := range spec.Calls {
 			s := seenOp(svc, call.Op)
 			s.called = true
+			s.data = s.data || call.Data
 			if call.Caller == "restricted" && !slices.Contains(s.denied, svc) {
 				s.denied = append(s.denied, svc)
 				if d := apiDenial(call.Step); !slices.Contains(s.denials, d) {
@@ -619,6 +621,9 @@ func apiRunRows() []sdk.EventRow {
 					roles[i] = "`" + apiDeniedRole(svc) + "`"
 				}
 				row.Doc.When += " The run also makes the call from a role without permissions (" + apiJoin(roles) + "), which logs " + apiJoin(s.denials) + "."
+			}
+			if s.data {
+				row.Doc.When += " It is a data event (`eventCategory` Data, `managementEvent` false), as the capture logs it: a trail records it only with a data event selector, and Event history does not show it."
 			}
 			if s.user {
 				row.Doc.When += " The run also makes the call as the IAM user it created earlier in the run, with that user's own key (`userIdentity.type` IAMUser)."

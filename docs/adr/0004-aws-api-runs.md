@@ -84,7 +84,11 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   SSM's message gateway, a data channel's identity the scope alone); SSM's service-linked role sending
   commands in two sessions; KMS generating a data key, encrypting and decrypting for the caller under AWS
   Internal; the caller reading a document and updating a setting through the service, and making its own
-  KMS key; a record logged in another Region than the run's own takes the next Region of the world).
+  KMS key; CloudWatch's job making the SNS topic, log group and Firehose stream its alarms and streams name in its
+  own session before its first call and tearing them down at the end, its metric APIs logged as data events, and
+  CloudWatch Logs making a log alarm's scheduled query for the caller under CloudWatch's override name
+  `aws-called-via-override.cloudwatch.amazonaws.com`; a record logged in another Region than the run's own takes
+  the next Region of the world).
   Names are drawn from the seed alone and are the same in every run of a seed (the job reuses its
   resources), a secret's name in its ARN being the name asked for with the suffix AWS adds, a private
   address one of the default VPC (`172.31.x.y`) and the DNS name EC2 gives an instance extending it, a
@@ -125,6 +129,14 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   and logs `GetDeployablePatchSnapshotForInstance` readOnly false, `aws.error_fields` accepts SSM's codes
   alone, `aws.user_identity_type` the scope alone, and the ARN syntax SSM's other resource types, AWS's
   public parameters and the pseudo-role `aws:ec2-instance`.
+- CloudWatch's capture is replayed with three values made up rather than drawn: an anomaly detector's id, a
+  digest AWS makes of the detector's metric, is one fixed made-up digest; the one-off mute rule's schedule is
+  `at({time})`, a time of the run in the record's form rather than the capture's minute; and the harness's
+  namespace is `Custom/<the run's label>`. Its 13 calls that left no record (2 refused PutInsightRule calls, which
+  CloudTrail does not log, and 10 metric calls made before the trail's data event selector took effect, and 1
+  never sent) are not replayed, and the 7 calls the harness repeated through the AWS CLI carry the job's SDK user
+  agent like the others. The sanity rule `aws.error_fields` accepts the codes CloudWatch logs alone for an
+  alarm or a mute rule that does not exist (ResourceNotFound, ResourceNotFoundException).
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one

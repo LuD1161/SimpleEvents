@@ -127,6 +127,11 @@ func record(c *sdk.Ctx, ts float64, a *Actor, k *Call) map[string]any {
 	return rec
 }
 
+// apiVersions is the apiVersion a service writes in its records, the version of its API without hyphens: CloudWatch
+// Logs logs 20140328 (its API version 2014-03-28) on every call, as the CloudWatch coverage capture shows for the
+// log group and scheduled query calls around a log alarm.
+var apiVersions = map[string]string{"logs.amazonaws.com": "20140328"}
+
 // apiRunKeys shapes a record of an API run to the keys the captured record had (the spec's keyset): a key of the
 // keyset the record lacks is filled here, and a key the record has that the capture's lacked is dropped.
 // TestAPIRunKeysets holds the two to each other for every spec, so nothing is dropped in practice.
@@ -153,6 +158,12 @@ func apiRunKeys(c *sdk.Ctx, rec map[string]any, a *Actor, k *Call) {
 				panic("aws: " + k.Name + " has vpcEndpointId without a service it came through")
 			}
 			rec[key] = via
+		case "apiVersion":
+			v, ok := apiVersions[k.Source]
+			if !ok {
+				panic("aws: " + k.Name + " has apiVersion, and no version of " + k.Source + " is known")
+			}
+			rec[key] = v
 		default:
 			panic("aws: " + k.Name + " has a key the engine does not fill: " + key)
 		}

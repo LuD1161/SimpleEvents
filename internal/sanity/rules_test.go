@@ -312,6 +312,12 @@ var cases = []ruleCase{
 			set("eventSource", "s3.amazonaws.com"),
 			set("errorCode", "AccessDenied"),
 		}},
+	// CloudWatch logs a missing alarm or mute rule with the code alone; a denial still has IAM's text.
+	{rule: "aws.error_fields", source: awsK, pick: eq("errorCode", "AccessDenied"),
+		good: both(set("eventSource", "monitoring.amazonaws.com"), set("errorCode", "ResourceNotFound"), set("errorMessage", nil), set("responseElements", nil)),
+		bad: []func(map[string]any){
+			set("errorCode", "AccessDenied"),
+		}},
 	// A Secrets Manager failure names the secret in responseElements; its RotationFailed event has the message alone.
 	{rule: "aws.error_fields", source: awsK, pick: eq("errorCode", "AccessDenied"),
 		good: both(set("eventSource", "secretsmanager.amazonaws.com"), set("errorCode", "ResourceExistsException"),
