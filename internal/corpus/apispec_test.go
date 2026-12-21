@@ -1174,6 +1174,31 @@ func TestAPISpecARNOfEC2(t *testing.T) {
 	}
 }
 
+// An organization of AWS Organizations is one for every run: the review replaces its id by the documentation's
+// example, and that replacement wins over the id's shape when the ARN names it alone (organization/o-…), so the
+// ARNs that name it inside their path (account/o-…/<account>) name the same organization. Without a review entry
+// the id is still an id the run draws.
+func TestAPISpecARNReviewedTailWinsOverAnID(t *testing.T) {
+	b := newAPISpecBuilder("organizations")
+	b.account, b.region = widgetAccount, "us-east-1"
+	b.review.Text = map[string]string{"o-a1b2c3d4e5": "o-exampleorgid"}
+	b.textWords["o"], b.textWords["exampleorgid"] = true, true
+	b.types["account"] = true
+	if got := b.arn("arn:aws:organizations::" + widgetAccount + ":organization/o-a1b2c3d4e5"); got != "arn:aws:organizations::{account}:organization/o-exampleorgid" || len(b.ids) != 0 {
+		t.Fatalf("organization: %q, ids %v", got, b.ids)
+	}
+	if got := b.arn("arn:aws:organizations::" + widgetAccount + ":account/o-a1b2c3d4e5/" + widgetAccount); got != "arn:aws:organizations::{account}:account/o-exampleorgid/{account}" ||
+		len(b.unresolved) != 0 {
+		t.Fatalf("account: %q, unresolved %v", got, b.unresolved)
+	}
+	c := newAPISpecBuilder("organizations")
+	c.account, c.region = widgetAccount, "us-east-1"
+	if got := c.arn("arn:aws:organizations::" + widgetAccount + ":organization/o-a1b2c3d4e5"); got != "arn:aws:organizations::{account}:organization/{i1}" ||
+		c.idPat["o-a1b2c3d4e5"] != (apiSpecID{Prefix: "o-", Kind: "lower", N: 10}) {
+		t.Fatalf("organization without review: %q, %v", got, c.idPat)
+	}
+}
+
 // A record that names the caller's own assumed-role ARN (a launch template's createdBy) names the caller, and a
 // bound name is placed before the constants: a private address reads as a version number.
 func TestAPISpecCallerARNAndAnAddressThatReadsAsAVersion(t *testing.T) {
