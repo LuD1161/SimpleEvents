@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Added
+
+- **AWS: CloudTrail's own API coverage run is replayed (`aws.events.api_run`).** AWS CloudTrail is the seventh service with a captured run: 60 operations, 114 records a run (51 successful calls, 48 refused by the service, 15 denied to the role without permissions), each as CloudTrail logged it. A trail's tampering calls come in all three forms a detection meets: `StopLogging`, `DeleteTrail`, `UpdateTrail`, `PutEventSelectors` and `PutInsightSelectors` succeed with the trail in `requestParameters` and `resources`, fail on a trail that does not exist with both kept, and are denied with `errorCode: AccessDenied`, no request parameters, no resources, and the trail's ARN only inside `errorMessage`. Reconnaissance reads (`LookupEvents`, `DescribeTrails`, `GetTrailStatus`, `GetEventSelectors`) are logged `readOnly: true`, refused or not. The CloudTrail Lake calls are the refusals a new account gets (the capture's account could not create an event data store, so no Lake write succeeds). The ARN rule (`aws.arn_syntax`) accepts CloudTrail's event data stores, channels (AWS's own under `aws-service-channel/`), dashboards and imports besides trails.
+
 ## v0.4.1 - 2026-12-20
 
 ### TL;DR

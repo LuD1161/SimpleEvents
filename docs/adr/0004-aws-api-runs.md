@@ -124,6 +124,18 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   and logs `GetDeployablePatchSnapshotForInstance` readOnly false, `aws.error_fields` accepts SSM's codes
   alone, `aws.user_identity_type` the scope alone, and the ARN syntax SSM's other resource types, AWS's
   public parameters and the pseudo-role `aws:ec2-instance`.
+- CloudTrail's run (the seventh) needs no new shape: every record is the caller's own call, none is logged after
+  a call, and its denials are IAM's form, the trail's ARN only inside `errorMessage`. What its capture could not
+  show stays out, stated as simplifications: CloudTrail Lake no longer accepts new customers, so no event data
+  store, channel, import, query or federation exists and every Lake call is the refusal a new account gets (no
+  Lake write succeeds in the run); the S3 bucket and bucket policy the harness made for the trail, and the data
+  events the trail delivered, are S3 records outside the capture, so the run's trail names a bucket the run's own
+  records never create; the account's own trail that `GetInsightSelectors` reads is a name of the run, not a
+  trail of the world's configuration; the change of event selectors takes effect at once (the capture saw S3
+  writes 29 seconds after `PutEventSelectors` go unlogged and later ones logged, which matters only for data
+  events the run does not emit); the one `UpdateDashboard` CloudTrail did not log and the call the SDK refused
+  before sending it are not replayed. The ARN rule accepts CloudTrail's event data stores, channels (AWS's own
+  under `aws-service-channel/<service>`), dashboards and imports besides trails.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one
