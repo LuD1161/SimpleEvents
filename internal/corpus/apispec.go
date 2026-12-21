@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"maps"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -35,7 +36,7 @@ type APISpecReview struct {
 	Messages []string          `json:"messages"` // approved errorMessage templates
 	Numbers  []string          `json:"numbers"`  // approved numbers of a million or more under a key that is not a size
 	Names    map[string]string `json:"names"`    // captured values to bind as names although no member names them as such (a tag value, a custom suffix), and what each names
-	Roles    map[string]string `json:"roles"`    // the roles of the account another AWS service assumes to run code of the account's, and that service (the execution role of a rotation function: lambda.amazonaws.com)
+	Roles    map[string]string `json:"roles"`    // the roles of the account another AWS service assumes to run code of the account's, and that service (the execution role of a rotation function: lambda.amazonaws.com); a service that assumes several roles tells them apart: ecs.amazonaws.com/task-execution-role
 }
 
 // APISpecReport lists what the builder saw: every string and number it could not place, the names and ids it
@@ -109,7 +110,8 @@ type specAfter struct {
 	Op         string  `json:"op"`
 	Caller     string  `json:"caller,omitempty"`     // when it is not the call's own caller: another caller of the run
 	Service    string  `json:"service,omitempty"`    // the DNS name of the AWS service that made it: a key of the spec's services, or the service a service event names
-	Api        string  `json:"api,omitempty"`        // the service whose API a record in a caller's own session went to, when it is not this spec's own (KMS generating a data key for the caller of Secrets Manager)
+	Api        string  `json:"api,omitempty"`        // the service whose API a record went to when it is not this spec's own (its eventSource): in a caller's own session (KMS generating a data key for the caller of Secrets Manager), a service principal's, or a service-linked role's (ECS's reads EC2)
+	Principal  string  `json:"principal,omitempty"`  // the service principal that made the call (userIdentity of the type AWSService: ECS assuming a role; AWS Internal), which is also the source address and the user agent, with no tlsDetails
 	Session    string  `json:"session,omitempty"`    // the session of the service's role for this record, when the service has several: a constant, {caller-session} or a placeholder
 	Identity   string  `json:"identity,omitempty"`   // scope: userIdentity is the type, the account and an empty inScopeOf alone (an instance agent's OpenDataChannel)
 	Source     string  `json:"source,omitempty"`     // AWS Internal: sourceIPAddress and userAgent, when AWS's network made the call for the role (the agent's CreateControlChannel)
@@ -132,9 +134,9 @@ type specAfter struct {
 	Count      int     `json:"count"`            // times in a row it repeated
 	Keys       int     `json:"keys"`
 
-	role     string // the role of the account that made it, as captured (placeServices keys it)
-	session  string // the session of the role for this record, as placed
-	instance string // the instance whose profile made it, as captured (its id)
+	role    string // the role of the account that made it, as captured (placeServices keys it)
+	session string // the session of the role for this record, as placed
+	scope   string // the EC2 instance or ECS task whose role made it, as captured (its id)
 }
 
 // specService is an AWS service that acts in the account through a role: its service-linked role, or a role of the
@@ -143,10 +145,22 @@ type specService struct {
 	Role         string `json:"role"`                    // under aws-service-role/<path>/, or the account's own role under role/
 	Session      string `json:"session"`                 // the first session met: its session name, {caller-session}, or the placeholder of the name or id the run draws it as
 	Path         string `json:"path,omitempty"`          // when the role is not under aws-service-role/<service>: the service's part that acts (mrk.kms.amazonaws.com)
-	AssumedBy    string `json:"assumed_by,omitempty"`    // the service that assumes the role to run code of the account's (a rotation function's execution role: lambda.amazonaws.com)
-	Source       string `json:"source,omitempty"`        // the spec's own eventSource, when the key is not it (an EC2 instance's profile, keyed by EC2, whose agent reads SSM)
-	InScopeOf    string `json:"in_scope_of,omitempty"`   // the shape of inScopeOf, the instance the credentials were issued to (an instance profile)
+	AssumedBy    string `json:"assumed_by,omitempty"`    // the service that assumes the role to run code of the account's (a rotation function's execution role: lambda.amazonaws.com; the roles ECS assumes for a task: ecs.amazonaws.com)
+	Source       string `json:"source,omitempty"`        // the eventSource of the role's records, when the key is not it: a role that stands under another service (an EC2 instance's profile, keyed by EC2, whose agent reads SSM; the roles ECS assumes for a task, keyed by ECS and the role's what, which read SSM)
+	InScopeOf    string `json:"in_scope_of,omitempty"`   // the shape of inScopeOf, what the credentials were issued to (an EC2 instance profile, an ECS task)
 	RoleDelivery string `json:"role_delivery,omitempty"` // sessionContext.ec2RoleDelivery, how the credentials reached the instance (2.0)
+}
+
+// specFunction is a role of the account that another service assumes, from its first record until placeServices:
+// its entry (the session bound first), the eventSources of its records, the key the review gives it (a service,
+// or a service and the role's what when the service assumes several roles: ECS, for a task), and the scope of
+// its records as captured with the instance or the task that is the session left out ("" for a function's
+// execution role): a record of the same role whose scope says the same is the same role on another task.
+type specFunction struct {
+	svc   specService
+	srcs  map[string]bool
+	key   string
+	scope string
 }
 
 type apiSpec struct {
@@ -187,7 +201,8 @@ var (
 	// session stream's cell-number), the public key an instance registers, the key of an encryption context
 	// (aws-crypto-public-key); specB64Run is such a run inside a longer string (a URL's query).
 	specB64Long  = regexp.MustCompile(`^[A-Za-z0-9+/]{40,}={0,2}$`)
-	specB64Run   = regexp.MustCompile(`[A-Za-z0-9+/]{40,}={0,2}`)
+	specB64Run   = regexp.MustCompile(`(?:[A-Za-z0-9+/]|%[0-9A-Fa-f]{2}){40,}={0,2}`) // plain, or percent-encoded in a URL (%2F, %20)
+	specB64URL21 = regexp.MustCompile(`[A-Za-z0-9_-]{21}`)                            // a service deployment's id (ECS): twenty-one characters of the base64url alphabet
 	specHexPairs = regexp.MustCompile(`^(?:[0-9a-f]{2}:){2,}[0-9a-f]{2}$`)
 	specOrgID    = regexp.MustCompile(`^o-[a-z0-9]{10,12}$`)
 	// specEpochMS is a time as a JSON number of milliseconds since the epoch (2001 to 2286), under a member that
@@ -208,11 +223,14 @@ var (
 	specAny12        = regexp.MustCompile(`[0-9]{12}`)
 	specHexRun       = regexp.MustCompile(`^[0-9a-f]{12,}$`)
 	specBase32       = regexp.MustCompile(`^[A-Z2-7]{16,}$`)
+	specIAMID        = regexp.MustCompile(`\b(?:ABPA|ACCA|AGPA|AIDA|AIPA|AKIA|ANPA|ANVA|APKA|AROA|ASCA|VAHK)[A-Z0-9]{12,}\b`)
 	specUpper4       = regexp.MustCompile(`^[A-Z]{4}$`)
 	specLower        = regexp.MustCompile(`^[a-z0-9]{12,}$`)
 	specDigits       = regexp.MustCompile(`^[0-9]{10,}$`)
+	specDigitsAll    = regexp.MustCompile(`^[0-9]+$`) // a revision or a counter at the end of an ARN's resource
 	specPrefix       = regexp.MustCompile(`^[A-Za-z]{1,12}(-[A-Za-z]{1,12}){0,2}$`)
 	specPrefixed     = regexp.MustCompile(`[A-Za-z]{1,12}(-[A-Za-z]{1,12}){0,2}-[0-9A-Za-z]{12,}`)
+	specPrefixedUUID = regexp.MustCompile(`[A-Za-z]{1,32}(-[A-Za-z]{1,32}){0,2}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`) // a UUID behind the text that names it
 	// specARNPath is an ARN type whose resource is a path, the name of the resource as it is asked for.
 	specARNPath = map[string]bool{"parameter": true}
 	specWord    = regexp.MustCompile(`\x00\{[^}]*\}\x00|[A-Za-z0-9]+`)
@@ -272,11 +290,11 @@ type apiSpecBuilder struct {
 	keysets                          map[string]int // sorted keys -> index
 	keysetList                       [][]string
 	services                         map[string]specService
-	functions                        map[string]specService     // the roles another service assumes, by the eventSource of their records until placeServices
+	functions                        map[string]*specFunction   // the roles another service assumes, by the role's name until placeServices
 	before                           []specAfter                // the records logged before the first call
 	callerSessions                   map[string]bool            // the session names of the callers (never placed, never kept)
-	instanceRole                     map[string]string          // an EC2 instance's id -> the profile its agent acts through
-	instanceIP                       map[string]string          // an instance's source address -> its id
+	scopeRole                        map[string]string          // the id of an EC2 instance or an ECS task -> the role its credentials were issued to
+	scopeIP                          map[string]string          // the address an instance's or a task's records come from -> its id
 	users                            map[string]specUser        // the IAM users among the callers, by caller
 	principals                       map[string]string          // session issuer of the capture's callers -> ci or restricted
 	callerARNs                       map[string]bool            // the assumed-role ARNs of the capture's callers: a record that names one (createdBy) names the caller
@@ -296,8 +314,8 @@ func newAPISpecBuilder(service string) *apiSpecBuilder {
 		ids: map[string]string{}, idPat: map[string]apiSpecID{}, idKey: map[string]string{},
 		shapes: map[string]string{}, freeText: map[string]bool{}, messages: map[string]bool{},
 		keysets: map[string]int{}, services: map[string]specService{}, users: map[string]specUser{}, principals: map[string]string{},
-		callerARNs: map[string]bool{}, functions: map[string]specService{}, callerSessions: map[string]bool{},
-		instanceRole: map[string]string{}, instanceIP: map[string]string{},
+		callerARNs: map[string]bool{}, functions: map[string]*specFunction{}, callerSessions: map[string]bool{},
+		scopeRole: map[string]string{}, scopeIP: map[string]string{},
 		unresolved: map[string]map[string]bool{}, bigNumbers: map[string]bool{}, named: map[string]bool{},
 		textWords: map[string]bool{},
 	}
@@ -333,7 +351,11 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 		b.named[v] = true
 	}
 	for _, r := range b.review.Text {
-		for _, w := range specWord.FindAllString(r, -1) {
+		for _, loc := range specWord.FindAllStringIndex(r, -1) {
+			w := r[loc[0]:loc[1]]
+			if p, isID := wholeID(w); isID && p.Kind != "b64" && p.Kind != "lower" && !inB64Run(r, loc[0], loc[1]) {
+				continue // an id the replacement names is drawn (see replaceTextIDs), here as there: not a token
+			}
 			b.textWords[w] = true
 		}
 	}
@@ -849,11 +871,16 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 			// comes before it in time: EC2 has KMS describe the EBS key under the caller's request id.
 			events[i].order, events[i].follows = c, c
 		}
-		if b.source == "" {
+		if b.source == "" && r.rec["eventSource"] == b.service+".amazonaws.com" { // the service's own first record: a capture may begin with another service's (ECS's with EC2's network)
 			b.source, _ = r.rec["eventSource"].(string)
 			b.region, _ = r.rec["awsRegion"].(string)
 			b.account, _ = r.rec["recipientAccountId"].(string)
 		}
+	}
+	if b.source == "" && len(all) > 0 { // no record of the service itself: the first one's, and the check below says so
+		b.source, _ = all[0].rec["eventSource"].(string)
+		b.region, _ = all[0].rec["awsRegion"].(string)
+		b.account, _ = all[0].rec["recipientAccountId"].(string)
 	}
 	if b.source == "" || b.region == "" || !specAcct.MatchString(b.account) {
 		return nil, nil, fmt.Errorf("%s: no record names the service, the region and the account", dir)
@@ -1158,6 +1185,11 @@ func specARNTail(arn string) (tail, typ string, ok bool) {
 	if i := strings.LastIndexAny(rest, "/:"); i >= 0 {
 		typ, tail = rest[:i], rest[i+1:]
 	}
+	if specDigitsAll.MatchString(tail) { // a revision (a task definition's family:1) or a counter (a made-up daemon deployment's /0) is no name: the name is before it, and the number stays
+		if i := strings.LastIndexAny(typ, "/:"); i >= 0 {
+			tail, typ = typ[i+1:], typ[:i]
+		}
+	}
 	if j := strings.IndexAny(typ, "/:"); j >= 0 {
 		typ = typ[:j]
 	}
@@ -1184,13 +1216,31 @@ func (b *apiSpecBuilder) isLiteral(v string) bool {
 // buildCalls turns the records of the capture, in time order, into the spec: each logged call with the records
 // that follow it before the next call. A record that follows a call by name (a child of the call, or one carrying
 // its requestID) goes to that call although other calls' records come before it in time: EC2 deletes the
-// instance's network interface fifteen seconds after the TerminateInstances call, under its request id.
+// instance's network interface fifteen seconds after the TerminateInstances call, under its request id. The
+// job's own AssumeRole into the role without permissions is left out: the engine logs that one where the run
+// first needs the role.
 func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []specCall {
 	out := make([]specCall, 0, len(calls))
 	pos := map[int]int{} // a call -> its place in out
 	var last float64
+	denied := ""               // the role the run assumes for the calls it expects to be refused
+	for _, e := range events { // the callers are known before their records are placed: the harness's own calls come before the run's first
+		if e.call < 0 {
+			continue
+		}
+		if who := specCaller(calls[e.call].Who); who != "" {
+			b.principals[specPrincipal(e.rec)] = who
+		}
+		if denied == "" && specCaller(calls[e.call].Who) == "restricted" {
+			denied = str(sub(sub(sub(e.rec, "userIdentity"), "sessionContext"), "sessionIssuer")["arn"])
+		}
+	}
 	for _, e := range events {
 		if e.call < 0 {
+			if denied != "" && str(e.rec["eventName"]) == "AssumeRole" && str(e.rec["eventSource"]) == "sts.amazonaws.com" &&
+				str(sub(e.rec, "requestParameters")["roleArn"]) == denied && b.principals[specPrincipal(e.rec)] != "" {
+				continue // the job's own AssumeRole into the role without permissions: the engine logs it itself
+			}
 			if len(out) == 0 {
 				b.after(nil, e, last, &b.before) // before the first call: the managed instance's registration and pings
 				last = e.at
@@ -1292,8 +1342,10 @@ func (b *apiSpecBuilder) recordMessage(rec map[string]any, op string) string {
 // the service made through the caller's own session (IAM deleting the role a DeleteServiceLinkedRole asked for),
 // a call the caller made itself to another service's API (the key it made for its parameters), a child of the
 // call that carries its requestID (the KMS read EC2 makes for the caller, the network interface EC2 deletes after
-// an instance), or a record a role of the account made that another service assumes (a function's execution
-// role, an instance's profile).
+// an instance), a call a service principal made in its own name (ECS assuming a role before it acts: principal),
+// one a service logs as made through it from the caller's own address (IAM creating a service-linked role for
+// ECS: source caller), or a record a role of the account made that another service assumes (a function's
+// execution role, an instance's profile, a task's roles).
 func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]specAfter) {
 	rec := e.rec
 	ident := sub(rec, "userIdentity")
@@ -1321,11 +1373,19 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 		switch {
 		case str(ident["type"]) == "": // the service's own event: no principal, the service's name alone
 			a.Service, a.Via = b.placeInternal(rec)
+			a.Api = b.otherAPI(rec) // a service event may be another service's (EC2's, in the ECS capture): api names its eventSource
 			a.Event = str(rec["eventType"])
 			a.Details = b.shapeRef(rec["serviceEventDetails"], a.Op, "serviceEventDetails")
+		case str(ident["type"]) == "AWSService": // a service principal's own call (ECS assuming a role): no session, and the service is the source address and the user agent
+			if rec["sourceIPAddress"] != svc || rec["userAgent"] != svc || rec["tlsDetails"] != nil {
+				b.fail(svc, "principal")
+			}
+			a.Principal, a.Api = svc, b.otherAPI(rec)
 		case rec["sourceIPAddress"] != svc || rec["userAgent"] != svc:
 			b.fail(svc, "invokedBy")
 		case p != "":
+			// The caller's own record, logged as made through the service: RDS's proxy calls, and IAM's
+			// CreateServiceLinkedRole for ECS, whose host is aws-called-via-override.ecs.amazonaws.com.
 			a.Via, a.Caller, a.Api = svc, p, b.otherAPI(rec)
 			if p == caller {
 				a.Caller = ""
@@ -1333,6 +1393,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 			b.noteSession(ident)
 		case serviceLinked(rec, b.account):
 			a.Service, a.session = b.placeService(rec, svc)
+			a.Api = b.otherAPI(rec) // the role's records may be another service's (ECS's linked role reads EC2)
 		default:
 			a.Via, a.Service = svc, b.placeFunction(rec, &a) // the service made the call for a role of the account
 		}
@@ -1359,9 +1420,10 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 // newRead says whether a is another record than p (another operation, caller, parameters or result); a waiter
 // polling repeats the same one.
 func (b *apiSpecBuilder) newRead(p, a specAfter) bool {
-	return p.Op != a.Op || p.Service != a.Service || p.Api != a.Api || p.Via != a.Via || p.Endpoint != a.Endpoint || p.Error != a.Error || p.Message != a.Message ||
+	return p.Op != a.Op || p.Service != a.Service || p.Api != a.Api || p.Principal != a.Principal || p.Via != a.Via || p.Endpoint != a.Endpoint ||
+		p.Error != a.Error || p.Message != a.Message ||
 		fmt.Sprint(p.RequestID) != fmt.Sprint(a.RequestID) || fmt.Sprint(p.Issuer) != fmt.Sprint(a.Issuer) ||
-		p.Identity != a.Identity || p.Source != a.Source || p.Host != a.Host || p.session != a.session || p.role != a.role ||
+		p.Identity != a.Identity || p.Source != a.Source || p.Host != a.Host || p.session != a.session || p.role != a.role || p.scope != a.scope ||
 		!sameShapeRef(p.Params, a.Params) || !sameShapeRef(p.Response, a.Response) || !sameShapeRef(p.Additional, a.Additional)
 }
 
@@ -1458,35 +1520,59 @@ func (b *apiSpecBuilder) noteSession(ident map[string]any) {
 }
 
 // placeScope places a record whose identity is the scope alone (see scopeOnly): the agent's OpenDataChannel on a
-// session's data channel. It names the instance by its address alone, and the user agent names the service, as
-// the record came over the channel the service opened.
+// session's data channel, which the agent of an ECS task opens as an instance's does. It names the instance or
+// the task by its address alone, and the user agent names the service, as the record came over the channel the
+// service opened.
 func (b *apiSpecBuilder) placeScope(rec map[string]any, a *specAfter) {
-	inst := b.instanceIP[str(rec["sourceIPAddress"])]
-	if inst == "" || rec["userAgent"] != str(rec["eventSource"]) {
+	scope := b.scopeIP[str(rec["sourceIPAddress"])]
+	if scope == "" || rec["userAgent"] != str(rec["eventSource"]) {
 		b.fail(str(rec["userAgent"]), "record in the scope alone")
 		return
 	}
-	a.Service, a.Identity, a.instance, a.role, a.session = str(rec["eventSource"]), "scope", inst, b.instanceRole[inst], b.ids[inst]
+	a.Service, a.Identity, a.scope, a.role, a.session = str(rec["eventSource"]), "scope", scope, b.scopeRole[scope], b.ids[scope]
 }
 
-// placeServices keys the roles of the account another service assumes once every record is placed: a role stands
-// under the eventSource of its records (the same role under each service it called), unless a service-linked role
-// owns that key, as SSM's own role and the agent of an EC2 instance both call SSM: then under the service that
-// assumes the role, with source naming the eventSource. The registration of an instance names no role (see
-// placeFunction): it takes the profile's, found by the instance. A service whose role acts in several sessions
-// names the session on each of its records; one session, and the service's entry alone says it.
+// placeServices keys the roles of the account another service assumes once every record is placed. A role's
+// records of one eventSource stand under that eventSource (the same role under each service it called), unless a
+// service-linked role owns that key, as SSM's own role and the agent of an EC2 instance both call SSM, or
+// another role of the account lays claim to it, as the two roles ECS assumes for a task both read SSM: then
+// under the service that assumes the role, with source naming the eventSource, and when one service assumes
+// several roles the review tells them apart (ecs.amazonaws.com/task-execution-role, ecs.amazonaws.com/task-role).
+// The registration of an instance names no role (see placeFunction): it takes the profile's, found by the
+// instance. A service whose role acts in several sessions names the session on each of its records; one
+// session, and the service's entry alone says it.
 func (b *apiSpecBuilder) placeServices(calls []specCall) {
-	keys := map[string]string{} // the eventSource of a role's records -> the key the role stands under
-	for _, svc := range slices.Sorted(maps.Keys(b.functions)) {
-		f := b.functions[svc]
-		keys[svc] = svc
-		if _, slr := b.services[svc]; slr {
-			keys[svc], f.Source = f.AssumedBy, svc
+	type claim struct {
+		role, src, key string
+		entry          specService // the role's entry as it stands under the key
+	}
+	var claims []claim
+	by := map[string]map[string]bool{} // a key -> the roles that would stand under it
+	for _, role := range slices.Sorted(maps.Keys(b.functions)) {
+		f := b.functions[role]
+		for _, src := range slices.Sorted(maps.Keys(f.srcs)) {
+			key, entry := src, f.svc
+			if _, slr := b.services[src]; slr {
+				key, entry.Source = entry.AssumedBy, src
+			}
+			if by[key] == nil {
+				by[key] = map[string]bool{}
+			}
+			by[key][role] = true
+			claims = append(claims, claim{role, src, key, entry})
 		}
-		if old, placed := b.services[keys[svc]]; placed && old != f {
-			b.fail(f.Role, "two roles behind "+keys[svc])
+	}
+	keys := map[string]string{} // a role and the eventSource of its records -> the key the role stands under
+	for i, c := range claims {
+		if len(by[c.key]) > 1 { // two roles behind one key: each stands under the one the review gives it
+			c.key, c.entry.Source = b.functions[c.role].key, c.src
+			claims[i] = c
 		}
-		b.services[keys[svc]] = f
+		keys[c.role+"\x00"+c.src] = c.key
+		if old, placed := b.services[c.key]; placed && old != c.entry {
+			b.fail(c.role, "two roles behind "+c.key)
+		}
+		b.services[c.key] = c.entry
 	}
 	visit := func(fn func(a *specAfter)) {
 		for i := range b.before {
@@ -1503,11 +1589,13 @@ func (b *apiSpecBuilder) placeServices(calls []specCall) {
 		if a.Event != "" {
 			return // a service event names the service it acts as
 		}
-		if a.role != "" || a.instance != "" { // a role of the account another service assumes stands under the service that assumes it
+		if a.role != "" || a.scope != "" { // a role of the account another service assumes stands under the service that assumes it
 			if a.role == "" {
-				a.role = b.instanceRole[a.instance]
+				if a.role = b.scopeRole[a.scope]; a.role == "" {
+					b.fail(a.scope, "scope role")
+				}
 			}
-			a.Service = keys[a.Service]
+			a.Service = keys[a.role+"\x00"+a.Service]
 		}
 		if a.session != "" {
 			if forms[a.Service] == nil {
@@ -1526,8 +1614,8 @@ func (b *apiSpecBuilder) placeServices(calls []specCall) {
 // placeService places a record an AWS service made in the account through its service-linked role: invokedBy, the
 // source address and the user agent all name the service, and the session issuer is its role. The role owns the
 // key of its eventSource. A session is a constant the review approves, the caller's own (a service may act in a
-// session named after the call that brought it about) or a UUID the run draws; the service's entry keeps the
-// first met, and the record's own is returned for the record.
+// session named after the call that brought it about), a name the capture gives it (ECS: six characters) or a
+// UUID the run draws; the service's entry keeps the first met, and the record's own is returned for the record.
 func (b *apiSpecBuilder) placeService(rec map[string]any, svc string) (key, session string) {
 	ident := sub(rec, "userIdentity")
 	issuer := sub(sub(ident, "sessionContext"), "sessionIssuer")
@@ -1554,10 +1642,15 @@ func (b *apiSpecBuilder) placeService(rec map[string]any, svc string) (key, sess
 	switch {
 	case !specUUID.MatchString(captured):
 		session = captured
-		if b.callerSessions[captured] {
+		switch {
+		case b.callerSessions[captured]:
 			session = "{caller-session}" // named after the call's own session
-		} else if !b.literals[captured] {
-			b.fail(captured, "service session")
+		default:
+			if ph, named := b.names[captured]; named {
+				session = ph // a name the capture gives it, as ECS does a session of six characters
+			} else if !b.literals[captured] {
+				b.fail(captured, "service session")
+			}
 		}
 		s.Session = session
 		if placed {
@@ -1574,24 +1667,30 @@ func (b *apiSpecBuilder) placeService(rec map[string]any, svc string) (key, sess
 }
 
 // placeFunction places a record a role of the account made that another service assumes: the execution role of a
-// function the capture's service invoked (the Lambda function Secrets Manager calls to rotate a secret), or the
-// profile of an EC2 instance, whose agent reads SSM. invokedBy is absent, and the issuer is a role of the account
-// that is not one of the run's callers; the review says which service assumes the role (Roles). Until
-// placeServices, the role stands under the eventSource of its records, so the same role stands under each service
-// it called. The session is a UUID, a name (a function's session carries its name), a constant or an id (an
-// instance's is the instance). A record whose scope names an EC2 instance (inScopeOf's issuerType) says which
-// instance the credentials were issued to (InScopeOf) and how they reached it (RoleDelivery), and comes from the
-// instance's address or from AWS's network (Source); the instance's registration names the pseudo-role
-// aws:ec2-instance as its issuer (Issuer) and no role: its role is the profile's, which placeServices finds by the
-// instance. A function's role is scoped to the function too, in the function service's own form: not kept.
+// function the capture's service invoked (the Lambda function Secrets Manager calls to rotate a secret), the
+// profile of an EC2 instance, whose agent reads SSM, or one of the roles ECS assumes for a task, which read SSM.
+// invokedBy is absent, and the issuer is a role of the account that is not one of the run's callers; the review
+// says which service assumes the role (Roles): a service, or a service and the role's what when it assumes
+// several. Until placeServices, the role stands by its name with the eventSources of its records, so the same
+// role stands under each service it called. The session is a UUID, a name (a function's session carries its
+// name), a constant or an id (an instance's is the instance, a task's the task). A record whose scope names an
+// EC2 instance or an ECS task (inScopeOf's issuerType) keeps the scope (InScopeOf), says for an instance how the
+// credentials reached it (RoleDelivery), and comes from its address or from AWS's network (Source). The scope
+// names the instance or the task, which is the record's session: the same role on a second task (the execution
+// role of the two tasks of the ECS capture) is the one role, whose entry keeps the scope as its first record
+// bound it, and the engine puts each record's own session in place of the entry's. The instance's registration
+// names the pseudo-role aws:ec2-instance as its issuer (Issuer) and no role: its role is the profile's, which
+// placeScope finds by the instance. A function's role is scoped to the function too, in the function service's
+// own form: not kept.
 func (b *apiSpecBuilder) placeFunction(rec map[string]any, a *specAfter) string {
 	ident := sub(rec, "userIdentity")
 	svc := str(rec["eventSource"])
 	issuer := sub(sub(ident, "sessionContext"), "sessionIssuer")
 	role, arn := str(issuer["userName"]), str(issuer["arn"])
 	principal, issuerPID := str(ident["principalId"]), str(issuer["principalId"])
-	partition := strings.Join(strings.SplitN(arn, ":", 3)[:2], ":")
-	if str(ident["type"]) != "AssumedRole" || role == "" || issuerPID == "" || arn != partition+":iam::"+b.account+":role/"+role {
+	parts := strings.SplitN(arn, ":", 3)
+	if str(ident["type"]) != "AssumedRole" || role == "" || issuerPID == "" || len(parts) != 3 ||
+		arn != parts[0]+":"+parts[1]+":iam::"+b.account+":role/"+role {
 		b.fail(str(ident["arn"]), "function role")
 		return svc
 	}
@@ -1603,13 +1702,14 @@ func (b *apiSpecBuilder) placeFunction(rec map[string]any, a *specAfter) string 
 	}
 	delivery := str(sub(ident, "sessionContext")["ec2RoleDelivery"])
 	instance := str(sub(ident, "inScopeOf")["issuerType"]) == "AWS::EC2::Instance"
-	if instance { // the credentials were issued to the instance: its session is the instance
-		a.instance = session
+	task := str(sub(ident, "inScopeOf")["issuerType"]) == "AWS::ECS::Task"
+	if instance || task { // the credentials were issued to the instance or the task: that is the session
+		a.scope = session
 		if !pseudo {
-			b.instanceRole[session] = role
+			b.scopeRole[session] = role
 		}
 		if ip := str(rec["sourceIPAddress"]); ip != "AWS Internal" {
-			b.instanceIP[ip] = session
+			b.scopeIP[ip] = session
 		}
 	}
 	if rec["sourceIPAddress"] == "AWS Internal" {
@@ -1634,8 +1734,9 @@ func (b *apiSpecBuilder) placeFunction(rec map[string]any, a *specAfter) string 
 		}
 		return svc
 	}
-	s := specService{AssumedBy: b.review.Roles[role]}
-	if s.AssumedBy == "" {
+	s := specService{}
+	s.AssumedBy, _, _ = strings.Cut(b.review.Roles[role], "/")
+	if !specDNSName.MatchString(s.AssumedBy) {
 		b.fail(role, "role")
 	}
 	if !b.skipName(role) {
@@ -1650,29 +1751,33 @@ func (b *apiSpecBuilder) placeFunction(rec map[string]any, a *specAfter) string 
 		s.Session = session
 	default:
 		if p, isID := wholeID(session); isID {
-			s.Session = b.bindID(session, p, "session") // an EC2 instance's session is the instance
+			s.Session = b.bindID(session, p, "session") // an EC2 instance's session is the instance, an ECS task's the task
 		} else {
 			b.fail(session, "function session")
 		}
 	}
-	if instance {
-		s.InScopeOf = *b.shapeRef(sub(ident, "inScopeOf"), "", "inScopeOf")
-		if s.RoleDelivery = delivery; !b.isLiteral(delivery) {
-			b.fail(delivery, "ec2RoleDelivery")
+	scope := ""
+	if instance || task {
+		scope = strings.ReplaceAll(fmt.Sprint(sub(ident, "inScopeOf")), session, "{session}") // what the scope says of the instance or the task is the record's session
+		if instance || delivery != "" {
+			if s.RoleDelivery = delivery; !b.isLiteral(delivery) {
+				b.fail(delivery, "ec2RoleDelivery")
+			}
 		}
-	}
-	if old, placed := b.functions[svc]; placed {
-		if old.Role != s.Role || old.AssumedBy != s.AssumedBy {
-			b.fail(str(ident["arn"]), "two roles behind "+svc)
-		}
-		if old.InScopeOf != s.InScopeOf || old.RoleDelivery != s.RoleDelivery {
-			b.fail(str(ident["arn"]), "two scopes behind "+svc)
-		}
-		s = old
-	} else {
-		b.functions[svc] = s
 	}
 	a.role, a.session = role, s.Session
+	f, placed := b.functions[role]
+	if !placed {
+		if instance || task {
+			s.InScopeOf = *b.shapeRef(sub(ident, "inScopeOf"), "", "inScopeOf")
+		}
+		b.functions[role] = &specFunction{svc: s, srcs: map[string]bool{svc: true}, key: b.review.Roles[role], scope: scope}
+		return svc
+	}
+	if f.svc.Role != s.Role || f.svc.AssumedBy != s.AssumedBy || f.svc.RoleDelivery != s.RoleDelivery || f.scope != scope {
+		b.fail(str(ident["arn"]), "two roles behind "+role)
+	}
+	f.srcs[svc] = true
 	return svc
 }
 
@@ -1720,6 +1825,7 @@ func (b *apiSpecBuilder) requestID(rec map[string]any, call string) any {
 	out = specARNID.ReplaceAllStringFunc(out, func(a string) string {
 		return "\x00" + specBraced.ReplaceAllString(b.arn(a), "\x00$0\x00") + "\x00"
 	})
+	out = b.replacePrefixedUUIDs(out, "requestID")
 	out = specUUIDAny.ReplaceAllStringFunc(out, func(u string) string {
 		return "\x00" + b.bindID(u, apiSpecID{Kind: "uuid"}, "requestID") + "\x00"
 	})
@@ -1872,17 +1978,59 @@ func (b *apiSpecBuilder) string(key, v string) any {
 }
 
 // placement is a reviewed replacement (see APISpecReview.Text) with the capture's names, accounts and ids it
-// still names placed, so a replacement may be written with a captured name in it (a metadata document naming
-// the provider's host) and follows the numbering of the build. The placeholders come back marked as in template.
+// still names placed, so a replacement may be written with a captured name or id in it (a metadata document naming
+// the provider's host, a service's message naming its deployment's number) and follows the numbering of the build.
+// The placeholders come back marked as in template; the other words are tokens.
 func (b *apiSpecBuilder) placement(r string) string {
 	r = b.replaceNames(r)
 	r = b.replaceCallerSessions(r, "text")
 	r = b.replaceAccountsAny(r)
 	r = b.replaceRegions(r)
 	r = b.replacePrefixedIDs(r, "text")
+	r = b.replacePrefixedUUIDs(r, "text")
+	r = b.replaceTextIDs(r)
 	return specUUIDAny.ReplaceAllStringFunc(r, func(u string) string {
 		return b.bindID(u, apiSpecID{Kind: "uuid"}, "text")
 	})
+}
+
+// replaceTextIDs swaps an opaque id a reviewed replacement names (a service's message naming its deployment's
+// number) for its placeholder, as template would draw one: a word that is an id is bound unless it is part of an
+// encoded text (a word inside a long run of the base64 alphabet belongs to a certificate's line, split at its
+// slashes and plus signs) or a word of lowercase letters and digits (22autoscaling, of a percent-encoded policy
+// document), which are kept.
+func (b *apiSpecBuilder) replaceTextIDs(r string) string {
+	locs := specWord.FindAllStringIndex(r, -1)
+	if len(locs) == 0 {
+		return r
+	}
+	var sb strings.Builder
+	last := 0
+	for _, loc := range locs {
+		w := r[loc[0]:loc[1]]
+		p, isID := wholeID(w)
+		if !isID || p.Kind == "b64" || p.Kind == "lower" || inB64Run(r, loc[0], loc[1]) {
+			continue
+		}
+		sb.WriteString(r[last:loc[0]])
+		sb.WriteString("\x00" + b.bindID(w, p, "text") + "\x00")
+		last = loc[1]
+	}
+	sb.WriteString(r[last:])
+	return sb.String()
+}
+
+// inB64Run says whether the word of r from a to z lies inside a run of the base64 alphabet as long as the runs
+// longB64 reads: part of an encoded text, and not an id however it looks.
+func inB64Run(r string, a, z int) bool {
+	isB64 := func(c byte) bool { return isAlnum(c) || c == '/' || c == '+' }
+	for a > 0 && isB64(r[a-1]) {
+		a--
+	}
+	for z < len(r) && isB64(r[z]) {
+		z++
+	}
+	return z-a >= 40
 }
 
 // replaceAccountsAny is replaceAccounts for an account met here for the first time (a policy document that
@@ -1924,6 +2072,7 @@ func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 	}
 	out = b.replaceNames(out)
 	out = b.replaceText(out)
+	out = b.replacePrefixedUUIDs(out, key)
 	out = specUUIDAny.ReplaceAllStringFunc(out, func(u string) string {
 		return "\x00" + b.bindID(u, apiSpecID{Kind: "uuid"}, key) + "\x00"
 	})
@@ -1931,6 +2080,7 @@ func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 	out = b.replaceRegions(out)
 	out = specDateAny.ReplaceAllString(out, "\x00{date}\x00")
 	out = b.replaceB64Runs(out, key)
+	out = b.replaceB64URLIDs(out, key)
 	out = b.replacePrefixedIDs(out, key)
 	ok := true
 	out = specWord.ReplaceAllStringFunc(out, func(w string) string {
@@ -2104,8 +2254,10 @@ func (b *apiSpecBuilder) replaceCallerSessions(s, key string) string {
 
 // replaceB64Runs swaps a long run of the base64 alphabet inside s (a session stream's token in the query of its
 // URL, the public key of an encryption context) for its placeholder, before the string is read word by word: split
-// on its signs, the run would be read as words it is not made of. Only a run idKind would not classify is one (see
-// longB64), so a hex or base32 id keeps its kind.
+// on its signs, the run would be read as words it is not made of. A run percent-encoded in a URL (%2F for a slash,
+// %20 for a space: the cell number in the query of a data channel's stream URL) is read as it decodes, and the
+// run drawn for it is plain base64. Only a run idKind would not classify is one (see longB64), so a hex or base32
+// id keeps its kind.
 func (b *apiSpecBuilder) replaceB64Runs(s, key string) string {
 	locs := specB64Run.FindAllStringIndex(s, -1)
 	if len(locs) == 0 {
@@ -2114,12 +2266,16 @@ func (b *apiSpecBuilder) replaceB64Runs(s, key string) string {
 	var sb strings.Builder
 	last := 0
 	for _, loc := range locs {
-		n, ok := longB64(s[loc[0]:loc[1]])
+		m := s[loc[0]:loc[1]]
+		if d, err := url.PathUnescape(m); err == nil {
+			m = strings.ReplaceAll(d, " ", "") // the capture's token holds two spaces among its parts: the run has none
+		}
+		n, ok := longB64(m)
 		if !ok {
 			continue
 		}
 		sb.WriteString(s[last:loc[0]])
-		sb.WriteString("\x00" + b.bindID(s[loc[0]:loc[0]+n], apiSpecID{Kind: "b64", N: n}, key) + "\x00")
+		sb.WriteString("\x00" + b.bindID(m[:n], apiSpecID{Kind: "b64", N: n}, key) + "\x00")
 		last = loc[1]
 	}
 	sb.WriteString(s[last:])
@@ -2151,6 +2307,60 @@ func (b *apiSpecBuilder) replacePrefixedIDs(s, key string) string {
 	}
 	sb.WriteString(s[last:])
 	return sb.String()
+}
+
+// replacePrefixedUUIDs swaps every UUID that stands behind the text naming it, such as the session of ECS's check
+// of a task's role (ECSIAMRoleChecker-<uuid>), for one placeholder of the two (see wholeID): a service answers
+// with a role's id and such a session, and the run draws both.
+func (b *apiSpecBuilder) replacePrefixedUUIDs(s, key string) string {
+	locs := specPrefixedUUID.FindAllStringIndex(s, -1)
+	if len(locs) == 0 {
+		return s
+	}
+	var sb strings.Builder
+	last := 0
+	for _, loc := range locs {
+		m := s[loc[0]:loc[1]]
+		if (loc[0] > 0 && isAlnum(s[loc[0]-1])) || (loc[1] < len(s) && isAlnum(s[loc[1]])) || strings.Contains(m, specMarker) {
+			continue
+		}
+		sb.WriteString(s[last:loc[0]])
+		sb.WriteString("\x00" + b.bindID(m, apiSpecID{Prefix: m[:len(m)-36], Kind: "uuid"}, key) + "\x00")
+		last = loc[1]
+	}
+	sb.WriteString(s[last:])
+	return sb.String()
+}
+
+// replaceB64URLIDs swaps every id of twenty-one characters of the base64url alphabet in mixed case (a service
+// deployment's, at the end of its ARN) for its placeholder, before the string is read word by word: its hyphen
+// would be read as the sign between two words.
+func (b *apiSpecBuilder) replaceB64URLIDs(s, key string) string {
+	locs := specB64URL21.FindAllStringIndex(s, -1)
+	if len(locs) == 0 {
+		return s
+	}
+	in := func(c byte) bool { return isAlnum(c) || c == '-' || c == '_' }
+	var sb strings.Builder
+	last := 0
+	for _, loc := range locs {
+		m := s[loc[0]:loc[1]]
+		if (loc[0] > 0 && in(s[loc[0]-1])) || (loc[1] < len(s) && in(s[loc[1]])) || strings.Contains(m, specMarker) || !mixedB64URL(m) {
+			continue
+		}
+		sb.WriteString(s[last:loc[0]])
+		sb.WriteString("\x00" + b.bindID(m, apiSpecID{Kind: "b64url", N: len(m)}, key) + "\x00")
+		last = loc[1]
+	}
+	sb.WriteString(s[last:])
+	return sb.String()
+}
+
+// mixedB64URL says whether v, a run of the base64url alphabet, holds a capital letter, a small one and a digit: a
+// token, and not a word (AWSServiceRoleForECS is twenty-one letters too).
+func mixedB64URL(v string) bool {
+	return strings.ContainsAny(v, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") && strings.ContainsAny(v, "abcdefghijklmnopqrstuvwxyz") &&
+		strings.ContainsAny(v, "0123456789")
 }
 
 func isAlnum(c byte) bool {
@@ -2192,6 +2402,15 @@ func wholeID(v string) (apiSpecID, bool) {
 			return apiSpecID{Prefix: v[:i+1], Kind: k, N: len(v) - i - 1}, true
 		}
 	}
+	// A UUID behind a longer text that says what it names (the session of ECS's check of a task's role): a UUID
+	// is never a word, whatever stands before it.
+	if loc := specPrefixedUUID.FindStringIndex(v); loc != nil && loc[0] == 0 && loc[1] == len(v) && !strings.Contains(v, specMarker) {
+		return apiSpecID{Prefix: v[:len(v)-36], Kind: "uuid"}, true
+	}
+	// A service deployment's id (ECS): twenty-one characters of the base64url alphabet, a token and never a word.
+	if specB64URL21.MatchString(v) && len(v) == 21 && mixedB64URL(v) {
+		return apiSpecID{Kind: "b64url", N: len(v)}, true
+	}
 	return apiSpecID{}, false
 }
 
@@ -2219,12 +2438,12 @@ func longB64(v string) (int, bool) {
 // idKind is the alphabet of the random part of an id: hex, base32, digits, or lowercase letters mixed with digits.
 func idKind(run string) (string, bool) {
 	switch {
+	case specDigits.MatchString(run) && len(run) != 12: // twelve digits are an account; more are a counter or a number of the account's own (a deployment's: the account and seven more), drawn as digits
+		return "digits", true
 	case specHexRun.MatchString(run):
 		return "hex", true
 	case specBase32.MatchString(run):
 		return "base32", true
-	case specDigits.MatchString(run) && len(run) != 12: // twelve digits are an account
-		return "digits", true
 	case specLower.MatchString(run) && lowerRun(run):
 		return "lower", true
 	}
@@ -2342,6 +2561,7 @@ func (b *apiSpecBuilder) message(msg, caller, op string) string {
 	out = b.replaceText(out)
 	// A UUID is bound whole before the accounts are replaced: a service names a resource in a message as a UUID
 	// whose last block is an account id (an RDS integration), and it is one id, not an account and a fragment.
+	out = b.replacePrefixedUUIDs(out, "errorMessage")
 	out = specUUIDAny.ReplaceAllStringFunc(out, func(u string) string {
 		return "\x00" + b.bindID(u, apiSpecID{Kind: "uuid"}, "errorMessage") + "\x00"
 	})
@@ -2446,8 +2666,8 @@ func (b *apiSpecBuilder) report() *APISpecReport {
 	return r
 }
 
-// leak fails when the spec still carries a value of the capture: an account id, a UUID, the harness's marker
-// or a captured name.
+// leak fails when the spec still carries a value of the capture: an account id, a UUID, the harness's marker,
+// a captured name or an IAM id (a review that keeps a role's id, with its session name, as a constant).
 func (b *apiSpecBuilder) leak(s string) error {
 	mask := func(m string) string { return specAny12.ReplaceAllString(m, "<account>") }
 	switch {
@@ -2455,6 +2675,8 @@ func (b *apiSpecBuilder) leak(s string) error {
 		return fmt.Errorf("a 12-digit number is left in the spec: %s", mask(context(s, specAny12)))
 	case specUUIDAny.MatchString(s):
 		return fmt.Errorf("a UUID is left in the spec: %s", context(s, specUUIDAny))
+	case specIAMID.MatchString(s):
+		return fmt.Errorf("an IAM id is left in the spec: %s", specIAMID.ReplaceAllString(context(s, specIAMID), "<iam-id>"))
 	case strings.Contains(s, specMarker):
 		return fmt.Errorf("the capture's own marker is left in the spec: %s", context(s, regexp.MustCompile(specMarker)))
 	}

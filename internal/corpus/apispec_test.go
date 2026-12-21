@@ -1275,3 +1275,353 @@ func add(t *testing.T, path, text string) {
 	}
 	put(t, path, string(old)+text)
 }
+
+// The ids of ECS: a service deployment's (twenty-one characters of the base64url alphabet in mixed case, its
+// hyphen read as part of it, while a name of twenty-one letters is a word), the session of its check of a task's
+// role (a UUID behind the text that names it), and a deployment's number (the account and seven digits more: a
+// number of digits, not a hex run). A revision stays in an ARN after the family, and the number that ends a
+// service revision's ARN is an id after the service's name.
+func TestAPISpecIDsOfECS(t *testing.T) {
+	b := newAPISpecBuilder("ecs")
+	b.account, b.region, b.source = widgetAccount, "eu-west-1", "ecs.amazonaws.com"
+	for _, w := range []string{"service", "revision", "task", "definition"} {
+		b.typeWords[w] = true
+	}
+	number := widgetAccount + "7239390"
+	for i, tc := range []struct {
+		key, v string
+		want   apiSpecID
+	}{
+		{"deploymentId", "Z2FhA3B4c5D6e7F8g9H01", apiSpecID{Kind: "b64url", N: 21}},
+		{"roleSessionName", "ECSIAMRoleChecker-" + widgetSession1, apiSpecID{Prefix: "ECSIAMRoleChecker-", Kind: "uuid"}},
+		{"text", number, apiSpecID{Kind: "digits", N: 19}},
+	} {
+		if got, ok := wholeID(tc.v); !ok || got != tc.want {
+			t.Errorf("%s: wholeID = %+v, %v", tc.key, got, ok)
+		}
+		if s := b.string(tc.key, tc.v); s != fmt.Sprintf("{i%d}", i+1) || b.idPat[tc.v] != tc.want {
+			t.Errorf("%s: placed as %q, %+v", tc.key, s, b.idPat[tc.v])
+		}
+	}
+	if _, ok := wholeID("AWSServiceRoleForECS"); ok {
+		t.Error("a name of twenty-one letters is placed as an id")
+	}
+	b.bindName(widgetName, apiSpecName{Key: "clusterName", Type: "cluster"})
+	b.bindName(widgetName+"-svc", apiSpecName{Key: "serviceName", Type: "service"})
+	b.bindName(widgetName+"-daemon", apiSpecName{Key: "family", Type: "daemon-task-definition"})
+	rev := "arn:aws:ecs:eu-west-1:" + widgetAccount + ":service-revision/" + widgetName + "/" + widgetName + "-svc/" + number
+	if tail, typ, ok := specARNTail(rev); !ok || tail != widgetName+"-svc" || typ != "service-revision" {
+		t.Errorf("specARNTail = %q, %q, %v", tail, typ, ok)
+	}
+	if got := b.arn(rev); got != "arn:aws:ecs:{region}:{account}:service-revision/{r1}/{r2}/{i3}" {
+		t.Errorf("a service revision's ARN: %q", got)
+	}
+	def := "arn:aws:ecs:eu-west-1:" + widgetAccount + ":task-definition/" + widgetName + "-daemon:1"
+	if got := b.arn(def); got != "arn:aws:ecs:{region}:{account}:task-definition/{r3}:1" {
+		t.Errorf("a task definition's ARN: %q", got)
+	}
+}
+
+// A role's id left in the spec (a review that keeps it, with its session name, as a constant) is a leak, as an
+// account is, and the message does not repeat it.
+func TestAPISpecLeakFindsAnIAMID(t *testing.T) {
+	b := newAPISpecBuilder("ecs")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	for text, leak := range map[string]bool{`"assumedRoleId":"` + widgetSLRID + `:ECS_STS_Session"`: true, "AWSServiceRoleForECS:ecs-eni-provisioning": false} {
+		err := b.leak(text)
+		if (err != nil) != leak {
+			t.Errorf("leak(%q) = %v, want a leak: %v", text, err, leak)
+		}
+		if err != nil && strings.Contains(err.Error(), widgetSLRID) {
+			t.Errorf("the message repeats the id: %v", err)
+		}
+	}
+}
+
+// A reviewed replacement may name an id of the capture (a service's message naming its deployment's number): the
+// id is drawn, as template would draw one. A word inside an encoded text (a certificate's line, split at its
+// slashes and plus signs) and a word of lowercase letters and digits (22autoscaling, of a percent-encoded policy
+// document) are kept.
+func TestAPISpecReviewedTextNamesAnID(t *testing.T) {
+	b := newAPISpecBuilder("ecs")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	number := widgetAccount + "7239390"
+	line := "AbCdEf01Gh23Ij45+/0123456789abcdef0123456789abcdef+/Kl67Mn89OpQrStUv"
+	if got := b.replaceTextIDs("ECS deployment ecs-svc/" + number + " in progress."); got != "ECS deployment ecs-svc/\x00{i1}\x00 in progress." ||
+		b.idPat[number] != (apiSpecID{Kind: "digits", N: 19}) {
+		t.Errorf("the number a message names: %q, %+v", got, b.idPat[number])
+	}
+	if got := b.replaceTextIDs("certificate: " + line + " policy: 22autoscaling"); got != "certificate: "+line+" policy: 22autoscaling" || len(b.ids) != 1 {
+		t.Errorf("an encoded text and a word of lowercase letters and digits are kept: %q, ids %d", got, len(b.ids))
+	}
+}
+
+// A stream URL's token, percent-encoded in the capture (%2F for a slash, %20 for a space), is one run read as
+// it decodes: the id bound is the plain base64 of the token without its spaces.
+func TestAPISpecPercentEncodedB64Run(t *testing.T) {
+	b := newAPISpecBuilder("ecs")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	token := strings.Repeat("qW/eR+tYu6Io5Pa3Sd2Fg", 4)
+	encoded := strings.ReplaceAll(strings.ReplaceAll(token, "/", "%2F"), "+", "%2B")
+	encoded = encoded[:40] + "%20" + encoded[40:]
+	if got := b.replaceB64Runs("?cell-number="+encoded+"&X=1", "streamUrl"); got != "?cell-number=\x00{i1}\x00&X=1" ||
+		b.idPat[token] != (apiSpecID{Kind: "b64", N: len(token)}) {
+		t.Errorf("the encoded run: %q, %+v", got, b.idPat[token])
+	}
+}
+
+const (
+	widgetCluster    = "team1-ctcov-widget-cluster"
+	widgetService    = "team1-ctcov-widget-service"
+	widgetExecRole   = widgetName + "-exec" // the two roles the service assumes for a task
+	widgetExecID     = "AROAEXAMPLE7777777777"
+	widgetTaskRole   = widgetName + "-task"
+	widgetTaskRoleID = "AROAEXAMPLE8888888888"
+	widgetTask1      = "11111111-2222-4333-8444-555555555555"
+	widgetTask2      = "66666666-7777-4888-9999-aaaaaaaaaaaa"
+	widgetTaskIP     = "192.0.2.20"
+	widgetTaskARN    = "arn:aws:widget:eu-west-1:" + widgetAccount + ":task/" + widgetTask1
+	widgetDeployment = "Z2FhA3B4c5D6e7F8g9H01" // a service deployment's id: twenty-one of the base64url alphabet
+	widgetNumber     = widgetAccount + "7239390"
+	widgetNoRoleARN  = "arn:aws:iam::" + widgetAccount + ":role/widget-smoke-denied"
+	widgetLinkedSLR  = "widget-provisioning"                          // the session of the service's own role
+	widgetCalledVia  = "aws-called-via-override.widget.amazonaws.com" // the host IAM names as invokedBy, source address and user agent of the CreateServiceLinkedRole the service asked for
+)
+
+// widgetCaptureTasks is a run of a service that runs tasks in roles of the account, as ECS does: the capture begins
+// with another service's records (the EC2 network the harness set up, and an event EC2 logs as a service), the
+// service assumes a role in its own name before it acts, the two roles of a task read SSM from the task's address
+// with the task as their scope and session (the execution role on a second task too), its own linked role reads
+// EC2, IAM logs the service-linked role's creation as made through the service from the caller's own address, a
+// service message names a deployment's number, and the job's own AssumeRole into the role without permissions
+// precedes the denied call.
+func widgetCaptureTasks(t *testing.T) (capture, botocore string) {
+	t.Helper()
+	capture, botocore = t.TempDir(), t.TempDir()
+	gzput(t, filepath.Join(botocore, "widget", widgetModel, "service-2.json.gz"),
+		`{"metadata":{"endpointPrefix":"widget","signingName":"widget"},"shapes":{}}`)
+	put(t, filepath.Join(capture, "operations.csv"), "operation,called,read_only,cloudtrail_logged\nCreateTask,yes,false,yes\nDescribeTasks,yes,true,yes\nDeleteTask,yes,false,yes\n")
+	var calls strings.Builder
+	for i, c := range [][4]string{{"CreateTask", "valid", "admin", ""}, {"DescribeTasks", "valid", "admin", ""}, {"DeleteTask", "denied", "denied", "denied"}} {
+		fmt.Fprintf(&calls, `{"op":%q,"variant":%q,"who":%q,"outcome":%q,"request_id":%q}`+"\n", c[0], c[1], c[2], c[3], widgetRequestID(i+1))
+	}
+	put(t, filepath.Join(capture, "raw", "calls.jsonl"), calls.String())
+	put(t, filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"), "request_id,op,who,outcome,logged,n_records,event_ids\n"+
+		widgetRequestID(1)+",CreateTask,admin,,yes,1,"+widgetEventID(1)+"\n"+widgetRequestID(2)+",DescribeTasks,admin,,yes,1,"+widgetEventID(2)+"\n"+
+		widgetRequestID(3)+",DeleteTask,denied,denied,yes,1,"+widgetEventID(3)+"\n")
+	vpc := "vpc-0123456789abcdef0"
+	network := widgetRecord("CreateVpc", 11, "", "2026-11-20T09:59:00Z", widgetCID, widgetCIARN) // the harness's own network, before the first call
+	network["eventSource"] = "ec2.amazonaws.com"
+	network["requestParameters"], network["responseElements"] = map[string]any{"cidrBlock": "10.77.0.0/16"}, map[string]any{"vpc": map[string]any{"vpcId": vpc}}
+	event := widgetRecord("CreateVpcResourceCreation", 12, "", "2026-11-20T09:59:30Z", "", "") // which EC2 logs as its own event
+	event["eventSource"], event["eventType"] = "ec2.amazonaws.com", "AwsServiceEvent"
+	event["userIdentity"] = map[string]any{"accountId": widgetAccount, "invokedBy": "ec2.amazonaws.com"}
+	event["sourceIPAddress"], event["userAgent"] = "ec2.amazonaws.com", "ec2.amazonaws.com"
+	event["serviceEventDetails"] = map[string]any{"version": "1.0", "vpcId": vpc}
+	create := widgetRecord("CreateTask", 1, widgetRequestID(1), "2026-11-20T10:00:00Z", widgetCID, widgetCIARN)
+	create["requestParameters"] = map[string]any{"clusterName": widgetCluster, "serviceName": widgetService}
+	create["responseElements"] = map[string]any{"tasks": []any{map[string]any{"taskArn": widgetTaskARN}}}
+	assume := widgetRecord("AssumeRole", 13, "", "2026-11-20T10:00:30Z", "", "") // the service assumes a task's role in its own name
+	assume["eventSource"] = "sts.amazonaws.com"
+	assume["userIdentity"] = map[string]any{"type": "AWSService", "principalId": "-", "accountId": widgetAccount, "invokedBy": "widget.amazonaws.com"}
+	assume["sourceIPAddress"], assume["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
+	assume["requestParameters"] = map[string]any{"roleArn": "arn:aws:iam::" + widgetAccount + ":role/" + widgetExecRole, "roleSessionName": widgetTask1}
+	tasked := func(event string, n int, at, role, id, task string) map[string]any { // a role of the task, from the task's address
+		rec := widgetRecord(event, n, "", at, id+":"+task, "arn:aws:sts::"+widgetAccount+":assumed-role/"+role+"/"+task)
+		rec["userIdentity"].(map[string]any)["sessionContext"] = map[string]any{
+			"sessionIssuer": map[string]any{"type": "Role", "principalId": id, "accountId": widgetAccount, "userName": role, "arn": "arn:aws:iam::" + widgetAccount + ":role/" + role},
+			"attributes":    map[string]any{"creationDate": at, "mfaAuthenticated": "false"}}
+		rec["userIdentity"].(map[string]any)["inScopeOf"] = map[string]any{"issuerType": "AWS::ECS::Task",
+			"credentialsIssuedTo": "arn:aws:ecs:eu-west-1:" + widgetAccount + ":task/" + task}
+		rec["sourceIPAddress"] = widgetTaskIP
+		return rec
+	}
+	reads := []map[string]any{tasked("GetParameter", 14, "2026-11-20T10:01:00Z", widgetExecRole, widgetExecID, widgetTask1),
+		tasked("GetParameters", 15, "2026-11-20T10:01:30Z", widgetTaskRole, widgetTaskRoleID, widgetTask1),
+		tasked("GetParameter", 18, "2026-11-20T10:03:30Z", widgetExecRole, widgetExecID, widgetTask2)}
+	for _, rec := range reads { // the roles read SSM: the service the credentials were issued to is the scope
+		rec["eventSource"], rec["readOnly"] = "ssm.amazonaws.com", true
+		rec["requestParameters"] = map[string]any{"name": widgetParam}
+	}
+	linked := widgetRecord("DescribeInstances", 16, "", "2026-11-20T10:02:00Z", widgetSLRID+":"+widgetLinkedSLR,
+		"arn:aws:sts::"+widgetAccount+":assumed-role/"+widgetSLR+"/"+widgetLinkedSLR) // the service's own role reads EC2
+	linked["eventSource"], linked["readOnly"] = "ec2.amazonaws.com", true
+	linked["userIdentity"].(map[string]any)["invokedBy"] = "widget.amazonaws.com"
+	linked["userIdentity"].(map[string]any)["sessionContext"] = map[string]any{
+		"sessionIssuer": map[string]any{"type": "Role", "principalId": widgetSLRID, "accountId": widgetAccount, "userName": widgetSLR,
+			"arn": "arn:aws:iam::" + widgetAccount + ":role/aws-service-role/widget.amazonaws.com/" + widgetSLR},
+		"attributes": map[string]any{"creationDate": "2026-11-20T10:02:00Z", "mfaAuthenticated": "false"}}
+	linked["sourceIPAddress"], linked["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
+	linked["requestParameters"] = map[string]any{"instanceIds": []any{widgetInstance}}
+	slave := widgetRecord("CreateServiceLinkedRole", 17, "", "2026-11-20T10:02:30Z", widgetCID, widgetCIARN) // IAM logs it as made through a host that names the service, in the caller's own session
+	slave["eventSource"] = "iam.amazonaws.com"
+	slave["userIdentity"].(map[string]any)["invokedBy"] = widgetCalledVia
+	slave["sourceIPAddress"], slave["userAgent"] = widgetCalledVia, widgetCalledVia
+	slave["requestParameters"] = map[string]any{"awsServiceName": "widget.amazonaws.com"}
+	describe := widgetRecord("DescribeTasks", 2, widgetRequestID(2), "2026-11-20T10:03:00Z", widgetCID, widgetCIARN)
+	describe["requestParameters"] = map[string]any{"cluster": widgetCluster}
+	describe["responseElements"] = map[string]any{"tasks": []any{map[string]any{"taskArn": widgetTaskARN, "deploymentId": widgetDeployment,
+		"serviceRevisionArn": "arn:aws:widget:eu-west-1:" + widgetAccount + ":service-revision/" + widgetCluster + "/" + widgetService + "/" + widgetNumber,
+		"events":             []any{map[string]any{"message": "ECS deployment ecs-svc/" + widgetNumber + " in progress."}}}}}
+	job := widgetRecord("AssumeRole", 19, "", "2026-11-20T10:04:00Z", widgetCID, widgetCIARN) // the job's own AssumeRole into the role without permissions
+	job["eventSource"] = "sts.amazonaws.com"
+	job["requestParameters"] = map[string]any{"roleArn": widgetNoRoleARN}
+	refuse := widgetRecord("DeleteTask", 3, widgetRequestID(3), "2026-11-20T10:04:30Z", "ROLEPRINCIPAL00002:coverage", widgetNoARN)
+	refuse["errorCode"], refuse["requestParameters"] = "AccessDenied", nil
+	refuse["userIdentity"].(map[string]any)["sessionContext"] = map[string]any{
+		"sessionIssuer": map[string]any{"type": "Role", "principalId": "ROLEPRINCIPAL00002", "accountId": widgetAccount, "userName": "widget-smoke-denied", "arn": widgetNoRoleARN}}
+	refuse["errorMessage"] = "User: " + widgetNoARN + " is not authorized to perform: widget:DeleteTask on resource: " + widgetTaskARN +
+		" because no identity-based policy allows the widget:DeleteTask action"
+	for _, rec := range append([]map[string]any{network, event, create, assume}, append(reads[:2], linked, slave, describe, reads[2], job, refuse)...) {
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", rec["eventName"].(string)+"-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	return capture, botocore
+}
+
+// The builder places a capture that begins with another service's records under that service's API, with the
+// spec's source the service's own; a service event of another service with its API; a service principal's own
+// call; the two roles the service assumes for a task under the keys the review gives them, with the task as
+// their scope and session, the same role on a second task, and the session on each record; the service's own
+// role reading another service's API; IAM's record logged through the service from the caller's address; a
+// deployment's id and number in an ARN and in a message; and the job's own AssumeRole left out.
+func TestBuildAPISpecPlacesTheRolesOfATaskAServicePrincipalAndAnotherServicesEvent(t *testing.T) {
+	capture, botocore := widgetCaptureTasks(t)
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", "", report, out); err == nil {
+		t.Fatal("the first pass wrote a spec with nothing reviewed")
+	}
+	raw, _ := os.ReadFile(report)
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	if unplaced := strings.Join(r.Unresolved, "\n"); !strings.Contains(unplaced, widgetExecRole+"  <-  role") {
+		t.Fatalf("the report does not ask who assumes the task's role: %q", r.Unresolved)
+	}
+	message := "ECS deployment ecs-svc/" + widgetNumber + " in progress."
+	var err error
+	for range 3 { // the messages are approved as the review lets the builder read them
+		approved := APISpecReview{Literals: []string{widgetSLR, widgetLinkedSLR, "widget.amazonaws.com", widgetCalledVia, "AWS::ECS::Task"},
+			Messages: r.Messages, Text: map[string]string{message: message},
+			Roles: map[string]string{widgetExecRole: "widget.amazonaws.com/task-execution-role", widgetTaskRole: "widget.amazonaws.com/task-role"},
+			Names: map[string]string{widgetExecRole: "task execution role of the run", widgetTaskRole: "task role of the run"}}
+		raw, _ = json.Marshal(approved)
+		put(t, review, string(raw))
+		if err = cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err == nil {
+			break
+		}
+		raw, _ = os.ReadFile(report)
+		if decodeErr := json.Unmarshal(raw, &r); decodeErr != nil {
+			t.Fatal(decodeErr)
+		}
+	}
+	if err != nil {
+		t.Fatalf("%v; unplaced: %q", err, r.Unresolved)
+	}
+	raw, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"ctcov", widgetID, widgetExecRole, widgetTaskRole, widgetExecID, widgetTaskRoleID, widgetSLRID, widgetTask1, widgetTask2, widgetDeployment,
+		widgetNumber, widgetNoRoleARN, widgetTaskIP} {
+		if strings.Contains(string(raw), s) {
+			t.Errorf("the spec keeps %q", s)
+		}
+	}
+	for what, re := range leaks {
+		if what == "arn" || what == "ipv4" {
+			continue // the shapes keep the ARN's service and resource type; the network's block is reviewed text
+		}
+		if loc := re.FindStringIndex(string(raw)); loc != nil {
+			t.Errorf("the spec contains a %s: %q", what, raw[loc[0]:loc[1]])
+		}
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.Source != "widget.amazonaws.com" || spec.Model != "widget/"+widgetModel ||
+		!reflect.DeepEqual(spec.Services, map[string]apispec.Service{
+			"widget.amazonaws.com":                     {Role: widgetSLR, Session: widgetLinkedSLR},
+			"widget.amazonaws.com/task-execution-role": {Role: "{r3}", Session: "{i3}", AssumedBy: "widget.amazonaws.com", Source: "ssm.amazonaws.com", InScopeOf: "s8"},
+			"widget.amazonaws.com/task-role":           {Role: "{r6}", Session: "{i3}", AssumedBy: "widget.amazonaws.com", Source: "ssm.amazonaws.com", InScopeOf: "s8"}}) ||
+		!reflect.DeepEqual(spec.Names, map[string]apispec.Name{"r1": {Key: "clusterName"}, "r2": {Key: "serviceName", Type: "service-revision"},
+			"r3": {Key: "roleArn", Type: "role", What: "task execution role of the run"}, "r4": {Key: "name", Hierarchical: true},
+			"r5": {Key: "roleArn", Type: "role"}, "r6": {Key: "role", What: "task role of the run"}}) ||
+		!reflect.DeepEqual(spec.IDs, map[string]apispec.ID{"i1": {Kind: "digits", N: 19}, "i2": {Prefix: "vpc-", Kind: "hex", N: 17}, "i3": {Kind: "uuid"},
+			"i4": {Prefix: "i-", Kind: "hex", N: 17}, "i5": {Kind: "b64url", N: 21}, "i6": {Kind: "uuid"}}) || len(spec.Calls) != 3 {
+		t.Fatalf("spec: source %q, services %+v, names %+v, ids %+v, %d calls", spec.Source, spec.Services, spec.Names, spec.IDs, len(spec.Calls))
+	}
+	vpc, session := apispec.Parts{apispec.Ref("i2")}, apispec.Parts{apispec.Ref("i3")}
+	taskARN := apispec.Parts{"arn:aws:widget:", apispec.Ref("region"), ":", apispec.Ref("account"), ":task/", apispec.Ref("i3")}
+	scopeARN := apispec.Parts{"arn:aws:ecs:", apispec.Ref("region"), ":", apispec.Ref("account"), ":task/", apispec.Ref("i3")}
+	roleARN := apispec.Parts{"arn:aws:iam::", apispec.Ref("account"), ":role/", apispec.Ref("r3")}
+	shapes := map[string]any{
+		"s1":  map[string]any{"cidrBlock": "10.77.0.0/16"},
+		"s2":  map[string]any{"vpc": map[string]any{"vpcId": vpc}},
+		"s3":  map[string]any{"version": "1.0", "vpcId": vpc},
+		"s4":  map[string]any{"clusterName": apispec.Parts{apispec.Ref("r1")}, "serviceName": apispec.Parts{apispec.Ref("r2")}},
+		"s5":  map[string]any{"tasks": []any{map[string]any{"taskArn": taskARN}}},
+		"s6":  map[string]any{"roleArn": roleARN, "roleSessionName": session},
+		"s7":  map[string]any{"name": apispec.Parts{apispec.Ref("r4")}},
+		"s8":  map[string]any{"credentialsIssuedTo": scopeARN, "issuerType": "AWS::ECS::Task"},
+		"s9":  map[string]any{"instanceIds": []any{apispec.Parts{apispec.Ref("i4")}}},
+		"s10": map[string]any{"awsServiceName": "widget.amazonaws.com"},
+		"s11": map[string]any{"cluster": apispec.Parts{apispec.Ref("r1")}},
+		"s12": map[string]any{"tasks": []any{map[string]any{"taskArn": taskARN, "deploymentId": apispec.Parts{apispec.Ref("i5")},
+			"serviceRevisionArn": apispec.Parts{"arn:aws:widget:", apispec.Ref("region"), ":", apispec.Ref("account"), ":service-revision/", apispec.Ref("r1"), "/", apispec.Ref("r2"), "/", apispec.Ref("i1")},
+			"events":             []any{map[string]any{"message": apispec.Parts{"ECS deployment ecs-svc/", apispec.Ref("i1"), " in progress."}}}}}},
+	}
+	if !reflect.DeepEqual(spec.Shapes, shapes) {
+		t.Fatalf("shapes: %+v", spec.Shapes)
+	}
+	before := spec.Before
+	if len(before) != 2 ||
+		!reflect.DeepEqual(before[0], apispec.Step{Op: "CreateVpc", Caller: "ci", Api: "ec2.amazonaws.com", Count: 1, Keys: before[0].Keys,
+			Params: shapes["s1"], Response: shapes["s2"]}) ||
+		!reflect.DeepEqual(before[1], apispec.Step{Op: "CreateVpcResourceCreation", Service: "ec2.amazonaws.com", Api: "ec2.amazonaws.com", Via: "ec2.amazonaws.com",
+			Event: "AwsServiceEvent", Details: shapes["s3"], Pause: 30, Count: 1, Keys: before[1].Keys}) {
+		t.Fatalf("the records before the first call, under the API of the service that logged them: %+v", before)
+	}
+	create, describe, remove := spec.Calls[0], spec.Calls[1], spec.Calls[2]
+	if !reflect.DeepEqual(create.Step, apispec.Step{Op: "CreateTask", Caller: "ci", Pause: 30, Keys: create.Keys, Params: shapes["s4"], Response: shapes["s5"]}) || len(create.After) != 5 {
+		t.Fatalf("CreateTask: %+v, %d records after", create.Step, len(create.After))
+	}
+	assume, exec, roles, linked, slave := create.After[0], create.After[1], create.After[2], create.After[3], create.After[4]
+	if !reflect.DeepEqual(assume, apispec.Step{Op: "AssumeRole", Principal: "widget.amazonaws.com", Api: "sts.amazonaws.com", Pause: 30, Count: 1,
+		Keys: assume.Keys, Params: shapes["s6"]}) || slices.Contains(spec.Keysets[assume.Keys], "tlsDetails") {
+		t.Errorf("the service principal's own call: %+v, keys %v", assume, spec.Keysets[assume.Keys])
+	}
+	if !reflect.DeepEqual(exec, apispec.Step{Op: "GetParameter", Service: "widget.amazonaws.com/task-execution-role", Session: "{i3}", ReadOnly: true, Pause: 30,
+		Count: 1, Keys: exec.Keys, Params: shapes["s7"]}) ||
+		!reflect.DeepEqual(roles, apispec.Step{Op: "GetParameters", Service: "widget.amazonaws.com/task-role", ReadOnly: true, Pause: 30, Count: 1,
+			Keys: roles.Keys, Params: shapes["s7"]}) {
+		t.Errorf("the two roles of the task reading SSM, the session on each record: %+v, %+v", exec, roles)
+	}
+	if !reflect.DeepEqual(linked, apispec.Step{Op: "DescribeInstances", Service: "widget.amazonaws.com", Api: "ec2.amazonaws.com", ReadOnly: true, Pause: 30,
+		Count: 1, Keys: linked.Keys, Params: shapes["s9"]}) {
+		t.Errorf("the service's own role reading EC2: %+v", linked)
+	}
+	if !reflect.DeepEqual(slave, apispec.Step{Op: "CreateServiceLinkedRole", Api: "iam.amazonaws.com", Via: widgetCalledVia,
+		Pause: 30, Count: 1, Keys: slave.Keys, Params: shapes["s10"]}) {
+		t.Errorf("IAM's record of the service-linked role, logged as made through the host that names the service: %+v", slave)
+	}
+	if !reflect.DeepEqual(describe.Step, apispec.Step{Op: "DescribeTasks", Caller: "ci", ReadOnly: true, Pause: 30, Keys: describe.Keys, Params: shapes["s11"], Response: shapes["s12"]}) ||
+		len(describe.After) != 1 ||
+		!reflect.DeepEqual(describe.After[0], apispec.Step{Op: "GetParameter", Service: "widget.amazonaws.com/task-execution-role", Session: "{i6}", ReadOnly: true,
+			Pause: 30, Count: 1, Keys: describe.After[0].Keys, Params: shapes["s7"]}) {
+		t.Errorf("DescribeTasks, and the execution role's read on a second task: %+v, %+v", describe.Step, describe.After)
+	}
+	if !reflect.DeepEqual(remove.Step, apispec.Step{Op: "DeleteTask", Caller: "restricted", Error: "AccessDenied", Pause: 60, Keys: remove.Keys,
+		Message: apispec.Parts{"User: ", apispec.Ref("caller"), " is not authorized to perform: ", apispec.Ref("action"), " on resource: arn:aws:widget:",
+			apispec.Ref("region"), ":", apispec.Ref("account"), ":task/", apispec.Ref("i3"), " because no identity-based policy allows the ", apispec.Ref("action"), " action"}}) ||
+		len(remove.After) != 0 {
+		t.Errorf("the denied call, the job's own AssumeRole before it left out: %+v, %d records after", remove.Step, len(remove.After))
+	}
+}

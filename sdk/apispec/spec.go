@@ -57,8 +57,8 @@ type Service struct {
 	Session      string `json:"session"`                 // its session name: a constant, {caller-session}, or the placeholder of the id or the name the run draws for it (a function's session carries its name; an EC2 instance's is the instance); the first met when a step names its own
 	Path         string `json:"path,omitempty"`          // when the role is not under aws-service-role/<service>: the service's part that acts
 	AssumedBy    string `json:"assumed_by,omitempty"`    // the service that assumes the role to run code of the account's (lambda.amazonaws.com): its records are the function's own calls, from the function's address, with tlsDetails and no invokedBy, or made through the service (Via) on the function's behalf
-	Source       string `json:"source,omitempty"`        // the spec's own eventSource, when the key is not it: a role that stands under a second service (an EC2 instance's profile, keyed by EC2, whose agent reads SSM)
-	InScopeOf    string `json:"in_scope_of,omitempty"`   // the shape of inScopeOf, the instance the role's credentials were issued to: an EC2 instance profile (AssumedBy ec2.amazonaws.com)
+	Source       string `json:"source,omitempty"`        // the eventSource of the role's records, when the key is not it: a role that stands under another service (an EC2 instance's profile, keyed by EC2, whose agent reads SSM; a task's roles, keyed by the service that assumes them and the role's what)
+	InScopeOf    string `json:"in_scope_of,omitempty"`   // the shape of inScopeOf, what the role's credentials were issued to: an EC2 instance profile (AssumedBy ec2.amazonaws.com) or an ECS task
 	RoleDelivery string `json:"role_delivery,omitempty"` // sessionContext.ec2RoleDelivery, how the credentials reached the instance (2.0)
 }
 
@@ -68,6 +68,7 @@ type Step struct {
 	Caller     string `json:"caller,omitempty"`     // ci, restricted, or a key of Users; the call's own caller when empty
 	Service    string `json:"service,omitempty"`    // the DNS name of the AWS service that made it, and the record's eventSource: a key of Services (its role), or the service a service event names
 	Api        string `json:"api,omitempty"`        // the service whose API a record in a caller's own session went to, when it is not this spec's own (its eventSource): through this one (Via: Secrets Manager has KMS generate a data key for the caller), or by the caller itself (the key the coverage run made for its parameters)
+	Principal  string `json:"principal,omitempty"`  // the service principal that made the call: userIdentity is the type AWSService and invokedBy names it, which is also the source address and the user agent, and there is no tlsDetails (ECS assuming a task's role before it runs the task; AWS Internal for a role AWS's network assumes)
 	Session    string `json:"session,omitempty"`    // the session name of the service's role for this record, when the service has several: a constant, {caller-session} (the caller's own), or the placeholder of a name or an id
 	Identity   string `json:"identity,omitempty"`   // scope: userIdentity is the type, the account and an empty inScopeOf alone, without the session (the agent's OpenDataChannel on a session's data channel)
 	Source     string `json:"source,omitempty"`     // AWS Internal: sourceIPAddress and userAgent, when AWS's network made the call for a service's role (the agent's CreateControlChannel)
@@ -110,7 +111,7 @@ type Spec struct {
 	Before     []Step             `json:"before,omitempty"` // records logged before the first call (the managed instance's registration and pings), in order
 	Calls      []Call             `json:"calls"`
 	Keysets    [][]string         `json:"keysets"`         // top-level keys of a record, sorted
-	Services   map[string]Service `json:"services"`        // by the service's DNS name
+	Services   map[string]Service `json:"services"`        // by the service's DNS name, or by the service that assumes the role and the role's what when it assumes several (ecs.amazonaws.com/task-execution-role)
 	Users      map[string]User    `json:"users,omitempty"` // the IAM users among the callers, by the Step's caller
 }
 
@@ -166,6 +167,7 @@ type fileStep struct {
 	Caller     string  `json:"caller"`
 	Service    string  `json:"service"`
 	Api        string  `json:"api"`
+	Principal  string  `json:"principal"`
 	Session    string  `json:"session"`
 	Identity   string  `json:"identity"`
 	Source     string  `json:"source"`
@@ -291,7 +293,7 @@ func Parse(data []byte) (*Spec, error) {
 		return v
 	}
 	step := func(where string, fs fileStep) Step {
-		st := Step{Op: fs.Op, Caller: fs.Caller, Service: fs.Service, Api: fs.Api, Session: fs.Session, Identity: fs.Identity, Source: fs.Source, ReadOnly: fs.ReadOnly, Error: fs.Error, Via: fs.Via, Endpoint: fs.Endpoint, Region: fs.Region, Event: fs.Event,
+		st := Step{Op: fs.Op, Caller: fs.Caller, Service: fs.Service, Api: fs.Api, Principal: fs.Principal, Session: fs.Session, Identity: fs.Identity, Source: fs.Source, ReadOnly: fs.ReadOnly, Error: fs.Error, Via: fs.Via, Endpoint: fs.Endpoint, Region: fs.Region, Event: fs.Event,
 			Pause: fs.Pause, Count: fs.Count, Keys: fs.Keys, Params: shape(where+".params", fs.Params), Response: shape(where+".response", fs.Response),
 			Resources: shape(where+".resources", fs.Resources), Details: shape(where+".details", fs.Details),
 			Additional: shape(where+".additional", fs.Additional)}
@@ -325,6 +327,19 @@ func Parse(data []byte) (*Spec, error) {
 			errs = append(errs, fmt.Sprintf("%s: serviceEventDetails only with eventType AwsServiceEvent", where))
 		}
 		switch {
+		case st.Principal != "": // a service principal's own call: to another service's API (api), or to the spec's own
+			if !dnsName.MatchString(st.Principal) && st.Principal != AWSInternal {
+				errs = append(errs, fmt.Sprintf("%s: principal %q is a service's DNS name or %s", where, st.Principal, AWSInternal))
+			}
+			if st.Api != "" && (!dnsName.MatchString(st.Api) || st.Api == s.Source) {
+				errs = append(errs, fmt.Sprintf("%s: api %q is another service's DNS name", where, st.Api))
+			}
+			for what, set := range map[string]bool{"service": st.Service != "", "event": st.Event != "", "caller": st.Caller != "", "via": st.Via != "",
+				"source": st.Source != "", "session": st.Session != "", "identity": st.Identity != "", "host": fs.Host != "", "issuer": fs.Issuer != ""} {
+				if set {
+					errs = append(errs, fmt.Sprintf("%s: a service principal's record has no %s", where, what))
+				}
+			}
 		case st.Event != "": // the service's own action: it names its service and the name it acts under, and no role of the spec
 			if st.Service == "" {
 				errs = append(errs, fmt.Sprintf("%s: a service event names its service", where))
@@ -359,7 +374,7 @@ func Parse(data []byte) (*Spec, error) {
 		// The session, the scope alone as identity, AWS's network as source and the issuer's principalId are for a
 		// record of a service's role.
 		if st.Service == "" || st.Event != "" {
-			for what, set := range map[string]bool{"session": st.Session != "", "identity": st.Identity != "", "source": st.Source != "", "issuer": st.Issuer != nil} {
+			for what, set := range map[string]bool{"session": st.Session != "", "identity": st.Identity != "", "source": st.Source == AWSInternal, "issuer": st.Issuer != nil} {
 				if set {
 					errs = append(errs, fmt.Sprintf("%s: %s is for a record of a service's role", where, what))
 				}
@@ -374,11 +389,14 @@ func Parse(data []byte) (*Spec, error) {
 		if st.Identity != "" && st.Identity != "scope" {
 			errs = append(errs, fmt.Sprintf("%s: identity %q", where, st.Identity))
 		}
-		if st.Source != "" && st.Source != AWSInternal {
+		switch st.Source {
+		case "":
+		case AWSInternal:
+			if st.Via != "" {
+				errs = append(errs, fmt.Sprintf("%s: source and via both say where the call came from", where))
+			}
+		default:
 			errs = append(errs, fmt.Sprintf("%s: source %q is not %s", where, st.Source, AWSInternal))
-		}
-		if st.Source != "" && st.Via != "" {
-			errs = append(errs, fmt.Sprintf("%s: source and via both say where the call came from", where))
 		}
 		if fs.Host != "" {
 			if !hostRef.MatchString(fs.Host) {
@@ -413,15 +431,15 @@ func Parse(data []byte) (*Spec, error) {
 		if svc.Role == "" || svc.Session == "" {
 			errs = append(errs, "service "+name+": no role or session")
 		}
-		if svc.Source != "" && (svc.AssumedBy == "" || svc.Source == name || svc.Source != s.Source) {
-			errs = append(errs, fmt.Sprintf("service %s: source %q is the spec's own eventSource, for a role another service assumes", name, svc.Source))
+		if svc.Source != "" && (svc.AssumedBy == "" || svc.Source == name || !dnsName.MatchString(svc.Source)) {
+			errs = append(errs, fmt.Sprintf("service %s: source %q is the eventSource of the role's records, for a role another service assumes", name, svc.Source))
 		}
 		if svc.InScopeOf != "" {
 			if _, ok := s.Shapes[svc.InScopeOf]; !ok {
 				errs = append(errs, fmt.Sprintf("service %s: no shape %s", name, svc.InScopeOf))
 			}
 			if svc.AssumedBy == "" {
-				errs = append(errs, fmt.Sprintf("service %s: in_scope_of is for a role another service assumes (an EC2 instance profile)", name))
+				errs = append(errs, fmt.Sprintf("service %s: in_scope_of is for a role another service assumes (an EC2 instance profile, an ECS task)", name))
 			}
 		}
 		if svc.RoleDelivery != "" && svc.InScopeOf == "" {

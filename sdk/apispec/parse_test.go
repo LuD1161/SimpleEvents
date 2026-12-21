@@ -12,15 +12,18 @@ import (
 // placeholder, a user among the callers,
 // a service acting after a call through its service-linked role (under its own path, in a session the run draws),
 // a function's execution role another service assumes (a session that is a name), an instance profile keyed by
-// EC2 whose records are this service's own (source, in_scope_of, role_delivery), a record before the first call
+// EC2 whose records are this service's own (source, in_scope_of, role_delivery), a task's role keyed by the service
+// that assumes it and the role's what, whose records are another service's, a record before the first call
 // (before) whose issuer is not the role's id, a role with several sessions (one per record: the instance, a
 // constant, the caller's own), a record with AWS Internal as its source, one with the scope alone as its identity,
 // the first service as its own
 // event in another Region under AWS Internal, the second as its own event under its own name with additionalEventData,
 // a message alone and a requestID it composed, the children of a call carrying its requestID ({call}), a call
-// to another service's API in the caller's own session (through this one as its endpoint, or the caller's own), a
-// record with resources and with additionalEventData, a failed call that logs a response (as KMS does), one that
-// logs the code alone, and a message template.
+// to another service's API in the caller's own session (through this one as its endpoint, or the caller's own, or
+// from the caller's own address under the service's name: source caller), a service principal's record (the type
+// AWSService: another service assuming a role, with the call's requestID, or AWS Internal), a record with resources
+// and with additionalEventData, a failed call that logs a response (as KMS does), one that logs the code alone,
+// and a message template.
 const full = `{"about":"a","service":"svc","source":"svc.amazonaws.com","model":"svc/2026-01-01",
  "operations":{"APICall":{"readOnly":false,"logged":"yes"},"Read":{"readOnly":true,"logged":"partial"},"Rotate":{"readOnly":false,"logged":"yes"},
                "Register":{"readOnly":false,"logged":"yes"},"Control":{"readOnly":false,"logged":"yes"},"Open":{"readOnly":false,"logged":"yes"},"Send":{"readOnly":false,"logged":"yes"}},
@@ -29,11 +32,13 @@ const full = `{"about":"a","service":"svc","source":"svc.amazonaws.com","model":
          "{i6}":{"kind":"b64","n":43},"{i7}":{"kind":"b64url","n":300},"{i8}":{"prefix":"02:","kind":"hexpairs","n":5}},
  "shapes":{"s1":{"name":"{r1}","n":1.5,"m":2,"list":["{i1}","{r1}y"]},"s2":{"y":"{i2}","launchTime":"{epoch-ms}"},"s3":[{"arn":"arn:aws:svc:{region}:{account}:x/{r1}"},{"arn":"arn:aws:svc:{region}:{account}:secret/{r2}"}],
            "s4":{"rotation":"ON_DEMAND","context":{"{r1}":"on"}},"s5":{"keyMaterialId":"{i2}"},
-           "s6":{"issuerType":"AWS::EC2::Instance","credentialsIssuedTo":"arn:aws:ec2:{region}:{account}:instance/{i3}"}},
+           "s6":{"issuerType":"AWS::EC2::Instance","credentialsIssuedTo":"arn:aws:ec2:{region}:{account}:instance/{i3}"},
+           "s7":{"issuerType":"AWS::ECS::Task","credentialsIssuedTo":"arn:aws:ecs:{region}:{account}:task/{r1}/{i3}"}},
  "keysets":[["eventID"],["eventID","errorCode"]],
  "services":{"svc.amazonaws.com":{"role":"Role","session":"{i2}","path":"mrk.svc.amazonaws.com"},
              "rot.amazonaws.com":{"role":"{r1}","session":"{r1}","assumed_by":"lambda.amazonaws.com"},
-             "ec2.amazonaws.com":{"role":"{r1}","session":"{i3}","assumed_by":"ec2.amazonaws.com","source":"svc.amazonaws.com","in_scope_of":"s6","role_delivery":"2.0"}},
+             "ec2.amazonaws.com":{"role":"{r1}","session":"{i3}","assumed_by":"ec2.amazonaws.com","source":"svc.amazonaws.com","in_scope_of":"s6","role_delivery":"2.0"},
+             "task.amazonaws.com/task-execution-role":{"role":"{r1}","session":"{i3}","assumed_by":"task.amazonaws.com","source":"other.amazonaws.com","in_scope_of":"s7"}},
  "users":{"user":{"name":"{r1}","id":"{i3}","accessKey":"{i5}"}},
  "before":[{"op":"Register","service":"ec2.amazonaws.com","session":"{i3}","issuer":"{account}:aws:ec2-instance","params":"s1","response":"s2","pause":0,"keys":0}],
  "calls":[
@@ -48,7 +53,11 @@ const full = `{"about":"a","service":"svc","source":"svc.amazonaws.com","model":
             {"op":"Control","service":"ec2.amazonaws.com","session":"{i3}","source":"AWS Internal","host":"svcmessages.{region}.amazonaws.com","response":"s1","pause":2,"keys":0},
             {"op":"Open","service":"ec2.amazonaws.com","identity":"scope","params":"s1","pause":2,"keys":0},
             {"op":"Send","service":"svc.amazonaws.com","session":"{caller-session}","pause":5,"keys":0},
-            {"op":"Send","service":"svc.amazonaws.com","session":"StateManagerService","pause":5,"keys":0}]},
+            {"op":"Send","service":"svc.amazonaws.com","session":"StateManagerService","pause":5,"keys":0},
+            {"op":"AssumeRole","api":"sts.amazonaws.com","principal":"task.amazonaws.com","additional":"s5","request_id":"{call}","pause":1,"keys":1},
+            {"op":"AssumeRole","api":"sts.amazonaws.com","principal":"AWS Internal","pause":1,"keys":1},
+            {"op":"CreateServiceLinkedRole","api":"iam.amazonaws.com","via":"aws-called-via-override.task.amazonaws.com","pause":1,"keys":1},
+            {"op":"GetParameters","service":"task.amazonaws.com/task-execution-role","params":"s1","pause":1,"keys":0}]},
   {"op":"Read","caller":"user","message":"User {caller} on {action} at {time} {account2}","resources":null,"keys":1},
   {"op":"APICall","caller":"restricted","error":"AccessDenied","response":"s2","keys":1,"after":[{"op":"Sync","service":"rot.amazonaws.com","keys":1}]}
  ]}`
@@ -115,7 +124,7 @@ func TestParseCompilesEveryEntry(t *testing.T) {
 	}
 	// Read only: the operation's for the spec's own operations, the step's for a record of another service's API.
 	if mine := c.After[5]; !k.ReadOnly || c.ReadOnly || !c.After[0].ReadOnly || c.After[2].ReadOnly || mine.ReadOnly || mine.Via != "" || mine.Endpoint != "" ||
-		len(c.After) != 10 || !reflect.DeepEqual(mine.Params, c.Params) {
+		len(c.After) != 14 || !reflect.DeepEqual(mine.Params, c.Params) {
 		t.Errorf("read only: call %v, read %v, event %v, other API %v, the caller's own %v", c.ReadOnly, c.After[0].ReadOnly, c.After[2].ReadOnly, k.ReadOnly, mine)
 	}
 	// A service event under the service's own name, with additionalEventData, a requestID it composed and why it failed.
@@ -150,6 +159,17 @@ func TestParseCompilesEveryEntry(t *testing.T) {
 	}
 	if want := (Parts{"svcmessages.", Ref("region"), ".amazonaws.com"}); !reflect.DeepEqual(ctl.Host, want) || open.Host != nil {
 		t.Errorf("the host tlsDetails names, on the record from AWS Internal alone: %+v, %+v", ctl.Host, open.Host)
+	}
+	// A service principal's record (the type AWSService and invokedBy, which is also the source and the user agent),
+	// one AWS's network made, a record a service logs as made through a host that names it, and a role a service
+	// assumes for a task, keyed by the service and the role's what, whose records are another service's.
+	principal, internal, override, task := c.After[10], c.After[11], c.After[12], c.After[13]
+	if principal.Principal != "task.amazonaws.com" || principal.Api != "sts.amazonaws.com" || principal.Source != "" || principal.Via != "" ||
+		!reflect.DeepEqual(principal.RequestID, Parts{Ref("call")}) || internal.Principal != AWSInternal || internal.RequestID != nil ||
+		override.Source != "" || override.Via != "aws-called-via-override.task.amazonaws.com" || override.Host != nil ||
+		task.Service != "task.amazonaws.com/task-execution-role" || task.Source != "" ||
+		s.Services["task.amazonaws.com/task-execution-role"] != (Service{Role: "{r1}", Session: "{i3}", AssumedBy: "task.amazonaws.com", Source: "other.amazonaws.com", InScopeOf: "s7"}) {
+		t.Errorf("a service principal's record, one through a service's host, a task's role: %+v %+v %+v %+v", principal, internal, override, task)
 	}
 	// A service whose session is the caller's own.
 	if s, err := Parse([]byte(strings.Replace(full, `"role":"Role","session":"{i2}"`, `"role":"Role","session":"{caller-session}"`, 1))); err != nil || s.Services["svc.amazonaws.com"].Session != "{caller-session}" {
@@ -261,13 +281,22 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"an issuer on a caller's record", replace(`"caller":"user","message"`, `"caller":"user","issuer":"{account}","message"`), "issuer is for a record of a service's role"},
 		{"an issuer naming no id", replace(`"issuer":"{account}:aws:ec2-instance"`, `"issuer":"{i9}:aws:ec2-instance"`), "issuer: i9 names no bound id"},
 		{"a service source no service assumes the role", replace(`"assumed_by":"ec2.amazonaws.com","source":"svc.amazonaws.com","in_scope_of":"s6"`, `"source":"svc.amazonaws.com","in_scope_of":"s6"`),
-			`service ec2.amazonaws.com: source "svc.amazonaws.com" is the spec's own eventSource, for a role another service assumes`},
+			`service ec2.amazonaws.com: source "svc.amazonaws.com" is the eventSource of the role's records, for a role another service assumes`},
 		{"a service source that is the service itself", replace(`"source":"svc.amazonaws.com","in_scope_of"`, `"source":"ec2.amazonaws.com","in_scope_of"`),
-			`service ec2.amazonaws.com: source "ec2.amazonaws.com" is the spec's own eventSource, for a role another service assumes`},
-		{"a service source that is not the spec's eventSource", replace(`"source":"svc.amazonaws.com","in_scope_of"`, `"source":"other.amazonaws.com","in_scope_of"`),
-			`service ec2.amazonaws.com: source "other.amazonaws.com" is the spec's own eventSource, for a role another service assumes`},
+			`service ec2.amazonaws.com: source "ec2.amazonaws.com" is the eventSource of the role's records, for a role another service assumes`},
+		{"a service source that is no DNS name", replace(`"source":"other.amazonaws.com","in_scope_of":"s7"`, `"source":"Other","in_scope_of":"s7"`),
+			`service task.amazonaws.com/task-execution-role: source "Other" is the eventSource of the role's records`},
+		{"a task's in_scope_of without the service that assumes the role", replace(`"assumed_by":"task.amazonaws.com","source"`, `"source"`),
+			"service task.amazonaws.com/task-execution-role: in_scope_of is for a role another service assumes (an EC2 instance profile, an ECS task)"},
+		{"a principal that is no DNS name", replace(`"principal":"task.amazonaws.com"`, `"principal":"ECS"`), `principal "ECS" is a service's DNS name or AWS Internal`},
+		{"a principal's api that is this spec's own service", replace(`"api":"sts.amazonaws.com","principal":"task.amazonaws.com"`, `"api":"svc.amazonaws.com","principal":"task.amazonaws.com"`),
+			`api "svc.amazonaws.com" is another service's DNS name`},
+		{"a principal's record with a service's role", replace(`"principal":"task.amazonaws.com","additional"`, `"principal":"task.amazonaws.com","service":"rot.amazonaws.com","additional"`),
+			"a service principal's record has no service"},
+		{"a principal's record with a via", replace(`"principal":"AWS Internal"`, `"principal":"AWS Internal","via":"AWS Internal"`), "a service principal's record has no via"},
+		{"a principal's record with a source", replace(`"principal":"AWS Internal"`, `"principal":"AWS Internal","source":"AWS Internal"`), "a service principal's record has no source"},
 		{"in_scope_of without the service that assumes the role", replace(`"assumed_by":"ec2.amazonaws.com","source":"svc.amazonaws.com","in_scope_of":"s6"`, `"source":"svc.amazonaws.com","in_scope_of":"s6"`),
-			"service ec2.amazonaws.com: in_scope_of is for a role another service assumes (an EC2 instance profile)"},
+			"service ec2.amazonaws.com: in_scope_of is for a role another service assumes (an EC2 instance profile, an ECS task)"},
 		{"in_scope_of naming no shape", replace(`"in_scope_of":"s6"`, `"in_scope_of":"s9"`), "service ec2.amazonaws.com: no shape s9"},
 		{"role_delivery without in_scope_of", replace(`"in_scope_of":"s6","role_delivery"`, `"role_delivery"`), "role_delivery says how the credentials of an instance profile (in_scope_of) reached the instance"},
 	} {
