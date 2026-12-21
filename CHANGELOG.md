@@ -4,6 +4,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+## v0.4.0 - 2026-12-20
+
+### TL;DR
+
+- **Every API call of six AWS services, as CloudTrail logged it.** RDS, IAM, KMS, Secrets Manager, EC2 and Systems Manager each replay a coverage run captured from a test account that called every operation (`aws.events.api_run`), with synthetic names, ids, accounts and times, as background traffic marked `lookalike: api_run`.
+- **GCP grows to Cloud KMS, BigQuery, Cloud SQL, Cloud Run and Functions, Secret Manager, GKE, VPC networks, Workload Identity Federation, and the System Event and Policy Denied streams,** each with timeline truth for its changes.
+- **Timeline truth follows hub ADR-0002 more closely** (three verbs, access keys as their own entity, Okta memberships as two rows), and `ci_role` labels arrive with label schema version 2.
+- **Label meaning change:** `clickops` is now any write made in a console. Golden files were regenerated once.
+
+
 ### Fixed
 
 - **AWS: the `EXAMPLE` marker is back on IAM's ids alone, and an errorCode without an errorMessage is flagged again outside IAM's `GetCredentialReport`.** The IAM API coverage run made every base32 id of every API run carry the marker after its type, which changed the RDS run's resource ids for a seed (`db-EXAMPLE...`); RDS ids are drawn as before, and only the ids IAM issues (AKIA, AIDA, AROA, ...) are marked. The sanity rule `aws.error_fields` had also come to accept any errorCode without a message; it accepts that one code alone, as the capture shows IAM logs it, and flags every other. The per-package coverage of `sdk/apispec` is back above the floor (its Parse error branches have tests), which unblocks the CI coverage gate.
