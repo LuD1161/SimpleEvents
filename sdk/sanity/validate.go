@@ -332,8 +332,16 @@ func ValidARN(s string) error {
 		if err := regional(); err != nil {
 			return err
 		}
-		if n, ok := strings.CutPrefix(a.Resource, "trail/"); !ok || n == "" {
-			return bad("CloudTrail resource must be trail/<name>")
+		// A trail, a dashboard and a channel are named (AWS's own channels under aws-service-channel/<service>); an
+		// event data store, a channel of the account and an import job are ids, as the coverage capture names them.
+		typ, rest, _ := strings.Cut(a.Resource, "/")
+		switch typ {
+		case "trail", "eventdatastore", "channel", "dashboard", "import":
+			if rest == "" || strings.HasSuffix(rest, "/") {
+				return bad("CloudTrail %s ARN must be %s/<name or id>", typ, typ)
+			}
+		default:
+			return bad("CloudTrail resource must be trail/, eventdatastore/, channel/, dashboard/ or import/<name or id>")
 		}
 		return nil
 	case "cloudformation":

@@ -7,6 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 ### Added
 
 - **AWS CloudFormation API coverage run.** `aws.events.api_run` replays a seventh service: a captured CloudFormation coverage run (190 calls, 188 logged, 95 operations) as baseline traffic, with the caller's own IAM and SSM calls before the first call and between calls (the CI job creating its roles, then reading and cleaning them up) in the caller's own session. CloudFormation's internal orchestration (its stack-set execution and administration roles, the stack service role, and the AWS-service `AssumeRole` records CloudFormation and its hooks make) is not replayed, a stated simplification. The README AWS API coverage table and docs/events.md gain CloudFormation's rows from the same sweep.
+- **AWS CloudTrail API coverage run.** `aws.events.api_run` replays the captured CloudTrail run as baseline traffic: 60 operations and 114 logged records per run, including successful, refused, and denied trail tampering calls. CloudTrail's event data store, channel, dashboard, and import ARNs are accepted by the ARN validator. The README coverage tables and docs/events.md gain CloudTrail's rows.
 
 ## v0.4.1 - 2026-12-20
 

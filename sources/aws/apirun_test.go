@@ -1420,3 +1420,70 @@ func apiRegionalARNs(v any) []string {
 	}
 	return out
 }
+
+// CloudTrail's run logs a trail's tampering calls as its capture shows them, the case a detection of a stopped or
+// narrowed trail reads: a successful StopLogging, DeleteTrail, UpdateTrail, PutEventSelectors or PutInsightSelectors
+// names the trail in its request parameters (and its resources, when it logs them), and the same call by the role without permissions
+// logs IAM's AccessDenied with no request parameters and no resources, the trail's ARN only inside errorMessage.
+// LookupEvents, the reconnaissance read, is logged readOnly true, refused or not.
+func TestAPIRunCloudTrailTampering(t *testing.T) {
+	t.Parallel()
+	w := sdktest.World()
+	account, region := w.AWSStaging, w.AWSRegions[0]
+	spec := apiSpecSet()["cloudtrail"]
+	if spec == nil {
+		t.Fatal("no CloudTrail spec")
+	}
+	evs := mustDrive(t, "cloudtrail", 11, 0, account, region)
+	name := apiNames(sdktest.Ctx(11), spec)["r1"] // the trail the run creates
+	trail := "arn:aws:cloudtrail:" + region + ":" + account + ":trail/" + name
+	tamper := []string{"StopLogging", "DeleteTrail", "UpdateTrail", "PutEventSelectors", "PutInsightSelectors"}
+	denied, done := map[string]int{}, map[string]int{}
+	lookups := 0
+	for _, e := range evs {
+		r := rec(e)
+		if str(r, "eventSource") != "cloudtrail.amazonaws.com" {
+			continue
+		}
+		op := str(r, "eventName")
+		if op == "LookupEvents" {
+			lookups++
+			if r["readOnly"] != true {
+				t.Errorf("LookupEvents readOnly %v, want true", r["readOnly"])
+			}
+		}
+		if !slices.Contains(tamper, op) {
+			continue
+		}
+		switch str0(r, "errorCode") {
+		case "AccessDenied":
+			denied[op]++
+			if r["requestParameters"] != nil || r["resources"] != nil {
+				t.Errorf("denied %s: request parameters %v, resources %v; want both null", op, r["requestParameters"], r["resources"])
+			}
+			if msg := str(r, "errorMessage"); !strings.Contains(msg, " on resource: "+trail+" because ") {
+				t.Errorf("denied %s: message %q does not name %s", op, msg, trail)
+			}
+		case "":
+			done[op]++
+			params := sub(r, "requestParameters")
+			if str(params, "name")+str(params, "trailName") != name || r["readOnly"] != false {
+				t.Errorf("%s: request parameters %v, readOnly %v; want the trail %s, a write", op, params, r["readOnly"], name)
+			}
+			list, _ := r["resources"].([]any)
+			for _, res := range list { // PutInsightSelectors logs none
+				if m, _ := res.(map[string]any); str0(m, "ARN") != trail {
+					t.Errorf("%s: resource %v, want %s", op, res, trail)
+				}
+			}
+		}
+	}
+	for _, op := range tamper {
+		if denied[op] == 0 || done[op] == 0 {
+			t.Errorf("%s: %d successful and %d denied records, want both", op, done[op], denied[op])
+		}
+	}
+	if lookups == 0 {
+		t.Error("no LookupEvents record")
+	}
+}
