@@ -36,6 +36,7 @@ type APISpecReview struct {
 	Numbers  []string          `json:"numbers"`  // approved numbers of a million or more under a key that is not a size
 	Names    map[string]string `json:"names"`    // captured values to bind as names although no member names them as such (a tag value, a custom suffix), and what each names
 	Roles    map[string]string `json:"roles"`    // the roles of the account another AWS service assumes to run code of the account's, and that service (the execution role of a rotation function: lambda.amazonaws.com)
+	Ignore   []string          `json:"ignore"`   // a service's own internal orchestration, not replayed: the role names (an issuer's userName) and the service principals (an AWSService call's invokedBy) whose records between the calls are dropped, their operations covered by the caller's own calls (CloudFormation's stack-set execution and administration roles, its stack service role, and the AWSService AssumeRole calls it and its hooks make to reach them)
 }
 
 // APISpecReport lists what the builder saw: every string and number it could not place, the names and ids it
@@ -49,6 +50,7 @@ type APISpecReport struct {
 	Numbers    []string `json:"numbers"`    // numbers of a million or more under a key that is not a size
 	Messages   []string `json:"messages"`   // every errorMessage template
 	Unlogged   []string `json:"unlogged"`   // "op variant who outcome" of the calls that left no record
+	Ignored    []string `json:"ignored"`    // "<eventSource> <op>  <-  <role or service principal>" of the records the review's ignore list dropped
 }
 
 type apiSpecName struct {
@@ -237,12 +239,15 @@ var (
 	// specHidden is the value CloudTrail writes for a member the service does not log.
 	specHidden = "HIDDEN_DUE_TO_SECURITY_REASONS"
 	// specMarker is the harness's mark on everything of its own in a capture (tags, descriptions, roles): the
-	// review places it, and the spec never keeps it.
+	// review places it, and the spec never keeps it. A caller the harness ran under a role with a narrower policy
+	// than the job's own (CloudFormation's cloudformation:*-only "limited" principal: its calls succeed but its
+	// downstream resource writes are denied) is replayed as the job's own session, a stated simplification: its
+	// operations and its denied downstream are covered, but not its distinct role.
 	specMarker = "ctcov"
 	// specCallers maps the harness's name of a caller to the spec's: the job's own session, a role without
 	// permissions, or an IAM user (see specUsers). The job's own session from another region (admin-w2) is the
 	// job's own session too (see specCaller). Any other label is unplaced.
-	specCallers = map[string]string{"admin": "ci", "denied": "restricted", "actor": "user"}
+	specCallers = map[string]string{"admin": "ci", "denied": "restricted", "actor": "user", "limited": "ci"}
 	// specRegion is an AWS Region code, as a record's awsRegion and an ARN name it.
 	specRegion      = regexp.MustCompile(`^(af|ap|ca|cn|eu|il|me|mx|sa|us)(-(gov|iso[a-z]))?-[a-z]+-[1-9]$`)
 	specRoleCallers = map[string]bool{"ci": true, "restricted": true}
@@ -285,6 +290,8 @@ type apiSpecBuilder struct {
 	unlogged                         []string
 	named                            map[string]bool // the captured values the review binds as names
 	textWords                        map[string]bool // every word of a reviewed replacement: a token template accepts
+	ignore                           map[string]bool // the roles and service principals whose records are not replayed (review.Ignore)
+	ignored                          []string        // the records the ignore list dropped, for the report
 }
 
 func newAPISpecBuilder(service string) *apiSpecBuilder {
@@ -299,7 +306,7 @@ func newAPISpecBuilder(service string) *apiSpecBuilder {
 		callerARNs: map[string]bool{}, functions: map[string]specService{}, callerSessions: map[string]bool{},
 		instanceRole: map[string]string{}, instanceIP: map[string]string{},
 		unresolved: map[string]map[string]bool{}, bigNumbers: map[string]bool{}, named: map[string]bool{},
-		textWords: map[string]bool{},
+		textWords: map[string]bool{}, ignore: map[string]bool{},
 	}
 	for k := range specStructural {
 		b.structural[k] = true
@@ -331,6 +338,9 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	}
 	for v := range b.review.Names {
 		b.named[v] = true
+	}
+	for _, v := range b.review.Ignore {
+		b.ignore[v] = true
 	}
 	for _, r := range b.review.Text {
 		for _, w := range specWord.FindAllString(r, -1) {
@@ -390,6 +400,9 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 		if _, ok := ops[sc.Op]; !ok {
 			b.fail(sc.Op, "operations.csv")
 		}
+	}
+	if len(b.ignored) > 0 {
+		_, _ = fmt.Fprintf(c.Log, "api-spec %s: %d records of the service's own internal orchestration not replayed (review.ignore); see the report\n", service, len(b.ignored))
 	}
 	if reportFile != "" {
 		raw, err := json.MarshalIndent(b.report(), "", "  ")
@@ -842,17 +855,21 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 		if c, ok := owner[r.id]; ok {
 			events[i].call, events[i].order = c, c
 			out[c] = r.rec
+			if b.source == "" {
+				// The service, the region and the account come from a call's own record, not from the first record in
+				// time: the caller may make a call to another service's API before its first call to this service (the
+				// CI job creates its roles through IAM before its first CloudFormation call), and that record's
+				// eventSource is not this service's.
+				b.source, _ = r.rec["eventSource"].(string)
+				b.region, _ = r.rec["awsRegion"].(string)
+				b.account, _ = r.rec["recipientAccountId"].(string)
+			}
 		} else if c, ok := follows[r.id]; ok {
 			events[i].order, events[i].follows = c, c
 		} else if c, ok := byCall[str(r.rec["requestID"])]; ok {
 			// A record no row lists that carries a call's requestID follows that call, not the one whose record
 			// comes before it in time: EC2 has KMS describe the EBS key under the caller's request id.
 			events[i].order, events[i].follows = c, c
-		}
-		if b.source == "" {
-			b.source, _ = r.rec["eventSource"].(string)
-			b.region, _ = r.rec["awsRegion"].(string)
-			b.account, _ = r.rec["recipientAccountId"].(string)
 		}
 	}
 	if b.source == "" || b.region == "" || !specAcct.MatchString(b.account) {
@@ -1189,6 +1206,16 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 	out := make([]specCall, 0, len(calls))
 	pos := map[int]int{} // a call -> its place in out
 	var last float64
+	// Register the callers' principals before any record is placed, so a caller's own record that precedes the
+	// first call (the CI job creating its roles before its first call to the service) is read as the caller's
+	// own, not taken for a role another service assumes. buildCalls registers each again as it meets the call.
+	for _, e := range events {
+		if e.call >= 0 {
+			if who := specCaller(calls[e.call].Who); who != "" {
+				b.principals[specPrincipal(e.rec)] = who
+			}
+		}
+	}
 	for _, e := range events {
 		if e.call < 0 {
 			if len(out) == 0 {
@@ -1297,6 +1324,28 @@ func (b *apiSpecBuilder) recordMessage(rec map[string]any, op string) string {
 func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]specAfter) {
 	rec := e.rec
 	ident := sub(rec, "userIdentity")
+	// A service's own internal orchestration is not replayed (review.Ignore): a record a role of the account the
+	// service assumes made (an issuer the review names: CloudFormation's stack-set execution and administration
+	// roles, its stack service role), or an AWSService call the service makes to reach such a role (invokedBy the
+	// review names: CloudFormation and its hooks assuming a role). The operation is covered by the caller's own
+	// calls; dropping the record keeps the builder's one-role-per-eventSource model and is recorded in the report.
+	if issuer := str(sub(sub(ident, "sessionContext"), "sessionIssuer")["userName"]); b.ignore[issuer] ||
+		(str(ident["type"]) == "AWSService" && b.ignore[str(ident["invokedBy"])]) {
+		who := issuer
+		if who == "" {
+			who = str(ident["invokedBy"])
+		}
+		b.ignored = append(b.ignored, fmt.Sprintf("%s %s  <-  %s", str(rec["eventSource"]), str(rec["eventName"]), who))
+		return
+	}
+	// A caller's own role assumption (sts AssumeRole*) is the run's session machinery, not a replayed call: the
+	// engine establishes the OIDC session and the assumption of the role without permissions itself, and no other
+	// AssumeRole belongs in the stream. The operation is an STS one, so dropping it loses no coverage of this
+	// service's API; it is recorded in the report like the ignored orchestration.
+	if str(rec["eventSource"]) == "sts.amazonaws.com" && strings.HasPrefix(str(rec["eventName"]), "AssumeRole") {
+		b.ignored = append(b.ignored, fmt.Sprintf("%s %s  <-  the run's own session", str(rec["eventSource"]), str(rec["eventName"])))
+		return
+	}
 	a := specAfter{Op: str(rec["eventName"]), Keys: b.keyset(rec), Count: 1, Region: b.stepRegion(rec)}
 	if last > 0 {
 		a.Pause = specPause(e.at - last)
@@ -2443,6 +2492,8 @@ func (b *apiSpecBuilder) report() *APISpecReport {
 		r.Numbers = append(r.Numbers, n)
 	}
 	sort.Strings(r.Numbers)
+	r.Ignored = append(r.Ignored, b.ignored...)
+	sort.Strings(r.Ignored)
 	return r
 }
 
