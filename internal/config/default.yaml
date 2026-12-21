@@ -487,6 +487,7 @@ aws:
     sdk_go_modules:                # per eventSource service: the api id and module version in api/<id>#<version>
       - {service: cloudtrail, api: cloudtrail, version: 1.44.2}
       - {service: ec2, api: ec2, version: 1.182.0}
+      - {service: ecs, api: ecs, version: 1.47.3}
       - {service: iam, api: iam, version: 1.37.2}
       - {service: kms, api: kms, version: 1.37.2}
       - {service: lambda, api: lambda, version: 1.63.2}

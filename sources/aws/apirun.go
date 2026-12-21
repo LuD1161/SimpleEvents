@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io/fs"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -151,6 +152,10 @@ func apiDrawName(c *sdk.Ctx, spec *apispec.Spec, n apispec.Name, r *rand.Rand) s
 	case "private address":
 		// An address of the default VPC of a Region (172.31.0.0/16), as the capture's instances had.
 		return fmt.Sprintf("172.31.%d.%d", r.IntN(256), 1+r.IntN(254))
+	case "private vpc cidr":
+		return "172.31.0.0/16" // the default VPC's own block, whose addresses the run draws (above)
+	case "private subnet cidr":
+		return fmt.Sprintf("172.31.%d.0/20", 16*r.IntN(16)) // one of its subnets
 	}
 	what := n.What
 	if what == "" {
@@ -244,11 +249,11 @@ func apiIDs(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 // apiB64URL is the alphabet of a base64url token.
 const apiB64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
 
-// iamIDTypes are the first four letters of IAM's unique ids: an access key (AKIA), a user (AIDA), a role
-// (AROA), a managed policy (ANPA), a group (AGPA), an instance profile (AIPA), a server certificate (ASCA),
-// a public key (APKA), a vault (ACCA), a virtual MFA device (ANVA), a SAML provider (ABPA) and a signing
-// profile (VAHK). Other services' ids (RDS's db-...) stay random as they are drawn.
-var iamIDTypes = map[string]bool{"AKIA": true, "AIDA": true, "AROA": true, "ANPA": true, "AGPA": true, "AIPA": true, "ASCA": true,
+// iamIDTypes are the first four letters of IAM's unique ids: an access key (AKIA), the temporary one of a role's
+// session (ASIA), a user (AIDA), a role (AROA), a managed policy (ANPA), a group (AGPA), an instance profile
+// (AIPA), a server certificate (ASCA), a public key (APKA), a vault (ACCA), a virtual MFA device (ANVA), a SAML
+// provider (ABPA) and a signing profile (VAHK). Other services' ids (RDS's db-...) stay random as they are drawn.
+var iamIDTypes = map[string]bool{"AKIA": true, "ASIA": true, "AIDA": true, "AROA": true, "ANPA": true, "AGPA": true, "AIPA": true, "ASCA": true,
 	"APKA": true, "ACCA": true, "ANVA": true, "ABPA": true, "VAHK": true}
 
 // apiMarked says whether an id of the spec is one of IAM's: a base32 id whose first four letters name its
@@ -448,10 +453,12 @@ func apiMessage(v any, f *apiFill, c *sdk.Ctx) string {
 // service invoked called (the service key of a role another service assumes is that record's eventSource), else
 // the spec's own (a service-linked role calls this service). callID is the requestID the run drew for the call
 // this record follows, which its children carry ({call}); it is the call's own when the record is the call's.
-// callerSession is the name of the caller's session, which {caller-session} becomes.
-func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor, region string, began float64, names, ids map[string]string, callID, callerSession string) sdk.Ev {
+// callerSession is the name of the caller's session, which {caller-session} becomes; callerARN is the ARN
+// {caller} names when the record's own identity carries none (a service principal's AssumeRole).
+func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor, account, region string, began float64, names, ids map[string]string, callID, callerSession, callerARN string) sdk.Ev {
 	src := apiStepSource(spec, st)
-	f := &apiFill{account: str(a.Identity, "accountId"), region: callRegion(src, region), caller: str(a.Identity, "arn"),
+	// A service principal's identity names no account (the type and invokedBy alone): its records carry the run's.
+	f := &apiFill{account: firstNonEmpty(str(a.Identity, "accountId"), account), region: callRegion(src, region), caller: firstNonEmpty(callerARN, str(a.Identity, "arn")),
 		action: hostPrefix(src) + ":" + st.Op, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids}
 	if st.Identity != "" {
 		a = apiScoped(a, src) // the scope alone as userIdentity, the user agent naming the service, no tlsDetails
@@ -594,21 +601,131 @@ func apiRepeated(st apispec.Step) []apiStep {
 	return out
 }
 
-// apiService is an AWS service acting in the account after a call through its service-linked role, in a
-// session of its own for the record (the capture shows each such record with its own session start and key).
-// The role is under aws-service-role/<path>, the service's DNS name unless the spec says otherwise (KMS's
-// multi-region keys act through mrk.kms.amazonaws.com). The record's shape is the one AutoScaling documents:
-// invokedBy, the service's host as source and user agent, no tlsDetails.
-func apiService(c *sdk.Ctx, account, svc, path, role, session string) *Actor {
+// apiRoleARN is the ARN of a role's identity in a session: what userIdentity.arn says of a service's role's
+// records, and what a service principal's AssumeRole returns as the credentials' assumedRoleUser.arn.
+func apiRoleARN(account, role, session string) string {
+	return "arn:aws:sts::" + account + ":assumed-role/" + role + "/" + session
+}
+
+// apiAssumedRoles names the roles the service principals assume by the id their AssumeRole responses give them
+// (the {iN} that starts assumedRoleId): a {rN} the run draws, or a constant such as a service-linked role's. A
+// response that places the ARN as {caller} names the role by that id alone, which another response names.
+func apiAssumedRoles(steps []apiStep) map[apispec.Ref]string {
+	named := map[apispec.Ref]string{}
+	for _, st := range steps {
+		if user := apiAssumedUser(st); user != nil {
+			if refs := apispec.Refs(user["assumedRoleId"]); len(refs) > 0 {
+				if name := apiAssumedRoleName(user["arn"]); name != "" {
+					named[refs[0]] = name
+				}
+			}
+		}
+	}
+	return named
+}
+
+// apiAssumedKey is the {iN} of the access key a service principal's AssumeRole returned, "" when it names none.
+func apiAssumedKey(st apiStep) string {
+	resp, _ := st.Response.(map[string]any)
+	creds, _ := resp["credentials"].(map[string]any)
+	if keys := apispec.Refs(creds["accessKeyId"]); len(keys) > 0 {
+		return string(keys[0])
+	}
+	return ""
+}
+
+// apiAssumedUser is the assumedRoleUser block of a service principal's AssumeRole response, which names the
+// role assumed; nil for any other step.
+func apiAssumedUser(st apiStep) map[string]any {
+	resp, _ := st.Response.(map[string]any)
+	user, _ := resp["assumedRoleUser"].(map[string]any)
+	if st.Principal == "" || user == nil {
+		return nil
+	}
+	return user
+}
+
+// apiAssumedRoleName is the role an AssumeRole response's assumedRoleUser.arn names: a {rN} the run draws, or a
+// constant (a service-linked role's name); "" when the ARN is {caller}.
+func apiAssumedRoleName(arn any) string {
+	parts, ok := arn.(apispec.Parts)
+	if !ok {
+		return ""
+	}
+	for i, p := range parts {
+		lit, ok := p.(string)
+		if !ok || !strings.Contains(lit, "assumed-role/") {
+			continue
+		}
+		name := lit[strings.LastIndex(lit, "assumed-role/")+len("assumed-role/"):]
+		if name == "" && i+1 < len(parts) {
+			if r, ok := parts[i+1].(apispec.Ref); ok {
+				return "{" + string(r) + "}"
+			}
+		}
+		if j := strings.IndexByte(name, '/'); j >= 0 {
+			name = name[:j]
+		}
+		return name
+	}
+	return ""
+}
+
+// apiAssumedSession is the session an AssumeRole response's assumedRoleId names, after the role's id.
+func apiAssumedSession(id any, names, ids map[string]string) string {
+	parts, ok := id.(apispec.Parts)
+	if !ok {
+		return ""
+	}
+	var session strings.Builder
+	started := false
+	for _, p := range parts {
+		switch x := p.(type) {
+		case string:
+			if !started {
+				if j := strings.IndexByte(x, ':'); j >= 0 {
+					started, x = true, x[j+1:]
+				} else {
+					continue
+				}
+			}
+			session.WriteString(x)
+		case apispec.Ref:
+			if started {
+				session.WriteString(apiRef("{"+string(x)+"}", names, ids, ""))
+			}
+		}
+	}
+	return session.String()
+}
+
+// apiHoldsCaller says whether a step's blocks place {caller}: the ARN of the identity its own records
+// authenticate with or, for a service principal's AssumeRole, the one its credentials are for.
+func apiHoldsCaller(st apiStep) bool {
+	for _, block := range []any{st.Params, st.Response, st.Resources, st.Details, st.Additional} {
+		if slices.Contains(apispec.Refs(block), apispec.Ref("caller")) {
+			return true
+		}
+	}
+	return false
+}
+
+// apiService is an AWS service acting in the account through its service-linked role, in a session: the role's
+// id is rid and its credentials' key k (apiRun draws them for a record of its own, as the captures of RDS, KMS
+// and SSM show each such record with its own session start and key, or takes them from the AssumeRole the
+// service principal made for the role and session, as ECS's capture shows). The role is under
+// aws-service-role/<path>, the service's DNS name unless the spec says otherwise (KMS's multi-region keys act
+// through mrk.kms.amazonaws.com). The record's shape is the one AutoScaling documents: invokedBy, the service's
+// host as source and user agent, no tlsDetails.
+func apiService(account, svc, path, role, session, rid, k string) *Actor {
 	if path == "" {
 		path = svc
 	}
-	rid, k := "AROA"+"EXAMPLE"+c.StableB32(10, "role-id", account, role), key(c, true)
 	return &Actor{Kind: "service", IP: svc, UA: svc, AccessKey: k,
 		Attribution: sdk.Attribution{Kind: "aws_service", Value: svc, Confidence: "high"},
 		Identity: map[string]any{
 			"type": "AssumedRole", "principalId": rid + ":" + session,
-			"arn":       "arn:aws:sts::" + account + ":assumed-role/" + role + "/" + session,
+			"arn":       apiRoleARN(account, role, session),
 			"accountId": account, "accessKeyId": k,
 			"sessionContext": map[string]any{
 				"sessionIssuer": issuer("Role", rid, "arn:aws:iam::"+account+":role/aws-service-role/"+path+"/"+role, account, role),
@@ -632,17 +749,27 @@ func apiInternal(account, svc, via string) *Actor {
 		Identity:    map[string]any{"accountId": account, "invokedBy": via}}
 }
 
+// apiPrincipal is a call a service principal makes in its own name (Step.Principal: ECS and ECS Tasks assuming
+// a role before they act, once from AWS Internal): userIdentity is the type AWSService and invokedBy names the
+// service, which is also the source address and the user agent; there is no session, no tlsDetails. The label
+// attributes the record to the service whose run it is in (source, the spec's eventSource).
+func apiPrincipal(principal, source string) *Actor {
+	return &Actor{Kind: "service", IP: principal, UA: principal,
+		Attribution: sdk.Attribution{Kind: "aws_service", Value: source, Confidence: "high"},
+		Identity:    map[string]any{"type": "AWSService", "invokedBy": principal}}
+}
+
 // apiAssumed is code a service runs in the account with a role it assumes for it (a Service with AssumedBy):
-// the rotation Lambda function Secrets Manager invokes, in a session named after the function, or an EC2
-// instance's agent, in a session named after the instance (the id the run drew for the service's session), as
-// workload in actors.go (AssumedRole, no invokedBy: the code made the call). An instance profile's credentials
-// are issued to the instance (userIdentity.inScopeOf, the shape the spec names) and reach it as
-// sessionContext.ec2RoleDelivery says (2.0). The address is a stable one in networks.servers per role, the key
-// an ASIA one, the user agent the SDK's. The run keeps one actor for the role, so its session lasts the run as
-// the capture's does (the instance's records show one session).
-func apiAssumed(c *sdk.Ctx, account, region string, spec *apispec.Spec, s apispec.Service, names, ids map[string]string) *Actor {
-	role, session := apiRef(s.Role, names, ids, ""), apiRef(s.Session, names, ids, "")
-	rid, k := "AROA"+"EXAMPLE"+c.StableB32(10, "api-function-role-id", account, role), "ASIA"+"EXAMPLE"+c.StableB32(9, "api-function-key", account, role)
+// the rotation Lambda function Secrets Manager invokes, in a session named after the function, an EC2
+// instance's agent, in a session named after the instance, or the roles ECS assumes for a task, in a session
+// named after the task (the id the run drew for the service's session), as workload in actors.go (AssumedRole,
+// no invokedBy: the code made the call). session is the record's own, rid the role's id, k the key of the
+// session's credentials and ip the address the code calls from (apiRun chooses them). The credentials are issued
+// to the instance or the task (userIdentity.inScopeOf, the shape the spec names, which says the record's own
+// session where the entry's names the first) and reach an instance as sessionContext.ec2RoleDelivery says
+// (2.0). The user agent is the SDK's.
+func apiAssumed(c *sdk.Ctx, account, region string, spec *apispec.Spec, s apispec.Service, names, ids map[string]string, session, rid, k, ip string) *Actor {
+	role := apiRef(s.Role, names, ids, "")
 	ctx := map[string]any{
 		"sessionIssuer": issuer("Role", rid, "arn:aws:iam::"+account+":role/"+role, account, role),
 		"attributes":    attrs("", "false")}
@@ -651,13 +778,18 @@ func apiAssumed(c *sdk.Ctx, account, region string, spec *apispec.Spec, s apispe
 	}
 	ident := map[string]any{
 		"type": "AssumedRole", "principalId": rid + ":" + session,
-		"arn":       "arn:aws:sts::" + account + ":assumed-role/" + role + "/" + session,
+		"arn":       apiRoleARN(account, role, session),
 		"accountId": account, "accessKeyId": k,
 		"sessionContext": ctx}
 	if s.InScopeOf != "" {
-		ident["inScopeOf"] = apiObject(spec.Shapes[s.InScopeOf], &apiFill{account: account, region: region, names: names, ids: ids}, c)
+		scopeIDs := ids
+		if ph := strings.Trim(s.Session, "{}"); strings.HasPrefix(s.Session, "{i") { // the scope names the session's instance or task: this record's own
+			scopeIDs = maps.Clone(ids)
+			scopeIDs[ph] = session
+		}
+		ident["inScopeOf"] = apiObject(spec.Shapes[s.InScopeOf], &apiFill{account: account, region: region, names: names, ids: scopeIDs}, c)
 	}
-	return &Actor{Kind: "workload", IP: c.StableIPIn(c.World.Net.Servers, "api-function-ip", account, role), UA: sdkUA, AccessKey: k,
+	return &Actor{Kind: "workload", IP: ip, UA: sdkUA, AccessKey: k,
 		Attribution: sdk.Attribution{Kind: "aws_service", Value: s.AssumedBy, Confidence: "high"},
 		Identity:    ident}
 }
@@ -692,7 +824,8 @@ func apiSessionName(a *Actor) string {
 
 // apiVia is the caller of a record the service logs as made through itself (userIdentity.invokedBy names the
 // service, and sourceIPAddress and userAgent are its host, with no tlsDetails): the caller keeps its identity
-// and attribution. RDS logs its proxy calls this way.
+// and attribution. RDS logs its proxy calls this way, and IAM the service-linked role ECS asked for it (the
+// host then is aws-called-via-override.ecs.amazonaws.com).
 func apiVia(caller *Actor, via string) *Actor {
 	a := *caller
 	a.Kind = "service"
@@ -729,7 +862,8 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 	var began, session float64 // the start of the run, and of its current session
 	renewed := false           // the session was renewed since the last record
 	users := map[string]*Actor{}
-	assumed := map[string]*Actor{} // the roles other services assume, by service: one actor each
+	assumed := map[string]*Actor{}       // a service's role in a session, by entry and session: the actor its records use now
+	var roleNames map[apispec.Ref]string // the roles the service principals assume, by the id their AssumeRole responses name
 	var names, ids map[string]string
 	var callID string // the requestID drawn for the last call whose records name it ({call})
 	pos := 0
@@ -749,34 +883,90 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 			a.UA = sdkUA
 			ci = a
 			names, ids = apiNames(c, spec), apiIDs(c, spec)
+			roleNames = apiAssumedRoles(steps)
 			return wrapAssume(rec, a, ts, account, scn{}), 0, false
 		}
 		if pos >= len(steps) {
 			return sdk.Ev{}, 0, true
 		}
 		st := steps[pos]
-		a, caller := ci, ci // caller: whose call's records these are, for {caller-session}
+		a := ci
 		if st.call && st.asked {
 			callID = c.UUID() // the call's own requestID, which the records after it carry
 		}
-		switch {
-		case st.Caller == "restricted" && denied != nil:
-			caller = denied
-		case st.Caller != "" && st.Caller != "ci" && users[st.Caller] != nil:
-			caller = users[st.Caller]
+		// callerOf is whose call's records a step holds: its session is {caller-session}, its ARN {caller}.
+		callerOf := func(s apiStep) *Actor {
+			switch {
+			case s.Caller == "restricted" && denied != nil:
+				return denied
+			case s.Caller != "" && s.Caller != "ci" && users[s.Caller] != nil:
+				return users[s.Caller]
+			}
+			return ci
 		}
-		callerSession := apiSessionName(caller)
+		callerSession := apiSessionName(callerOf(st))
+		// roleSession is the session a service's role acts in for a step: the step's, else the service's.
+		roleSession := func(s apiStep) string {
+			return apiRef(firstNonEmpty(s.Session, spec.Services[s.Service].Session), names, ids, apiSessionName(callerOf(s)))
+		}
+		var assumedARN string // the ARN of the identity a service principal's AssumeRole returns credentials for ({caller} in its response)
 		switch {
 		case st.Event != "":
 			a = apiInternal(account, st.Service, st.Via)
-		case st.Service != "" && spec.Services[st.Service].AssumedBy != "":
-			if assumed[st.Service] == nil {
-				assumed[st.Service] = apiAssumed(c, account, region, spec, spec.Services[st.Service], names, ids)
+		case st.Principal != "":
+			a = apiPrincipal(st.Principal, spec.Source)
+			user := apiAssumedUser(st)
+			refs := apispec.Refs(user["assumedRoleId"])
+			if len(refs) == 0 || roleNames[refs[0]] == "" {
+				break
 			}
-			a = assumed[st.Service]
+			role, session := roleNames[refs[0]], apiAssumedSession(user["assumedRoleId"], names, ids)
+			if apiHoldsCaller(st) {
+				assumedARN = apiRoleARN(account, apiRef(role, names, ids, ""), session)
+			}
+			// From here on, the records of every entry of this role in this session carry the role's id and the key
+			// this AssumeRole returned, and their session began with it: the role's next AssumeRole for the session
+			// replaces them, as the capture's do (no look-ahead: a record before the first keeps its own draw).
+			rid, k := ids[string(refs[0])], ids[apiAssumedKey(st)]
+			if rid == "" || k == "" {
+				break
+			}
+			for _, entry := range slices.Sorted(maps.Keys(spec.Services)) {
+				svc := spec.Services[entry]
+				if svc.Role != role {
+					continue
+				}
+				var r *Actor
+				if svc.AssumedBy != "" {
+					// the address is the instance's or the task's the session is named after: both roles of a task call from it
+					r = apiAssumed(c, account, region, spec, svc, names, ids, session, rid, k, c.StableIPIn(c.World.Net.Servers, "api-session-ip", account, session))
+				} else {
+					r = apiService(account, entry, svc.Path, apiRef(svc.Role, names, ids, ""), session, rid, k)
+				}
+				r.started = sdk.ISO(ts, false)
+				assumed[entry+"\x00"+session] = r
+			}
 		case st.Service != "":
-			svc := spec.Services[st.Service]
-			a = apiService(c, account, st.Service, svc.Path, svc.Role, apiRef(firstNonEmpty(st.Session, svc.Session), names, ids, callerSession))
+			svc, session := spec.Services[st.Service], roleSession(st)
+			id := st.Service + "\x00" + session
+			if assumed[id] == nil && svc.AssumedBy == "" {
+				// A service-linked role no AssumeRole has named yet: a session of its own for each record.
+				a = apiService(account, st.Service, svc.Path, svc.Role, session, "AROA"+"EXAMPLE"+c.StableB32(10, "role-id", account, svc.Role), key(c, true))
+				break
+			}
+			if assumed[id] == nil {
+				// A role no AssumeRole has named yet: one actor for the role in the session, its id, key and address
+				// drawn per role (and per session past the entry's own), so its session lasts the run.
+				seed := []string{account, apiRef(svc.Role, names, ids, "")}
+				if session != apiRef(svc.Session, names, ids, "") {
+					seed = append(seed, session)
+				}
+				rid := "AROA" + "EXAMPLE" + c.StableB32(10, append([]string{"api-function-role-id"}, seed...)...)
+				k := "ASIA" + "EXAMPLE" + c.StableB32(9, append([]string{"api-function-key"}, seed...)...)
+				assumed[id] = apiAssumed(c, account, region, spec, svc, names, ids, session, rid, k,
+					c.StableIPIn(c.World.Net.Servers, append([]string{"api-function-ip"}, seed...)...))
+			}
+			a = assumed[id]
 		case st.Caller == "restricted":
 			if denied == nil {
 				e, d := assumeRole(c, ts, ci, account, apiDeniedRole(service), "APICoverage", ci.Attribution, scn{})
@@ -799,11 +989,12 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 		if pos < len(steps) {
 			gap = float64(steps[pos].Pause)
 		}
-		return apiRecord(c, ts, spec, st, a, region, began, names, ids, callID, callerSession), gap, pos >= len(steps)
+		return apiRecord(c, ts, spec, st, a, account, region, began, names, ids, callID, callerSession, assumedARN), gap, pos >= len(steps)
 	}
 }
 
-// apiServiceNames are the console names of the services with a captured run.
+// apiServiceNames are the console names of the services with a captured run, and of STS, whose API a service
+// principal's own calls (AssumeRole) go to.
 var apiServiceNames = map[string]string{
 	"iam":            "IAM",
 	"kms":            "AWS KMS",
@@ -811,6 +1002,8 @@ var apiServiceNames = map[string]string{
 	"rds":            "Amazon RDS",
 	"secretsmanager": "AWS Secrets Manager",
 	"ssm":            "AWS Systems Manager",
+	"ecs":            "Amazon ECS",
+	"sts":            "AWS Security Token Service",
 }
 
 // Sweep emits every record of every service's API run, for the documentation sweep (docs/events.md): the queue

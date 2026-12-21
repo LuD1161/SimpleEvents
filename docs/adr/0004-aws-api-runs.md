@@ -43,18 +43,30 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   record carrying it follows that call whatever record comes before it in time), the endpoint a call to
   another service's API logs when it is not the service it came through (AWS Internal for EC2's frontend),
   the host a record's `tlsDetails` names when it is not its service's own endpoint (an instance agent's
-  channels open on SSM's message gateway, `host`), the service that assumes a role for a record of another
-  service (an EC2 instance profile, `assumed_by`, with the instance's `inScopeOf` and `ec2RoleDelivery` in
-  the identity, the source a record comes from, and the issuer the agent registers the instance under before
-  the profile's credentials reach it), the records logged before the run's first call (`before`: the
-  registration and the agent's first reports), a session's name per record (`session`: a constant, the
-  caller's own, or an id the run draws), the identity that is the scope alone (`identity: scope`), a name
-  that is a path (a hierarchical name behind a slash, `hierarchical`; its ARN drops the slash),
+  channels open on SSM's message gateway, `host`; a task role's data channel on the same), the service that
+  assumes a role for a record of another service (an EC2 instance profile and the roles ECS assumes for a
+  task, `assumed_by`, with the `inScopeOf` of the instance or the task in the identity, its `issuerType`
+  telling the two apart, `ec2RoleDelivery` for the instance, and the issuer the agent registers the instance
+  under before the profile's credentials reach it; one entry per role when a service assumes several, named
+  by the service and the role's what, with the API that logs the role's records when it is not the run's own
+  service (`source` on the service: SSM's for a task's roles)), the source a record comes from (AWS Internal
+  for an agent's control channel), a call a service makes in its own name (a service principal, `principal`:
+  `userIdentity.type` AWSService and `invokedBy` naming it, which is also the source address and the user
+  agent), the service a record is logged as made through (`via`: a principal's name, or the host AWS names
+  for a call a service makes on its own behalf, `aws-called-via-override.<service>`, which is then the
+  source address and the user agent too), the records logged before the run's first call (`before`: the
+  registration and the agent's first reports, or the network the harness set up in another service's API, a
+  service event's too, with the spec's source, Region and account those of the run's own first record), a
+  session's name per record (`session`: a constant, the caller's own, a name the capture gives it, or an id
+  the run draws), the identity that is the scope alone (`identity: scope`), a name that is a path (a
+  hierarchical name behind a slash, `hierarchical`; its ARN drops the slash),
   the `read_only` of a record that is not one of the spec's own operations (another service's API, a service
   event's own action), and the template of its error message, when the service logs one. An id is hex,
-  base32, a UUID, or what the service makes of a digest (the base64 of a key pair's fingerprint, the hex pairs
-  of a MAC, a long base64url token such as EC2's encoded authorization failure message); a time the service
-  logs as a JSON number of milliseconds is `{epoch-ms}`. Every string and number of the capture is placed before
+  base32, a UUID (whole, or behind the text that names it), digits (ten or more that are not an account), or
+  what the service makes of a digest (the base64 of a key pair's fingerprint or of a stream URL's token, the
+  base64url of a service deployment's id, the hex pairs of a MAC, a long base64url token such as EC2's
+  encoded authorization failure message); a time the service logs as a JSON number of milliseconds is
+  `{epoch-ms}`. Every string and number of the capture is placed before
   the file is written: names, ids,
   accounts, Regions and times become placeholders (`{r1}`, `{i2}`, `{account}`, `{region}`, `{time}`, ...),
   the free text of the capture becomes reviewed replacements, and only reviewed public constants stay
@@ -80,14 +92,31 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   run's first call under the pseudo-role `aws:ec2-instance` and reporting on it under the instance profile
   EC2 assumes for it (one actor for the run, `inScopeOf` naming the instance, `ec2RoleDelivery` 2.0, the
   instance's id as the session; its control channel from AWS's network, its channels' `tlsDetails` naming
-  SSM's message gateway, a data channel's identity the scope alone); SSM's service-linked role sending
-  commands in two sessions; KMS generating a data key, encrypting and decrypting for the caller under AWS
-  Internal; the caller reading a document and updating a setting through the service, and making its own
-  KMS key; a record logged in another Region than the run's own takes the next Region of the world).
+  SSM's message gateway, a data channel's identity the scope alone); ECS and ECS Tasks assuming roles in
+  their own name (service principals: `userIdentity.type` AWSService, `invokedBy`, the source address and
+  the user agent all naming the principal, no session and no `tlsDetails`; once from AWS Internal), among
+  them the two roles of a task, which read SSM from the task's own address with `inScopeOf` naming the task
+  (`issuerType: AWS::ECS::Task`) and the task's id as the session, their data channel's identity the scope
+  alone; IAM logging the service-linked role ECS asked for as made through
+  `aws-called-via-override.ecs.amazonaws.com`; EC2's and ECS's own events under the calls, with a requestID
+  of their own when the key set has one; SSM's service-linked role sending commands in two sessions; KMS
+  generating a data key, encrypting and decrypting for the caller under AWS Internal; the caller reading a
+  document and updating a setting through the service, and making its own KMS key; a record logged in
+  another Region than the run's own takes the next Region of the world). The run begins with the records the
+  capture logged before its first call: the harness's own calls, in the caller's session with `tlsDetails`,
+  and another service's event. The records under a role in a session carry the id and the key that the
+  service principal's last `AssumeRole` for that role and session returned, and their session begins with
+  it (no look-ahead: a record before the session's first keeps its own draw, a session per record for a
+  service-linked role as before). A second task is another session, with another key and address, and both
+  roles of a task call from the task's address. The `assumedRoleUser.arn` such a response places as
+  `{caller}` is the role its `assumedRoleId` names, in its session; a role whose capture shows no AssumeRole
+  response draws its id and key per role (and per session past its entry's own).
   Names are drawn from the seed alone and are the same in every run of a seed (the job reuses its
   resources), a secret's name in its ARN being the name asked for with the suffix AWS adds, a private
-  address one of the default VPC (`172.31.x.y`) and the DNS name EC2 gives an instance extending it, a
-  hierarchical name (an SSM parameter's) behind a slash; ids are new in every run; times are moments of the
+  address one of the default VPC (`172.31.x.y`), its block the default VPC's own (`172.31.0.0/16`) and a
+  subnet's one of that block's (`172.31.<n>.0/20`), the DNS name EC2 gives an instance extending it, a
+  hierarchical name (an SSM parameter's) behind a slash; ids are new in every run, and an id of IAM's, a
+  role session's temporary key (`ASIA`) included, carries the `EXAMPLE` marker; times are moments of the
   run. A time placeholder under a member that says when something was created is between the start of the
   run and the record, and a time logged as a JSON number of milliseconds is the record's own moment. A
   denial keeps the service's form: IAM's `AccessDenied` with no request parameters, EC2's
@@ -98,8 +127,12 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
 - The documentation sweep (`internal/gendocs`) drives the runs directly through the source's `Sweep`, outside
   the queue: the coverage check needs every operation of every service in a short run, and a generated run
   holds one service's run a week. Every operation has a row in `docs/events.md`; the UI column names the
-  coverage run, because the services do not document the console page behind each call.
-- One commit per service, in the order the captures were taken, RDS first.
+  coverage run, because the services do not document the console page behind each call. A row names every
+  way a run has of logging the operation (the run's own call, a service principal's, a role the service
+  assumes, a service's own event, a call to another service's API), and an operation the caller itself makes
+  before the run's first call keeps the console-or-SDK page it has without the run.
+- One commit per service, RDS first: a `corpus:` commit for what the builder and the format learn, then
+  the `aws:` commit with the spec.
 
 ## Consequences
 
@@ -124,6 +157,15 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   and logs `GetDeployablePatchSnapshotForInstance` readOnly false, `aws.error_fields` accepts SSM's codes
   alone, `aws.user_identity_type` the scope alone, and the ARN syntax SSM's other resource types, AWS's
   public parameters and the pseudo-role `aws:ec2-instance`.
+- ECS's run keeps four simplifications. A task's roles carry the Go SDK's user agent (the capture's is
+  the JS SDK's). The sessions no record uses (a service's standing session, an autoscaling one, the ids of
+  assumes whose records the capture does not hold) stay in the `AssumeRole` responses alone. A record of
+  the service-linked role logged in the same second as, and just before, its session's next `AssumeRole`
+  carries the previous one's key, where the capture shows a key no logged `AssumeRole` returned. And a capture
+  that shows no AssumeRole response for a role (SSM's instance profile, the service-linked roles of RDS,
+  IAM, KMS and Secrets Manager) leaves the role's id and key drawn per role and session, so a response that
+  names the role's id (the `CreateRole` of the instance profile) draws another: tying those is a follow-up
+  for every service.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one

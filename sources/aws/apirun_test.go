@@ -317,7 +317,9 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 	k := 0
 	for i := 1; i < len(evs); i++ {
 		rec := rec(evs[i])
-		if str(rec, "eventSource") == "sts.amazonaws.com" {
+		// The job's own STS records are no step: a new session (AssumeRoleWithWebIdentity, whatever step comes next) and
+		// the AssumeRole into the role without permissions; a service principal's own AssumeRole is a step, checked below.
+		if str(rec, "eventSource") == "sts.amazonaws.com" && (str(rec, "eventName") == "AssumeRoleWithWebIdentity" || k >= len(steps) || steps[k].Principal == "") {
 			next := "the end of the spec"
 			if k < len(steps) {
 				next = "the step " + steps[k].Op
@@ -379,16 +381,23 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 				}
 			}
 		}
-		if st.Event != "" { // a service event: the account alone as principal, under the name the spec says, no tlsDetails, and a requestID only when the service composed one
+		if st.Event != "" { // a service event: the account alone as principal, under the name the spec says, no tlsDetails, and a requestID only when the record has one (the call's own, one the service composed, or a UUID of its own)
 			ident := sub(rec, "userIdentity")
 			via := st.Via
 			if via == "" {
 				via = internalCaller
 			}
-			if str(rec, "eventType") != st.Event || (rec["requestID"] != nil) != (st.RequestID != nil) || rec["tlsDetails"] != nil ||
+			if str(rec, "eventType") != st.Event || (rec["requestID"] != nil) != slices.Contains(spec.Keysets[st.Keys], "requestID") || rec["tlsDetails"] != nil ||
 				str(rec, "sourceIPAddress") != via || str(rec, "userAgent") != via ||
 				len(ident) != 2 || str(ident, "accountId") != account || str(ident, "invokedBy") != via {
 				t.Errorf("%s: service event %v", where, rec)
+			}
+		}
+		if st.Principal != "" { // a service principal's own call: the type and invokedBy, which is also the source address and the user agent; no session, no tlsDetails
+			ident := sub(rec, "userIdentity")
+			if str(rec, "eventType") != "AwsApiCall" || len(ident) != 2 || str(ident, "type") != "AWSService" || str(ident, "invokedBy") != st.Principal ||
+				str(rec, "sourceIPAddress") != st.Principal || str(rec, "userAgent") != st.Principal || rec["tlsDetails"] != nil {
+				t.Errorf("%s: a service principal's record: %v", where, rec)
 			}
 		}
 		if st.Message != nil {
@@ -404,13 +413,13 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 			if lastCallID == "" || rid != lastCallID && !strings.HasPrefix(rid, lastCallID+":") {
 				t.Errorf("%s: requestID %q does not carry the call's %q", where, rid, lastCallID)
 			}
-		} else if st.Event == "" && st.RequestID == nil && (rec["requestID"] == nil || !uuidRe.MatchString(rid) || rid == lastCallID) {
+		} else if st.RequestID == nil && (st.Event == "" || rec["requestID"] != nil) && (rec["requestID"] == nil || !uuidRe.MatchString(rid) || rid == lastCallID) {
 			t.Errorf("%s: requestID %q is not a UUID of its own", where, rid)
 		}
 		if st.call {
 			lastCallID = rid
 		}
-		if ident := sub(rec, "userIdentity"); st.Event == "" && st.Service == "" { // a record of a caller's own session
+		if ident := sub(rec, "userIdentity"); st.Event == "" && st.Service == "" && st.Principal == "" { // a record of a caller's own session
 			if st.Via != "" {
 				// Through a name (the role is the caller's own, the session may have been renewed since its last
 				// record): another service's API through this one (invokedBy is the service), this service's own API
@@ -458,6 +467,9 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 				str0(rec, "sharedEventID") == str(rec, "eventID") {
 				t.Errorf("%s: endpoint %v / %v, sharedEventID %v", where, rec["vpcEndpointId"], rec["vpcEndpointAccountId"], rec["sharedEventID"])
 			}
+		}
+		if rec["sharedEventID"] != nil && (!uuidRe.MatchString(str0(rec, "sharedEventID")) || str0(rec, "sharedEventID") == str(rec, "eventID")) {
+			t.Errorf("%s: sharedEventID %v is not a UUID of its own", where, rec["sharedEventID"])
 		}
 		var leaks []string
 		apiLeaksShape(st.Params, rec["requestParameters"], accounts, where, &leaks)
@@ -535,6 +547,8 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				denied++
 			case str(ident, "type") == "IAMUser":
 				user++
+			case str(ident, "type") == "AWSService":
+				// a service principal's own call to the service's own API: checked record by record in apiRunRecords
 			case str(rec, "eventType") == "AwsServiceEvent":
 				// the service's own event, by no caller: checked record by record in apiRunRecords
 			case str(ident, "arn") == "" && str(ident, "type") == "AssumedRole":
@@ -608,7 +622,7 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 		}
 		wantScoped := 0
 		for _, st := range apiSteps(spec) {
-			if st.Identity != "" {
+			if st.Identity != "" && apiStepSource(spec, st) == spec.Source { // logged by the service's own API: a task role's records are SSM's (TestAPIRunECSTasks)
 				wantScoped++
 			}
 		}
@@ -635,7 +649,7 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 func countCaller(spec *apispec.Spec, caller string) int {
 	n := 0
 	for _, st := range apiSteps(spec) {
-		if st.Service == "" && st.Api == "" && apiStepCaller(st) == caller {
+		if st.Service == "" && st.Api == "" && st.Principal == "" && apiStepCaller(st) == caller {
 			n++
 		}
 	}
@@ -1238,12 +1252,12 @@ func TestAPIRecordKeepsAResponseWithError(t *testing.T) {
 		Attribution: sdk.Attribution{Kind: "repo", Value: "example/widgets@refs/heads/main", Confidence: "high"},
 		Identity:    map[string]any{"type": "AssumedRole", "accountId": "100000000001", "arn": "arn:aws:sts::100000000001:assumed-role/ci/api-coverage"}}
 	names, ids := apiNames(c, spec), apiIDs(c, spec)
-	failed := rec(apiRecord(c, apiSweepStart+60, spec, apiStep{Step: spec.Calls[0].Step, call: true}, a, "us-east-1", apiSweepStart, names, ids, "", ""))
+	failed := rec(apiRecord(c, apiSweepStart+60, spec, apiStep{Step: spec.Calls[0].Step, call: true}, a, "100000000001", "us-east-1", apiSweepStart, names, ids, "", "", ""))
 	if resp, _ := failed["responseElements"].(map[string]any); failed["errorCode"] != "AlreadyExistsException" ||
 		resp["keyId"] != "arn:aws:kms:us-east-1:100000000001:key/"+ids["i1"] || failed["readOnly"] != false {
 		t.Fatalf("failed call: %v", failed)
 	}
-	null := rec(apiRecord(c, apiSweepStart+70, spec, apiStep{Step: spec.Calls[1].Step, call: true}, a, "us-east-1", apiSweepStart, names, ids, "", ""))
+	null := rec(apiRecord(c, apiSweepStart+70, spec, apiStep{Step: spec.Calls[1].Step, call: true}, a, "100000000001", "us-east-1", apiSweepStart, names, ids, "", "", ""))
 	if response, set := null["responseElements"]; !set || response != nil || null["errorCode"] != "NotFoundException" {
 		t.Fatalf("a failed call the capture shows with no response: %v", null)
 	}
@@ -1409,4 +1423,258 @@ func apiRegionalARNs(v any) []string {
 		}
 	}
 	return out
+}
+
+// ECS assumes two roles for a task, the task's and its execution role's: both read SSM from the task's own
+// address, in a session named after the task (the id the run drew for the role's session), with the task as the
+// scope of the credentials (userIdentity.inScopeOf, issuerType AWS::ECS::Task); on a session's data channel the
+// identity is the scope alone, from the same address. One actor per role and session: the execution role on a
+// second task is another session, with another key and another address. ECS and ECS Tasks assume these roles in
+// their own name first (userIdentity of the type AWSService, invokedBy naming the principal, which is also the
+// source address and the user agent; no session, no tlsDetails), once from AWS Internal; IAM logs the
+// service-linked role ECS asked for as made through aws-called-via-override.ecs.amazonaws.com, in the caller's
+// own session; the service-linked roles read EC2, SSM and IAM from the service's host; EC2's and ECS's own
+// events are logged by no caller, under the service's name. The run begins with the harness's own calls, to EC2,
+// IAM and SSM, in the caller's session, and an event of EC2's own. The user agent of a task's roles is the Go
+// SDK's here; the capture's is the JS SDK's.
+func TestAPIRunECSTasks(t *testing.T) {
+	t.Parallel()
+	const account, region = "100000000001", "us-east-1"
+	w := sdktest.World()
+	spec := apiSpecSet()["ecs"]
+	exec, task, slr := spec.Services["ecs.amazonaws.com/task-execution-role"], spec.Services["ecs.amazonaws.com/task-role"], spec.Services["ecs.amazonaws.com"]
+	if exec.AssumedBy != "ecs.amazonaws.com" || task.AssumedBy != "ecs.amazonaws.com" || exec.Source != "ssm.amazonaws.com" || exec.InScopeOf == "" ||
+		task.InScopeOf != exec.InScopeOf || slr.AssumedBy != "" || len(spec.Before) == 0 {
+		t.Fatalf("the spec's task roles %+v and %+v, its service-linked role %+v, %d records before the first call", exec, task, slr, len(spec.Before))
+	}
+	names := apiNames(sdktest.Ctx(11), spec)
+	execRole, taskRole := names[strings.Trim(exec.Role, "{}")], names[strings.Trim(task.Role, "{}")]
+	var cluster string // the cluster the task's scope names, as the run drew it
+	if parts, ok := spec.Shapes[exec.InScopeOf].(map[string]any)["credentialsIssuedTo"].(apispec.Parts); ok {
+		for _, p := range parts {
+			if r, ok := p.(apispec.Ref); ok && strings.HasPrefix(string(r), "r") {
+				cluster = names[string(r)]
+			}
+		}
+	}
+	if cluster == "" || execRole == "" || taskRole == "" || !strings.HasPrefix(exec.Session, "{i") {
+		t.Fatalf("the task's scope names no cluster, the roles have no names, or the role's session is not the task's id: %+v, %q", spec.Shapes[exec.InScopeOf], exec.Session)
+	}
+	want, sessions, hosts := map[string]int{}, map[string]map[string]bool{}, map[string]string{} // a task role: the sessions its steps name; the host tlsDetails names, by operation
+	for _, st := range apiSteps(spec) {
+		entry := spec.Services[st.Service]
+		role := ""
+		switch st.Service {
+		case "ecs.amazonaws.com/task-execution-role":
+			role = execRole
+		case "ecs.amazonaws.com/task-role":
+			role = taskRole
+		}
+		switch {
+		case st.Event != "":
+			want["event "+st.Service]++
+		case st.Principal != "":
+			want["principal "+st.Principal]++
+		case role != "":
+			if _, seen := hosts[st.Op]; !seen {
+				hosts[st.Op] = apiWantHost(st, exec.Source, region)
+			}
+			if st.Identity != "" {
+				want["scope alone"]++
+			} else {
+				want[role]++
+				if sessions[role] == nil {
+					sessions[role] = map[string]bool{}
+				}
+				sessions[role][firstNonEmpty(st.Session, entry.Session)] = true
+			}
+		case st.Service != "" && entry.AssumedBy == "":
+			want["service-linked role "+st.Service+" to "+apiStepSource(spec, st)]++
+		case st.Via != "":
+			want["through "+st.Via]++
+		}
+	}
+	evs := mustDrive(t, "ecs", 11, 0, account, region)
+	// Before the first call, the harness's own records, in the caller's session with tlsDetails, and EC2's own event.
+	off := 1
+	for _, b := range apiSteps(spec) {
+		if b.call {
+			break
+		}
+		rec, ident := rec(evs[off]), sub(rec(evs[off]), "userIdentity")
+		if b.Event != "" {
+			if str(ident, "invokedBy") != b.Service || sub(ident, "sessionContext") != nil {
+				t.Errorf("before the first call, %s is not %s's own event: %v", b.Op, b.Service, rec)
+			}
+		} else if str(sub(sub(ident, "sessionContext"), "sessionIssuer"), "userName") != w.CIRole || str(ident, "invokedBy") != "" ||
+			str(sub(rec, "tlsDetails"), "clientProvidedHostHeader") != apiHost(str(rec, "eventSource"), region) {
+			t.Errorf("before the first call, %s is not the caller's own record, with tlsDetails: %v", b.Op, rec)
+		}
+		off++
+	}
+	actors := map[string]map[string]any{} // a task role in a session: its key, principal and address as first met
+	creds := map[string][3]string{}       // the id, the key and the time of the principals' last AssumeRole so far, by role and session
+	identityARNs := map[string]bool{}     // the ARNs of the identities the run's records authenticate with
+	var principalSteps []apiStep          // the service principals' own calls, in the order the records come
+	for _, st := range apiSteps(spec) {
+		if st.Principal != "" {
+			principalSteps = append(principalSteps, st)
+		}
+	}
+	var sessionID string // the session the caller's ExecuteCommand started, which the data channel opens on
+	for _, e := range evs {
+		rec, ident := rec(e), sub(rec(e), "userIdentity")
+		issuer := sub(sub(ident, "sessionContext"), "sessionIssuer")
+		if str(rec, "eventName") == "ExecuteCommand" && str(issuer, "userName") == w.CIRole && rec["responseElements"] != nil {
+			sessionID = str(sub(sub(rec, "responseElements"), "session"), "sessionId")
+		}
+		role := ""
+		switch str(issuer, "userName") {
+		case execRole:
+			role = execRole
+		case taskRole:
+			role = taskRole
+		}
+		if strings.HasPrefix(str(ident, "arn"), "arn:aws:sts::") {
+			identityARNs[str(ident, "arn")] = true
+		}
+		if role == "" {
+			continue
+		}
+		_, session, _ := strings.Cut(str(ident, "principalId"), ":")
+		same := map[string]any{"key": ident["accessKeyId"], "principal": str(ident, "principalId"), "address": rec["sourceIPAddress"]}
+		if first, seen := actors[role+"/"+session]; !seen {
+			actors[role+"/"+session] = same
+		} else if !reflect.DeepEqual(same, first) {
+			t.Errorf("%s: the role's session changed from %v to %v", str(rec, "eventName"), first, same)
+		}
+	}
+	got, met, principals := map[string]int{}, map[string]map[string]bool{}, 0
+	callIDs := map[string]bool{} // the requestIDs of the records a call made, an event's own among none of them
+	slrKeys := map[string]bool{} // the keys the service-linked roles' records carried so far
+	for i, e := range evs {
+		rec, ident := rec(e), sub(rec(e), "userIdentity")
+		issuer := sub(sub(ident, "sessionContext"), "sessionIssuer")
+		name, svc := str(rec, "eventName"), str(ident, "invokedBy")
+		_, session, _ := strings.Cut(str(ident, "principalId"), ":")
+		role := ""
+		switch str(issuer, "userName") {
+		case execRole:
+			role = execRole
+		case taskRole:
+			role = taskRole
+		}
+		attributed := e.Label.Attribution != nil && e.Label.Attribution.Kind == "aws_service"
+		if str(rec, "eventType") != "AwsServiceEvent" {
+			callIDs[str(rec, "requestID")] = true
+		}
+		switch {
+		case str(rec, "eventType") == "AwsServiceEvent":
+			got["event "+svc]++
+			if len(ident) != 2 || str(ident, "accountId") != account || str(rec, "sourceIPAddress") != svc || str(rec, "userAgent") != svc ||
+				rec["tlsDetails"] != nil || !attributed || e.Label.Attribution.Value != svc {
+				t.Errorf("record %d, %s's own event %s: %v (%v)", i, svc, name, rec, e.Label.Attribution)
+			}
+			if rid := str(rec, "requestID"); rid != "" && (len(rid) != 36 || callIDs[rid]) {
+				t.Errorf("record %d, %s's own event %s: requestID %q is a call's, want one of the event's own", i, svc, name, rid)
+			}
+		case str(ident, "type") == "AWSService":
+			got["principal "+svc]++
+			// the credentials, for the role the ARN names in the session: the records after it carry them
+			user, credentials := sub(sub(rec, "responseElements"), "assumedRoleUser"), sub(sub(rec, "responseElements"), "credentials")
+			if arn := str(user, "arn"); strings.Contains(arn, ":assumed-role/") {
+				role, session, _ := strings.Cut(strings.TrimPrefix(arn, "arn:aws:sts::"+account+":assumed-role/"), "/")
+				id, _, _ := strings.Cut(str(user, "assumedRoleId"), ":")
+				creds[role+"/"+session] = [3]string{id, str(credentials, "accessKeyId"), str(rec, "eventTime")}
+			}
+			if str(rec, "eventSource") != "sts.amazonaws.com" || name != "AssumeRole" || len(ident) != 2 || str(rec, "sourceIPAddress") != svc ||
+				str(rec, "userAgent") != svc || rec["tlsDetails"] != nil || !attributed || e.Label.Attribution.Value != spec.Source {
+				t.Errorf("record %d, a service principal's own call: %v (%v)", i, rec, e.Label.Attribution)
+			}
+			// When the response places the ARN as {caller}, the credentials are for the identity the run's records
+			// authenticate with: the role the id names (a service-linked role's, or a task role's), in the session.
+			if arn := str(sub(sub(rec, "responseElements"), "assumedRoleUser"), "arn"); arn != "" && principals < len(principalSteps) && apiHoldsCaller(principalSteps[principals]) && !identityARNs[arn] {
+				t.Errorf("record %d, the credentials AssumeRole returns are for %s, which no record of the run authenticates with", i, arn)
+			}
+			principals++
+		case role != "":
+			got[role]++
+			if met[role] == nil {
+				met[role] = map[string]bool{}
+			}
+			met[role][session] = true
+			scope := sub(ident, "inScopeOf")
+			if c, ok := creds[role+"/"+session]; ok && (str(issuer, "principalId") != c[0] || str(ident, "accessKeyId") != c[1] ||
+				str(sub(sub(ident, "sessionContext"), "attributes"), "creationDate") != c[2]) {
+				t.Errorf("record %d, the task role's %s carries the id %s and the key %s, want the %s and %s its AssumeRole at %s returned", i, name, str(issuer, "principalId"), str(ident, "accessKeyId"), c[0], c[1], c[2])
+			}
+			if str(issuer, "type") != "Role" || str(issuer, "arn") != "arn:aws:iam::"+account+":role/"+role || !strings.Contains(str(issuer, "principalId"), "EXAMPLE") ||
+				str(ident, "principalId") != str(issuer, "principalId")+":"+session || str(ident, "arn") != "arn:aws:sts::"+account+":assumed-role/"+role+"/"+session ||
+				!strings.HasPrefix(str(ident, "accessKeyId"), "ASIA") || !strings.Contains(str(ident, "accessKeyId"), "EXAMPLE") ||
+				!reflect.DeepEqual(scope, map[string]any{"credentialsIssuedTo": "arn:aws:ecs:" + region + ":" + account + ":task/" + cluster + "/" + session, "issuerType": "AWS::ECS::Task"}) ||
+				str(ident, "invokedBy") != "" || rec["tlsDetails"] == nil || str(sub(rec, "tlsDetails"), "clientProvidedHostHeader") != hosts[name] ||
+				!strings.HasPrefix(str(rec, "userAgent"), w.AWS.UserAgents.SDKGo) || !attributed || e.Label.Attribution.Value != exec.AssumedBy {
+				t.Errorf("record %d, the task role's %s: %v", i, name, rec)
+			}
+		case str(ident, "arn") == "" && str(ident, "type") == "AssumedRole":
+			got["scope alone"]++
+			scope := sub(ident, "inScopeOf")
+			fields := strings.Split(str(sub(rec, "requestParameters"), "clientInstanceId"), "_") // ecs:<cluster>_<task>_<task>-<n>: the task is the session
+			var agent map[string]any
+			if len(fields) > 1 {
+				agent = actors[execRole+"/"+fields[1]]
+			}
+			if len(ident) != 3 || scope == nil || len(scope) != 0 || str(ident, "accountId") != account || str(rec, "userAgent") != exec.Source ||
+				rec["tlsDetails"] != nil || sessionID == "" || str(sub(rec, "requestParameters"), "sessionId") != sessionID || name != "OpenDataChannel" ||
+				agent == nil || rec["sourceIPAddress"] != agent["address"] || !attributed {
+				t.Errorf("record %d, the scope alone on the data channel: %v", i, rec)
+			}
+		case svc != "" && spec.Services[svc].Role == str(issuer, "userName"):
+			got["service-linked role "+svc+" to "+str(rec, "eventSource")]++
+			_, slrSession, _ := strings.Cut(str(ident, "principalId"), ":")
+			c, assumed := creds[spec.Services[svc].Role+"/"+slrSession]
+			switch {
+			case assumed && (str(issuer, "principalId") != c[0] || str(ident, "accessKeyId") != c[1] ||
+				str(sub(sub(ident, "sessionContext"), "attributes"), "creationDate") != c[2]):
+				t.Errorf("record %d, the service-linked role's %s carries the id %s and the key %s, want the %s and %s its last AssumeRole at %s returned", i, name, str(issuer, "principalId"), str(ident, "accessKeyId"), c[0], c[1], c[2])
+			case !assumed && slrKeys[str(ident, "accessKeyId")]: // before its session's first AssumeRole: a session of its own
+				t.Errorf("record %d, the service-linked role's %s before its session's first AssumeRole reuses a key: %v", i, name, rec)
+			}
+			slrKeys[str(ident, "accessKeyId")] = true
+			if !strings.HasPrefix(str(issuer, "arn"), "arn:aws:iam::"+account+":role/aws-service-role/") || !strings.HasSuffix(str(issuer, "arn"), "/"+str(issuer, "userName")) ||
+				str(rec, "sourceIPAddress") != svc || str(rec, "userAgent") != svc || rec["tlsDetails"] != nil || sub(ident, "sessionContext") == nil ||
+				!attributed || e.Label.Attribution.Value != svc {
+				t.Errorf("record %d, the service-linked role's %s: %v", i, name, rec)
+			}
+		case svc != "":
+			got["through "+svc]++
+			if str(issuer, "userName") != w.CIRole || str(rec, "sourceIPAddress") != svc || str(rec, "userAgent") != svc || rec["tlsDetails"] != nil ||
+				sub(ident, "sessionContext") == nil {
+				t.Errorf("record %d, %s logged through %s: %v", i, name, svc, rec)
+			}
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the records %v, want %v", got, want)
+	}
+	for role, ss := range sessions { // a role's sessions are as many as the spec names, each its own actor: a key and an address
+		keys, addresses := map[string]bool{}, map[string]bool{}
+		for s := range met[role] {
+			if a := actors[role+"/"+s]; a != nil {
+				keys[fmt.Sprint(a["key"])] = true
+				addresses[fmt.Sprint(a["address"])] = true
+			}
+		}
+		if len(met[role]) != len(ss) || len(keys) != len(ss) || len(addresses) != len(ss) {
+			t.Errorf("%s: %d sessions met, %d keys and %d addresses, want the %d the spec names", role, len(met[role]), len(keys), len(addresses), len(ss))
+		}
+	}
+	for s := range met[execRole] { // both roles of a task call from the task's address
+		if e, t2 := actors[execRole+"/"+s], actors[taskRole+"/"+s]; e != nil && t2 != nil && e["address"] != t2["address"] {
+			t.Errorf("task %s: the execution role calls from %v, the task role from %v", s, e["address"], t2["address"])
+		}
+	}
+	if len(met[execRole]) < 2 {
+		t.Errorf("the execution role has %d sessions, want a task's at least two", len(met[execRole]))
+	}
 }

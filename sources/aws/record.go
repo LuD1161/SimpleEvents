@@ -2,6 +2,7 @@ package aws
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -88,8 +89,8 @@ func record(c *sdk.Ctx, ts float64, a *Actor, k *Call) map[string]any {
 		rec["resources"] = k.Resources
 	}
 	switch {
-	case eventType == "AwsServiceEvent" && k.RequestID == "":
-		delete(rec, "requestID") // the service's own action, not an API request: KMS's RotateKey logs none
+	case eventType == "AwsServiceEvent" && k.RequestID == "" && !slices.Contains(k.Keyset, "requestID"):
+		delete(rec, "requestID") // the service's own action, not an API request: KMS's RotateKey logs none (EC2's events carry one: the call's own, or a UUID of their own)
 	case k.RequestID != "":
 		rec["requestID"] = k.RequestID // composed by the service: the children of a batch call carry the call's own, a rotation names the secret
 	}
