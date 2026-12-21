@@ -361,20 +361,24 @@ func apiRunRows() []sdk.EventRow {
 		scoped   bool     // a record in the scope alone (userIdentity is the type, the account and an empty inScopeOf, with no session)
 	}
 	type seen struct {
-		services []string // the services whose run makes the call or logs it after one
-		called   bool     // by the run itself; else only AWS logs it, after a call
-		denied   []string // the services whose run also makes the call from a role without permissions
-		denials  []string // what each of them logs for it: IAM's AccessDenied with no request parameters, or EC2's Client.UnauthorizedOperation with them
-		user     bool     // or as the IAM user the run created
-		after    []string // records logged after the call, by the caller or an AWS service
-		own      way      // the run's own caller makes it again (in another Region, or through the service)
-		ownHows  []string // how, in order of first appearance: plainly, in another Region, under a name (AWS Internal, a service of the same service)
-		ownByHow map[string][]string
-		child    way // a batch call's children: with the call's requestID
-		event    way // the service's own event (eventType AwsServiceEvent)
-		role     way // through the service's service-linked role
-		function way // through a function the service invoked, with its execution role
-		api      way // in the caller's own session, to another service's API
+		services  []string // the services whose run makes the call or logs it after one
+		called    bool     // by the run itself; else only AWS logs it, after a call
+		denied    []string // the services whose run also makes the call from a role without permissions
+		denials   []string // what each of them logs for it: IAM's AccessDenied with no request parameters, or EC2's Client.UnauthorizedOperation with them
+		user      bool     // or as the IAM user the run created
+		ownCalls  int      // the calls the run's own caller makes
+		refused   []string // what the run's own caller logs when it is refused the call (AWS Organizations refuses a member account), in order
+		ownDenied int      // how many of its calls are refused
+		refusedBy []string // the services that refuse them
+		after     []string // records logged after the call, by the caller or an AWS service
+		own       way      // the run's own caller makes it again (in another Region, or through the service)
+		ownHows   []string // how, in order of first appearance: plainly, in another Region, under a name (AWS Internal, a service of the same service)
+		ownByHow  map[string][]string
+		child     way // a batch call's children: with the call's requestID
+		event     way // the service's own event (eventType AwsServiceEvent)
+		role      way // through the service's service-linked role
+		function  way // through a function the service invoked, with its execution role
+		api       way // in the caller's own session, to another service's API
 	}
 	// logged notes that w's records follow call, in the run of svc.
 	logged := func(w *way, svc, call string) {
@@ -479,6 +483,18 @@ func apiRunRows() []sdk.EventRow {
 			}
 			if call.Caller != "" && call.Caller != "ci" && call.Caller != "restricted" {
 				s.user = true
+			}
+			if call.Caller == "" || call.Caller == "ci" {
+				s.ownCalls++
+				if authzError(call.Error) {
+					s.ownDenied++
+					if t := apiServiceTitle(svc); !slices.Contains(s.refusedBy, t) {
+						s.refusedBy = append(s.refusedBy, t)
+					}
+					if d := apiRefusal(call.Step); !slices.Contains(s.refused, d) {
+						s.refused = append(s.refused, d)
+					}
+				}
 			}
 			for _, a := range call.After {
 				// how says what else the capture shows of the record: the API it went to, the service it went
@@ -620,6 +636,14 @@ func apiRunRows() []sdk.EventRow {
 				}
 				row.Doc.When += " The run also makes the call from a role without permissions (" + apiJoin(roles) + "), which logs " + apiJoin(s.denials) + "."
 			}
+			if s.ownDenied > 0 {
+				// The capture's own caller was refused it: AWS Organizations refuses a member account nearly every call.
+				how := "is refused it by " + apiJoin(s.refusedBy)
+				if s.ownDenied < s.ownCalls {
+					how += fmt.Sprintf(" in %d of its %d calls", s.ownDenied, s.ownCalls)
+				}
+				row.Doc.When += " The run's own caller " + how + ", as the capture's was, which logs " + apiJoin(s.refused) + "."
+			}
 			if s.user {
 				row.Doc.When += " The run also makes the call as the IAM user it created earlier in the run, with that user's own key (`userIdentity.type` IAMUser)."
 			}
@@ -671,6 +695,19 @@ func apiDenial(call apispec.Step) string {
 		return "a `" + call.Error + "` with the request's parameters kept"
 	}
 	return "an `AccessDenied` with no request parameters"
+}
+
+// apiRefusal is what a call the run's own caller is refused logs, as its capture showed: the code, whether the
+// request's parameters are kept, and whether resources names the target (AWS Organizations names it there alone).
+func apiRefusal(call apispec.Step) string {
+	d := "an `" + call.Error + "` with no request parameters"
+	if call.Params != nil {
+		d = "an `" + call.Error + "` with the request's parameters kept"
+	}
+	if call.Resources != nil {
+		d += " and the target named in `resources`"
+	}
+	return d
 }
 
 // apiUnder says how a record was made through a name: through the service (its DNS name), or under AWS Internal.

@@ -201,8 +201,11 @@ func refresh(c *sdk.Ctx, ts float64, a *Actor, r sdk.Resource) sdk.Ev {
 	return Event(c, ts, a, Call{Source: src, Name: name, Region: callRegion(src, r.Region), Account: r.Account, Params: params, ReadOnly: true})
 }
 
+// callRegion is the Region a call to src's API is logged in: us-east-1 for the global services (IAM, the global
+// STS endpoint, S3's bucket listing, and AWS Organizations, whose one endpoint is organizations.us-east-1), else
+// the Region asked for.
 func callRegion(src, region string) string {
-	if src == "iam.amazonaws.com" || src == "s3.amazonaws.com" || src == "sts.amazonaws.com" {
+	if src == "iam.amazonaws.com" || src == "s3.amazonaws.com" || src == "sts.amazonaws.com" || src == "organizations.amazonaws.com" {
 		return "us-east-1"
 	}
 	return region

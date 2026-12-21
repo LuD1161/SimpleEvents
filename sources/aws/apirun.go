@@ -807,6 +807,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 var apiServiceNames = map[string]string{
 	"iam":            "IAM",
 	"kms":            "AWS KMS",
+	"organizations":  "AWS Organizations",
 	"ec2":            "Amazon EC2",
 	"rds":            "Amazon RDS",
 	"secretsmanager": "AWS Secrets Manager",
