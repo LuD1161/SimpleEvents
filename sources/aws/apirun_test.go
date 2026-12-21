@@ -387,6 +387,10 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		if got := str(rec, "errorCode"); got != st.Error {
 			t.Errorf("%s: errorCode %q, want %q", where, got, st.Error)
 		}
+		// A data event (CloudWatch's metric APIs, SSM's control channel) is logged as one, the rest as management events.
+		if want := map[bool]string{true: "Data", false: "Management"}[st.Data]; str(rec, "eventCategory") != want || rec["managementEvent"] != !st.Data {
+			t.Errorf("%s: eventCategory %v, managementEvent %v, want %s", where, rec["eventCategory"], rec["managementEvent"], want)
+		}
 		if e := apiShapeError(st.Params, rec["requestParameters"], where+".requestParameters"); e != "" {
 			t.Errorf("%s: %s", service, e)
 		}

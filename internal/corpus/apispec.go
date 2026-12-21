@@ -2309,6 +2309,10 @@ func (b *apiSpecBuilder) shape(cur, key string, v any) any {
 				out[b.mapKey(k, key)] = b.shape(member, key, t[k])
 				continue
 			}
+			if id, named := b.names[k]; named && cur == "" { // a block no model describes keys a map by a name of the run: the tag key of another service's tags map (Logs' CreateLogGroup)
+				out[id] = b.shape(member, k, t[k])
+				continue
+			}
 			out[k] = b.shape(member, k, t[k])
 		}
 		return out

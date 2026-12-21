@@ -1583,3 +1583,78 @@ func TestBuildAPISpecPlacesALoggedNameAndAHost(t *testing.T) {
 		t.Error("a host outside AWS's domains was placed")
 	}
 }
+
+// A record of another service's API the caller made before the run's first call (CloudWatch's run makes the SNS
+// topic its alarms notify first) is the caller's own, in the spec's before list, and does not name the spec's
+// service: the service is the one its calls' own records name. A map of that record's parameters keyed by a
+// name of the run (a tags map no model describes) is keyed by the name's placeholder. A record the service logs
+// as a data event (eventCategory Data, managementEvent false: CloudWatch's metric APIs) says so.
+func TestBuildAPISpecPlacesARecordBeforeTheFirstCallAndADataEvent(t *testing.T) {
+	capture, botocore := widgetCapture(t)
+	topic := widgetRecord("CreateTopic", 21, widgetRequestID(21), "2026-11-20T09:59:00Z", widgetCID, widgetCIARN)
+	topic["eventSource"] = "notify.amazonaws.com"
+	topic["requestParameters"] = map[string]any{"widgetName": widgetName, "tags": map[string]any{widgetName: "ACTIVE"}}
+	raw, err := json.Marshal(topic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(capture, "cloudtrail", "CreateTopic-"+topic["eventID"].(string)+".json"), string(raw))
+	path := filepath.Join(capture, "cloudtrail", "DescribeWidgets-"+widgetEventID(3)+".json")
+	old, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var describe map[string]any
+	if err := json.Unmarshal(old, &describe); err != nil {
+		t.Fatal(err)
+	}
+	describe["eventCategory"], describe["managementEvent"] = "Data", false
+	raw, err = json.Marshal(describe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, path, string(raw))
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", "", report, out); err == nil {
+		t.Fatal("the first pass wrote a spec with nothing reviewed")
+	}
+	raw, err = os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	text := map[string]string{}
+	for _, v := range r.Text {
+		text[v] = "a widget of the test suite"
+	}
+	raw, _ = json.Marshal(APISpecReview{Literals: r.Literals, Text: text, Messages: r.Messages, Numbers: r.Numbers})
+	put(t, review, string(raw))
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.Source != "widget.amazonaws.com" || len(spec.Before) != 1 || len(spec.Calls) != 3 {
+		t.Fatalf("spec: source %s, before %+v, %d calls", spec.Source, spec.Before, len(spec.Calls))
+	}
+	if b := spec.Before[0]; b.Op != "CreateTopic" || b.Caller != "ci" || b.Api != "notify.amazonaws.com" || b.Service != "" || b.Data ||
+		!reflect.DeepEqual(b.Params, map[string]any{"widgetName": apispec.Parts{apispec.Ref("r1")}, "tags": map[string]any{"{r1}": "ACTIVE"}}) {
+		t.Fatalf("the record before the first call: %+v", b)
+	}
+	for i, c := range spec.Calls {
+		if want := c.Op == "DescribeWidgets"; c.Data != want {
+			t.Errorf("call %d (%s): data %v, want %v", i, c.Op, c.Data, want)
+		}
+	}
+}
