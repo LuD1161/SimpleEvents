@@ -96,6 +96,9 @@ type specCall struct {
 	Via        string      `json:"via,omitempty"`        // the record is logged as made by this AWS service (userIdentity.invokedBy, its host as source and user agent, no tlsDetails)
 	Keys       int         `json:"keys"`                 // index into the spec's keysets: the record's top-level keys
 	After      []specAfter `json:"after,omitempty"`
+	EventName  string      `json:"event_name,omitempty"` // the record's eventName when it is not the operation's name (Lambda's CreateFunction20150331, a denied Invoke's Invoke20150331)
+	Identity   string      `json:"identity,omitempty"`   // service: userIdentity is the type AWSService and invokedBy alone (the InvokeExecution record Lambda logs for InvokeAsync)
+	Data       bool        `json:"data,omitempty"`       // a data event: eventCategory Data, managementEvent false (Lambda's Invoke)
 
 	requestID string // the call's own requestID, which the records after it may name (not in the file)
 }
@@ -131,6 +134,7 @@ type specAfter struct {
 	Pause      int     `json:"pause,omitempty"`  // seconds after the previous record
 	Count      int     `json:"count"`            // times in a row it repeated
 	Keys       int     `json:"keys"`
+	Data       bool    `json:"data,omitempty"` // a data event: eventCategory Data, managementEvent false (the InvokeExecution after an asynchronous Invoke)
 
 	role     string // the role of the account that made it, as captured (placeServices keys it)
 	session  string // the session of the role for this record, as placed
@@ -169,9 +173,13 @@ var (
 	specTS      = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$`)
 	specTSMilli = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$`)
 	specDate    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	specDateAny = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
-	specUUID    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	specUUIDAny = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+	// specTSOffset is a time with milliseconds and a numeric UTC offset (Lambda's lastModified), specTSText one
+	// written out in English (an event source mapping's lastModified: Nov 20, 2026, 10:00:00 AM).
+	specTSOffset = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}\+0000$`)
+	specTSText   = regexp.MustCompile(`^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}, \d{4}, \d{1,2}:\d{2}:\d{2} (AM|PM)$`)
+	specDateAny  = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
+	specUUID     = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	specUUIDAny  = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 	// specClock is an ISO 8601 time inside a longer string (the time in a requestID a service composed).
 	specClock = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})`)
 	// specTypeWord is the type of a resource in an ARN before an opaque id (key/<uuid>, network-interface/eni-…).
@@ -192,10 +200,14 @@ var (
 	specOrgID    = regexp.MustCompile(`^o-[a-z0-9]{10,12}$`)
 	// specEpochMS is a time as a JSON number of milliseconds since the epoch (2001 to 2286), under a member that
 	// says when (launchTime); specPrivateDNS is the name EC2 gives a private address: ip-a-b-c-d under a domain.
-	specIPv4       = regexp.MustCompile(`^\d{1,3}(?:\.\d{1,3}){3}$`)
-	specEpochMS    = regexp.MustCompile(`^1[0-9]{12}$`)
-	specTimeKey    = regexp.MustCompile(`(?i)time$`)
-	specPrivateDNS = regexp.MustCompile(`^ip-(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.`)
+	specIPv4    = regexp.MustCompile(`^\d{1,3}(?:\.\d{1,3}){3}$`)
+	specEpochMS = regexp.MustCompile(`^1[0-9]{12}$`)
+	specTimeKey = regexp.MustCompile(`(?i)time$`)
+	// specEpochS is a time as a JSON number of seconds with milliseconds, under a member named a timestamp (a
+	// durable execution's startTimestamp).
+	specEpochS       = regexp.MustCompile(`^1[0-9]{9}(\.[0-9]{1,3})?$`)
+	specTimestampKey = regexp.MustCompile(`(?i)timestamp$`)
+	specPrivateDNS   = regexp.MustCompile(`^ip-(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.`)
 	// specARNID is an ARN inside a requestID a service composed: its resource ends before a colon (the time of a
 	// deletion follows one) and a hyphenated word (the state of a replication) is part of it.
 	specARNID = regexp.MustCompile(`arn:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[^\s'"),;:]*`)
@@ -1062,7 +1074,7 @@ func (b *apiSpecBuilder) collectNames(records []map[string]any) {
 					order = append(order, v)
 				}
 				i := info[v]
-				if i.Key == "" {
+				if i.Key == "" && !b.named[key] { // a map key that is itself a reviewed name (a tag key of the run's) is no member
 					i.Key = key
 				}
 				if i.Type == "" {
@@ -1075,6 +1087,10 @@ func (b *apiSpecBuilder) collectNames(records []map[string]any) {
 	for _, v := range order {
 		if b.skipName(v) {
 			continue
+		}
+		if i := info[v]; i.Key == "" {
+			i.Key = "value" // met only under map keys that are names: a tag's value
+			info[v] = i
 		}
 		b.bindName(v, info[v])
 	}
@@ -1206,6 +1222,10 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 		}
 		rec := e.rec
 		sc := specCall{Op: calls[e.call].Op, Caller: specCaller(calls[e.call].Who), Keys: b.keyset(rec), Region: b.stepRegion(rec)}
+		if name := str(rec["eventName"]); name != sc.Op {
+			sc.EventName = name // the service logs the call under another name: an API version suffix, or another operation's
+		}
+		sc.Data = dataEvent(rec)
 		sc.requestID = str(rec["requestID"])
 		sc.RequestID = b.requestID(rec, "")
 		if last > 0 {
@@ -1233,8 +1253,13 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 				b.fail(via, "invokedBy")
 			}
 			sc.Via = via
+			if awsService(sub(rec, "userIdentity")) {
+				sc.Identity = "service" // the service logs the call as its own: Lambda's InvokeExecution for an InvokeAsync
+			}
 		}
-		b.principals[specPrincipal(rec)] = sc.Caller
+		if !awsService(sub(rec, "userIdentity")) {
+			b.principals[specPrincipal(rec)] = sc.Caller
+		}
 		pos[e.call] = len(out)
 		out = append(out, sc)
 		last = e.at
@@ -1297,7 +1322,7 @@ func (b *apiSpecBuilder) recordMessage(rec map[string]any, op string) string {
 func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]specAfter) {
 	rec := e.rec
 	ident := sub(rec, "userIdentity")
-	a := specAfter{Op: str(rec["eventName"]), Keys: b.keyset(rec), Count: 1, Region: b.stepRegion(rec)}
+	a := specAfter{Op: str(rec["eventName"]), Keys: b.keyset(rec), Count: 1, Region: b.stepRegion(rec), Data: dataEvent(rec)}
 	if last > 0 {
 		a.Pause = specPause(e.at - last)
 	}
@@ -1319,6 +1344,11 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 	switch svc, p := str(ident["invokedBy"]), b.principals[specPrincipal(rec)]; {
 	case svc != "":
 		switch {
+		case awsService(ident): // the service acting as itself: Lambda invoking a function (InvokeExecution, a durable function's replay)
+			if rec["sourceIPAddress"] != svc || rec["userAgent"] != svc {
+				b.fail(svc, "invokedBy")
+			}
+			a.Identity, a.Via = "service", svc
 		case str(ident["type"]) == "": // the service's own event: no principal, the service's name alone
 			a.Service, a.Via = b.placeInternal(rec)
 			a.Event = str(rec["eventType"])
@@ -1361,7 +1391,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 func (b *apiSpecBuilder) newRead(p, a specAfter) bool {
 	return p.Op != a.Op || p.Service != a.Service || p.Api != a.Api || p.Via != a.Via || p.Endpoint != a.Endpoint || p.Error != a.Error || p.Message != a.Message ||
 		fmt.Sprint(p.RequestID) != fmt.Sprint(a.RequestID) || fmt.Sprint(p.Issuer) != fmt.Sprint(a.Issuer) ||
-		p.Identity != a.Identity || p.Source != a.Source || p.Host != a.Host || p.session != a.session || p.role != a.role ||
+		p.Identity != a.Identity || p.Data != a.Data || p.Source != a.Source || p.Host != a.Host || p.session != a.session || p.role != a.role ||
 		!sameShapeRef(p.Params, a.Params) || !sameShapeRef(p.Response, a.Response) || !sameShapeRef(p.Additional, a.Additional)
 }
 
@@ -1421,6 +1451,17 @@ func sameShapeRef(p, a *string) bool {
 		return p == a
 	}
 	return *p == *a
+}
+
+// awsService says whether a record's identity is an AWS service acting as itself: the type AWSService and
+// invokedBy alone, no principal, no session (Lambda's InvokeExecution, AWS's own Invoke of a durable function).
+func awsService(ident map[string]any) bool {
+	return str(ident["type"]) == "AWSService" && str(ident["invokedBy"]) != "" && len(ident) == 2
+}
+
+// dataEvent says whether a record is a data event: eventCategory Data, managementEvent false (Lambda's Invoke).
+func dataEvent(rec map[string]any) bool {
+	return str(rec["eventCategory"]) == "Data" && rec["managementEvent"] == false
 }
 
 // serviceLinked says whether the record was made through an AWS service-linked role: the session issuer is
@@ -1818,6 +1859,9 @@ func (b *apiSpecBuilder) shape(cur, key string, v any) any {
 		if specEpochMS.MatchString(t.String()) && specTimeKey.MatchString(key) {
 			return "{epoch-ms}" // EC2 writes when an instance was launched as a JSON number of milliseconds
 		}
+		if specEpochS.MatchString(t.String()) && specTimestampKey.MatchString(key) {
+			return "{epoch-s}" // Lambda writes a durable execution's times as JSON numbers of seconds
+		}
 		if f, err := t.Float64(); err == nil && (f >= 1e6 || f <= -1e6) && !specSizeKey.MatchString(key) && !b.numbers[t.String()] {
 			b.bigNumbers[t.String()] = true
 		}
@@ -1839,6 +1883,10 @@ func (b *apiSpecBuilder) string(key, v string) any {
 		return "{time-ms}"
 	case specDate.MatchString(v):
 		return "{date}"
+	case specTSOffset.MatchString(v):
+		return "{time-offset}"
+	case specTSText.MatchString(v):
+		return "{time-text}"
 	}
 	if r, ok := b.review.Text[v]; ok {
 		return strings.ReplaceAll(b.placement(r), "\x00", "")

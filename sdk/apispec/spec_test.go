@@ -12,7 +12,7 @@ func TestCompileString(t *testing.T) {
 		t.Fatalf("literal braces changed: %v", got)
 	}
 	for r, want := range map[string]string{"r12": "r", "i3": "i", "account": "account", "account4": "account", "region": "region", "region2": "region",
-		"time-ms": "time-ms", "epoch-ms": "epoch-ms", "action": "action"} {
+		"time-ms": "time-ms", "epoch-ms": "epoch-ms", "action": "action", "epoch-s": "epoch-s", "time-offset": "time-offset", "time-text": "time-text"} {
 		if got := RefKind(Ref(r)); got != want {
 			t.Errorf("RefKind(%s) = %s, want %s", r, got, want)
 		}

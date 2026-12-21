@@ -1122,6 +1122,32 @@ func TestAPISpecEpochMilliseconds(t *testing.T) {
 	}
 }
 
+// Lambda writes a durable execution's times as JSON numbers of seconds with milliseconds ({epoch-s}) under a
+// member named a timestamp, a function's lastModified with milliseconds and a +0000 offset ({time-offset}) and an
+// event source mapping's written out in English ({time-text}).
+func TestAPISpecLambdaTimes(t *testing.T) {
+	b := newAPISpecBuilder("lambda")
+	if got := b.shape("", "startTimestamp", json.Number("1795000000.250")); got != "{epoch-s}" {
+		t.Errorf("startTimestamp: %v", got)
+	}
+	if got := b.shape("", "stopTimestamp", json.Number("1795000000")); got != "{epoch-s}" {
+		t.Errorf("a whole stopTimestamp: %v", got)
+	}
+	if got := b.shape("", "memorySize", json.Number("1795000000.250")); got != json.Number("1795000000.250") {
+		t.Errorf("a number of that size under another member: %v", got)
+	}
+	for v, want := range map[string]string{
+		"2026-11-20T10:00:00.250+0000": "{time-offset}", "Nov 20, 2026, 10:00:00 AM": "{time-text}", "Jan 2, 2026, 9:04:05 PM": "{time-text}",
+	} {
+		if got := b.string("lastModified", v); got != want {
+			t.Errorf("%q: %v, want %s", v, got, want)
+		}
+	}
+	if got := b.string("lastModified", "2026-11-20T10:00:00+0100"); got == "{time-offset}" {
+		t.Errorf("an offset other than UTC is placed as %v", got)
+	}
+}
+
 // EC2 names a private address in the DNS name it gives an instance, ip-a-b-c-d.ec2.internal: the name extends the
 // address, which the review makes a name of the run, bound when the DNS name is met first. An address itself is
 // no DNS name, although it is shaped like one.
@@ -1274,4 +1300,88 @@ func add(t *testing.T, path, text string) {
 		t.Fatal(err)
 	}
 	put(t, path, string(old)+text)
+}
+
+// A service may log a call under another name than its operation's (Lambda's API version suffix:
+// CreateFunction20150331), as a data event (eventCategory Data, managementEvent false), and as made by itself
+// (userIdentity is the type AWSService and invokedBy alone): an invocation logs its own record and, when it is
+// asynchronous, the service's InvokeExecution under the call's requestID; the deprecated asynchronous call logs
+// only the service's record. The spec keeps the name, the category and the identity.
+func TestBuildAPISpecKeepsTheLoggedNameADataEventAndTheServiceItself(t *testing.T) {
+	capture, botocore := widgetCapture(t)
+	data := func(rec map[string]any) map[string]any {
+		rec["eventCategory"], rec["managementEvent"] = "Data", false
+		rec["requestParameters"] = map[string]any{"widgetName": widgetName}
+		return rec
+	}
+	itself := func(rec map[string]any) map[string]any {
+		rec["userIdentity"] = map[string]any{"type": "AWSService", "invokedBy": "widget.amazonaws.com"}
+		rec["sourceIPAddress"], rec["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
+		rec["sharedEventID"] = widgetEventID(99)
+		return data(rec)
+	}
+	invoke := data(widgetRecord("InvokeWidget20261201", 11, widgetRequestID(11), "2026-11-20T10:03:00Z", widgetCID, widgetCIARN))
+	execution := itself(widgetRecord("InvokeWidgetExecution", 12, widgetRequestID(11), "2026-11-20T10:03:01Z", "", ""))
+	async := itself(widgetRecord("InvokeWidgetExecution", 13, widgetRequestID(12), "2026-11-20T10:03:10Z", "", ""))
+	for _, rec := range []map[string]any{invoke, execution, async} {
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", rec["eventName"].(string)+"-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	add(t, filepath.Join(capture, "operations.csv"), "InvokeWidget,yes,false,yes\nInvokeWidgetAsync,yes,false,yes\n")
+	add(t, filepath.Join(capture, "raw", "calls.jsonl"), fmt.Sprintf(`{"op":"InvokeWidget","variant":"event","who":"admin","outcome":"success","request_id":%q}`+"\n"+
+		`{"op":"InvokeWidgetAsync","variant":"","who":"admin","outcome":"success","request_id":%q}`+"\n", widgetRequestID(11), widgetRequestID(12)))
+	add(t, filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"), fmt.Sprintf(widgetRequestID(11)+",InvokeWidget,admin,,yes,2,%s|%s\n"+
+		widgetRequestID(12)+",InvokeWidgetAsync,admin,,yes,1,%s\n", widgetEventID(11), widgetEventID(12), widgetEventID(13)))
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", "", report, out); err == nil {
+		t.Fatal("the first pass wrote a spec with nothing reviewed")
+	}
+	raw, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	text := map[string]string{}
+	for _, v := range r.Text {
+		text[v] = "a widget of the test suite"
+	}
+	raw, _ = json.Marshal(APISpecReview{Literals: r.Literals, Text: text, Messages: r.Messages, Numbers: r.Numbers})
+	put(t, review, string(raw))
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spec.Calls) != 5 {
+		t.Fatalf("calls: %+v", spec.Calls)
+	}
+	call, asyncCall := spec.Calls[3], spec.Calls[4]
+	if call.Op != "InvokeWidget" || call.EventName != "InvokeWidget20261201" || !call.Data || call.Identity != "" || call.Via != "" || len(call.After) != 1 {
+		t.Fatalf("the invocation: %+v", call)
+	}
+	if a := call.After[0]; a.Op != "InvokeWidgetExecution" || a.EventName != "" || !a.Data || a.Identity != apispec.IdentityService ||
+		a.Via != "widget.amazonaws.com" || a.Caller != "" || a.Service != "" || !reflect.DeepEqual(a.RequestID, apispec.Parts{apispec.Ref("call")}) {
+		t.Fatalf("the service's record after the invocation: %+v", a)
+	}
+	if asyncCall.Op != "InvokeWidgetAsync" || asyncCall.EventName != "InvokeWidgetExecution" || !asyncCall.Data ||
+		asyncCall.Identity != apispec.IdentityService || asyncCall.Via != "widget.amazonaws.com" || len(asyncCall.After) != 0 {
+		t.Fatalf("the asynchronous call logged by the service alone: %+v", asyncCall)
+	}
+	if spec.Calls[0].EventName != "" || spec.Calls[0].Data || spec.Calls[0].Identity != "" {
+		t.Fatalf("a management call under its own name: %+v", spec.Calls[0])
+	}
 }
