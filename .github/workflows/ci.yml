@@ -11,8 +11,8 @@ jobs:
     # Everything except the test suites: formatting, vet, lint, docs, template, smoke and benchmark gates.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: gofmt
@@ -20,7 +20,7 @@ jobs:
           unformatted=$(gofmt -l .)
           if [ -n "$unformatted" ]; then echo "Run gofmt on:"; echo "$unformatted"; exit 1; fi
       - run: go vet ./...
-      - uses: golangci/golangci-lint-action@v8
+      - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0
           # setup-go already restores the Go build cache; a second restore into the same folder fails
@@ -60,8 +60,8 @@ jobs:
     env:
       NORACE: sources/all internal/sanity internal/gendocs sources/aws sources/gcp
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Tests (${{ matrix.shard }})
@@ -82,7 +82,7 @@ jobs:
         # the detector multiplies their time about fifteenfold. They run here in full, without -race or coverage.
         if: matrix.shard == 'no-race'
         run: go test -count=1 -timeout 40m -run 'TestLifecycle|TestScenarioFileSweep' ./internal/cli
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: coverage-${{ matrix.shard }}
           path: |
@@ -93,11 +93,11 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: coverage-*
       - name: Total coverage gate
