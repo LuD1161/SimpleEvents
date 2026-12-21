@@ -162,6 +162,24 @@ func TestParseCompilesEveryEntry(t *testing.T) {
 	if want := (Parts{"stream-svc.", Ref("region"), ".amazonaws.com"}); !reflect.DeepEqual(s.Calls[1].Host, want) || c.Host != nil {
 		t.Errorf("the host a call's record names: %+v", s.Calls[1].Host)
 	}
+	// A call the service logs under another name than the operation's (Sign-In's CreateOAuth2TokenWithIAM is
+	// logged as CreateOAuth2Token), on a host of the dual-stack or the sign-in service's OAuth domain: the Region's
+	// placeholder may come first.
+	for host, want := range map[string]Parts{
+		"svc.{region}.api.aws":       {"svc.", Ref("region"), ".api.aws"},
+		"{region2}.oauth.signin.aws": {Ref("region2"), ".oauth.signin.aws"},
+	} {
+		named, err := Parse([]byte(strings.Replace(full, `"caller":"user","host":"stream-svc.{region}.amazonaws.com"`, `"caller":"user","name":"ReadThing","host":"`+host+`"`, 1)))
+		if err != nil {
+			t.Fatalf("a call logged under another name on %s: %v", host, err)
+		}
+		if got := named.Calls[1]; got.Name != "ReadThing" || got.Op != "Read" || !reflect.DeepEqual(got.Host, want) {
+			t.Errorf("a call logged under another name on %s: %+v", host, got.Step)
+		}
+	}
+	if s.Calls[1].Name != "" {
+		t.Errorf("a call logged under its operation's name names one: %q", s.Calls[1].Name)
+	}
 	// A service whose session is the caller's own.
 	if s, err := Parse([]byte(strings.Replace(full, `"role":"Role","session":"{i2}"`, `"role":"Role","session":"{caller-session}"`, 1))); err != nil || s.Services["svc.amazonaws.com"].Session != "{caller-session}" {
 		t.Errorf("a service in the caller's session: %v", err)
@@ -287,6 +305,9 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 			"service ec2.amazonaws.com: in_scope_of is for a role another service assumes (an EC2 instance profile)"},
 		{"in_scope_of naming no shape", replace(`"in_scope_of":"s6"`, `"in_scope_of":"s9"`), "service ec2.amazonaws.com: no shape s9"},
 		{"role_delivery without in_scope_of", replace(`"in_scope_of":"s6","role_delivery"`, `"role_delivery"`), "role_delivery says how the credentials of an instance profile (in_scope_of) reached the instance"},
+		{"a name that is the operation's own", replace(`"caller":"user","host"`, `"caller":"user","name":"Read","host"`), `name "Read" is the operation's own: leave it out`},
+		{"a host under api.aws without the Region", replace(`"host":"svcmessages.{region}.amazonaws.com"`, `"host":"svc.api.aws"`), `host "svc.api.aws" is a name under amazonaws.com`},
+		{"a host under another domain of AWS's", replace(`"host":"svcmessages.{region}.amazonaws.com"`, `"host":"svc.{region}.aws.dev"`), `host "svc.{region}.aws.dev" is a name under amazonaws.com`},
 	} {
 		if _, err := Parse([]byte(tc.text)); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: Parse = %v, want an error naming %q", tc.name, err, tc.want)

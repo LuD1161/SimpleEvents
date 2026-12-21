@@ -93,6 +93,7 @@ type specOp struct {
 
 type specCall struct {
 	Op         string      `json:"op"`
+	Name       string      `json:"name,omitempty"`    // the record's eventName, when it is not the operation's own (Sign-In logs CreateOAuth2TokenWithIAM as CreateOAuth2Token)
 	Caller     string      `json:"caller"`            // ci, restricted or a user (a key of the spec's users)
 	Outcome    string      `json:"outcome,omitempty"` // empty for a success, error, denied
 	Error      string      `json:"error,omitempty"`
@@ -107,7 +108,7 @@ type specCall struct {
 	Via        string      `json:"via,omitempty"`        // the record is logged as made by this AWS service (userIdentity.invokedBy, its host as source and user agent, no tlsDetails)
 	Api        string      `json:"api,omitempty"`        // the eventSource of the call's record when it is not the spec's own (S3 logs ListDirectoryBuckets as s3express)
 	Agent      string      `json:"agent,omitempty"`      // the user agent of a client that is no AWS SDK or CLI (curl fetching a presigned URL), as captured
-	Host       string      `json:"host,omitempty"`       // the host tlsDetails names when it is not the eventSource's own regional endpoint: its global endpoint (sts.amazonaws.com), a streaming endpoint (Logs' live tail: stream-logs), S3's virtual-hosted bucket or the account's control endpoint; the Region as {region}
+	Host       string      `json:"host,omitempty"`       // the host tlsDetails names when it is not the eventSource's own regional endpoint: its global endpoint (sts.amazonaws.com), a streaming endpoint (Logs' live tail: stream-logs), S3's virtual-hosted bucket or the account's control endpoint, Sign-In's dual-stack and OAuth endpoints (signin.{region}.api.aws); the Region as {region}
 	Keys       int         `json:"keys"`                 // index into the spec's keysets: the record's top-level keys
 	After      []specAfter `json:"after,omitempty"`
 	Data       bool        `json:"data,omitempty"` // a data event: eventCategory Data, managementEvent false (an S3 object read or write)
@@ -284,8 +285,11 @@ var (
 	// specRegion is an AWS Region code, as a record's awsRegion and an ARN name it.
 	specRegion      = regexp.MustCompile(`^(af|ap|ca|cn|eu|il|me|mx|sa|us)(-(gov|iso[a-z]))?-[a-z]+-[1-9]$`)
 	specRoleCallers = map[string]bool{"ci": true, "restricted": true, "anonymous": true} // callers that are no IAM user
-	specDNSName     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
-	specAboutText   = "API run spec: the calls of one coverage run of a test account, in order, with the shape of each call's CloudTrail record. Derived data built by corpus-tools api-spec; see corpus/SOURCES.md."
+	// specHostDomain is a domain AWS's endpoints are under: amazonaws.com, and api.aws and signin.aws, the
+	// dual-stack endpoints and the sign-in service's OAuth endpoint (signin.<region>.api.aws, <region>.oauth.signin.aws).
+	specHostDomain = regexp.MustCompile(`\.(?:amazonaws\.com|api\.aws|signin\.aws)$`)
+	specDNSName    = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+	specAboutText  = "API run spec: the calls of one coverage run of a test account, in order, with the shape of each call's CloudTrail record. Derived data built by corpus-tools api-spec; see corpus/SOURCES.md."
 )
 
 var (
@@ -1550,6 +1554,9 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 		rec := e.rec
 		sc := specCall{Op: calls[e.call].Op, Caller: specCaller(calls[e.call].Who), Keys: b.keyset(rec), Region: b.stepRegion(rec),
 			Api: b.otherAPI(rec), Data: dataEvent(rec), Agent: b.agent(rec)}
+		if name := str(rec["eventName"]); name != sc.Op {
+			sc.Name = name
+		}
 		sc.requestID = str(rec["requestID"])
 		sc.RequestID = b.requestID(rec, "")
 		if last > 0 {
@@ -1570,7 +1577,7 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 		}
 		sc.Params, sc.Response, sc.Resources = b.shapeRef(rec["requestParameters"], sc.Op, "requestParameters"),
 			b.shapeRef(rec["responseElements"], sc.Op, "responseElements"), b.shapeRef(rec["resources"], sc.Op, "resources")
-		sc.Message = b.recordMessage(rec, sc.Op)
+		sc.Message = b.recordMessage(rec)
 		sc.Host = b.tlsHost(rec)
 		sc.Additional = b.shapeRef(rec["additionalEventData"], sc.Op, "additionalEventData")
 		sc.Host = b.tlsHost(rec) // after the blocks: a bucket's name is bound where the request names it
@@ -1698,13 +1705,14 @@ func (b *apiSpecBuilder) identityID(v, key string) string {
 	return ""
 }
 
-// recordMessage is the template of the record's errorMessage, if it has one.
-func (b *apiSpecBuilder) recordMessage(rec map[string]any, op string) string {
+// recordMessage is the template of the record's errorMessage, if it has one. The action a denial names is the
+// logged eventName, not the operation called: Sign-In denies CreateOAuth2TokenWithIAM as signin:CreateOAuth2Token.
+func (b *apiSpecBuilder) recordMessage(rec map[string]any) string {
 	msg := str(rec["errorMessage"])
 	if msg == "" {
 		return ""
 	}
-	return b.message(msg, str(sub(rec, "userIdentity")["arn"]), op)
+	return b.message(msg, str(sub(rec, "userIdentity")["arn"]), str(rec["eventName"]))
 }
 
 // after adds to list a record that follows call sc (nil: one logged before the first call): the caller's own
@@ -1754,7 +1762,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 	a.Error = str(rec["errorCode"])
 	a.Params, a.Response, a.Resources = b.shapeRef(rec["requestParameters"], a.Op, "requestParameters"),
 		b.shapeRef(rec["responseElements"], a.Op, "responseElements"), b.shapeRef(rec["resources"], a.Op, "resources")
-	a.Message = b.recordMessage(rec, a.Op)
+	a.Message = b.recordMessage(rec)
 	a.Additional = b.shapeRef(rec["additionalEventData"], a.Op, "additionalEventData")
 	a.RequestID = b.requestID(rec, callID)
 	if _, own := b.ops[a.Op]; !own { // KMS's API that Secrets Manager went to, or the service's own event: no operation of the csv says it
@@ -1863,7 +1871,7 @@ func (b *apiSpecBuilder) tlsHost(rec map[string]any) string {
 	if host == str(rec["eventSource"]) {
 		return host // the global endpoint of a service whose other records name its regional ones (STS)
 	}
-	if !specDNSName.MatchString(host) || !strings.HasSuffix(host, ".amazonaws.com") {
+	if !specDNSName.MatchString(host) || !specHostDomain.MatchString(host) {
 		b.fail(host, "clientProvidedHostHeader")
 		return ""
 	}
