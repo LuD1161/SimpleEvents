@@ -49,7 +49,10 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   the profile's credentials reach it), the records logged before the run's first call (`before`: the
   registration and the agent's first reports), a session's name per record (`session`: a constant, the
   caller's own, or an id the run draws), the identity that is the scope alone (`identity: scope`), a name
-  that is a path (a hierarchical name behind a slash, `hierarchical`; its ARN drops the slash),
+  that is a path (a hierarchical name behind a slash, `hierarchical`; its ARN drops the slash), the
+  category of a record CloudTrail logs as a data event (`category: Data`: EventBridge's `PutEvents`, with
+  `eventCategory` Data and `managementEvent` false, as SSM's capture logs the agent's `CreateControlChannel`;
+  a management event's step names none),
   the `read_only` of a record that is not one of the spec's own operations (another service's API, a service
   event's own action), and the template of its error message, when the service logs one. An id is hex,
   base32, a UUID, or what the service makes of a digest (the base64 of a key pair's fingerprint, the hex pairs
@@ -124,6 +127,17 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   and logs `GetDeployablePatchSnapshotForInstance` readOnly false, `aws.error_fields` accepts SSM's codes
   alone, `aws.user_identity_type` the scope alone, and the ARN syntax SSM's other resource types, AWS's
   public parameters and the pseudo-role `aws:ec2-instance`.
+- EventBridge's run replays the `events` API alone (issue #25's event source). Its capture also called
+  EventBridge Scheduler (`scheduler.amazonaws.com`) and EventBridge Pipes (`pipes.amazonaws.com`), which are
+  other event sources with their own botocore models: they are left for specs of their own. The Secrets Manager
+  secret EventBridge keeps for a connection (`CreateSecret`, `PutSecretValue` and `GetSecretValue` made through
+  `events.amazonaws.com` in the caller's session, `DescribeSecret` and `DeleteSecret` by the API destinations
+  service-linked role, Secrets Manager's own version-delete events and the KMS data keys behind them) is not
+  replayed: its session is a hex digest, its version ids upper-case UUIDs and its name holds slashes, shapes the
+  builder does not place yet. `PutEvents` is replayed as the capture logged it once its trail had a data event
+  selector on the event bus: six earlier calls (one of them denied) were made before the selector took effect and have no record,
+  so a run logs 9 of its 15 `PutEvents`. The partner and endpoint calls keep their error paths only, as the
+  account had no partner source and no Route 53 health check.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one

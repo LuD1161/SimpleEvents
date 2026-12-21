@@ -470,6 +470,9 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 	}
 	k := Call{Source: src, Name: st.Op, Region: recRegion, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
 		Endpoint: st.Endpoint, Host: apiMessage(st.Host, f, c)} // the host the capture's tlsDetails named, when not the service's own
+	if src == spec.Source { // a record of the spec's own API names its model's version when the capture's did (EventBridge's apiVersion)
+		_, k.APIVersion, _ = strings.Cut(spec.Model, "/")
+	}
 	switch {
 	case st.RequestID != nil:
 		k.RequestID = f.render(st.RequestID.(apispec.Parts), c, "requestID")
@@ -484,6 +487,12 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 			k.Extra = map[string]any{}
 		}
 		k.Extra["additionalEventData"] = apiObject(st.Additional, f, c)
+	}
+	if st.Category == apispec.DataEvent { // a data event: only a trail with a data event selector records it (EventBridge's PutEvents)
+		if k.Extra == nil {
+			k.Extra = map[string]any{}
+		}
+		k.Extra["eventCategory"], k.Extra["managementEvent"] = apispec.DataEvent, false
 	}
 	if st.Error != "" || st.Message != nil { // a service event may say why it failed with the message alone
 		k.Err = &ErrInfo{Code: st.Error, Message: apiMessage(st.Message, f, c)}
@@ -808,6 +817,7 @@ var apiServiceNames = map[string]string{
 	"iam":            "IAM",
 	"kms":            "AWS KMS",
 	"ec2":            "Amazon EC2",
+	"events":         "Amazon EventBridge",
 	"rds":            "Amazon RDS",
 	"secretsmanager": "AWS Secrets Manager",
 	"ssm":            "AWS Systems Manager",

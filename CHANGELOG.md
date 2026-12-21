@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Added
+
+- **AWS: the EventBridge API coverage run.** EventBridge's run (`events.amazonaws.com`: 57 operations, 129 calls, 119 records a run) replays the capture as the other services' runs do: rule changes (`PutRule`, `DisableRule`, `EnableRule`, `DeleteRule`, `PutTargets` with a target bus in another account, `RemoveTargets`), the bus resource policy (`PutPermission` as an account, organization or `*` grant and as a full policy, `RemovePermission`), connections and API destinations with their auth values hidden, archives and replays, `UpdateEventBus` and `DeleteEventBus`, `TestEventPattern` with its test event in full, the partner and endpoint calls' error paths, a second Region's bus, and 20 denials from `events-smoke-denied`. A record that did not fail names the API's model version (`apiVersion` 2015-10-07), as EventBridge logs it; EventBridge logs a missing resource as `UnknownError` with "An unknown error occurred", and a per-entry `PutEvents` failure (a spoofed source) in `responseElements` with no `errorCode`, as the capture shows. `PutEvents` is a **data event**: a spec step may now carry `category: Data`, and the record says `eventCategory` Data and `managementEvent` false, lists the bus under `resources` and hides each entry's `detail`; its row in `docs/events.md` says only a trail with a data event selector records it. The SSM spec is rebuilt with the same builder: the agent's `CreateControlChannel` is a data event in its capture too, and its record now says so (it was written as a management event). `aws.user_agents.sdk_go_modules` gains the eventbridge module, and the sanity rule `aws.user_agent_service` knows its SDK id is `eventbridge`. Not replayed (ADR-0004): EventBridge Scheduler and Pipes, which the same capture called, and the Secrets Manager secret EventBridge keeps for a connection.
+
 ## v0.4.1 - 2026-12-20
 
 ### TL;DR

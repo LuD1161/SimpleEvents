@@ -366,6 +366,7 @@ func apiRunRows() []sdk.EventRow {
 		denied   []string // the services whose run also makes the call from a role without permissions
 		denials  []string // what each of them logs for it: IAM's AccessDenied with no request parameters, or EC2's Client.UnauthorizedOperation with them
 		user     bool     // or as the IAM user the run created
+		data     bool     // CloudTrail logs the call as a data event (EventBridge's PutEvents)
 		after    []string // records logged after the call, by the caller or an AWS service
 		own      way      // the run's own caller makes it again (in another Region, or through the service)
 		ownHows  []string // how, in order of first appearance: plainly, in another Region, under a name (AWS Internal, a service of the same service)
@@ -480,6 +481,7 @@ func apiRunRows() []sdk.EventRow {
 			if call.Caller != "" && call.Caller != "ci" && call.Caller != "restricted" {
 				s.user = true
 			}
+			s.data = s.data || call.Category == apispec.DataEvent
 			for _, a := range call.After {
 				// how says what else the capture shows of the record: the API it went to, the service it went
 				// through, the Region it landed in, the network it came from.
@@ -525,10 +527,12 @@ func apiRunRows() []sdk.EventRow {
 					s.after = append(s.after, what)
 				}
 				place(a, call.Op)
+				seenOp(svc, a.Op).data = seenOp(svc, a.Op).data || a.Category == apispec.DataEvent
 			}
 		}
 		for _, a := range spec.Before {
 			place(a, "")
+			seenOp(svc, a.Op).data = seenOp(svc, a.Op).data || a.Category == apispec.DataEvent
 		}
 	}
 	names := make([]string, 0, len(ops))
@@ -646,6 +650,9 @@ func apiRunRows() []sdk.EventRow {
 			if len(s.after) > 0 {
 				row.Doc.Transitive = "The run logs " + strings.Join(s.after, ", ") + " after it, as the capture did."
 			}
+		}
+		if s.data {
+			row.Doc.When += " CloudTrail logs it as a data event (`eventCategory` Data, `managementEvent` false): only a trail with a data event selector for the resource type records it, and the event history never shows it."
 		}
 		rows = append(rows, row)
 	}
