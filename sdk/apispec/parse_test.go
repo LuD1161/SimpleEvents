@@ -38,7 +38,7 @@ const full = `{"about":"a","service":"svc","source":"svc.amazonaws.com","model":
  "before":[{"op":"Register","service":"ec2.amazonaws.com","session":"{i3}","issuer":"{account}:aws:ec2-instance","params":"s1","response":"s2","pause":0,"keys":0}],
  "calls":[
   {"op":"APICall","caller":"ci","params":"s1","response":"s2","resources":"s3","pause":10,"keys":0,"additional":"s5",
-   "after":[{"op":"Read","count":2,"pause":30,"keys":1,"params":null,"response":"s1"},
+   "after":[{"op":"Read","count":2,"pause":30,"keys":1,"params":null,"response":"s1","data":true},
             {"op":"Read","request_id":"{call}:arn:aws:svc:{region}:{account}:x/{r1}","pause":1,"keys":1},
             {"op":"Rotate","service":"svc.amazonaws.com","event":"AwsServiceEvent","via":"AWS Internal","details":"s4","region":"{region2}","pause":5,"keys":0},
             {"op":"Delete","service":"rot.amazonaws.com","event":"AwsServiceEvent","via":"rot.amazonaws.com","additional":"s5","pause":5,"keys":1,
@@ -86,7 +86,8 @@ func TestParseCompilesEveryEntry(t *testing.T) {
 		t.Errorf("a string that goes on after its placeholder: %v", list)
 	}
 	a := c.After[0]
-	if a.Op != "Read" || a.Count != 2 || a.Pause != 30 || a.Message != nil || a.Params != nil || a.Service != "" || a.Via != "" || a.Region != "" {
+	if a.Op != "Read" || a.Count != 2 || a.Pause != 30 || a.Message != nil || a.Params != nil || a.Service != "" || a.Via != "" || a.Region != "" ||
+		!a.Data || c.Data { // a data event (CloudWatch's metric reads), and a management event
 		t.Errorf("after: %+v", a)
 	}
 	// A record the service gave a requestID of its own: the call's requestID ({call}) and the secret's ARN.

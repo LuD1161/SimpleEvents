@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Fixed
+
+- **AWS: a record an API run's capture logs as a data event is replayed as one.** The spec format says when a record is a data event (`data`: `eventCategory` Data, `managementEvent` false), and the builder reads it from the record. SSM's run had logged the `CreateControlChannel` an instance's agent opens as a management event; it is now a data event, as its capture shows. The builder also takes the spec's service from a call's own record (a record of another service's API can come first), places a record of another service's API that a caller made before the run's first call as that caller's own, and keys a map of such a record by a name of the run when a name of the run keys it. The other five specs rebuild byte for byte.
+
 ## v0.4.1 - 2026-12-20
 
 ### TL;DR

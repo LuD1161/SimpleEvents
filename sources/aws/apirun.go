@@ -468,7 +468,7 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 		// does, so the replica's awsRegion and the key ARN in its body name the same Region.
 		recRegion = f.ref(r, c, "awsRegion")
 	}
-	k := Call{Source: src, Name: st.Op, Region: recRegion, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
+	k := Call{Source: src, Name: st.Op, Data: st.Data, Region: recRegion, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
 		Endpoint: st.Endpoint, Host: apiMessage(st.Host, f, c)} // the host the capture's tlsDetails named, when not the service's own
 	switch {
 	case st.RequestID != nil:

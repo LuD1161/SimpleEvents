@@ -96,6 +96,7 @@ type specCall struct {
 	Via        string      `json:"via,omitempty"`        // the record is logged as made by this AWS service (userIdentity.invokedBy, its host as source and user agent, no tlsDetails)
 	Keys       int         `json:"keys"`                 // index into the spec's keysets: the record's top-level keys
 	After      []specAfter `json:"after,omitempty"`
+	Data       bool        `json:"data,omitempty"` // a data event: eventCategory Data, managementEvent false (CloudWatch's metric APIs)
 
 	requestID string // the call's own requestID, which the records after it may name (not in the file)
 }
@@ -131,6 +132,7 @@ type specAfter struct {
 	Pause      int     `json:"pause,omitempty"`  // seconds after the previous record
 	Count      int     `json:"count"`            // times in a row it repeated
 	Keys       int     `json:"keys"`
+	Data       bool    `json:"data,omitempty"` // a data event: eventCategory Data, managementEvent false
 
 	role     string // the role of the account that made it, as captured (placeServices keys it)
 	session  string // the session of the role for this record, as placed
@@ -849,7 +851,7 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 			// comes before it in time: EC2 has KMS describe the EBS key under the caller's request id.
 			events[i].order, events[i].follows = c, c
 		}
-		if b.source == "" {
+		if _, own := owner[r.id]; own && b.source == "" { // a call's own record: the run's records before it may be another service's (the SNS topic its alarms name)
 			b.source, _ = r.rec["eventSource"].(string)
 			b.region, _ = r.rec["awsRegion"].(string)
 			b.account, _ = r.rec["recipientAccountId"].(string)
@@ -1188,6 +1190,17 @@ func (b *apiSpecBuilder) isLiteral(v string) bool {
 func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []specCall {
 	out := make([]specCall, 0, len(calls))
 	pos := map[int]int{} // a call -> its place in out
+	// The callers are known by their calls before any record is placed: a record before the first call made in a
+	// caller's own session is that caller's (CloudWatch's run makes the SNS topic, the log group and the Firehose
+	// stream its alarms and streams name before its first call), not a role another service assumes.
+	for _, e := range events {
+		if e.call < 0 {
+			continue
+		}
+		if who := specCaller(calls[e.call].Who); who != "" {
+			b.principals[specPrincipal(e.rec)] = who
+		}
+	}
 	var last float64
 	for _, e := range events {
 		if e.call < 0 {
@@ -1206,6 +1219,7 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 		}
 		rec := e.rec
 		sc := specCall{Op: calls[e.call].Op, Caller: specCaller(calls[e.call].Who), Keys: b.keyset(rec), Region: b.stepRegion(rec)}
+		sc.Data = dataEvent(rec)
 		sc.requestID = str(rec["requestID"])
 		sc.RequestID = b.requestID(rec, "")
 		if last > 0 {
@@ -1297,7 +1311,7 @@ func (b *apiSpecBuilder) recordMessage(rec map[string]any, op string) string {
 func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]specAfter) {
 	rec := e.rec
 	ident := sub(rec, "userIdentity")
-	a := specAfter{Op: str(rec["eventName"]), Keys: b.keyset(rec), Count: 1, Region: b.stepRegion(rec)}
+	a := specAfter{Op: str(rec["eventName"]), Keys: b.keyset(rec), Count: 1, Region: b.stepRegion(rec), Data: dataEvent(rec)}
 	if last > 0 {
 		a.Pause = specPause(e.at - last)
 	}
@@ -1361,7 +1375,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 func (b *apiSpecBuilder) newRead(p, a specAfter) bool {
 	return p.Op != a.Op || p.Service != a.Service || p.Api != a.Api || p.Via != a.Via || p.Endpoint != a.Endpoint || p.Error != a.Error || p.Message != a.Message ||
 		fmt.Sprint(p.RequestID) != fmt.Sprint(a.RequestID) || fmt.Sprint(p.Issuer) != fmt.Sprint(a.Issuer) ||
-		p.Identity != a.Identity || p.Source != a.Source || p.Host != a.Host || p.session != a.session || p.role != a.role ||
+		p.Identity != a.Identity || p.Data != a.Data || p.Source != a.Source || p.Host != a.Host || p.session != a.session || p.role != a.role ||
 		!sameShapeRef(p.Params, a.Params) || !sameShapeRef(p.Response, a.Response) || !sameShapeRef(p.Additional, a.Additional)
 }
 
@@ -1421,6 +1435,12 @@ func sameShapeRef(p, a *string) bool {
 		return p == a
 	}
 	return *p == *a
+}
+
+// dataEvent says whether a record is a data event: eventCategory Data, managementEvent false (CloudWatch's
+// PutMetricData and GetMetricData, which a trail logs only with a data selector for AWS::CloudWatch::Metric).
+func dataEvent(rec map[string]any) bool {
+	return str(rec["eventCategory"]) == "Data" && rec["managementEvent"] == false
 }
 
 // serviceLinked says whether the record was made through an AWS service-linked role: the session issuer is
@@ -1803,6 +1823,10 @@ func (b *apiSpecBuilder) shape(cur, key string, v any) any {
 				continue
 			}
 			member, _ := b.model.member(cur, k)
+			if id, named := b.names[k]; named && cur == "" { // a block no model describes keys a map by a name of the run: the tag key of another service's tags map (Logs' CreateLogGroup)
+				out[id] = b.shape(member, k, t[k])
+				continue
+			}
 			out[k] = b.shape(member, k, t[k])
 		}
 		return out

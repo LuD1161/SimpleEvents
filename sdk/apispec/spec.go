@@ -89,6 +89,7 @@ type Step struct {
 	Pause      int    `json:"pause,omitempty"`      // seconds after the previous record
 	Count      int    `json:"count,omitempty"`      // times in a row the record repeated in the capture
 	Keys       int    `json:"keys"`                 // index into Keysets: the record's top-level keys
+	Data       bool   `json:"data,omitempty"`       // a data event: eventCategory Data and managementEvent false (CloudWatch's metric APIs)
 }
 
 // Call is one API call of the run and the records logged between it and the next one.
@@ -187,6 +188,7 @@ type fileStep struct {
 	Pause      int     `json:"pause"`
 	Count      int     `json:"count"`
 	Keys       int     `json:"keys"`
+	Data       bool    `json:"data"`
 }
 
 type fileCall struct {
@@ -291,7 +293,7 @@ func Parse(data []byte) (*Spec, error) {
 		return v
 	}
 	step := func(where string, fs fileStep) Step {
-		st := Step{Op: fs.Op, Caller: fs.Caller, Service: fs.Service, Api: fs.Api, Session: fs.Session, Identity: fs.Identity, Source: fs.Source, ReadOnly: fs.ReadOnly, Error: fs.Error, Via: fs.Via, Endpoint: fs.Endpoint, Region: fs.Region, Event: fs.Event,
+		st := Step{Op: fs.Op, Caller: fs.Caller, Service: fs.Service, Api: fs.Api, Session: fs.Session, Identity: fs.Identity, Source: fs.Source, ReadOnly: fs.ReadOnly, Error: fs.Error, Via: fs.Via, Endpoint: fs.Endpoint, Region: fs.Region, Event: fs.Event, Data: fs.Data,
 			Pause: fs.Pause, Count: fs.Count, Keys: fs.Keys, Params: shape(where+".params", fs.Params), Response: shape(where+".response", fs.Response),
 			Resources: shape(where+".resources", fs.Resources), Details: shape(where+".details", fs.Details),
 			Additional: shape(where+".additional", fs.Additional)}

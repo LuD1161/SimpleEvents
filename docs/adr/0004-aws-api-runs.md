@@ -48,7 +48,8 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   the identity, the source a record comes from, and the issuer the agent registers the instance under before
   the profile's credentials reach it), the records logged before the run's first call (`before`: the
   registration and the agent's first reports), a session's name per record (`session`: a constant, the
-  caller's own, or an id the run draws), the identity that is the scope alone (`identity: scope`), a name
+  caller's own, or an id the run draws), whether a record is a data event (`data`: eventCategory Data and managementEvent false, as CloudWatch logs its metric APIs and SSM the
+  control channel an instance's agent opens), the identity that is the scope alone (`identity: scope`), a name
   that is a path (a hierarchical name behind a slash, `hierarchical`; its ARN drops the slash),
   the `read_only` of a record that is not one of the spec's own operations (another service's API, a service
   event's own action), and the template of its error message, when the service logs one. An id is hex,

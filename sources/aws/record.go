@@ -29,6 +29,7 @@ type Call struct {
 	Params, Response              map[string]any
 	Resources                     []any // explicit `resources`, used when Res is nil
 	ReadOnly                      bool
+	Data                          bool // a data event (eventCategory Data, managementEvent false): CloudWatch's metric APIs, as an API run's spec says
 	Err                           *ErrInfo
 	EventType                     string // AwsApiCall (default), AwsConsoleSignIn or AwsServiceEvent
 	Extra                         map[string]any
@@ -75,6 +76,9 @@ func record(c *sdk.Ctx, ts float64, a *Actor, k *Call) map[string]any {
 		"requestParameters": nilMap(k.Params), "responseElements": nilMap(k.Response),
 		"requestID": requestID(c, k.Source), "eventID": c.UUID(), "readOnly": k.ReadOnly,
 		"eventType": eventType, "managementEvent": true, "recipientAccountId": k.Account, "eventCategory": "Management",
+	}
+	if k.Data {
+		rec["managementEvent"], rec["eventCategory"] = false, "Data"
 	}
 	if k.Err != nil {
 		if k.Err.Code != "" {
