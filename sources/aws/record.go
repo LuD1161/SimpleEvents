@@ -29,7 +29,6 @@ type Call struct {
 	Params, Response              map[string]any
 	Resources                     []any // explicit `resources`, used when Res is nil
 	ReadOnly                      bool
-	Data                          bool // a data event (eventCategory Data, managementEvent false): CloudWatch's metric APIs, as an API run's spec says
 	Err                           *ErrInfo
 	EventType                     string // AwsApiCall (default), AwsConsoleSignIn or AwsServiceEvent
 	Extra                         map[string]any
@@ -38,7 +37,7 @@ type Call struct {
 	Endpoint                      string   // the vpcEndpointId and vpcEndpointAccountId a record of an API run logs, when the capture's are not the service it came through (AWS Internal)
 	APIVersion                    string   // the apiVersion a record of an API run logs when its keyset has one (CloudWatch Logs: 20140328; EventBridge: 2015-10-07)
 	Host                          string   // the clientProvidedHostHeader of a record of an API run when the capture's is not the eventSource's own endpoint (an instance's agent on SSM's message gateway); empty, the service's own
-	Data                          bool     // a data event (eventCategory Data, managementEvent false): an S3 object read or write, as an API run's spec says
+	Data                          bool     // a data event (eventCategory Data, managementEvent false): an S3 object read or write, CloudWatch's metric APIs, as an API run's spec says
 	Scenario, Incident            string
 	Story, Person                 string // story events: the story id and the email linking the person across sources
 	Detections                    []string
@@ -129,6 +128,11 @@ func record(c *sdk.Ctx, ts float64, a *Actor, k *Call) map[string]any {
 	return rec
 }
 
+// apiVersions is the apiVersion a service writes in its records, the version of its API without hyphens: CloudWatch
+// Logs logs 20140328 (its API version 2014-03-28) on every call, as the CloudWatch coverage capture shows for the
+// log group and scheduled query calls around a log alarm.
+var apiVersions = map[string]string{"logs.amazonaws.com": "20140328"}
+
 // apiRunKeys shapes a record of an API run to the keys the captured record had (the spec's keyset): a key of the
 // keyset the record lacks is filled here, and a key the record has that the capture's lacked is dropped.
 // TestAPIRunKeysets holds the two to each other for every spec, so nothing is dropped in practice.
@@ -144,11 +148,13 @@ func apiRunKeys(c *sdk.Ctx, rec map[string]any, a *Actor, k *Call) {
 		case "sharedEventID":
 			rec[key] = c.UUID() // a record that went through a service's endpoint, as the capture shows with vpcEndpointId
 		case "apiVersion":
-			// The API version the service logs a call under (CloudWatch Logs: 20140328, its model's date).
-			if k.APIVersion == "" {
+			// The API version the service logs a call under (CloudWatch Logs: 20140328, its model's date): the spec's
+			// own API's, else a known one of another service's (Logs' records in CloudWatch's run).
+			v := firstNonEmpty(k.APIVersion, apiVersions[k.Source])
+			if v == "" {
 				panic("aws: " + k.Name + " has apiVersion without its service's model version")
 			}
-			rec[key] = k.APIVersion
+			rec[key] = v
 		case "vpcEndpointId", "vpcEndpointAccountId":
 			// A call to KMS that came through a service: the record names the service as the endpoint the request
 			// came through (Secrets Manager), or AWS Internal, as the spec says of a service whose frontend made

@@ -962,8 +962,8 @@ func TestAPIRunDenials(t *testing.T) {
 			seen++
 			op := str(rec, "eventName")
 			msg := str(rec, "errorMessage")
-			action := hostPrefix(spec.Source) + ":" + op
-			if service == "signin" { // the Sign-In API's own text, naming the logged action, and the request kept
+			action := spec.Service + ":" + op // IAM's action prefix is the service's (cloudwatch), not its endpoint's (monitoring)
+			if service == "signin" {          // the Sign-In API's own text, naming the logged action, and the request kept
 				if msg != "Authorization denied for action: "+action || rec["requestParameters"] == nil {
 					t.Errorf("signin %s: message %q, request %v", op, msg, rec["requestParameters"])
 				}
@@ -1293,7 +1293,8 @@ func TestAPISpecsSynthetic(t *testing.T) {
 			}
 		}
 		spec := apiSpecSet()[service]
-		if spec.Source != service+".amazonaws.com" {
+		// A spec logs its service's eventSource: its name, except CloudWatch's, which logs as monitoring.
+		if want := map[string]string{"cloudwatch": "monitoring.amazonaws.com"}[service]; spec.Source != firstNonEmpty(want, service+".amazonaws.com") {
 			t.Errorf("%s: eventSource %s", service, spec.Source)
 		}
 		if _, ok := apiServiceNames[service]; !ok {
@@ -2071,3 +2072,99 @@ func TestAPIRunEventBridgeDataEvents(t *testing.T) {
 		t.Errorf("%d PutEvents records (want %d), %d with a per-entry failure, %d denied", got, want, perEntry, denied)
 	}
 }
+
+// CloudWatch's run, as its capture shows it: the five metric APIs (PutMetricData, GetMetricData,
+// GetMetricStatistics, ListMetrics, GetMetricWidgetImage) are data events, the denied ones too, and every other
+// call is a management event; before its first call the job makes the SNS topic, the log group and the Firehose
+// stream its alarms and streams name, in its own session; PutLogAlarm has CloudWatch Logs make the alarm's
+// scheduled query for the caller, logged under CloudWatch's override name; a dashboard's body is hidden and a
+// metric's values are never logged.
+func TestAPIRunCloudWatch(t *testing.T) {
+	t.Parallel()
+	account := sdktest.World().AWSStaging
+	spec := apiSpecSet()["cloudwatch"]
+	metric := map[string]bool{"PutMetricData": true, "GetMetricData": true, "GetMetricStatistics": true, "ListMetrics": true, "GetMetricWidgetImage": true}
+	evs := mustDrive(t, "cloudwatch", 11, 0, account, "us-east-1")
+	const override = "aws-called-via-override.cloudwatch.amazonaws.com"
+	var ciARN string
+	data, denied, before, scheduled, first := 0, 0, 0, 0, -1
+	for i, e := range evs[1:] {
+		r := rec(e)
+		ident := sub(r, "userIdentity")
+		src, name := str(r, "eventSource"), str(r, "eventName")
+		switch {
+		case src == "sts.amazonaws.com":
+		case src == spec.Source:
+			if first < 0 {
+				first = i
+			}
+			isData := str(r, "eventCategory") == "Data"
+			if isData != metric[name] || r["managementEvent"] != !metric[name] {
+				t.Errorf("%s: eventCategory %v, managementEvent %v", name, r["eventCategory"], r["managementEvent"])
+			}
+			if isData {
+				data++
+				if str(r, "errorCode") == "AccessDenied" {
+					denied++
+				}
+				if res, _ := r["resources"].([]any); len(res) != 1 || str(res[0].(map[string]any), "type") != "AWS::CloudWatch::Metric" {
+					t.Errorf("%s: resources %v", name, r["resources"])
+				}
+			}
+			p := sub(r, "requestParameters")
+			if name == "PutDashboard" && p != nil && str(p, "dashboardBody") != "HIDDEN_DUE_TO_SECURITY_REASONS" {
+				t.Errorf("PutDashboard logs its body: %v", p)
+			}
+			if name == "PutMetricData" { // a datum keeps its name and dimensions, never its value, values or statistics
+				var data []any
+				for _, x := range append(sanityList(p["metricData"]), sanityList(p["entityMetricData"])...) {
+					data = append(data, x)
+					if m, ok := x.(map[string]any); ok {
+						data = append(data, sanityList(m["metricData"])...)
+					}
+				}
+				for _, d := range data {
+					m, _ := d.(map[string]any)
+					for _, k := range []string{"value", "values", "counts", "statisticValues"} {
+						if _, logged := m[k]; logged {
+							t.Errorf("PutMetricData logs a datum's %s: %v", k, m)
+						}
+					}
+				}
+			}
+		case str(ident, "invokedBy") == override:
+			scheduled++
+			if src != "logs.amazonaws.com" || !strings.HasSuffix(name, "ScheduledQuery") || str(r, "sourceIPAddress") != override ||
+				str(r, "userAgent") != override || r["tlsDetails"] != nil || str(ident, "arn") != ciARN {
+				t.Errorf("%s %s through CloudWatch: %v", src, name, r)
+			}
+		default: // the job's own calls to SNS, CloudWatch Logs and Firehose: before the first call, and the teardown
+			if first < 0 {
+				before++
+				ciARN = str(ident, "arn")
+			}
+			if str(ident, "invokedBy") != "" || r["tlsDetails"] == nil || str(r, "eventCategory") != "Management" ||
+				!slices.Contains([]string{"sns.amazonaws.com", "logs.amazonaws.com", "firehose.amazonaws.com"}, src) {
+				t.Errorf("the job's own call %s %s: %v", src, name, r)
+			}
+		}
+	}
+	if before != 3 || len(spec.Before) != 3 || scheduled == 0 {
+		t.Errorf("%d records before the first call (spec %d), %d scheduled-query records", before, len(spec.Before), scheduled)
+	}
+	wantData, wantDenied := 0, 0
+	for _, st := range apiSteps(spec) {
+		if st.Data {
+			wantData++
+			if st.Caller == "restricted" {
+				wantDenied++
+			}
+		}
+	}
+	if data != wantData || denied != wantDenied || wantDenied != len(metric) {
+		t.Errorf("%d data events, %d denied, want %d and %d (one denial per metric API)", data, denied, wantData, wantDenied)
+	}
+}
+
+// sanityList is v as a list, or nil.
+func sanityList(v any) []any { l, _ := v.([]any); return l }

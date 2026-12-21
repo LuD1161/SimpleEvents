@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/LuD1161/SimpleEvents/sdk/apispec"
 )
 
 // The README's "AWS API coverage" table names every service with a captured run, once, with the number of
@@ -30,8 +32,14 @@ func TestReadmeAPICoverageTable(t *testing.T) {
 			continue
 		}
 		source := strings.Trim(strings.TrimSpace(cells[1]), "`")
-		service := strings.TrimSuffix(source, ".amazonaws.com")
-		spec, ok := apiSpecSet()[service]
+		// The run is found by the eventSource its spec logs: CloudWatch's (monitoring.amazonaws.com) is not its
+		// service's name.
+		service, spec, ok := "", (*apispec.Spec)(nil), false
+		for name, s := range apiSpecSet() {
+			if s.Source == source {
+				service, spec, ok = name, s, true
+			}
+		}
 		if !ok {
 			t.Errorf("README lists %s, which has no API run", source)
 			continue
@@ -58,7 +66,7 @@ func TestReadmeAPICoverageTable(t *testing.T) {
 	}
 	for _, service := range apiServices() {
 		if !seen[service] {
-			t.Errorf("README AWS API coverage table lacks %s.amazonaws.com", service)
+			t.Errorf("README AWS API coverage table lacks %s", apiSpecSet()[service].Source)
 		}
 	}
 }

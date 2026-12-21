@@ -161,8 +161,8 @@ func shapeRules() []sanity.Rule {
 
 // sdkAPIID is the api/<id> an AWS SDK names for an eventSource host prefix where the two differ (the
 // aws-sdk-go-v2 and JavaScript v3 clients both use the service id; CloudWatch Logs is cloudwatchlogs, EventBridge
-// eventbridge).
-var sdkAPIID = map[string]string{"logs": "cloudwatchlogs", "events": "eventbridge"}
+// eventbridge, CloudWatch cloudwatch).
+var sdkAPIID = map[string]string{"logs": "cloudwatchlogs", "events": "eventbridge", "monitoring": "cloudwatch"}
 
 // cliCommands are the AWS CLI top-level commands that call a service, where they differ from the host prefix
 // (aws-cli v2 records the command lineage as md/command#<command>.<subcommand>).
@@ -280,9 +280,10 @@ func ownFailure(source, code string) bool {
 
 // codeAloneService is a failure the service logs with the code alone: KMS's own exceptions
 // (InvalidCiphertextException, UnsupportedOperationException, ...), and SSM's (ParameterNotFound, InvalidInstanceId,
-// AssociationDoesNotExist, ...). Secrets Manager always adds the message.
+// AssociationDoesNotExist, ...), and CloudWatch's for an alarm or a mute rule that does not exist (SetAlarmState's
+// ResourceNotFound, GetAlarmMuteRule's ResourceNotFoundException). Secrets Manager always adds the message.
 func codeAloneService(source, code string) bool {
-	return code != "AccessDenied" && (source == "kms.amazonaws.com" || source == "ssm.amazonaws.com")
+	return code != "AccessDenied" && (source == "kms.amazonaws.com" || source == "ssm.amazonaws.com" || source == "monitoring.amazonaws.com")
 }
 
 // eventFailure is a service event that says why it failed with the message alone: Secrets Manager's
@@ -544,7 +545,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.error_fields", Source: Kind, Citation: citeRecord,
-			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null. IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone; KMS logs its own exceptions with the code alone, and some name the key in responseElements; Secrets Manager's own exceptions name the secret in responseElements, and its RotationFailed service event has the message alone; SSM logs some failures with the code alone (ParameterNotFound, InvalidInstanceId, ...); S3 logs a NotImplemented refusal with the response header it sent (Cache-Control). EC2's codes are Client.* with the message, a null response and the request's parameters kept. An AccessDenied (EC2's Client.UnauthorizedOperation is one) always has IAM's text and no response.",
+			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null. IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone; KMS logs its own exceptions with the code alone, and some name the key in responseElements; Secrets Manager's own exceptions name the secret in responseElements, and its RotationFailed service event has the message alone; SSM logs some failures with the code alone (ParameterNotFound, InvalidInstanceId, ...); S3 logs a NotImplemented refusal with the response header it sent (Cache-Control), and CloudWatch a missing alarm or mute rule (ResourceNotFound, ResourceNotFoundException). EC2's codes are Client.* with the message, a null response and the request's parameters kept. An AccessDenied (EC2's Client.UnauthorizedOperation is one) always has IAM's text and no response.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				code, msg, source := sanity.Str(r.M, "errorCode"), sanity.Str(r.M, "errorMessage"), sanity.Str(r.M, "eventSource")
 				var out []string
@@ -591,7 +592,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.user_agent_service", Source: Kind, Citation: citeGoUA,
-			Description: "An AWS SDK user agent names the service it called: api/<id> is the eventSource's service (cloudwatchlogs for logs), and an AWS CLI user agent's md/command#<command>. is that service's command. In an aws-sdk-go-v2 user agent exec-env/ comes before api/, and no Lambda function on an OS-only runtime reports one (AWS_EXECUTION_ENV \"is not defined for OS-only runtimes (the provided runtime family)\", https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars.html).",
+			Description: "An AWS SDK user agent names the service it called: api/<id> is the eventSource's service (cloudwatchlogs for logs, cloudwatch for monitoring), and an AWS CLI user agent's md/command#<command>. is that service's command. In an aws-sdk-go-v2 user agent exec-env/ comes before api/, and no Lambda function on an OS-only runtime reports one (AWS_EXECUTION_ENV \"is not defined for OS-only runtimes (the provided runtime family)\", https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars.html).",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				ua, src := sanity.Str(r.M, "userAgent"), hostPrefix(sanity.Str(r.M, "eventSource"))
 				var out []string

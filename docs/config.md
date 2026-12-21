@@ -1699,14 +1699,17 @@ aws:
       - {service: ec2, api: ec2, version: 1.182.0}
       - {service: ecr, api: ecr, version: 1.36.2}
       - {service: events, api: eventbridge, version: 1.35.2}
+      - {service: firehose, api: firehose, version: 1.34.2}
       - {service: iam, api: iam, version: 1.37.2}
       - {service: kms, api: kms, version: 1.37.2}
       - {service: lambda, api: lambda, version: 1.63.2}
       - {service: logs, api: cloudwatchlogs, version: 1.41.2}
+      - {service: monitoring, api: cloudwatch, version: 1.42.2}
       - {service: rds, api: rds, version: 1.83.2}
       - {service: s3, api: s3, version: 1.66.0}
       - {service: secretsmanager, api: secretsmanager, version: 1.34.2}
       - {service: signin, api: signin, version: 1.0.4}
+      - {service: sns, api: sns, version: 1.33.2}
       - {service: ssm, api: ssm, version: 1.55.2}
       - {service: sts, api: sts, version: 1.32.2}
     # the Terraform AWS provider prefix before the aws-sdk-go-v2 user agent (CI deploys)

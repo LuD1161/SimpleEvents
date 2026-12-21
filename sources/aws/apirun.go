@@ -923,6 +923,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 var apiServiceNames = map[string]string{
 	"cloudformation": "AWS CloudFormation",
 	"cloudtrail":     "AWS CloudTrail",
+	"cloudwatch":     "Amazon CloudWatch",
 	"iam":            "IAM",
 	"kms":            "AWS KMS",
 	"logs":           "Amazon CloudWatch Logs",

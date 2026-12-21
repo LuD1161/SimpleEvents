@@ -209,7 +209,7 @@ One row per log source. "Everyday traffic" is what the fictional company does on
 <!-- BEGIN GENERATED: coverage (go generate; do not edit) -->
 | Source | `--sources` | Everyday traffic | Planted scenarios | Event names | Scenarios |
 |---|---|---|---|---|---|
-| AWS CloudTrail (management events)<br>`aws.cloudtrail` | `aws` | `aoss`, `cloudformation`, `cloudtrail`, `ec2`, `ecr`, `events`, `iam`, `kms`, `lambda`, `logs`, `rds`, `s3`, `s3express`, `secretsmanager`, `signin`, `ssm`, `sts`<br>API coverage replays: `cloudtrail`, `ec2`, `ecr`, `events`, `iam`, `kms`, `rds`, `s3`, `s3express`, `secretsmanager`, `signin`, `ssm`, `sts` | `cloudtrail`, `ec2`, `iam`, `lambda`, `s3`, `signin`, `ssm`, `sts` | 1367 | 25, plus 4 cross-source stories |
+| AWS CloudTrail (management events)<br>`aws.cloudtrail` | `aws` | `aoss`, `cloudformation`, `cloudtrail`, `ec2`, `ecr`, `events`, `firehose`, `iam`, `kms`, `lambda`, `logs`, `monitoring`, `rds`, `s3`, `s3express`, `secretsmanager`, `signin`, `sns`, `ssm`, `sts`<br>API coverage replays: `cloudtrail`, `ec2`, `ecr`, `firehose`, `iam`, `kms`, `logs`, `monitoring`, `rds`, `secretsmanager`, `signin`, `sns`, `ssm`, `sts` | `cloudtrail`, `ec2`, `iam`, `lambda`, `s3`, `signin`, `ssm`, `sts` | 1425 | 25, plus 4 cross-source stories |
 | Google Cloud Audit Logs<br>`gcp.audit` | `gcp` | Audit log streams: Admin Activity, Data Access, System Event, Policy Denied<br>Services: `appengine.googleapis.com`, `bigquery.googleapis.com`, `cloudfunctions.googleapis.com`, `cloudkms.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudsql.googleapis.com`, `compute.googleapis.com`, `container.googleapis.com`, `iam.googleapis.com`, `iamcredentials.googleapis.com`, `logging.googleapis.com`, `run.googleapis.com`, `secretmanager.googleapis.com`, `storage.googleapis.com`, `sts.googleapis.com` | `bigquery.googleapis.com`, `cloudkms.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudsql.googleapis.com`, `compute.googleapis.com`, `container.googleapis.com`, `iam.googleapis.com`, `iamcredentials.googleapis.com`, `logging.googleapis.com`, `run.googleapis.com`, `secretmanager.googleapis.com`, `storage.googleapis.com`, `sts.googleapis.com` | 84 | 20, plus 1 cross-source story |
 | GitHub organization audit log<br>`github.audit` | `github` | `api.*`, `git.*`, `oauth_application.*`, `org.*`, `personal_access_token.*`, `protected_branch.*`, `pull_request.*`, `pull_request_review.*`, `repo.*`, `repository_vulnerability_alerts.*`, `required_status_check.*`, `team.*`, `workflows.*` | `oauth_application.*`, `protected_branch.*`, `repo.*`, `repository_vulnerability_alerts.*`, `team.*` | 33 | 3, plus 1 cross-source story |
 | Okta System Log<br>`okta.system_log` | `okta` | `app.*`, `policy.*`, `user.*` | `application.*`, `group.*`, `policy.*`, `user.*` | 16 | 5, plus 4 cross-source stories |
@@ -238,6 +238,7 @@ Besides the everyday traffic and the planted attacks, the `aws` source can repla
 | Amazon S3 | `s3.amazonaws.com` | 112 | 234 |
 | AWS Sign-In | `signin.amazonaws.com` | 13 | 21 |
 | Amazon EventBridge | `events.amazonaws.com` | 57 | 119 |
+| Amazon CloudWatch | `monitoring.amazonaws.com` | 59 | 151 |
 
 More services follow, one at a time. [docs/events.md](docs/events.md) lists every event name the generator writes and what writes it.
 
