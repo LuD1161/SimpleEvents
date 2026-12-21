@@ -147,6 +147,12 @@ func apiShapeError(shape, got any, path string) string {
 				}
 				return fmt.Sprintf("%s: want a time in milliseconds, got %v", path, got)
 			}
+			if r, isRef := s[0].(apispec.Ref); isRef && apispec.RefKind(r) == "epoch-s" { // a JSON number of seconds with milliseconds
+				if n, isNum := got.(float64); isNum && n > 1e9 && n < 1e10 {
+					return ""
+				}
+				return fmt.Sprintf("%s: want a time in seconds, got %v", path, got)
+			}
 		}
 		g, ok := got.(string)
 		if !ok {
@@ -339,8 +345,11 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		k++
 		emitted[st.Op]++
 		where := fmt.Sprintf("%s record %d (%s)", service, i, st.Op)
-		if str(rec, "eventSource") != apiStepSource(spec, st) || str(rec, "eventName") != st.Op {
+		if str(rec, "eventSource") != apiStepSource(spec, st) || str(rec, "eventName") != apiEventName(st.Step) {
 			t.Fatalf("%s: is %s %s", where, str(rec, "eventSource"), str(rec, "eventName"))
+		}
+		if data := str(rec, "eventCategory") == "Data"; data != st.Data || rec["managementEvent"] != !st.Data {
+			t.Errorf("%s: eventCategory %v and managementEvent %v, want a data event %v", where, rec["eventCategory"], rec["managementEvent"], st.Data)
 		}
 		if want := spec.Keysets[st.Keys]; !reflect.DeepEqual(apiKeys(rec), want) {
 			t.Errorf("%s: keys %v, want %v", where, apiKeys(rec), want)
@@ -410,7 +419,7 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		if st.call {
 			lastCallID = rid
 		}
-		if ident := sub(rec, "userIdentity"); st.Event == "" && st.Service == "" { // a record of a caller's own session
+		if ident := sub(rec, "userIdentity"); st.Event == "" && st.Service == "" && st.Identity != apispec.IdentityService { // a record of a caller's own session
 			if st.Via != "" {
 				// Through a name (the role is the caller's own, the session may have been renewed since its last
 				// record): another service's API through this one (invokedBy is the service), this service's own API
@@ -424,7 +433,15 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 				callerARN[st.Caller] = str(ident, "arn")
 			}
 		}
-		if ident := sub(rec, "userIdentity"); st.Identity != "" {
+		if ident := sub(rec, "userIdentity"); st.Identity == apispec.IdentityService {
+			// The service acting as itself: the type AWSService and invokedBy alone, its name as source and user
+			// agent, no tlsDetails (Lambda's InvokeExecution).
+			if len(ident) != 2 || str(ident, "type") != "AWSService" || str(ident, "invokedBy") != st.Via ||
+				str(rec, "sourceIPAddress") != st.Via || str(rec, "userAgent") != st.Via || rec["tlsDetails"] != nil {
+				t.Errorf("%s: not made by the service itself: %v", where, rec)
+			}
+		}
+		if ident := sub(rec, "userIdentity"); st.Identity == "scope" {
 			// The scope alone as the identity: the type, the account and an empty inScopeOf, without a session; the
 			// service as the user agent, from the role's address, no tlsDetails (SSM's OpenDataChannel).
 			scope := sub(ident, "inScopeOf")
@@ -520,7 +537,7 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				sessions[st.Service][st.Session] = true
 			}
 		}
-		ci, denied, user, scoped, issued := 0, 0, 0, 0, 0
+		ci, denied, user, scoped, issued, itself := 0, 0, 0, 0, 0, 0
 		for _, e := range evs[1:] {
 			rec := rec(e)
 			if str(rec, "eventSource") != spec.Source {
@@ -539,6 +556,8 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				// the service's own event, by no caller: checked record by record in apiRunRecords
 			case str(ident, "arn") == "" && str(ident, "type") == "AssumedRole":
 				scoped++ // the scope alone as the identity (identity: scope): checked record by record in apiRunRecords
+			case str(ident, "type") == "AWSService":
+				itself++ // the service acting as itself (identity: service): checked record by record in apiRunRecords
 			default:
 				svc := str(ident, "invokedBy")
 				s, ok := spec.Services[svc]
@@ -606,14 +625,17 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 			t.Errorf("%s: %d records from the denied role, %d from the CI role and %d from the user, want %d, %d and %d", service, denied, ci, user,
 				countCaller(spec, "restricted"), countCaller(spec, "ci"), countCaller(spec, "user"))
 		}
-		wantScoped := 0
+		wantScoped, wantItself := 0, 0
 		for _, st := range apiSteps(spec) {
-			if st.Identity != "" {
+			switch st.Identity {
+			case "scope":
 				wantScoped++
+			case apispec.IdentityService:
+				wantItself++
 			}
 		}
-		if scoped != wantScoped {
-			t.Errorf("%s: %d records with the scope alone as the identity, want %d", service, scoped, wantScoped)
+		if scoped != wantScoped || itself != wantItself {
+			t.Errorf("%s: %d records with the scope alone as the identity and %d by the service itself, want %d and %d", service, scoped, itself, wantScoped, wantItself)
 		}
 
 		// The records pass the source's own sanity rules and are plain JSON.
@@ -635,7 +657,7 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 func countCaller(spec *apispec.Spec, caller string) int {
 	n := 0
 	for _, st := range apiSteps(spec) {
-		if st.Service == "" && st.Api == "" && apiStepCaller(st) == caller {
+		if st.Service == "" && st.Api == "" && st.Identity != apispec.IdentityService && apiStepCaller(st) == caller {
 			n++
 		}
 	}
@@ -790,6 +812,14 @@ func TestAPIRunMovesWhenEverySlotIsLate(t *testing.T) {
 	}
 }
 
+// apiVersionRe is the API version Lambda's event names carry (CreateFunction20150331, UpdateFunctionCode20150331v2),
+// which IAM's action names do not.
+var apiVersionRe = regexp.MustCompile(`20[0-9]{6}(v[0-9]+)?$`)
+
+// apiIAMActions are the IAM actions whose name is not the operation's: both of Lambda's invocations ask for
+// lambda:InvokeFunction.
+var apiIAMActions = map[string]string{"lambda:Invoke": "lambda:InvokeFunction", "lambda:InvokeWithResponseStream": "lambda:InvokeFunction"}
+
 // A call IAM refuses logs the documented form, with the caller, the action and no request parameters; KMS's texts
 // end with a console link, and EC2's (Client.UnauthorizedOperation) keep the request's parameters and end with
 // an authorization id or an encoded authorization failure message. The role without permissions gets what the
@@ -819,7 +849,10 @@ func TestAPIRunDenials(t *testing.T) {
 			seen++
 			op := str(rec, "eventName")
 			msg := str(rec, "errorMessage")
-			action := hostPrefix(spec.Source) + ":" + op
+			action := hostPrefix(spec.Source) + ":" + apiVersionRe.ReplaceAllString(op, "")
+			if iam, ok := apiIAMActions[action]; ok {
+				action = iam
+			}
 			if service == "ec2" {
 				if e := ec2DenialError(msg, action, "arn:aws:sts::100000000001:assumed-role/"+apiDeniedRole(service)+"/APICoverage"); e != "" {
 					t.Errorf("ec2 %s: %s", op, e)
@@ -1136,8 +1169,14 @@ func TestAPISpecsSynthetic(t *testing.T) {
 		for _, row := range awsEventRows {
 			rows[row.ID] = true
 		}
+		logged := map[string]string{} // the name an operation is logged under, where it is not the operation's
+		for _, st := range apiSteps(spec) {
+			if st.call {
+				logged[st.Op] = apiEventName(st.Step)
+			}
+		}
 		for op, o := range spec.Operations {
-			if o.Logged == "yes" && !rows["AwsApiCall/"+op] {
+			if o.Logged == "yes" && !rows["AwsApiCall/"+firstNonEmpty(logged[op], op)] {
 				t.Errorf("%s: no catalog row for %s", service, op)
 			}
 		}
@@ -1409,4 +1448,78 @@ func apiRegionalARNs(v any) []string {
 		}
 	}
 	return out
+}
+
+// Lambda's run logs its calls under the names Lambda gives them (an API version suffix on most classic
+// operations, a denied Invoke as Invoke20150331), its invocations as data events, and an asynchronous invocation
+// twice: the caller's Invoke and Lambda's own InvokeExecution under the same requestID, made by Lambda itself
+// (userIdentity is the type AWSService and invokedBy alone). The deprecated InvokeAsync logs only Lambda's record.
+func TestAPIRunLambda(t *testing.T) {
+	t.Parallel()
+	spec := apiSpecSet()["lambda"]
+	w := sdktest.World()
+	evs := mustDrive(t, "lambda", 11, 0, w.AWSStaging, w.AWSRegions[0])
+	names := map[string]int{}
+	var last map[string]any // the latest record of the caller's own Invoke
+	executions, afterInvoke, data, deniedInvoke := 0, 0, 0, 0
+	for _, e := range evs {
+		r := rec(e)
+		if str(r, "eventSource") != spec.Source {
+			continue
+		}
+		name := str(r, "eventName")
+		names[name]++
+		ident := sub(r, "userIdentity")
+		if str(r, "eventCategory") == "Data" {
+			data++
+			if r["managementEvent"] != false {
+				t.Errorf("%s: a data event with managementEvent %v", name, r["managementEvent"])
+			}
+		} else if str(r, "eventCategory") != "Management" || r["managementEvent"] != true {
+			t.Errorf("%s: eventCategory %v, managementEvent %v", name, r["eventCategory"], r["managementEvent"])
+		}
+		switch name {
+		case "Invoke":
+			if str(ident, "type") == "AssumedRole" {
+				last = r
+			}
+		case "Invoke20150331":
+			deniedInvoke++
+			if str(r, "errorCode") != "AccessDenied" || r["requestParameters"] != nil ||
+				str(sub(sub(ident, "sessionContext"), "sessionIssuer"), "userName") != apiDeniedRole("lambda") {
+				t.Errorf("the denied Invoke: %v", r)
+			}
+		case "InvokeExecution":
+			executions++
+			if len(ident) != 2 || str(ident, "type") != "AWSService" || str(ident, "invokedBy") != spec.Source ||
+				str(r, "sourceIPAddress") != spec.Source || str(r, "userAgent") != spec.Source || r["tlsDetails"] != nil ||
+				str(r, "eventCategory") != "Data" || !uuidRe.MatchString(str0(r, "sharedEventID")) {
+				t.Errorf("InvokeExecution is not Lambda's own data event: %v", r)
+			}
+			if last != nil && str(r, "requestID") == str(last, "requestID") {
+				afterInvoke++ // the asynchronous Invoke's own record, then Lambda's under its requestID
+			}
+		}
+	}
+	for _, want := range []string{"CreateFunction20150331", "UpdateFunctionCode20150331v2", "AddPermission20150331v2", "GetAccountSettings20160819",
+		"PutFunctionConcurrency20171031", "PublishLayerVersion20181031", "CreateFunctionUrlConfig", "PutResourcePolicy"} {
+		if names[want] == 0 {
+			t.Errorf("the run logs no %s: %v", want, names)
+		}
+	}
+	for _, unsuffixed := range []string{"CreateFunction", "UpdateFunctionCode", "AddPermission"} {
+		if names[unsuffixed] != 0 {
+			t.Errorf("the run logs %s under the operation's name, not Lambda's", unsuffixed)
+		}
+	}
+	wantData := 0
+	for _, st := range apiSteps(spec) {
+		if st.Data {
+			wantData++
+		}
+	}
+	if data != wantData || wantData == 0 || deniedInvoke == 0 || executions != 2 || afterInvoke != 1 {
+		t.Errorf("%d data events (want %d), %d denied Invoke, %d InvokeExecution (want 2: one of InvokeAsync, one after an asynchronous Invoke, %d of them under its requestID)",
+			data, wantData, deniedInvoke, executions, afterInvoke)
+	}
 }

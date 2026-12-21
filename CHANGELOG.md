@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Added
+
+- **AWS Lambda's API coverage run is replayed (`aws.events.api_run`).** The seventh service: 99 operations, 182 records a run (179 calls, the other 3 logged by Lambda itself after a call), under the eventNames Lambda logs (`CreateFunction20150331`, `UpdateFunctionCode20150331v2`, a denied `Invoke` as `Invoke20150331`). `Invoke`, the durable execution controls and `InvokeExecution` are data events (`eventCategory` Data, `managementEvent` false); an asynchronous invocation adds `InvokeExecution` under the call's requestID, made by Lambda itself (`userIdentity.type` AWSService), and `InvokeAsync` logs only that record. The capture's exposure calls come with it: `AddPermission` and `AddLayerVersionPermission` with principal `*`, function URLs with `authType` NONE, `PutResourcePolicy`, concurrency set to 0, code signing set to Warn. The API run spec format gains `event_name`, `data`, `identity: service` and the time placeholders `{time-offset}`, `{time-text}` and `{epoch-s}`; SSM's spec is rebuilt, as its capture logs `CreateControlChannel` as a data event. The ARN sanity rule accepts Lambda's layers, event source mappings, code signing configs, capacity providers and durable executions, and `docs/events.md` has a row per Lambda eventName.
+
 ## v0.4.1 - 2026-12-20
 
 ### TL;DR

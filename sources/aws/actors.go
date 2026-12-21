@@ -32,6 +32,7 @@ type Actor struct {
 	started     string    // when the session began; stamped on first use when the identity has no creationDate yet
 	dead        deadState // why the key is not active (credential plan), credValid when it is: a dead call leaves no record
 	named       bool      // a CI session whose name follows the gha@<owner>@<repo>@<commit> convention (githubSessionName)
+	account     string    // the account a service acting as itself works in: an AWSService identity names none
 }
 
 // key returns a visibly fake access key id. AWS's documented example keys use the same EXAMPLE marker.

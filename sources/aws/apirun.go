@@ -361,6 +361,12 @@ func (f *apiFill) ref(r apispec.Ref, c *sdk.Ctx, key string) string {
 		return sdk.FromEpoch(f.ts).Format("2006-01-02 15:04:05")
 	case "epoch-ms":
 		return strconv.FormatInt(f.epochMS(), 10) // inside a longer string; the builder writes it alone
+	case "epoch-s":
+		return strconv.FormatFloat(float64(f.epochMS())/1000, 'f', 3, 64) // inside a longer string; the builder writes it alone
+	case "time-offset":
+		return sdk.FromEpoch(f.ts).Format("2006-01-02T15:04:05.000-0700") // UTC: +0000, as Lambda writes it
+	case "time-text":
+		return sdk.FromEpoch(f.ts).Format("Jan 2, 2006, 3:04:05 PM")
 	case "date":
 		return sdk.FromEpoch(f.ts).Format("2006-01-02")
 	}
@@ -398,6 +404,9 @@ func apiValue(v any, f *apiFill, c *sdk.Ctx, key string) any {
 		if len(t) == 1 {
 			if r, ok := t[0].(apispec.Ref); ok && apispec.RefKind(r) == "epoch-ms" {
 				return f.epochMS()
+			}
+			if r, ok := t[0].(apispec.Ref); ok && apispec.RefKind(r) == "epoch-s" {
+				return float64(f.epochMS()) / 1000
 			}
 		}
 		return f.render(t, c, key)
@@ -451,9 +460,9 @@ func apiMessage(v any, f *apiFill, c *sdk.Ctx) string {
 // callerSession is the name of the caller's session, which {caller-session} becomes.
 func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor, region string, began float64, names, ids map[string]string, callID, callerSession string) sdk.Ev {
 	src := apiStepSource(spec, st)
-	f := &apiFill{account: str(a.Identity, "accountId"), region: callRegion(src, region), caller: str(a.Identity, "arn"),
+	f := &apiFill{account: firstNonEmpty(str(a.Identity, "accountId"), a.account), region: callRegion(src, region), caller: str(a.Identity, "arn"),
 		action: hostPrefix(src) + ":" + st.Op, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids}
-	if st.Identity != "" {
+	if st.Identity == "scope" {
 		a = apiScoped(a, src) // the scope alone as userIdentity, the user agent naming the service, no tlsDetails
 	}
 	if st.Source != "" {
@@ -468,7 +477,7 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 		// does, so the replica's awsRegion and the key ARN in its body name the same Region.
 		recRegion = f.ref(r, c, "awsRegion")
 	}
-	k := Call{Source: src, Name: st.Op, Region: recRegion, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
+	k := Call{Source: src, Name: apiEventName(st.Step), Data: st.Data, Region: recRegion, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
 		Endpoint: st.Endpoint, Host: apiMessage(st.Host, f, c)} // the host the capture's tlsDetails named, when not the service's own
 	switch {
 	case st.RequestID != nil:
@@ -494,6 +503,15 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 		k.Resources, _ = apiValue(st.Resources, f, c, "resources").([]any)
 	}
 	return Event(c, ts, a, k)
+}
+
+// apiEventName is the eventName of a step's record: the operation's name, or the name the service logs the call
+// under (Lambda's API version suffix: CreateFunction20150331; a denied Invoke is Invoke20150331).
+func apiEventName(st apispec.Step) string {
+	if st.EventName != "" {
+		return st.EventName
+	}
+	return st.Op
 }
 
 // apiStepSource is the eventSource of a step's record: another service's API when it went to one (api), the one
@@ -767,6 +785,9 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 		}
 		callerSession := apiSessionName(caller)
 		switch {
+		case st.Identity == apispec.IdentityService:
+			a = Service(st.Via) // the service acting as itself (type AWSService): Lambda's InvokeExecution
+			a.account = account
 		case st.Event != "":
 			a = apiInternal(account, st.Service, st.Via)
 		case st.Service != "" && spec.Services[st.Service].AssumedBy != "":
@@ -790,7 +811,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 			}
 			a = users[st.Caller]
 		}
-		if st.Via != "" && st.Event == "" {
+		if st.Via != "" && st.Event == "" && st.Identity != apispec.IdentityService {
 			a = apiVia(a, st.Via)
 		}
 		pos++
@@ -807,6 +828,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 var apiServiceNames = map[string]string{
 	"iam":            "IAM",
 	"kms":            "AWS KMS",
+	"lambda":         "AWS Lambda",
 	"ec2":            "Amazon EC2",
 	"rds":            "Amazon RDS",
 	"secretsmanager": "AWS Secrets Manager",

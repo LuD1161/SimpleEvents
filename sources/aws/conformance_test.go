@@ -39,6 +39,22 @@ var unmodelledParams = map[string]bool{
 	// Logged by RDS for a call its botocore model takes without this member (the 2026-12-20 coverage capture:
 	// DescribeDataGroups answered InvalidAction and logged requestParameters with includeShared).
 	"rds.amazonaws.com:DescribeDataGroups.includeShared": true,
+	// Logged by Lambda in its 2026-12-20 coverage capture: GetAccountSettings names the feature flags the client
+	// asks for, an Invoke that Lambda makes itself (a durable function's replay) names the function as its source,
+	// and InvokeExecution, the record of an asynchronous invocation, is no API operation at all.
+	"lambda.amazonaws.com:GetAccountSettings.includeBlacklistedFeatures":                   true,
+	"lambda.amazonaws.com:GetAccountSettings.includeDeprecatedFeaturesAccess":              true,
+	"lambda.amazonaws.com:GetAccountSettings.includeDeprecatedRuntimeDetails":              true,
+	"lambda.amazonaws.com:GetAccountSettings.includePreviewFeatures":                       true,
+	"lambda.amazonaws.com:GetAccountSettings.includeUnreservedConcurrentExecutionsMinimum": true,
+	"lambda.amazonaws.com:Invoke.contentType":                                              true,
+	"lambda.amazonaws.com:Invoke.sourceAccount":                                            true,
+	"lambda.amazonaws.com:Invoke.sourceArn":                                                true,
+	"lambda.amazonaws.com:InvokeExecution.contentType":                                     true,
+	"lambda.amazonaws.com:InvokeExecution.functionName":                                    true,
+	"lambda.amazonaws.com:InvokeExecution.logType":                                         true,
+	"lambda.amazonaws.com:InvokeExecution.sourceAccount":                                   true,
+	"lambda.amazonaws.com:InvokeExecution.sourceArn":                                       true,
 }
 
 // Events the generator emits that no public dataset or checked API model covers yet.
@@ -61,6 +77,9 @@ var allowedUnverifiedEvents = map[string]bool{
 	"ec2.amazonaws.com:DescribeVpnGateways": true, "s3.amazonaws.com:GetBucketAcl": true, "s3.amazonaws.com:GetBucketEncryption": true,
 	"s3.amazonaws.com:GetBucketLifecycle": true, "s3.amazonaws.com:GetBucketLocation": true, "s3.amazonaws.com:GetBucketLogging": true,
 	"s3.amazonaws.com:GetBucketVersioning": true,
+	// Lambda logs an asynchronous invocation as InvokeExecution, made by itself (userIdentity type AWSService), as
+	// its 2026-12-20 coverage capture shows: no API model lists it.
+	"lambda.amazonaws.com:InvokeExecution": true,
 }
 
 func load(t *testing.T, name string, into any) {

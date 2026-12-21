@@ -51,10 +51,18 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   caller's own, or an id the run draws), the identity that is the scope alone (`identity: scope`), a name
   that is a path (a hierarchical name behind a slash, `hierarchical`; its ARN drops the slash),
   the `read_only` of a record that is not one of the spec's own operations (another service's API, a service
-  event's own action), and the template of its error message, when the service logs one. An id is hex,
+  event's own action), the eventName a service logs a call under when it is not the operation's name
+  (`event_name`: Lambda's API version suffixes, `CreateFunction20150331`, and a denied `Invoke` logged as
+  `Invoke20150331`), a data event (`data`: `eventCategory` Data and `managementEvent` false, Lambda's
+  `Invoke`), a record the service logs as made by itself (`identity: service`: userIdentity is the type
+  AWSService and `invokedBy` alone, Lambda's `InvokeExecution` after an asynchronous invocation), and the
+  template of its error message, when the service logs one. An id is hex,
   base32, a UUID, or what the service makes of a digest (the base64 of a key pair's fingerprint, the hex pairs
   of a MAC, a long base64url token such as EC2's encoded authorization failure message); a time the service
-  logs as a JSON number of milliseconds is `{epoch-ms}`. Every string and number of the capture is placed before
+  logs as a JSON number of milliseconds is `{epoch-ms}`, one it logs as a JSON number of seconds
+  with milliseconds `{epoch-s}` (a durable execution's timestamps), one with milliseconds and a `+0000` offset
+  `{time-offset}` (Lambda's `lastModified`), and one written out in English `{time-text}` (an event source
+  mapping's `lastModified`, `Nov 20, 2026, 10:00:00 AM`). Every string and number of the capture is placed before
   the file is written: names, ids,
   accounts, Regions and times become placeholders (`{r1}`, `{i2}`, `{account}`, `{region}`, `{time}`, ...),
   the free text of the capture becomes reviewed replacements, and only reviewed public constants stay
@@ -83,7 +91,9 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   SSM's message gateway, a data channel's identity the scope alone); SSM's service-linked role sending
   commands in two sessions; KMS generating a data key, encrypting and decrypting for the caller under AWS
   Internal; the caller reading a document and updating a setting through the service, and making its own
-  KMS key; a record logged in another Region than the run's own takes the next Region of the world).
+  KMS key; Lambda logging an asynchronous invocation as `InvokeExecution`, made by itself under the call's
+  requestID, and invoking a durable function again on its own; a record logged in another Region than the
+  run's own takes the next Region of the world).
   Names are drawn from the seed alone and are the same in every run of a seed (the job reuses its
   resources), a secret's name in its ARN being the name asked for with the suffix AWS adds, a private
   address one of the default VPC (`172.31.x.y`) and the DNS name EC2 gives an instance extending it, a
@@ -124,6 +134,19 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   and logs `GetDeployablePatchSnapshotForInstance` readOnly false, `aws.error_fields` accepts SSM's codes
   alone, `aws.user_identity_type` the scope alone, and the ARN syntax SSM's other resource types, AWS's
   public parameters and the pseudo-role `aws:ec2-instance`.
+- Lambda's run keeps the eventNames the capture logged (most classic operations carry an API version
+  suffix; a denied `Invoke` is `Invoke20150331`, a successful `InvokeWithResponseStream` is `Invoke`), and
+  `docs/events.md` has a row per logged name. Its data events (`Invoke`, the durable execution controls,
+  `InvokeExecution`) are replayed at the call's moment, as the capture's records are timed; a trail logs them
+  only with a data event selector, which the timeline does not model. The two `Invoke` records Lambda made
+  itself to replay a durable function attach to the call whose record precedes them. Lambda's `lastModified`
+  and `{time-text}` times are the record's own moment, not the resource's last change. The statement ids the
+  harness gave its permissions are kept, and so is the made-up organization id in a statement's condition
+  (`o-exampleorg1`); where a request names an organization id, it is drawn. Calls CloudTrail did
+  not log are not replayed: the five durable-execution callback and checkpoint calls (made with made-up
+  tokens), an `Invoke` with `DryRun` and a denied `InvokeAsync`. The sanity rules accept Lambda's other
+  resource types in an ARN (layers, event source mappings, code signing configs, capacity providers, a
+  durable execution of a function).
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one

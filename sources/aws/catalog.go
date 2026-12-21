@@ -360,6 +360,8 @@ func apiRunRows() []sdk.EventRow {
 		issuer   bool     // a registration whose session issuer is the pseudo-role EC2 names (aws:ec2-instance), not the profile
 		scoped   bool     // a record in the scope alone (userIdentity is the type, the account and an empty inScopeOf, with no session)
 	}
+	// A row is keyed by the event name: a service that logs a call under another name than its operation's
+	// (Lambda's API version suffix) has its row under the logged name, which says what operation it logs.
 	type seen struct {
 		services []string // the services whose run makes the call or logs it after one
 		called   bool     // by the run itself; else only AWS logs it, after a call
@@ -370,11 +372,15 @@ func apiRunRows() []sdk.EventRow {
 		own      way      // the run's own caller makes it again (in another Region, or through the service)
 		ownHows  []string // how, in order of first appearance: plainly, in another Region, under a name (AWS Internal, a service of the same service)
 		ownByHow map[string][]string
-		child    way // a batch call's children: with the call's requestID
-		event    way // the service's own event (eventType AwsServiceEvent)
-		role     way // through the service's service-linked role
-		function way // through a function the service invoked, with its execution role
-		api      way // in the caller's own session, to another service's API
+		child    way      // a batch call's children: with the call's requestID
+		event    way      // the service's own event (eventType AwsServiceEvent)
+		role     way      // through the service's service-linked role
+		function way      // through a function the service invoked, with its execution role
+		api      way      // in the caller's own session, to another service's API
+		self     way      // by the service itself (userIdentity type AWSService and invokedBy alone): Lambda's InvokeExecution
+		ops      []string // the operations logged under this name when it is not theirs (CreateFunction as CreateFunction20150331)
+		selfCall bool     // the run's call is logged as made by the service itself (InvokeAsync as InvokeExecution)
+		data     bool     // a data event (eventCategory Data): a trail logs it only with a data event selector
 	}
 	// logged notes that w's records follow call, in the run of svc.
 	logged := func(w *way, svc, call string) {
@@ -423,8 +429,12 @@ func apiRunRows() []sdk.EventRow {
 		place := func(a apispec.Step, call string) {
 			child := carriesCall(a)
 			x := seenOp(svc, a.Op)
+			x.data = x.data || a.Data
 			var w *way
 			switch {
+			case a.Identity == apispec.IdentityService:
+				w = &x.self
+				w.call = w.call || child
 			case a.Event != "":
 				w = &x.event
 				w.rid = w.rid || a.RequestID != nil
@@ -440,7 +450,7 @@ func apiRunRows() []sdk.EventRow {
 				w.name = firstNonEmpty(w.name, spec.Services[a.Service].AssumedBy)
 				w.instance = w.instance || spec.Services[a.Service].InScopeOf != ""
 				w.issuer = w.issuer || a.Issuer != nil
-				w.scoped = w.scoped || a.Identity != ""
+				w.scoped = w.scoped || a.Identity == "scope"
 			case a.Service != "":
 				w = &x.role
 				w.name = firstNonEmpty(w.name, spec.Services[a.Service].Role)
@@ -469,8 +479,14 @@ func apiRunRows() []sdk.EventRow {
 			w.region = w.region || a.Region != ""
 		}
 		for _, call := range spec.Calls {
-			s := seenOp(svc, call.Op)
+			name := apiEventName(call.Step)
+			s := seenOp(svc, name)
 			s.called = true
+			s.data = s.data || call.Data
+			s.selfCall = s.selfCall || call.Identity == apispec.IdentityService
+			if name != call.Op && !slices.Contains(s.ops, call.Op) {
+				s.ops = append(s.ops, call.Op)
+			}
 			if call.Caller == "restricted" && !slices.Contains(s.denied, svc) {
 				s.denied = append(s.denied, svc)
 				if d := apiDenial(call.Step); !slices.Contains(s.denials, d) {
@@ -496,7 +512,7 @@ func apiRunRows() []sdk.EventRow {
 				if a.Source != "" {
 					how = append(how, "from "+a.Source)
 				}
-				if a.Identity != "" {
+				if a.Identity == "scope" {
 					how = append(how, "in the scope alone")
 				}
 				if a.Host != nil {
@@ -505,6 +521,8 @@ func apiRunRows() []sdk.EventRow {
 				assumedBy := spec.Services[a.Service].AssumedBy
 				what := a.Op
 				switch {
+				case a.Identity == apispec.IdentityService:
+					what += " by " + spec.Source + " itself"
 				case a.Event != "":
 					what += " as its own event"
 				case a.Api != "":
@@ -524,7 +542,7 @@ func apiRunRows() []sdk.EventRow {
 				if !slices.Contains(s.after, what) {
 					s.after = append(s.after, what)
 				}
-				place(a, call.Op)
+				place(a, name)
 			}
 		}
 		for _, a := range spec.Before {
@@ -596,7 +614,18 @@ func apiRunRows() []sdk.EventRow {
 			}
 			return apiLead(w) + ", " + made + ", as the capture showed"
 		}
+		self := func(w way) string {
+			rid := ""
+			if w.call {
+				rid = " and the requestID is the call's own"
+			}
+			return fmt.Sprintf("%s, %s logs `%s` as made by itself (userIdentity is the type AWSService and `invokedBy` alone, naming %s: no principal, no session%s)%s, as the capture showed",
+				apiLead(w), apiServiceTitle(w.by), op, w.viaName, rid, apiRegion(w.region))
+		}
 		switch {
+		case !s.called && has(s.self):
+			row.Doc.UI, row.Doc.Transitive = "None: AWS does it.", "None."
+			row.Doc.When = self(s.self) + " (`aws.events.api_run`)."
 		case !s.called && has(s.event):
 			row.ID, row.Doc.UI, row.Doc.Transitive = "AwsServiceEvent/"+op, "None: AWS does it.", "None."
 			row.Doc.When = event(s.event) + " (`aws.events.api_run`)."
@@ -613,6 +642,19 @@ func apiRunRows() []sdk.EventRow {
 		case !s.called:
 			row.Doc.When = fmt.Sprintf("%s, the run's own caller makes `%s` again%s, as the capture showed (`aws.events.api_run`).", apiLead(s.own), op, apiOwnAgain(s.ownHows, s.ownByHow, true))
 		default:
+			if len(s.ops) > 0 {
+				calls := make([]string, len(s.ops))
+				for i, o := range s.ops {
+					calls[i] = "`" + o + "`"
+				}
+				row.Doc.When += " " + svcs + " logs a call to " + apiJoin(calls) + " under this name."
+			}
+			if s.selfCall {
+				row.Doc.When += " The service logs that call as made by itself (`userIdentity.type` AWSService, `invokedBy` naming it): no record names the caller."
+			}
+			if has(s.self) {
+				row.Doc.When += " " + self(s.self) + "."
+			}
 			if len(s.denied) > 0 {
 				roles := make([]string, len(s.denied))
 				for i, svc := range s.denied {
@@ -646,6 +688,9 @@ func apiRunRows() []sdk.EventRow {
 			if len(s.after) > 0 {
 				row.Doc.Transitive = "The run logs " + strings.Join(s.after, ", ") + " after it, as the capture did."
 			}
+		}
+		if s.data {
+			row.Doc.When += " It is a data event (`eventCategory` Data, `managementEvent` false): a trail logs it only with a data event selector."
 		}
 		rows = append(rows, row)
 	}
