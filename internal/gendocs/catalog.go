@@ -56,10 +56,18 @@ func eventID(source string, rec map[string]any) (string, bool) {
 	return "", false
 }
 
-// CatalogCoverage checks the catalog against what the sources actually emit: every emitted event needs a
-// row, and every row needs an emitted event.
-func CatalogCoverage(reg *core.Registry) error {
-	emitted := map[string]bool{}
+// origin says which part of the generator a swept event came from: the everyday traffic (with the planned
+// credential changes and the optional GitHub stream) or a planted scenario (with the cross-source stories).
+type origin int
+
+const (
+	originBaseline origin = iota
+	originScenario
+)
+
+// sweep draws every event the sources can emit, the same way for the catalog check and the README coverage
+// table, and hands each to visit with where it came from.
+func sweep(reg *core.Registry, visit func(origin, core.Ev)) {
 	c := core.NewCtx(17)
 	for _, src := range reg.Sources() {
 		// Each source draws from its own fresh context, so a change to one source's scenarios does not move the
@@ -69,31 +77,19 @@ func CatalogCoverage(reg *core.Registry) error {
 		// (a branch protection setting the remediation tool changes) need weeks to appear.
 		for i := 0; i < 40000; i++ {
 			e := src.Baseline(c, 1793491200+float64(i)*240)
-			if rec, ok := e.Record.(map[string]any); ok {
-				if id, ok := eventID(e.Source, rec); ok {
-					emitted[key(e.Source, id)] = true
-				}
-			}
+			visit(originBaseline, e)
 		}
 		// A source with replayed sequences (the AWS API runs) drives them itself: the queue spreads one run over as
 		// many slots as it has records, more than the sweep can spare at the planned share.
 		if s, ok := src.(interface{ Sweep(*sdk.Ctx, func(sdk.Ev)) }); ok {
 			s.Sweep(c, func(e core.Ev) {
-				if rec, ok := e.Record.(map[string]any); ok {
-					if id, ok := eventID(e.Source, rec); ok {
-						emitted[key(e.Source, id)] = true
-					}
-				}
+				visit(originBaseline, e)
 			})
 		}
 		for _, sc := range src.Scenarios() {
 			for run := 0; run < 8; run++ { // scenario variants (for example StopLogging vs DeleteTrail) are picked
 				for _, e := range core.GenerateIncident(c, sc, 1793491200, sc.Name+"-cov") {
-					if rec, ok := e.Record.(map[string]any); ok {
-						if id, ok := eventID(e.Source, rec); ok {
-							emitted[key(e.Source, id)] = true
-						}
-					}
+					visit(originScenario, e)
 				}
 			}
 		}
@@ -105,11 +101,7 @@ func CatalogCoverage(reg *core.Registry) error {
 			continue
 		}
 		for _, e := range core.GenerateIncident(c, sc, 1793491200, sc.Name+"-cov") {
-			if rec, ok := e.Record.(map[string]any); ok {
-				if id, ok := eventID(e.Source, rec); ok {
-					emitted[key(e.Source, id)] = true
-				}
-			}
+			visit(originScenario, e)
 		}
 	}
 	// Planned credential changes (identities.lifecycle) are pinned records, not baseline slots: plan eight weeks
@@ -120,11 +112,7 @@ func CatalogCoverage(reg *core.Registry) error {
 	pinned, _ := engine.PlanLifecycle(c, reg.Sources(), 1793491200, 1793491200+20000*240, &lc)
 	c.Lifecycle = nil
 	for _, e := range pinned {
-		if rec, ok := e.Record.(map[string]any); ok {
-			if id, ok := eventID(e.Source, rec); ok {
-				emitted[key(e.Source, id)] = true
-			}
-		}
+		visit(originBaseline, *e)
 	}
 	// Stream-only GitHub entries (github.stream, off by default): switch them on with the documented example
 	// values and draw a few thousand slots from the github source.
@@ -138,15 +126,24 @@ func CatalogCoverage(reg *core.Registry) error {
 			}
 			for i := 0; i < 4000; i++ {
 				e := src.Baseline(c, 1793491200+float64(i)*240)
-				if rec, ok := e.Record.(map[string]any); ok {
-					if id, ok := eventID(e.Source, rec); ok {
-						emitted[key(e.Source, id)] = true
-					}
-				}
+				visit(originBaseline, e)
 			}
 		}
 		c.World.GitHub = g
 	}
+}
+
+// CatalogCoverage checks the catalog against what the sources actually emit: every emitted event needs a
+// row, and every row needs an emitted event.
+func CatalogCoverage(reg *core.Registry) error {
+	emitted := map[string]bool{}
+	sweep(reg, func(_ origin, e core.Ev) {
+		if rec, ok := e.Record.(map[string]any); ok {
+			if id, ok := eventID(e.Source, rec); ok {
+				emitted[key(e.Source, id)] = true
+			}
+		}
+	})
 	var missing, stale []string
 	for k := range emitted {
 		if _, ok := catalog()[k]; !ok {

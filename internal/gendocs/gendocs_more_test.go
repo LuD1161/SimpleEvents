@@ -11,33 +11,40 @@ import (
 	"github.com/LuD1161/SimpleEvents/internal/core"
 )
 
-// stubCatalog replaces the catalog sweep for the duration of a test.
+// stubCatalog replaces the catalog sweep and the coverage table's sweep for the duration of a test.
 func stubCatalog(t *testing.T, err error) {
 	t.Helper()
 	old := checkCatalog
+	oldCov := coverageTable
 	checkCatalog = func(*core.Registry) error { return err }
-	t.Cleanup(func() { checkCatalog = old })
+	coverageTable = func(*core.Registry) (string, error) { return "| Source |\n", nil }
+	t.Cleanup(func() { checkCatalog, coverageTable = old, oldCov })
 }
 
 // goodScenarios and goodScoring hold the generated blocks of docs/scenarios.md and docs/scoring.md.
 const (
 	goodScenarios = "intro\n" + begin + "\nold\n" + end + "\nend\n"
 	goodScoring   = "intro\n" + neBegin + "\nold\n" + neEnd + "\nend\n"
+	goodReadme    = "intro\n" + covBegin + "\nold\n" + covEnd + "\nend\n"
 )
 
-// tree makes a repository root with docs/scenarios.md and docs/scoring.md holding scenarios and scoring; an empty
-// string leaves that file out.
-func tree(t *testing.T, scenarios, scoring string) string {
+// tree makes a repository root with docs/scenarios.md, docs/scoring.md and README.md holding scenarios, scoring
+// and readme; an empty string leaves that file out.
+func tree(t *testing.T, scenarios, scoring string, readme ...string) string {
 	t.Helper()
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "docs"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{"scenarios.md": scenarios, "scoring.md": scoring} {
+	rd := goodReadme
+	if len(readme) > 0 {
+		rd = readme[0]
+	}
+	for name, body := range map[string]string{"docs/scenarios.md": scenarios, "docs/scoring.md": scoring, "README.md": rd} {
 		if body == "" {
 			continue
 		}
-		if err := os.WriteFile(filepath.Join(root, "docs", name), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -55,7 +62,7 @@ func TestRunWritesEveryFile(t *testing.T) {
 			t.Errorf("%s not written: %v", f, err)
 		}
 	}
-	for f, want := range map[string]string{"docs/scenarios.md": "| Scenario |", "docs/scoring.md": "| Reason |"} {
+	for f, want := range map[string]string{"docs/scenarios.md": "| Scenario |", "docs/scoring.md": "| Reason |", "README.md": "| Source |"} {
 		b, _ := os.ReadFile(filepath.Join(root, f))
 		s := string(b)
 		if strings.Contains(s, "\nold\n") || !strings.HasPrefix(s, "intro\n") || !strings.HasSuffix(s, "end\n") ||
@@ -82,8 +89,17 @@ func TestRunReportsEachFailure(t *testing.T) {
 		{"no scoring doc", goodScenarios, "", "", "scoring.md"},
 		{"no scenario markers", "nothing here\n", goodScoring, "", "scenarios"},
 		{"no no-event markers", goodScenarios, "nothing here\n", "", "no-event reasons"},
+		{"no README", goodScenarios, goodScoring, "", "README.md"},
+		{"no coverage markers", goodScenarios, goodScoring, "", "coverage"},
 	} {
-		root := tree(t, c.scenarios, c.scoring)
+		readme := goodReadme
+		switch c.name {
+		case "no README":
+			readme = ""
+		case "no coverage markers":
+			readme = "nothing here\n"
+		}
+		root := tree(t, c.scenarios, c.scoring, readme)
 		if c.block != "" {
 			if err := os.MkdirAll(filepath.Join(root, c.block), 0o755); err != nil {
 				t.Fatal(err)

@@ -60,7 +60,7 @@ func TestCommittedDocsAreFresh(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(tmp, "docs"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"docs/scenarios.md", "docs/scoring.md"} {
+	for _, f := range []string{"docs/scenarios.md", "docs/scoring.md", "README.md"} {
 		b, err := os.ReadFile(filepath.Join(root, f))
 		if err != nil {
 			t.Fatal(err)
@@ -72,7 +72,7 @@ func TestCommittedDocsAreFresh(t *testing.T) {
 	if err := run(tmp); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"docs/scenarios.md", "docs/scoring.md", "docs/cli.md", "docs/label.schema.json", "docs/config.md", "docs/config.schema.json"} {
+	for _, f := range []string{"docs/scenarios.md", "docs/scoring.md", "README.md", "docs/cli.md", "docs/label.schema.json", "docs/config.md", "docs/config.schema.json"} {
 		want, _ := os.ReadFile(filepath.Join(tmp, f))
 		got, err := os.ReadFile(filepath.Join(root, f))
 		if err != nil || string(got) != string(want) {

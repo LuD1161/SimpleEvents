@@ -1,7 +1,7 @@
 // Command gendocs writes the generated documentation: docs/cli.md (CLI reference), docs/label.schema.json (the
 // label JSON Schema), docs/timeline.schema.json (the change-timeline row schema), docs/config.md and docs/config.schema.json (the configuration reference and schema, with
-// the built-in default.yaml inside the reference), the scenarios table inside docs/scenarios.md and the NoEvent reasons
-// table inside docs/scoring.md. Run it through `go generate ./...`.
+// the built-in default.yaml inside the reference), the scenarios table inside docs/scenarios.md, the NoEvent reasons
+// table inside docs/scoring.md and the "What's covered" table inside README.md. Run it through `go generate ./...`.
 // CI fails when the committed files differ from what it writes.
 package main
 
@@ -55,6 +55,9 @@ func gendocs(args []string, stderr io.Writer) int {
 // checkCatalog is CatalogCoverage; tests of run's file handling replace it to skip the slow emission sweep.
 var checkCatalog = CatalogCoverage
 
+// coverageTable is CoverageTable; tests of run's file handling replace it to skip the sweep.
+var coverageTable = CoverageTable
+
 func run(root string) error {
 	reg := core.Default
 	if err := os.WriteFile(filepath.Join(root, "docs", "cli.md"), []byte(CLIReference(reg)), 0o644); err != nil {
@@ -93,7 +96,14 @@ func run(root string) error {
 	if err := replaceInFile(filepath.Join(root, "docs", "scenarios.md"), begin, end, ScenarioTable(reg)); err != nil {
 		return err
 	}
-	return replaceInFile(filepath.Join(root, "docs", "scoring.md"), neBegin, neEnd, NoEventTable())
+	if err := replaceInFile(filepath.Join(root, "docs", "scoring.md"), neBegin, neEnd, NoEventTable()); err != nil {
+		return err
+	}
+	cov, err := coverageTable(reg)
+	if err != nil {
+		return err
+	}
+	return replaceInFile(filepath.Join(root, "README.md"), covBegin, covEnd, cov)
 }
 
 // replaceInFile rewrites the generated block between begin and end in the file at path.

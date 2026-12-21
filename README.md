@@ -202,6 +202,22 @@ GATES
 
 One incident, one hit. Now make it harder: swap in another scenario, raise `-n` to bury it in more noise, or plant more incidents with `--per-scenario`. Your detector will start missing things, and `score` tells you exactly which ones.
 
+## What's covered
+
+One row per log source. "Everyday traffic" is what the fictional company does on an ordinary day, and "Planted scenarios" is what the attacks and misconfigurations you ask for with `--scenarios` add. For AWS, the services are CloudTrail `eventSource` values without `.amazonaws.com`; for GCP, the `serviceName` of each Cloud Audit Logs record; for Google Workspace, the activity's application; for Okta and GitHub, the first part of the event type or action. "Event names" counts the rows of [docs/events.md](docs/events.md). A cross-source story is one incident that spans several sources: it shows on each of their rows and counts once in the total. The scenarios are listed in [docs/scenarios.md](docs/scenarios.md). The table is generated from the code by `go generate ./...`, and CI fails when it drifts.
+
+<!-- BEGIN GENERATED: coverage (go generate; do not edit) -->
+| Source | `--sources` | Everyday traffic | Planted scenarios | Event names | Scenarios |
+|---|---|---|---|---|---|
+| AWS CloudTrail (management events)<br>`aws.cloudtrail` | `aws` | `cloudtrail`, `ec2`, `iam`, `kms`, `lambda`, `logs`, `rds`, `s3`, `secretsmanager`, `signin`, `ssm`, `sts`<br>API coverage replays: `ec2`, `iam`, `kms`, `rds`, `secretsmanager`, `ssm`, `sts` | `cloudtrail`, `ec2`, `iam`, `lambda`, `s3`, `signin`, `ssm`, `sts` | 895 | 25, plus 4 cross-source stories |
+| Google Cloud Audit Logs<br>`gcp.audit` | `gcp` | Audit log streams: Admin Activity, Data Access, System Event, Policy Denied<br>Services: `appengine.googleapis.com`, `bigquery.googleapis.com`, `cloudfunctions.googleapis.com`, `cloudkms.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudsql.googleapis.com`, `compute.googleapis.com`, `container.googleapis.com`, `iam.googleapis.com`, `iamcredentials.googleapis.com`, `logging.googleapis.com`, `run.googleapis.com`, `secretmanager.googleapis.com`, `storage.googleapis.com`, `sts.googleapis.com` | `bigquery.googleapis.com`, `cloudkms.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudsql.googleapis.com`, `compute.googleapis.com`, `container.googleapis.com`, `iam.googleapis.com`, `iamcredentials.googleapis.com`, `logging.googleapis.com`, `run.googleapis.com`, `secretmanager.googleapis.com`, `storage.googleapis.com`, `sts.googleapis.com` | 84 | 20, plus 1 cross-source story |
+| GitHub organization audit log<br>`github.audit` | `github` | `api.*`, `git.*`, `oauth_application.*`, `org.*`, `personal_access_token.*`, `protected_branch.*`, `pull_request.*`, `pull_request_review.*`, `repo.*`, `repository_vulnerability_alerts.*`, `required_status_check.*`, `team.*`, `workflows.*` | `oauth_application.*`, `protected_branch.*`, `repo.*`, `repository_vulnerability_alerts.*`, `team.*` | 33 | 3, plus 1 cross-source story |
+| Okta System Log<br>`okta.system_log` | `okta` | `app.*`, `policy.*`, `user.*` | `application.*`, `group.*`, `policy.*`, `user.*` | 16 | 5, plus 4 cross-source stories |
+| Google Workspace (Admin SDK Reports)<br>`google.workspace` | `workspace` | `admin`, `login` | `admin`, `login` | 9 | 3, plus 2 cross-source stories |
+
+61 scenarios in all, 5 of them cross-source stories.
+<!-- END GENERATED: coverage -->
+
 ## AWS API coverage
 
 Besides the everyday traffic and the planted attacks, the `aws` source can replay a coverage run: a CI job in a test account that calls every operation of a service's API, once a week by default (`aws.events.api_run.per_week`). Each record keeps the shape CloudTrail gave the real call, including refusals and the records AWS writes after a call, with names, ids, accounts and times made up. Every record of a run carries `lookalike: api_run`, so a rule that alerts on it is alerting on noise.
