@@ -65,6 +65,7 @@ type Service struct {
 // Step is one record of the run.
 type Step struct {
 	Op         string `json:"op"`
+	Name       string `json:"name,omitempty"`       // the eventName the service logs, when it is not the operation's own (Sign-In logs CreateOAuth2TokenWithIAM as CreateOAuth2Token)
 	Caller     string `json:"caller,omitempty"`     // ci, restricted, or a key of Users; the call's own caller when empty
 	Service    string `json:"service,omitempty"`    // the DNS name of the AWS service that made it, and the record's eventSource: a key of Services (its role), or the service a service event names
 	Api        string `json:"api,omitempty"`        // the service whose API a record in a caller's own session went to, when it is not this spec's own (its eventSource): through this one (Via: Secrets Manager has KMS generate a data key for the caller), or by the caller itself (the key the coverage run made for its parameters)
@@ -140,8 +141,10 @@ var (
 	dnsName     = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 	// sessionRef is a session of a service's role on a step: a constant, the caller's session, or a placeholder.
 	sessionRef = regexp.MustCompile(`^(?:[^{]+|\{(?:caller-session|r[1-9][0-9]*|i[1-9][0-9]*)\})$`)
-	// hostRef is the host a step's tlsDetails names when it is not the eventSource's own endpoint: labels, the Region's placeholder, amazonaws.com.
-	hostRef = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)*\.\{region[0-9]*\}\.amazonaws\.com$`)
+	// hostRef is the host a step's tlsDetails names when it is not the eventSource's own endpoint: labels with the
+	// Region's placeholder among them, under amazonaws.com, or under api.aws or signin.aws, the domains of AWS's
+	// dual-stack endpoints and of the sign-in service's OAuth endpoint (signin.{region}.api.aws, {region}.oauth.signin.aws).
+	hostRef = regexp.MustCompile(`^(?:[a-z0-9-]+\.)*\{region[0-9]*\}(?:\.[a-z0-9-]+)*\.(?:amazonaws\.com|api\.aws|signin\.aws)$`)
 )
 
 // file is a spec as its file holds it: shapes by id, and each record naming its shapes and its message template.
@@ -163,6 +166,7 @@ type file struct {
 
 type fileStep struct {
 	Op         string  `json:"op"`
+	Name       string  `json:"name"`
 	Caller     string  `json:"caller"`
 	Service    string  `json:"service"`
 	Api        string  `json:"api"`
@@ -291,7 +295,7 @@ func Parse(data []byte) (*Spec, error) {
 		return v
 	}
 	step := func(where string, fs fileStep) Step {
-		st := Step{Op: fs.Op, Caller: fs.Caller, Service: fs.Service, Api: fs.Api, Session: fs.Session, Identity: fs.Identity, Source: fs.Source, ReadOnly: fs.ReadOnly, Error: fs.Error, Via: fs.Via, Endpoint: fs.Endpoint, Region: fs.Region, Event: fs.Event,
+		st := Step{Op: fs.Op, Name: fs.Name, Caller: fs.Caller, Service: fs.Service, Api: fs.Api, Session: fs.Session, Identity: fs.Identity, Source: fs.Source, ReadOnly: fs.ReadOnly, Error: fs.Error, Via: fs.Via, Endpoint: fs.Endpoint, Region: fs.Region, Event: fs.Event,
 			Pause: fs.Pause, Count: fs.Count, Keys: fs.Keys, Params: shape(where+".params", fs.Params), Response: shape(where+".response", fs.Response),
 			Resources: shape(where+".resources", fs.Resources), Details: shape(where+".details", fs.Details),
 			Additional: shape(where+".additional", fs.Additional)}
@@ -311,6 +315,9 @@ func Parse(data []byte) (*Spec, error) {
 				errs = append(errs, fmt.Sprintf("%s: read_only is for a record of another service's API or a service event; %s is the spec's own operation", where, st.Op))
 			}
 			st.ReadOnly = op.ReadOnly
+		}
+		if st.Name == st.Op {
+			errs = append(errs, fmt.Sprintf("%s: name %q is the operation's own: leave it out", where, st.Name))
 		}
 		if st.Keys < 0 || st.Keys >= len(s.Keysets) {
 			errs = append(errs, fmt.Sprintf("%s: keyset %d", where, st.Keys))
@@ -382,7 +389,7 @@ func Parse(data []byte) (*Spec, error) {
 		}
 		if fs.Host != "" {
 			if !hostRef.MatchString(fs.Host) {
-				errs = append(errs, fmt.Sprintf("%s: host %q is a name under amazonaws.com with the Region's placeholder", where, fs.Host))
+				errs = append(errs, fmt.Sprintf("%s: host %q is a name under amazonaws.com, api.aws or signin.aws with the Region's placeholder", where, fs.Host))
 			}
 			if st.Via != "" || st.Identity != "" || st.Event != "" {
 				errs = append(errs, fmt.Sprintf("%s: host is for a record with tlsDetails: not one logged through a service, in the scope alone or a service event", where))

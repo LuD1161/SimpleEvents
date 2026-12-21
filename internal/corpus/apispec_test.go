@@ -1275,3 +1275,73 @@ func add(t *testing.T, path, text string) {
 	}
 	put(t, path, string(old)+text)
 }
+
+// A service may log a call under another name than its operation's and on a host outside amazonaws.com: the
+// Sign-In API logs CreateOAuth2TokenWithIAM as CreateOAuth2Token, its denial names the logged action, and its
+// records name signin.<region>.api.aws or <region>.oauth.signin.aws in tlsDetails. The spec keeps the logged
+// name on the call (name), the host with the Region's placeholder (host), and the denial's message as a
+// template of the logged action; a call on the service's own endpoint keeps neither.
+func TestBuildAPISpecPlacesALoggedNameAndAHost(t *testing.T) {
+	capture, botocore := t.TempDir(), t.TempDir()
+	gzput(t, filepath.Join(botocore, "widget", widgetModel, "service-2.json.gz"), `{"metadata":{"endpointPrefix":"widget","signingName":"widget"},"shapes":{}}`)
+	put(t, filepath.Join(capture, "operations.csv"), "operation,called,read_only,cloudtrail_logged\nListWidgetsWithIAM,yes,true,yes\nDescribeWidgets,yes,true,yes\n")
+	var calls, csv strings.Builder
+	csv.WriteString("request_id,logged,event_ids\n")
+	for i, c := range [][2]string{{"ListWidgetsWithIAM", "admin"}, {"ListWidgetsWithIAM", "denied"}, {"DescribeWidgets", "admin"}} {
+		fmt.Fprintf(&calls, `{"op":%q,"variant":"v","who":%q,"region":"eu-west-1","outcome":"","request_id":%q}`+"\n", c[0], c[1], widgetRequestID(i+1))
+		fmt.Fprintf(&csv, "%s,yes,%s\n", widgetRequestID(i+1), widgetEventID(i+1))
+	}
+	put(t, filepath.Join(capture, "raw", "calls.jsonl"), calls.String())
+	put(t, filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"), csv.String())
+	list := widgetRecord("ListWidgets", 1, widgetRequestID(1), "2026-11-20T10:00:00Z", widgetCID, widgetCIARN)
+	list["tlsDetails"] = widgetTLS("widget.eu-west-1.api.aws")
+	denied := widgetRecord("ListWidgets", 2, widgetRequestID(2), "2026-11-20T10:00:01Z", "ROLEPRINCIPAL00002:coverage", widgetNoARN)
+	denied["tlsDetails"] = widgetTLS("eu-west-1.oauth.signin.aws")
+	denied["errorCode"], denied["errorMessage"] = "AccessDenied", "Authorization denied for action: widget:ListWidgets"
+	own := widgetRecord("DescribeWidgets", 3, widgetRequestID(3), "2026-11-20T10:00:02Z", widgetCID, widgetCIARN)
+	own["tlsDetails"] = widgetTLS("widget.eu-west-1.amazonaws.com")
+	for _, rec := range []map[string]any{list, denied, own} {
+		rec["requestParameters"] = map[string]any{"maxResults": 10}
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", rec["eventName"].(string)+"-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	raw, _ := json.Marshal(APISpecReview{Messages: []string{"Authorization denied for action: {action}"}})
+	put(t, review, string(raw))
+	if err := (&Config{Log: io.Discard}).BuildAPISpec(capture, botocore, "widget", review, report, out); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spec.Calls) != 3 {
+		t.Fatalf("%d calls", len(spec.Calls))
+	}
+	c0, c1, c2 := spec.Calls[0], spec.Calls[1], spec.Calls[2]
+	if c0.Op != "ListWidgetsWithIAM" || c0.Name != "ListWidgets" || !reflect.DeepEqual(c0.Host, apispec.Parts{"widget.", apispec.Ref("region"), ".api.aws"}) {
+		t.Errorf("the call logged under another name: %+v", c0.Step)
+	}
+	if c1.Caller != "restricted" || c1.Name != "ListWidgets" || !reflect.DeepEqual(c1.Host, apispec.Parts{apispec.Ref("region"), ".oauth.signin.aws"}) ||
+		!reflect.DeepEqual(c1.Message, apispec.Parts{"Authorization denied for action: ", apispec.Ref("action")}) {
+		t.Errorf("the denial: %+v", c1.Step)
+	}
+	if c2.Name != "" || c2.Host != nil {
+		t.Errorf("a call on its own endpoint under its own name: %+v", c2.Step)
+	}
+	// A host outside AWS's domains is not placed.
+	denied["tlsDetails"] = widgetTLS("widget.example.com")
+	raw, _ = json.Marshal(denied)
+	put(t, filepath.Join(capture, "cloudtrail", "ListWidgets-"+widgetEventID(2)+".json"), string(raw))
+	if err := (&Config{Log: io.Discard}).BuildAPISpec(capture, botocore, "widget", review, report, out); err == nil {
+		t.Error("a host outside AWS's domains was placed")
+	}
+}
