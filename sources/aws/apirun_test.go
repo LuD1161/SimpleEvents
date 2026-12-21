@@ -381,6 +381,9 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		if str(rec, "eventSource") != apiStepSource(spec, st) || str(rec, "eventName") != firstNonEmpty(st.Name, st.Op) {
 			t.Fatalf("%s: is %s %s", where, str(rec, "eventSource"), str(rec, "eventName"))
 		}
+		if data := str(rec, "eventCategory") == "Data"; data != st.Data || rec["managementEvent"] != !st.Data {
+			t.Errorf("%s: eventCategory %v and managementEvent %v, want a data event %v", where, rec["eventCategory"], rec["managementEvent"], st.Data)
+		}
 		if want := spec.Keysets[st.Keys]; !reflect.DeepEqual(apiKeys(rec), want) {
 			t.Errorf("%s: keys %v, want %v", where, apiKeys(rec), want)
 		}
@@ -604,6 +607,8 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				// the service acting as itself (identity: service): checked record by record in apiRunRecords
 			case str(ident, "arn") == "" && str(ident, "type") == "AssumedRole":
 				scoped++ // the scope alone as the identity (identity: scope): checked record by record in apiRunRecords
+			case str(ident, "type") == "AWSService":
+				itself++ // the service acting as itself (identity: service): checked record by record in apiRunRecords
 			default:
 				svc := str(ident, "invokedBy")
 				s, ok := spec.Services[svc]
@@ -678,14 +683,16 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 		if anonymous != countCaller(spec, apispec.Anonymous) {
 			t.Errorf("%s: %d anonymous records, want %d", service, anonymous, countCaller(spec, apispec.Anonymous))
 		}
-		wantScoped := 0
+		wantScoped, wantItself := 0, 0
 		for _, st := range apiSteps(spec) {
 			if st.Identity == "scope" {
 				wantScoped++
+			case apispec.IdentityService:
+				wantItself++
 			}
 		}
-		if scoped != wantScoped {
-			t.Errorf("%s: %d records with the scope alone as the identity, want %d", service, scoped, wantScoped)
+		if scoped != wantScoped || itself != wantItself {
+			t.Errorf("%s: %d records with the scope alone as the identity and %d by the service itself, want %d and %d", service, scoped, itself, wantScoped, wantItself)
 		}
 
 		// The records pass the source's own sanity rules and are plain JSON.
@@ -932,6 +939,14 @@ func TestAPIRunMovesWhenEverySlotIsLate(t *testing.T) {
 		}
 	}
 }
+
+// apiVersionRe is the API version Lambda's event names carry (CreateFunction20150331, UpdateFunctionCode20150331v2),
+// which IAM's action names do not.
+var apiVersionRe = regexp.MustCompile(`20[0-9]{6}(v[0-9]+)?$`)
+
+// apiIAMActions are the IAM actions whose name is not the operation's: both of Lambda's invocations ask for
+// lambda:InvokeFunction.
+var apiIAMActions = map[string]string{"lambda:Invoke": "lambda:InvokeFunction", "lambda:InvokeWithResponseStream": "lambda:InvokeFunction"}
 
 // A call IAM refuses logs the documented form, with the caller, the action and no request parameters; KMS's texts
 // end with a console link, and EC2's (Client.UnauthorizedOperation) keep the request's parameters and end with

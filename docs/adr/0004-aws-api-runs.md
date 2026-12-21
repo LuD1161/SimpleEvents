@@ -59,7 +59,12 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   (`data`: EventBridge's `PutEvents`, with `eventCategory` Data and `managementEvent` false, as S3's object
   calls and SSM's `CreateControlChannel` are),
   the `read_only` of a record that is not one of the spec's own operations (another service's API, a service
-  event's own action), and the template of its error message, when the service logs one. An id is hex,
+  event's own action), the eventName a service logs a call under when it is not the operation's name
+  (`event_name`: Lambda's API version suffixes, `CreateFunction20150331`, and a denied `Invoke` logged as
+  `Invoke20150331`), a data event (`data`: `eventCategory` Data and `managementEvent` false, Lambda's
+  `Invoke`), a record the service logs as made by itself (`identity: service`: userIdentity is the type
+  AWSService and `invokedBy` alone, Lambda's `InvokeExecution` after an asynchronous invocation), and the
+  template of its error message, when the service logs one. An id is hex,
   base32, a UUID, or what the service makes of a digest (the base64 of a key pair's fingerprint, the hex pairs
   of a MAC, a long base64url token such as EC2's encoded authorization failure message); a time the service
   logs as a JSON number of milliseconds is `{epoch-ms}` and one of seconds `{epoch-s}` (the window of a

@@ -556,6 +556,15 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 	return Event(c, ts, a, k)
 }
 
+// apiEventName is the eventName of a step's record: the operation's name, or the name the service logs the call
+// under (Lambda's API version suffix: CreateFunction20150331; a denied Invoke is Invoke20150331).
+func apiEventName(st apispec.Step) string {
+	if st.EventName != "" {
+		return st.EventName
+	}
+	return st.Op
+}
+
 // apiStepSource is the eventSource of a step's record: another service's API when it went to one (api), the one
 // a role another service assumes called, else the spec's own. The role's service names the service whose API
 // the code calls (a Lambda function's calls go to the spec's own service), or, when the spec says so, another
@@ -906,7 +915,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 			}
 			a = users[st.Caller]
 		}
-		if st.Via != "" && st.Event == "" {
+		if st.Via != "" && st.Event == "" && st.Identity != apispec.IdentityService {
 			a = apiVia(a, st.Via)
 		}
 		pos++

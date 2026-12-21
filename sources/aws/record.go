@@ -29,6 +29,7 @@ type Call struct {
 	Params, Response              map[string]any
 	Resources                     []any // explicit `resources`, used when Res is nil
 	ReadOnly                      bool
+	Data                          bool // a data event (eventCategory Data, managementEvent false): Lambda's Invoke, as an API run's spec says
 	Err                           *ErrInfo
 	EventType                     string // AwsApiCall (default), AwsConsoleSignIn or AwsServiceEvent
 	Extra                         map[string]any

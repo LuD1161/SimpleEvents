@@ -361,6 +361,8 @@ func apiRunRows() []sdk.EventRow {
 		scoped   bool     // a record in the scope alone (userIdentity is the type, the account and an empty inScopeOf, with no session)
 		session  string   // the constant session a role another service assumes acts in (S3's replication: s3-replication)
 	}
+	// A row is keyed by the event name: a service that logs a call under another name than its operation's
+	// (Lambda's API version suffix) has its row under the logged name, which says what operation it logs.
 	type seen struct {
 		services  []string // the services whose run makes the call or logs it after one
 		called    bool     // by the run itself; else only AWS logs it, after a call
@@ -432,6 +434,7 @@ func apiRunRows() []sdk.EventRow {
 		place := func(a apispec.Step, call string) {
 			child := carriesCall(a)
 			x := seenOp(svc, a.Op)
+			x.data = x.data || a.Data
 			var w *way
 			x.data = x.data || a.Data
 			switch {
@@ -457,7 +460,7 @@ func apiRunRows() []sdk.EventRow {
 				}
 				w.instance = w.instance || spec.Services[a.Service].InScopeOf != ""
 				w.issuer = w.issuer || a.Issuer != nil
-				w.scoped = w.scoped || a.Identity != ""
+				w.scoped = w.scoped || a.Identity == "scope"
 			case a.Service != "":
 				w = &x.role
 				w.name = firstNonEmpty(w.name, spec.Services[a.Service].Role)
@@ -561,7 +564,7 @@ func apiRunRows() []sdk.EventRow {
 				if !slices.Contains(s.after, what) {
 					s.after = append(s.after, what)
 				}
-				place(a, call.Op)
+				place(a, name)
 			}
 		}
 		for _, a := range spec.Before {

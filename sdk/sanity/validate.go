@@ -29,9 +29,14 @@ var (
 	sgIDRe               = regexp.MustCompile(`^sg-([0-9a-f]{8}|[0-9a-f]{17})$`)
 	instanceRe           = regexp.MustCompile(`^i-([0-9a-f]{8}|[0-9a-f]{17})$`)
 	managedInstanceHexRe = regexp.MustCompile(`^[0-9a-f]{17}$`)
-	lambdaRe             = regexp.MustCompile(`^function:[A-Za-z0-9_-]{1,64}(:(\$LATEST|[A-Za-z0-9_-]+))?$`)
-	secretRe             = regexp.MustCompile(`^secret:[A-Za-z0-9/_+=.@-]+-[A-Za-z0-9]{6}$`)
-	kmsRe                = regexp.MustCompile(`^(key/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|key/mrk-[0-9a-f]{32}|alias/[A-Za-z0-9/_-]+)$`)
+	// lambdaRe is a Lambda resource as its coverage run logs them: a function (with a version or alias, and a
+	// durable execution of it under /durable-execution/<name>/<id>), a layer (with a version), an event source
+	// mapping (a UUID), a code signing config (csc- and 17 hex digits) or a capacity provider.
+	lambdaRe = regexp.MustCompile(`^(function:[A-Za-z0-9_-]{1,64}(:(\$LATEST|[A-Za-z0-9_-]+))?(/durable-execution/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+)?` +
+		`|layer:[A-Za-z0-9_-]{1,140}(:[0-9]+)?|event-source-mapping:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}` +
+		`|code-signing-config:csc-[0-9a-f]{17}|capacity-provider:[A-Za-z0-9_-]{1,140})$`)
+	secretRe = regexp.MustCompile(`^secret:[A-Za-z0-9/_+=.@-]+-[A-Za-z0-9]{6}$`)
+	kmsRe    = regexp.MustCompile(`^(key/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|key/mrk-[0-9a-f]{32}|alias/[A-Za-z0-9/_-]+)$`)
 )
 
 // awsRegions are the AWS commercial, China and GovCloud Regions
@@ -254,7 +259,7 @@ func ValidARN(s string) error {
 			return err
 		}
 		if !lambdaRe.MatchString(a.Resource) {
-			return bad("Lambda resource must be function:<name>[:qualifier]")
+			return bad("Lambda resource must be function:<name>[:qualifier][/durable-execution/<name>/<id>], layer:<name>[:version], event-source-mapping:<uuid>, code-signing-config:csc-<17 hex> or capacity-provider:<name>")
 		}
 		return nil
 	case "ssm":
