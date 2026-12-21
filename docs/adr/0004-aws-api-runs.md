@@ -51,7 +51,14 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   caller's own, or an id the run draws), the identity that is the scope alone (`identity: scope`), a name
   that is a path (a hierarchical name behind a slash, `hierarchical`; its ARN drops the slash),
   the `read_only` of a record that is not one of the spec's own operations (another service's API, a service
-  event's own action), and the template of its error message, when the service logs one. An id is hex,
+  event's own action), the API a call of the run went to when it is another service's (`api` on a call: EC2
+  Instance Connect's run turns EC2's serial console setting on and off and calls the EC2 Instance Connect
+  Endpoint operations on EC2's API), and the template of its error message, when the service logs one. The
+  review file also names the spec's caller of each session label of the harness's own (`callers`: ci or
+  restricted) and the operations of another service the harness called only to set up and tear down what its
+  calls need (`setup`: a VPC and an instance to push a key to), which the spec leaves out with the records AWS
+  logged of them, as that service's own run replays them; the spec's eventSource, Region and account are read
+  from the first record of the service's own API. An id is hex,
   base32, a UUID, or what the service makes of a digest (the base64 of a key pair's fingerprint, the hex pairs
   of a MAC, a long base64url token such as EC2's encoded authorization failure message); a time the service
   logs as a JSON number of milliseconds is `{epoch-ms}`. Every string and number of the capture is placed before
@@ -124,6 +131,15 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   and logs `GetDeployablePatchSnapshotForInstance` readOnly false, `aws.error_fields` accepts SSM's codes
   alone, `aws.user_identity_type` the scope alone, and the ARN syntax SSM's other resource types, AWS's
   public parameters and the pseudo-role `aws:ec2-instance`.
+- EC2 Instance Connect's run holds the service's two operations and the seven EC2 operations its capture
+  called beside them (the serial console setting's three, the Instance Connect Endpoint's four), on EC2's
+  API; the operations EC2's own run already replays keep one row each in `docs/events.md`, which names both
+  runs. The harness's VPC, instance and their teardown are left out (`setup`): the key is pushed to an
+  instance id the run draws, which no record of the run launches, stops or terminates, and the refusals for
+  a stopped and a terminated instance follow the other calls as the capture has them. The harness's role
+  whose policy allows a single OS user is the job's own session: its refusal of `root` is the CI role's.
+  The capture's public keys are replaced by synthetic ones made for the spec, the same in every run, and
+  the `requestId` the service repeats in `responseElements` is drawn on its own, as EC2's run draws it.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one

@@ -1667,7 +1667,7 @@ aws:
       per_day: 6  # instances launched per day
     api_run:                       # API coverage runs: each replays the captured run of one service, drawn at random
       per_week: 1  # runs a week, each of one service drawn among those with a captured run
-                    # A run is a background sequence: 140 to 450 records, forty to a hundred and twenty successful writes among
+                    # A run is a background sequence: 50 to 450 records, fifteen to a hundred and twenty successful writes among
                     # them, that never delay a routine change and take only the slots the routine changes leave
                     # (outside schedule.max_share). At the README's 20,000 events a run is about 4% of the AWS
                     # events; one a week keeps the AWS writes of the baseline at a few hundred, where the realism
@@ -1695,6 +1695,7 @@ aws:
     sdk_go_modules:                # per eventSource service: the api id and module version in api/<id>#<version>
       - {service: cloudtrail, api: cloudtrail, version: 1.44.2}
       - {service: ec2, api: ec2, version: 1.182.0}
+      - {service: ec2-instance-connect, api: ec2instanceconnect, version: 1.27.2}
       - {service: iam, api: iam, version: 1.37.2}
       - {service: kms, api: kms, version: 1.37.2}
       - {service: lambda, api: lambda, version: 1.63.2}

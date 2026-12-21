@@ -800,16 +800,20 @@ func TestAPIRunDenials(t *testing.T) {
 	for _, service := range apiServices() {
 		spec := apiSpecSet()[service]
 		evs := mustDrive(t, service, 5, 1, "100000000001", "us-east-1")
-		refused := 0
+		// The role without permissions is refused by the service's own API and by the APIs of the other services
+		// the run calls (EC2's, beside EC2 Instance Connect): each logs its own form.
+		refused, sources := 0, map[string]bool{spec.Source: true}
 		for _, st := range apiSteps(spec) {
 			if st.Caller == "restricted" && authzError(st.Error) {
 				refused++
+				sources[apiStepSource(spec, st)] = true
 			}
 		}
 		seen := 0
 		for _, e := range evs {
 			rec := rec(e)
-			if !authzError(str(rec, "errorCode")) || str(rec, "eventSource") != spec.Source {
+			src := str(rec, "eventSource")
+			if !authzError(str(rec, "errorCode")) || !sources[src] {
 				continue
 			}
 			issuer := sub(sub(sub(rec, "userIdentity"), "sessionContext"), "sessionIssuer")
@@ -819,8 +823,8 @@ func TestAPIRunDenials(t *testing.T) {
 			seen++
 			op := str(rec, "eventName")
 			msg := str(rec, "errorMessage")
-			action := hostPrefix(spec.Source) + ":" + op
-			if service == "ec2" {
+			action := hostPrefix(src) + ":" + op
+			if src == "ec2.amazonaws.com" {
 				if e := ec2DenialError(msg, action, "arn:aws:sts::100000000001:assumed-role/"+apiDeniedRole(service)+"/APICoverage"); e != "" {
 					t.Errorf("ec2 %s: %s", op, e)
 				}
@@ -1035,7 +1039,8 @@ func TestAPIRunDeterministic(t *testing.T) {
 			}
 		}
 		c1, c2 := sdktest.Ctx(3), sdktest.Ctx(4)
-		if n1, n2 := apiNames(c1, spec), apiNames(c2, spec); reflect.DeepEqual(n1, n2) {
+		// A run with no name of its own (EC2 Instance Connect's pushes keys to an instance id) draws none.
+		if n1, n2 := apiNames(c1, spec), apiNames(c2, spec); len(spec.Names) > 0 && reflect.DeepEqual(n1, n2) {
 			t.Errorf("%s: names do not depend on the seed", service)
 		}
 		if n1, n2 := apiNames(c1, spec), apiNames(sdktest.Ctx(3), spec); !reflect.DeepEqual(n1, n2) {
@@ -1409,4 +1414,71 @@ func apiRegionalARNs(v any) []string {
 		}
 	}
 	return out
+}
+
+// EC2 Instance Connect's run calls EC2's API beside its own, as the capture did: the serial console setting and
+// the EC2 Instance Connect Endpoint operations are records of ec2.amazonaws.com in the caller's own session (no
+// invokedBy, EC2's user agent), and the serial console is enabled, a key pushed to it and the setting disabled,
+// after a push the disabled setting refused. A key push succeeds for root, logs the whole public key and the OS
+// user; a refused push logs no request parameters and names the instance in its message, and so does a push to a
+// serial console the account has not enabled, whose message names the account.
+func TestAPIRunEC2InstanceConnect(t *testing.T) {
+	t.Parallel()
+	const account = "100000000001"
+	evs := mustDrive(t, "ec2-instance-connect", 11, 0, account, "us-east-1")
+	bySource := map[string]int{}
+	var order []string // the serial console's story: refused, enabled, pushed, disabled
+	roots, refused, disabled := 0, 0, 0
+	sessions := map[string]bool{} // the caller's sessions of the run's records, both APIs
+	for _, e := range evs[1:] {
+		rec := rec(e)
+		src, name, code := str(rec, "eventSource"), str(rec, "eventName"), str(rec, "errorCode")
+		ident := sub(rec, "userIdentity")
+		bySource[src]++
+		ua, params := str(rec, "userAgent"), sub(rec, "requestParameters")
+		switch src {
+		case "ec2-instance-connect.amazonaws.com":
+			if !strings.Contains(ua, " api/ec2instanceconnect#") {
+				t.Errorf("%s: user agent %q", name, ua)
+			}
+			if key := str(params, "sSHPublicKey"); code == "" && !strings.HasPrefix(key, "ssh-ed25519 ") && !strings.HasPrefix(key, "ssh-rsa ") {
+				t.Errorf("%s: public key %q", name, key)
+			}
+			if name == "SendSSHPublicKey" && code == "" && str(params, "instanceOSUser") == "root" {
+				roots++
+			}
+			switch code {
+			case "AccessDenied":
+				refused++
+				if rec["requestParameters"] != nil || rec["responseElements"] != nil ||
+					!strings.Contains(str(rec, "errorMessage"), " on resource: arn:aws:ec2:us-east-1:"+account+":instance/i-") {
+					t.Errorf("%s refused: %v", name, rec)
+				}
+			case "SerialConsoleAccessDisabledException":
+				disabled++
+				if rec["requestParameters"] != nil || !strings.Contains(str(rec, "errorMessage"), "("+account+")") {
+					t.Errorf("%s with the serial console disabled: %v", name, rec)
+				}
+			}
+		case "ec2.amazonaws.com":
+			if !strings.Contains(ua, " api/ec2#") || str(ident, "invokedBy") != "" || str(ident, "type") != "AssumedRole" {
+				t.Errorf("%s on EC2's API: user agent %q, identity %v", name, ua, ident)
+			}
+		default:
+			continue // the job's sessions
+		}
+		sessions[str(ident, "arn")] = true
+		switch {
+		case name == "SendSerialConsoleSSHPublicKey" && code == "SerialConsoleAccessDisabledException" && len(order) == 0,
+			name == "EnableSerialConsoleAccess" && code == "", name == "DisableSerialConsoleAccess" && code == "":
+			order = append(order, name)
+		case name == "SendSerialConsoleSSHPublicKey" && code == "":
+			order = append(order, name+" success")
+		}
+	}
+	want := []string{"SendSerialConsoleSSHPublicKey", "EnableSerialConsoleAccess", "SendSerialConsoleSSHPublicKey success", "DisableSerialConsoleAccess"}
+	if bySource["ec2-instance-connect.amazonaws.com"] != 33 || bySource["ec2.amazonaws.com"] != 15 || !reflect.DeepEqual(order, want) ||
+		roots == 0 || refused != 6 || disabled != 3 || len(sessions) != 2 {
+		t.Errorf("records by source %v, serial console %v, root pushes %d, refusals %d, disabled %d, sessions %d", bySource, order, roots, refused, disabled, len(sessions))
+	}
 }

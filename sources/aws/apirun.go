@@ -805,12 +805,13 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 
 // apiServiceNames are the console names of the services with a captured run.
 var apiServiceNames = map[string]string{
-	"iam":            "IAM",
-	"kms":            "AWS KMS",
-	"ec2":            "Amazon EC2",
-	"rds":            "Amazon RDS",
-	"secretsmanager": "AWS Secrets Manager",
-	"ssm":            "AWS Systems Manager",
+	"iam":                  "IAM",
+	"kms":                  "AWS KMS",
+	"ec2":                  "Amazon EC2",
+	"ec2-instance-connect": "EC2 Instance Connect",
+	"rds":                  "Amazon RDS",
+	"secretsmanager":       "AWS Secrets Manager",
+	"ssm":                  "AWS Systems Manager",
 }
 
 // Sweep emits every record of every service's API run, for the documentation sweep (docs/events.md): the queue

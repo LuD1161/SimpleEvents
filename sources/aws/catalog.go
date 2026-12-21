@@ -366,6 +366,7 @@ func apiRunRows() []sdk.EventRow {
 		denied   []string // the services whose run also makes the call from a role without permissions
 		denials  []string // what each of them logs for it: IAM's AccessDenied with no request parameters, or EC2's Client.UnauthorizedOperation with them
 		user     bool     // or as the IAM user the run created
+		on       []string // the runs that make it on another service's API than their own, and that API (EC2 Instance Connect's run calls EC2's serial console setting)
 		after    []string // records logged after the call, by the caller or an AWS service
 		own      way      // the run's own caller makes it again (in another Region, or through the service)
 		ownHows  []string // how, in order of first appearance: plainly, in another Region, under a name (AWS Internal, a service of the same service)
@@ -479,6 +480,12 @@ func apiRunRows() []sdk.EventRow {
 			}
 			if call.Caller != "" && call.Caller != "ci" && call.Caller != "restricted" {
 				s.user = true
+			}
+			if call.Api != "" {
+				on := fmt.Sprintf("%s's run makes it on the API of %s (eventSource %s), beside the service's own operations", apiServiceTitle(svc), apiServiceTitle(call.Api), call.Api)
+				if !slices.Contains(s.on, on) {
+					s.on = append(s.on, on)
+				}
 			}
 			for _, a := range call.After {
 				// how says what else the capture shows of the record: the API it went to, the service it went
@@ -613,6 +620,9 @@ func apiRunRows() []sdk.EventRow {
 		case !s.called:
 			row.Doc.When = fmt.Sprintf("%s, the run's own caller makes `%s` again%s, as the capture showed (`aws.events.api_run`).", apiLead(s.own), op, apiOwnAgain(s.ownHows, s.ownByHow, true))
 		default:
+			for _, on := range s.on {
+				row.Doc.When += " " + on + "."
+			}
 			if len(s.denied) > 0 {
 				roles := make([]string, len(s.denied))
 				for i, svc := range s.denied {
