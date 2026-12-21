@@ -1275,3 +1275,26 @@ func add(t *testing.T, path, text string) {
 	}
 	put(t, path, string(old)+text)
 }
+
+// A record CloudTrail logs as a data event (EventBridge's PutEvents: eventCategory Data, managementEvent false)
+// is a step of category Data; a management event's step names none. Any other category, or a Data record that
+// says it is a management event, is not a shape the engine writes: the build refuses it.
+func TestAPISpecCategory(t *testing.T) {
+	b := newAPISpecBuilder("events")
+	if got := b.category(map[string]any{"eventCategory": "Data", "managementEvent": false}); got != "Data" {
+		t.Errorf("a data event: %q", got)
+	}
+	for _, rec := range []map[string]any{{"eventCategory": "Management", "managementEvent": true}, {}} {
+		if got := b.category(rec); got != "" {
+			t.Errorf("%v: %q", rec, got)
+		}
+	}
+	if len(b.unresolved) != 0 {
+		t.Fatalf("unresolved %v", b.unresolved)
+	}
+	b.category(map[string]any{"eventCategory": "Insight"})
+	b.category(map[string]any{"eventCategory": "Data", "managementEvent": true})
+	if !b.unresolved["Insight"]["eventCategory"] || !b.unresolved["Data"]["eventCategory"] {
+		t.Errorf("unresolved %v", b.unresolved)
+	}
+}

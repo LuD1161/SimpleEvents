@@ -90,6 +90,7 @@ type specCall struct {
 	Resources  *string     `json:"resources,omitempty"` // the id of the shape of the resources array, when the record has one
 	Message    string      `json:"message,omitempty"`
 	Region     string      `json:"region,omitempty"`     // {regionN} when the record is logged in another region than the run's own
+	Category   string      `json:"category,omitempty"`   // Data when CloudTrail logs the call as a data event (EventBridge's PutEvents), empty for a management event
 	Additional *string     `json:"additional,omitempty"` // the shape of additionalEventData (KMS names the key material a cryptographic call used)
 	RequestID  any         `json:"request_id,omitempty"` // the template of a requestID the service composed, when the record's is not a UUID
 	Pause      int         `json:"pause,omitempty"`      // seconds after the previous record: nothing under ten
@@ -127,9 +128,10 @@ type specAfter struct {
 	Resources  *string `json:"resources,omitempty"`
 	Error      string  `json:"error,omitempty"`
 	Message    string  `json:"message,omitempty"`
-	Region     string  `json:"region,omitempty"` // {regionN} when it is logged in another region than the run's own
-	Pause      int     `json:"pause,omitempty"`  // seconds after the previous record
-	Count      int     `json:"count"`            // times in a row it repeated
+	Region     string  `json:"region,omitempty"`   // {regionN} when it is logged in another region than the run's own
+	Category   string  `json:"category,omitempty"` // Data for a data event, empty for a management event
+	Pause      int     `json:"pause,omitempty"`    // seconds after the previous record
+	Count      int     `json:"count"`              // times in a row it repeated
 	Keys       int     `json:"keys"`
 
 	role     string // the role of the account that made it, as captured (placeServices keys it)
@@ -913,6 +915,21 @@ func specCaller(who string) string {
 	return ""
 }
 
+// category is the eventCategory of a record as a step keeps it: empty for a management event, Data for a data event
+// (EventBridge logs PutEvents as one, on the event bus). Any other category, or a data event that says it is a
+// management event, is not a shape the engine writes, and fails the build.
+func (b *apiSpecBuilder) category(rec map[string]any) string {
+	switch c := str(rec["eventCategory"]); {
+	case c == "" || c == "Management":
+		return ""
+	case c == "Data" && rec["managementEvent"] == false:
+		return c
+	default:
+		b.fail(c, "eventCategory")
+		return ""
+	}
+}
+
 // regionRef is the placeholder of a region of the capture: {region} for the capture's own, {region2}, ... for
 // another one, numbered as the build first meets them (a multi-region key's replica region).
 func (b *apiSpecBuilder) regionRef(v string) string {
@@ -1208,6 +1225,7 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 		sc := specCall{Op: calls[e.call].Op, Caller: specCaller(calls[e.call].Who), Keys: b.keyset(rec), Region: b.stepRegion(rec)}
 		sc.requestID = str(rec["requestID"])
 		sc.RequestID = b.requestID(rec, "")
+		sc.Category = b.category(rec)
 		if last > 0 {
 			sc.Pause = specPause(e.at - last)
 		}
@@ -1297,7 +1315,7 @@ func (b *apiSpecBuilder) recordMessage(rec map[string]any, op string) string {
 func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]specAfter) {
 	rec := e.rec
 	ident := sub(rec, "userIdentity")
-	a := specAfter{Op: str(rec["eventName"]), Keys: b.keyset(rec), Count: 1, Region: b.stepRegion(rec)}
+	a := specAfter{Op: str(rec["eventName"]), Keys: b.keyset(rec), Count: 1, Region: b.stepRegion(rec), Category: b.category(rec)}
 	if last > 0 {
 		a.Pause = specPause(e.at - last)
 	}

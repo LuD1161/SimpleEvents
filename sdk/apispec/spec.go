@@ -82,6 +82,7 @@ type Step struct {
 	Via        string `json:"via,omitempty"`        // logged as made under this name: userIdentity.invokedBy, and its host as source and user agent, no tlsDetails (a service event: AWS Internal, or the service's own name)
 	Endpoint   string `json:"endpoint,omitempty"`   // the vpcEndpointId and vpcEndpointAccountId a record logged through a service names, when they are not the service it came through: AWS Internal, as EC2's frontend has KMS log its calls
 	Region     string `json:"region,omitempty"`     // {regionN}: logged in another Region of the run than its own (a multi-region key's replica)
+	Category   string `json:"category,omitempty"`   // Data: CloudTrail logs the record as a data event (eventCategory Data, managementEvent false: EventBridge's PutEvents); empty for a management event
 	Event      string `json:"event,omitempty"`      // AwsServiceEvent: the service's own action, logged by no principal (without a requestID when the service logs none)
 	Details    any    `json:"details,omitempty"`    // the shape of a service event's serviceEventDetails
 	Additional any    `json:"additional,omitempty"` // the shape of additionalEventData (KMS names the key material a cryptographic call used; a service event says what it did), nil when the record has none
@@ -117,6 +118,10 @@ type Spec struct {
 // AWSInternal is what a record of AWS's own making names as its source, or as the endpoint a service's
 // frontend went through to another service's API.
 const AWSInternal = "AWS Internal"
+
+// DataEvent is a step's Category when CloudTrail logs the record as a data event: only a trail with a data event
+// selector for the resource type records it, and it never shows in the event history (EventBridge's PutEvents).
+const DataEvent = "Data"
 
 // MaxRepeats is how many times a record that repeated in a row is replayed: a waiter polling for minutes is
 // shown polling, at the capture's interval, without taking hundreds of slots.
@@ -181,6 +186,7 @@ type fileStep struct {
 	Via        string  `json:"via"`
 	Endpoint   string  `json:"endpoint"`
 	Region     string  `json:"region"`
+	Category   string  `json:"category"`
 	Event      string  `json:"event"`
 	Details    *string `json:"details"`
 	Additional *string `json:"additional"`
@@ -291,7 +297,7 @@ func Parse(data []byte) (*Spec, error) {
 		return v
 	}
 	step := func(where string, fs fileStep) Step {
-		st := Step{Op: fs.Op, Caller: fs.Caller, Service: fs.Service, Api: fs.Api, Session: fs.Session, Identity: fs.Identity, Source: fs.Source, ReadOnly: fs.ReadOnly, Error: fs.Error, Via: fs.Via, Endpoint: fs.Endpoint, Region: fs.Region, Event: fs.Event,
+		st := Step{Op: fs.Op, Caller: fs.Caller, Service: fs.Service, Api: fs.Api, Session: fs.Session, Identity: fs.Identity, Source: fs.Source, ReadOnly: fs.ReadOnly, Error: fs.Error, Via: fs.Via, Endpoint: fs.Endpoint, Region: fs.Region, Category: fs.Category, Event: fs.Event,
 			Pause: fs.Pause, Count: fs.Count, Keys: fs.Keys, Params: shape(where+".params", fs.Params), Response: shape(where+".response", fs.Response),
 			Resources: shape(where+".resources", fs.Resources), Details: shape(where+".details", fs.Details),
 			Additional: shape(where+".additional", fs.Additional)}
@@ -317,6 +323,9 @@ func Parse(data []byte) (*Spec, error) {
 		}
 		if st.Region != "" && !regionRef.MatchString(st.Region) {
 			errs = append(errs, fmt.Sprintf("%s: region %q", where, st.Region))
+		}
+		if st.Category != "" && st.Category != DataEvent {
+			errs = append(errs, fmt.Sprintf("%s: unknown event category %q", where, st.Category))
 		}
 		if st.Event != "" && st.Event != "AwsServiceEvent" {
 			errs = append(errs, fmt.Sprintf("%s: unknown event type %q", where, st.Event))

@@ -227,6 +227,7 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"call by a service", replace(`"caller":"restricted","error"`, `"caller":"restricted","service":"svc.amazonaws.com","error"`), "a call is made by ci, restricted or a user"},
 		{"user id no bound", replace(`"id":"{i3}"`, `"id":"{i9}"`), "user user: i9 names no bound id"},
 		{"region of a step", replace(`"region":"{region2}"`, `"region":"region2"`), `region "region2"`},
+		{"an event category that is not Data", replace(`"region":"{region2}"`, `"region":"{region2}","category":"Management"`), `unknown event category "Management"`},
 		{"event type", replace(`"event":"AwsServiceEvent","via":"AWS Internal"`, `"event":"AwsInternal","via":"AWS Internal"`), `unknown event type "AwsInternal"`},
 		{"details without event", replace(`"event":"AwsServiceEvent","via":"AWS Internal",`, ``), "serviceEventDetails only with eventType AwsServiceEvent"},
 		{"event without details or additional", replace(`"details":"s4"`, `"details":null`), "a service event says what it did"},
@@ -279,5 +280,28 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 	broken := strings.Replace(full, `"response":"s2"`, `"response":"s9"`, 1)
 	if _, err := Parse([]byte(broken)); err == nil || !strings.Contains(err.Error(), "no shape s9") {
 		t.Errorf("missing shape accepted: %v", err)
+	}
+}
+
+// A step CloudTrail logs as a data event says so (category Data: EventBridge's PutEvents); a management event says
+// nothing.
+func TestParseKeepsTheDataCategory(t *testing.T) {
+	data := strings.Replace(full, `"region":"{region2}"`, `"region":"{region2}","category":"Data"`, 1)
+	spec, err := Parse([]byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, c := range spec.Calls {
+		for _, st := range append([]Step{c.Step}, c.After...) {
+			if st.Category == DataEvent {
+				n++
+			} else if st.Category != "" {
+				t.Errorf("%s: category %q", st.Op, st.Category)
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d data steps, want 1", n)
 	}
 }
