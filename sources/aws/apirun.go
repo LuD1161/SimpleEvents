@@ -936,6 +936,7 @@ var apiServiceNames = map[string]string{
 	"kms":            "AWS KMS",
 	"lambda":         "AWS Lambda",
 	"logs":           "Amazon CloudWatch Logs",
+	"organizations":  "AWS Organizations",
 	"ec2":            "Amazon EC2",
 	"ecr":            "Amazon ECR",
 	"events":         "Amazon EventBridge",

@@ -1291,8 +1291,10 @@ func TestAPIRunDeterministic(t *testing.T) {
 				t.Fatalf("%s: record %d differs: %s vs %s", service, i, ja, jb)
 			}
 		}
+		// A spec without names or ids (AWS Organizations': a member account names the organization's constant
+		// example ids alone) has nothing for the seed to move.
 		c1, c2 := sdktest.Ctx(3), sdktest.Ctx(4)
-		if n1, n2 := apiNames(c1, spec), apiNames(c2, spec); reflect.DeepEqual(n1, n2) {
+		if n1, n2 := apiNames(c1, spec), apiNames(c2, spec); len(spec.Names) > 0 && reflect.DeepEqual(n1, n2) {
 			t.Errorf("%s: names do not depend on the seed", service)
 		}
 		if n1, n2 := apiNames(c1, spec), apiNames(sdktest.Ctx(3), spec); !reflect.DeepEqual(n1, n2) {
@@ -2251,3 +2253,79 @@ func TestAPIRunCloudWatch(t *testing.T) {
 
 // sanityList is v as a list, or nil.
 func sanityList(v any) []any { l, _ := v.([]any); return l }
+
+// AWS Organizations' run replays what its capture shows of a member account calling the organization's API. The
+// service has one endpoint, so every record is logged in us-east-1 whatever the run's own Region, with
+// organizations.us-east-1.amazonaws.com in tlsDetails. Organizations refuses a member account nearly every call:
+// the run's own CI role gets an AccessDenied whose message says no resource-based policy allows the action, with
+// no request parameters; the target is named in resources[] alone, under the management account (one of the
+// documentation's example accounts) and the organization (the documentation's o-exampleorgid), with the account
+// hidden. Every record carries a sharedEventID, as CloudTrail sets on a record it delivers to two accounts.
+func TestAPIRunOrganizations(t *testing.T) {
+	t.Parallel()
+	spec := apiSpecSet()["organizations"]
+	w := sdktest.World()
+	account, region := w.AWSStaging, "us-west-2"
+	if !slices.Contains(w.AWSRegions, region) {
+		t.Fatalf("the default world lacks %s", region)
+	}
+	evs := mustDrive(t, "organizations", 13, 0, account, region)
+	apiRunRecords(t, "organizations", spec, evs, account)
+	refused, hidden, seen := 0, 0, 0
+	for _, e := range evs {
+		rec := rec(e)
+		if str(rec, "eventSource") != spec.Source {
+			continue
+		}
+		seen++
+		op := str(rec, "eventName")
+		if str(rec, "awsRegion") != "us-east-1" || str(sub(rec, "tlsDetails"), "clientProvidedHostHeader") != "organizations.us-east-1.amazonaws.com" {
+			t.Errorf("%s: logged in %s through %v, want us-east-1", op, str(rec, "awsRegion"), rec["tlsDetails"])
+		}
+		if !uuidRe.MatchString(str0(rec, "sharedEventID")) || str0(rec, "sharedEventID") == str(rec, "eventID") {
+			t.Errorf("%s: sharedEventID %v", op, rec["sharedEventID"])
+		}
+		if issuer := sub(sub(sub(rec, "userIdentity"), "sessionContext"), "sessionIssuer"); str(issuer, "userName") != w.CIRole {
+			t.Errorf("%s: made by %v, want the CI role", op, issuer)
+		}
+		for _, r := range rec["resources"].([]any) {
+			res := r.(map[string]any)
+			arn := str0(res, "ARN") + str0(res, "ARNPrefix")
+			if !strings.HasPrefix(arn, "arn:aws:organizations::") || !strings.Contains(arn, "o-exampleorgid") && !strings.HasPrefix(arn, "arn:aws:organizations::aws:") {
+				t.Errorf("%s: resource %v", op, res)
+			}
+			if acct := strings.Split(arn, ":")[4]; acct != "aws" && acct != account && !sanity.SyntheticAccount(acct) {
+				t.Errorf("%s: resource account %s", op, acct)
+			}
+			if str0(res, "accountId") == "HIDDEN_DUE_TO_SECURITY_REASONS" {
+				hidden++
+			}
+		}
+		if str(rec, "errorCode") != "AccessDenied" {
+			continue
+		}
+		refused++
+		action := "organizations:" + op
+		msg := str(rec, "errorMessage")
+		if !strings.HasPrefix(msg, "User: "+str(sub(rec, "userIdentity"), "arn")+" is not authorized to perform: "+action+" on resource: ") ||
+			!strings.HasSuffix(msg, " because no resource-based policy allows the "+action+" action") {
+			t.Errorf("%s: message %q", op, msg)
+		}
+		if rec["requestParameters"] != nil || rec["responseElements"] != nil {
+			t.Errorf("%s: a refused call logs %v and %v", op, rec["requestParameters"], rec["responseElements"])
+		}
+	}
+	want := 0
+	for _, st := range apiSteps(spec) {
+		if st.Error == "AccessDenied" {
+			want++
+		}
+	}
+	if seen != len(apiSteps(spec)) || refused != want || refused == 0 || hidden < refused {
+		t.Errorf("%d records, %d refused (want %d), %d hidden accounts", seen, refused, want, hidden)
+	}
+	x := sanity.NewEnv(w, apiSweepStart-86400, apiSweepStart+86400, false)
+	if msgs := checkAll(t, x, decode(t, evs)); len(msgs) > 0 {
+		t.Errorf("sanity violations: %s", strings.Join(msgs[:min(5, len(msgs))], "\n"))
+	}
+}

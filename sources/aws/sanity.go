@@ -219,6 +219,10 @@ func authzError(code string) bool {
 		strings.Contains(code, "NotAuthorized")
 }
 
+// hiddenAccount is what CloudTrail writes for a resource's account the service does not log: AWS Organizations
+// hides the management account in resources[] of a call it refuses a member account.
+const hiddenAccount = "HIDDEN_DUE_TO_SECURITY_REASONS"
+
 // awsARNFields are the record fields that hold an ARN.
 var awsARNFields = []string{
 	"userIdentity.arn", "userIdentity.sessionContext.sessionIssuer.arn",
@@ -334,7 +338,8 @@ func awsReadOnly(source, name string) (readOnly, ok bool) {
 	for _, p := range []string{"Create", "Delete", "Put", "Update", "Attach", "Detach", "Authorize", "Revoke", "Modify",
 		"Run", "Stop", "Start", "Terminate", "Tag", "Untag", "Enable", "Disable", "Set", "Add", "Remove", "Associate",
 		"Disassociate", "Replace", "Reset", "Upload", "Restore", "Import", "Copy", "Register", "Deregister",
-		"Cancel", "Rotate", "Replicate", "Synchronize", "Monitor", "Unmonitor", "Reboot", "Send", "Resume", "Label", "Unlabel", "Open"} {
+		"Cancel", "Rotate", "Replicate", "Synchronize", "Monitor", "Unmonitor", "Reboot", "Send", "Resume", "Label", "Unlabel", "Open",
+		"Accept", "Decline", "Move", "Resend"} {
 		if strings.HasPrefix(name, p) {
 			return false, true
 		}
@@ -382,12 +387,12 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.arn_account", Source: Kind, Citation: citeRecord,
-			Description: "The account in every ARN is a configured account (or aws for managed policies), and resources[].accountId equals the account in that resource's ARN.",
+			Description: "The account in every ARN is a configured account (or aws for managed policies, or one of the AWS documentation's example accounts, which an API run names for another account: the management account of AWS Organizations), and resources[].accountId equals the account in that resource's ARN unless the service hides it (HIDDEN_DUE_TO_SECURITY_REASONS: Organizations on a call it refuses).",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				var out []string
 				for f, s := range awsARNs(r) {
 					a, err := sanity.ParseARN(s)
-					if err != nil || a.Account == "" || a.Account == "aws" {
+					if err != nil || a.Account == "" || a.Account == "aws" || sanity.SyntheticAccount(a.Account) {
 						continue
 					}
 					if !awsAccountOK(x, a.Account) {
@@ -396,7 +401,7 @@ func AWSRules() []sanity.Rule {
 				}
 				for i, res := range sanity.Arr(r.M, "resources") {
 					a, err := sanity.ParseARN(sanity.Str(res, "ARN"))
-					if acct := sanity.Str(res, "accountId"); err == nil && a.Account != "" && acct != "" && acct != a.Account {
+					if acct := sanity.Str(res, "accountId"); err == nil && a.Account != "" && acct != "" && acct != a.Account && acct != hiddenAccount {
 						out = append(out, fmt.Sprintf("resources.%d: accountId %s but the ARN names %s", i, acct, a.Account))
 					}
 				}
@@ -438,13 +443,13 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.global_service_region", Source: Kind, Citation: citeGlobal,
-			Description: "IAM events are logged in us-east-1; STS events through the global endpoint (sts.amazonaws.com) are logged in us-east-1, and through a regional endpoint in that endpoint's region.",
+			Description: "IAM and AWS Organizations events are logged in us-east-1; STS events through the global endpoint (sts.amazonaws.com) are logged in us-east-1, and through a regional endpoint in that endpoint's region.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				reg, src := sanity.Str(r.M, "awsRegion"), sanity.Str(r.M, "eventSource")
 				switch src {
-				case "iam.amazonaws.com":
+				case "iam.amazonaws.com", "organizations.amazonaws.com":
 					if reg != "us-east-1" {
-						return []string{fmt.Sprintf("IAM event logged in %s, want us-east-1", reg)}
+						return []string{fmt.Sprintf("%s event logged in %s, want us-east-1", src, reg)}
 					}
 				case "sts.amazonaws.com":
 					host := sanity.Str(r.M, "tlsDetails.clientProvidedHostHeader")
@@ -530,7 +535,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.read_only", Source: Kind, Citation: citeRecord,
-			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter/Validate/BatchGet are true, Create/Delete/Put/Update/Attach/.../Cancel/Rotate/Replicate/Synchronize/Monitor/Unmonitor/Reboot/Send are false; documented exceptions: AssumeRole and its SAML and web identity forms, KMS cryptographic operations and CloudWatch Logs' StartQuery, StopQuery and StartLiveTail are read-only, ConsoleLogin is not, and STS logs GetScopedCredentials and GetWebIdentityToken readOnly false (its coverage capture); GetSessionToken and GetFederationToken, which that capture logs readOnly false and the source's scenarios still write true, are not judged; as their coverage captures log them, SSM's GetDeployablePatchSnapshotForInstance and ECR's ValidatePullThroughCacheRule are not read-only and ECR's PutAccountSetting is; the Sign-In API logs its revocations and token requests read-only.",
+			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter/Validate/BatchGet are true, Create/Delete/Put/Update/Attach/.../Cancel/Rotate/Replicate/Synchronize/Monitor/Unmonitor/Reboot/Send/Accept/Decline/Move/Resend are false; documented exceptions: AssumeRole and its SAML and web identity forms, KMS cryptographic operations and CloudWatch Logs' StartQuery, StopQuery and StartLiveTail are read-only, ConsoleLogin is not, and STS logs GetScopedCredentials and GetWebIdentityToken readOnly false (its coverage capture); GetSessionToken and GetFederationToken, which that capture logs readOnly false and the source's scenarios still write true, are not judged; as their coverage captures log them, SSM's GetDeployablePatchSnapshotForInstance and ECR's ValidatePullThroughCacheRule are not read-only and ECR's PutAccountSetting is; the Sign-In API logs its revocations and token requests read-only.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				want, ok := awsReadOnly(sanity.Str(r.M, "eventSource"), sanity.Str(r.M, "eventName"))
 				got, isBool := sanity.Get(r.M, "readOnly").(bool)

@@ -109,7 +109,8 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   own session before its first call and tearing them down at the end, its metric APIs logged as data events, and
   CloudWatch Logs making a log alarm's scheduled query for the caller under CloudWatch's override name
   `aws-called-via-override.cloudwatch.amazonaws.com`; a record logged in another Region than the run's own takes
-  the next Region of the world).
+  the next Region of the world; AWS Organizations refusing nearly every call of the run's own caller, the role
+  of a member account).
 
   Names are drawn from the seed alone and are the same in every run of a seed (the job reuses its
   resources), a secret's name in its ARN being the name asked for with the suffix AWS adds, a private
@@ -119,7 +120,10 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   run. A time placeholder under a member that says when something was created is between the start of the
   run and the record, and a time logged as a JSON number of milliseconds is the record's own moment. A
   denial keeps the service's form: IAM's `AccessDenied` with no request parameters, EC2's
-  `Client.UnauthorizedOperation` with them.
+  `Client.UnauthorizedOperation` with them, AWS Organizations' `AccessDenied` saying no resource-based policy
+  allows the action, with no request parameters and the target in `resources` alone. A global service's
+  records are logged in us-east-1 whatever the run's Region (IAM; AWS Organizations, whose one endpoint is
+  `organizations.us-east-1.amazonaws.com`).
 - A capture may cover two APIs of one service (ECR's private registry, `ecr.amazonaws.com`, and ECR Public):
   calls.jsonl and operations.csv then name the API of each call and row, and the builder keeps the calls, the
   operations and the records of the API it builds. A service-linked role's session that an SDK named with a
@@ -257,6 +261,23 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   never sent) are not replayed, and the 7 calls the harness repeated through the AWS CLI carry the job's SDK user
   agent like the others. The sanity rule `aws.error_fields` accepts the codes CloudWatch logs alone for an
   alarm or a mute rule that does not exist (ResourceNotFound, ResourceNotFoundException).
+- AWS Organizations' capture was made from a member account (its administrator role), so a run replays a
+  member's view, from the CI role of the run's account: Organizations refuses 48 of its 61 logged calls
+  (`AccessDenied`, the target in `resources` under the management account with `accountId`
+  `HIDDEN_DUE_TO_SECURITY_REASONS`), lets the member describe its organization and list its handshakes, and
+  answers the handshake and effective-policy calls with its own exceptions. The management account is one of
+  the documentation's example accounts, as another account is in the other runs; the organization is the
+  documentation's `o-exampleorgid`, the same in every run (the review replaces it, and a reviewed replacement
+  now wins over an id's shape in an ARN, so the organization's own ARN and the ARNs that name it in their path
+  agree); the root, OU, policy and handshake the harness named were made-up ids it sent in every run, so the run
+  names constant example ids in their place (`r-examplerootid`, `ou-examplerootid-exampleouid`,
+  `p-examplepolicyid`, `h-examplehandshakeid`). Every record carries a `sharedEventID`, as the capture's do:
+  CloudTrail delivers each one to the management account too, and the run emits the member's copy alone. The
+  12 calls that failed input validation (`InvalidInputException`) left no record and are not replayed; the 4
+  operations that take an account out of the organization or close it were never called. The sanity rule
+  `aws.arn_account` accepts the documentation's example accounts in an ARN (as `cross.synthetic_values` does)
+  and a hidden `resources[].accountId`; `aws.global_service_region` holds Organizations to us-east-1;
+  `aws.read_only` writes `Accept`, `Decline`, `Move` and `Resend`.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one

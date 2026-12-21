@@ -258,7 +258,9 @@ func TestWeeklyChangeCounts(t *testing.T) {
 	}
 	// The API coverage run is planned work of its own (a background sequence, outside the counts above): at both
 	// sizes a run is under way with its reads and its writes, and all of it is in the account that is not
-	// production. A run that only renewed its session would show as reads alone.
+	// production. A run that only renewed its session would show as reads alone. A write counts when the run
+	// attempts it (readOnly false), refused or not: AWS Organizations refuses every write of a member account, so
+	// its run changes nothing and still attempts 27 writes of its 61 calls.
 	staging := world.Default().AWSStaging
 	floor := shortestAPIRun(t) - 10 // less the session records, which are neither a read nor a write
 	for _, c := range []struct {
@@ -273,7 +275,7 @@ func TestWeeklyChangeCounts(t *testing.T) {
 			if rec(e)["recipientAccountId"] != staging {
 				elsewhere++
 			}
-			if baselineWrite(e) {
+			if ro, _ := rec(e)["readOnly"].(bool); baselineWrite(e) || !ro && rec(e)["errorCode"] != nil {
 				writes++
 			} else {
 				reads++
