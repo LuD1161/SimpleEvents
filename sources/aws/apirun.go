@@ -496,8 +496,9 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 	if identityAccount == apispec.Anonymous {
 		identityAccount = ""
 	}
+	name := firstNonEmpty(st.Name, st.Op) // the eventName the service logs: Sign-In logs CreateOAuth2TokenWithIAM as CreateOAuth2Token
 	f := &apiFill{account: firstNonEmpty(identityAccount, firstNonEmpty(a.account, account)), region: callRegion(src, region), caller: str(a.Identity, "arn"),
-		action: hostPrefix(src) + ":" + st.Op, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids}
+		action: hostPrefix(src) + ":" + name, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids}
 	if st.Identity == "scope" {
 		a = apiScoped(a, src) // the scope alone as userIdentity, the user agent naming the service, no tlsDetails
 	}
@@ -518,7 +519,7 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 		b.UA = st.Agent
 		a = &b
 	}
-	k := Call{Source: src, Name: st.Op, Region: recRegion, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
+	k := Call{Source: src, Name: name, Region: recRegion, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
 		Endpoint: st.Endpoint, Host: apiMessage(st.Host, f, c), // the host the capture's tlsDetails named, when not the service's own
 		Data: st.Data}
 	if src == spec.Source { // the API version a record of the service's own API logs: its model's date without hyphens
@@ -927,6 +928,7 @@ var apiServiceNames = map[string]string{
 	"rds":            "Amazon RDS",
 	"s3":             "Amazon S3",
 	"secretsmanager": "AWS Secrets Manager",
+	"signin":         "AWS Sign-In",
 	"ssm":            "AWS Systems Manager",
 	"sts":            "AWS STS",
 }

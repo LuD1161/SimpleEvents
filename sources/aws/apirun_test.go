@@ -378,7 +378,7 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		k++
 		emitted[st.Op]++
 		where := fmt.Sprintf("%s record %d (%s)", service, i, st.Op)
-		if str(rec, "eventSource") != apiStepSource(spec, st) || str(rec, "eventName") != st.Op {
+		if str(rec, "eventSource") != apiStepSource(spec, st) || str(rec, "eventName") != firstNonEmpty(st.Name, st.Op) {
 			t.Fatalf("%s: is %s %s", where, str(rec, "eventSource"), str(rec, "eventName"))
 		}
 		if want := spec.Keysets[st.Keys]; !reflect.DeepEqual(apiKeys(rec), want) {
@@ -959,6 +959,12 @@ func TestAPIRunDenials(t *testing.T) {
 			op := str(rec, "eventName")
 			msg := str(rec, "errorMessage")
 			action := hostPrefix(spec.Source) + ":" + op
+			if service == "signin" { // the Sign-In API's own text, naming the logged action, and the request kept
+				if msg != "Authorization denied for action: "+action || rec["requestParameters"] == nil {
+					t.Errorf("signin %s: message %q, request %v", op, msg, rec["requestParameters"])
+				}
+				continue
+			}
 			if service == "ec2" {
 				if e := ec2DenialError(msg, action, "arn:aws:sts::100000000001:assumed-role/"+apiDeniedRole(service)+"/APICoverage"); e != "" {
 					t.Errorf("ec2 %s: %s", op, e)
@@ -1205,7 +1211,7 @@ func TestAPIRunDeterministic(t *testing.T) {
 		if n1, n2 := apiNames(c1, spec), apiNames(sdktest.Ctx(3), spec); !reflect.DeepEqual(n1, n2) {
 			t.Errorf("%s: names differ between runs of a seed", service)
 		}
-		if i1, i2 := apiIDs(c1, spec), apiIDs(c1, spec); reflect.DeepEqual(i1, i2) {
+		if i1, i2 := apiIDs(c1, spec), apiIDs(c1, spec); len(spec.IDs) > 0 && reflect.DeepEqual(i1, i2) { // a spec may bind no id (Sign-In's)
 			t.Errorf("%s: ids repeat between runs", service)
 		}
 		drawn := apiNames(c1, spec)
@@ -1305,8 +1311,12 @@ func TestAPISpecsSynthetic(t *testing.T) {
 		for _, row := range awsEventRows {
 			rows[row.ID] = true
 		}
+		logged := map[string]string{} // an operation's row is keyed by the name the service logs it under
+		for _, c := range spec.Calls {
+			logged[c.Op] = firstNonEmpty(c.Name, c.Op)
+		}
 		for op, o := range spec.Operations {
-			if o.Logged == "yes" && !rows["AwsApiCall/"+op] {
+			if o.Logged == "yes" && !rows["AwsApiCall/"+firstNonEmpty(logged[op], op)] {
 				t.Errorf("%s: no catalog row for %s", service, op)
 			}
 		}
@@ -1940,5 +1950,53 @@ func TestAPIRunS3Forms(t *testing.T) {
 	}
 	if data == 0 || keys == 0 || presigned == 0 || anonymous == 0 || internal == 0 || replicated != 3 || express != 1 {
 		t.Errorf("data %d, keys %d, presigned %d, anonymous %d, copy reads %d, replicated %d, s3express %d", data, keys, presigned, anonymous, internal, replicated, express)
+	}
+}
+
+// The Sign-In API's run logs what its capture shows: every record read-only, the revocations and token requests
+// too; CreateOAuth2TokenWithIAM and RevokeOAuth2TokenWithIAM under the names the service logs (CreateOAuth2Token,
+// RevokeOAuth2Token); tlsDetails naming the service's dual-stack endpoint (signin.<region>.api.aws), or its OAuth
+// endpoint (<region>.oauth.signin.aws) for the token calls; the calls made again in a second Region, each on that
+// Region's host. The run is a CI job calling the API: none of its records is a console sign-in.
+func TestAPIRunSignInAPI(t *testing.T) {
+	t.Parallel()
+	w := sdktest.World()
+	account, region := w.AWSStaging, w.AWSRegions[0]
+	evs := mustDrive(t, "signin", 11, 0, account, region)
+	names, regions := map[string]int{}, map[string]bool{}
+	for _, e := range evs {
+		rec := rec(e)
+		if str(rec, "eventSource") != "signin.amazonaws.com" {
+			continue
+		}
+		name, reg := str(rec, "eventName"), str(rec, "awsRegion")
+		names[name]++
+		regions[reg] = true
+		if str(rec, "eventType") != "AwsApiCall" || rec["readOnly"] != true {
+			t.Errorf("%s: eventType %v, readOnly %v", name, rec["eventType"], rec["readOnly"])
+		}
+		want := "signin." + reg + ".api.aws"
+		if strings.HasSuffix(name, "OAuth2Token") || name == "CreateBearerToken" {
+			want = reg + ".oauth.signin.aws"
+		}
+		if host := str(sub(rec, "tlsDetails"), "clientProvidedHostHeader"); host != want {
+			t.Errorf("%s in %s: tlsDetails names %q, want %q", name, reg, host, want)
+		}
+		if e.Label.Write == nil || *e.Label.Write {
+			t.Errorf("%s: labelled a write", name)
+		}
+	}
+	for _, name := range []string{"CreateOAuth2Token", "RevokeOAuth2Token", "BatchRevokeSessions", "CreateBearerToken", "GetSession", "ListSessions"} {
+		if names[name] == 0 {
+			t.Errorf("no %s record", name)
+		}
+	}
+	for _, name := range []string{"CreateOAuth2TokenWithIAM", "RevokeOAuth2TokenWithIAM", "ConsoleLogin"} {
+		if names[name] != 0 {
+			t.Errorf("%d %s records", names[name], name)
+		}
+	}
+	if len(regions) != 2 || !regions[region] {
+		t.Errorf("Regions %v, want the run's own (%s) and the next", regions, region)
 	}
 }

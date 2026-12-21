@@ -298,7 +298,8 @@ func eventFailure(source, eventType string) bool {
 // SSM's ResumeSession, LabelParameterVersion, UnlabelParameterVersion and OpenDataChannel are writes as its coverage
 // run logs them, and it logs GetDeployablePatchSnapshotForInstance readOnly false: the instance's patch snapshot
 // lands in its inventory. CloudWatch Logs logs its reads of log data that start or stop a query or a live tail
-// (StartQuery, StopQuery, StartLiveTail) readOnly true, as its coverage run shows.
+// (StartQuery, StopQuery, StartLiveTail) readOnly true, as its coverage run shows. The Sign-In API logs every call readOnly true, its revocations and
+// token requests too (BatchRevokeSessions, CreateBearerToken, CreateOAuth2Token, RevokeOAuth2Token), as its coverage run shows.
 func awsReadOnly(source, name string) (readOnly, ok bool) {
 	switch {
 	case source == "sts.amazonaws.com" && (name == "GetSessionToken" || name == "GetFederationToken"):
@@ -308,6 +309,8 @@ func awsReadOnly(source, name string) (readOnly, ok bool) {
 	case source == "sts.amazonaws.com" && (name == "GetScopedCredentials" || name == "GetWebIdentityToken"):
 		return false, true // credentials and a token issued for the caller, logged readOnly false as the capture shows
 	case stsCredentialCalls[name] || name == "GetCallerIdentity":
+		return true, true
+	case source == "signin.amazonaws.com" && signinAPIWrites[name]:
 		return true, true
 	case source == "kms.amazonaws.com" && (name == "Decrypt" || name == "Encrypt" || strings.HasPrefix(name, "GenerateDataKey") ||
 		name == "Sign" || name == "Verify" || name == "ReEncrypt"):
@@ -336,6 +339,9 @@ func awsReadOnly(source, name string) (readOnly, ok bool) {
 	}
 	return false, false
 }
+
+// signinAPIWrites are the calls of the Sign-In API whose names say write and which the service logs readOnly true.
+var signinAPIWrites = map[string]bool{"BatchRevokeSessions": true, "CreateBearerToken": true, "CreateOAuth2Token": true, "RevokeOAuth2Token": true}
 
 var (
 	s3RequestIDRe = regexp.MustCompile(`^[0-9A-F]{16}$`)
@@ -522,7 +528,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.read_only", Source: Kind, Citation: citeRecord,
-			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter/Validate/BatchGet are true, Create/Delete/Put/Update/Attach/.../Cancel/Rotate/Replicate/Synchronize/Monitor/Unmonitor/Reboot/Send are false; documented exceptions: AssumeRole and its SAML and web identity forms, KMS cryptographic operations and CloudWatch Logs' StartQuery, StopQuery and StartLiveTail are read-only, ConsoleLogin is not, and STS logs GetScopedCredentials and GetWebIdentityToken readOnly false (its coverage capture); GetSessionToken and GetFederationToken, which that capture logs readOnly false and the source's scenarios still write true, are not judged; as their coverage captures log them, SSM's GetDeployablePatchSnapshotForInstance and ECR's ValidatePullThroughCacheRule are not read-only and ECR's PutAccountSetting is.",
+			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter/Validate/BatchGet are true, Create/Delete/Put/Update/Attach/.../Cancel/Rotate/Replicate/Synchronize/Monitor/Unmonitor/Reboot/Send are false; documented exceptions: AssumeRole and its SAML and web identity forms, KMS cryptographic operations and CloudWatch Logs' StartQuery, StopQuery and StartLiveTail are read-only, ConsoleLogin is not, and STS logs GetScopedCredentials and GetWebIdentityToken readOnly false (its coverage capture); GetSessionToken and GetFederationToken, which that capture logs readOnly false and the source's scenarios still write true, are not judged; as their coverage captures log them, SSM's GetDeployablePatchSnapshotForInstance and ECR's ValidatePullThroughCacheRule are not read-only and ECR's PutAccountSetting is; the Sign-In API logs its revocations and token requests read-only.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				want, ok := awsReadOnly(sanity.Str(r.M, "eventSource"), sanity.Str(r.M, "eventName"))
 				got, isBool := sanity.Get(r.M, "readOnly").(bool)
