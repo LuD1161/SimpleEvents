@@ -462,10 +462,13 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 	if st.Issuer != nil {
 		a = apiIssued(a, f.account, apiMessage(st.Issuer, f, c)) // registered before the profile's credentials: under the issuer the spec names
 	}
+	recRegion := f.region
 	if r, ok := apispec.KeyRef(st.Region); ok { // logged in another Region of the run: a multi-region key's replica
-		f.region = f.ref(r, c, "awsRegion")
+		// f.region stays the run's own Region: the body's {regionN} placeholders count from it, as awsRegion
+		// does, so the replica's awsRegion and the key ARN in its body name the same Region.
+		recRegion = f.ref(r, c, "awsRegion")
 	}
-	k := Call{Source: src, Name: st.Op, Region: f.region, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
+	k := Call{Source: src, Name: st.Op, Region: recRegion, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
 		Endpoint: st.Endpoint, Host: apiMessage(st.Host, f, c)} // the host the capture's tlsDetails named, when not the service's own
 	switch {
 	case st.RequestID != nil:

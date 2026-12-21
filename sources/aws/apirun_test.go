@@ -364,8 +364,19 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 			t.Errorf("%s: %s", service, e)
 		}
 		if st.Region != "" { // logged in another Region of the run: one the world configured
-			if reg := str(rec, "awsRegion"); !slices.Contains(w.AWSRegions, reg) {
+			reg := str(rec, "awsRegion")
+			if !slices.Contains(w.AWSRegions, reg) {
 				t.Errorf("%s: awsRegion %q", where, reg)
+			}
+			if len(w.AWSRegions) < 2 {
+				t.Errorf("%s: the world has one Region, so a replica's Region is not tested", where)
+			}
+			// The resources the record names live in its own Region: the key ARN of a replica names the
+			// Region the record says it was logged in.
+			for _, arn := range apiRegionalARNs(rec["resources"]) {
+				if got := strings.Split(arn, ":")[3]; got != reg {
+					t.Errorf("%s: resource %s is in %s, the record in %s", where, arn, got, reg)
+				}
 			}
 		}
 		if st.Event != "" { // a service event: the account alone as principal, under the name the spec says, no tlsDetails, and a requestID only when the service composed one
@@ -1384,4 +1395,18 @@ func TestAPIRunSSMInstanceAgent(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the agent's records %v, want %v", got, want)
 	}
+}
+
+// apiRegionalARNs lists the ARNs with a Region in a record's resources.
+func apiRegionalARNs(v any) []string {
+	var out []string
+	list, _ := v.([]any)
+	for _, r := range list {
+		m, _ := r.(map[string]any)
+		arn, _ := m["ARN"].(string)
+		if parts := strings.Split(arn, ":"); len(parts) > 3 && parts[3] != "" {
+			out = append(out, arn)
+		}
+	}
+	return out
 }
