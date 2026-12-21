@@ -2858,6 +2858,13 @@ func (b *apiSpecBuilder) arn(v string) string {
 		head, tail, slash := strings.Cut(rest, "/")
 		typed := slash && !strings.ContainsAny(head, "/:") && specTypeWord.MatchString(head)
 		if typed {
+			if r, reviewed := b.review.Text[tail]; reviewed {
+				// A reviewed replacement wins over the shape of an id: the organization an account belongs to is one
+				// for every run (AWS Organizations' o-..., replaced by the documentation's example), not an id drawn
+				// anew, and the other ARNs that name it inside their path get the same replacement.
+				parts[5] = head + "/" + strings.ReplaceAll(b.placement(r), "\x00", "")
+				return strings.Join(parts, ":")
+			}
 			if p, isID := wholeID(tail); isID {
 				parts[5] = head + "/" + b.bindID(tail, p, "arn resource")
 				return strings.Join(parts, ":")
