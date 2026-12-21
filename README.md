@@ -202,6 +202,21 @@ GATES
 
 One incident, one hit. Now make it harder: swap in another scenario, raise `-n` to bury it in more noise, or plant more incidents with `--per-scenario`. Your detector will start missing things, and `score` tells you exactly which ones.
 
+## AWS API coverage
+
+Besides the everyday traffic and the planted attacks, the `aws` source can replay a coverage run: a CI job in a test account that calls every operation of a service's API, once a week by default (`aws.events.api_run.per_week`). Each record keeps the shape CloudTrail gave the real call, including refusals and the records AWS writes after a call, with names, ids, accounts and times made up. Every record of a run carries `lookalike: api_run`, so a rule that alerts on it is alerting on noise.
+
+| Service | Event source | Operations | Calls replayed per run |
+|---|---|---|---|
+| Amazon RDS | `rds.amazonaws.com` | 193 | 292 |
+| IAM | `iam.amazonaws.com` | 158 | 243 |
+| AWS KMS | `kms.amazonaws.com` | 56 | 123 |
+| Secrets Manager | `secretsmanager.amazonaws.com` | 26 | 111 |
+| Amazon EC2 | `ec2.amazonaws.com` | 263 | 395 |
+| Systems Manager | `ssm.amazonaws.com` | 154 | 279 |
+
+More services follow, one at a time. [docs/events.md](docs/events.md) lists every event name the generator writes and what writes it.
+
 ## Updates
 
 simple-events checks for a newer release when it runs and tells you if there is one. Turn it off with `SIMPLE_EVENTS_NO_UPDATE_CHECK=1`. Apart from that one request, it collects no telemetry.
