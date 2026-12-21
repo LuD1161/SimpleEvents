@@ -1709,3 +1709,115 @@ func TestBuildAPISpecPlacesARecordBeforeTheFirstCallAndADataEvent(t *testing.T) 
 		}
 	}
 }
+
+// widgetCaptureHarness is a run whose harness names its sessions after the clients it used (wid, gadget, and
+// wid-np for the role without permissions), sets up a gadget it needs through another service's API (gadget's
+// LaunchGadget, and the event that service logs of it) and also calls one of that service's operations
+// beside the widget's own: the first record in time is another service's.
+func widgetCaptureHarness(t *testing.T) (capture, botocore string) {
+	t.Helper()
+	capture, botocore = t.TempDir(), t.TempDir()
+	gzput(t, filepath.Join(botocore, "widget", widgetModel, "service-2.json.gz"), `{"metadata":{"endpointPrefix":"widget","signingName":"widget"},"shapes":{}}`)
+	put(t, filepath.Join(capture, "operations.csv"), "operation,called,read_only,cloudtrail_logged,event_source\n"+
+		"SendWidgetKey,yes,false,yes,widget.amazonaws.com\nGetGadgetSetting,yes,true,yes,gadget.amazonaws.com\n")
+	callList := [][4]string{{"LaunchGadget", "setup", "gadget", "success"}, {"SendWidgetKey", "valid", "wid", "success"},
+		{"GetGadgetSetting", "valid", "gadget", "success"}, {"SendWidgetKey", "denied", "wid-np", "denied"}}
+	var calls strings.Builder
+	for i, c := range callList {
+		fmt.Fprintf(&calls, `{"op":%q,"variant":%q,"who":%q,"outcome":%q,"request_id":%q}`+"\n", c[0], c[1], c[2], c[3], widgetRequestID(i+1))
+	}
+	put(t, filepath.Join(capture, "raw", "calls.jsonl"), calls.String())
+	gadget := func(rec map[string]any) map[string]any {
+		rec["eventSource"] = "gadget.amazonaws.com"
+		return rec
+	}
+	launch := gadget(widgetRecord("LaunchGadget", 1, widgetRequestID(1), "2026-11-20T10:00:00Z", widgetCID, widgetCIARN))
+	launch["requestParameters"] = map[string]any{"gadgetName": "harness-gadget"}
+	launched := gadget(widgetRecord("LaunchGadget", 2, "", "2026-11-20T10:00:01Z", "", ""))
+	launched["userIdentity"] = map[string]any{"accountId": widgetAccount, "invokedBy": "gadget.amazonaws.com"}
+	send := widgetRecord("SendWidgetKey", 3, widgetRequestID(2), "2026-11-20T10:01:00Z", widgetCID, widgetCIARN)
+	send["requestParameters"] = map[string]any{"widgetId": widgetID}
+	get := gadget(widgetRecord("GetGadgetSetting", 4, widgetRequestID(3), "2026-11-20T10:02:00Z", widgetCID, widgetCIARN))
+	get["requestParameters"] = map[string]any{"maxResults": 5}
+	refuse := widgetRecord("SendWidgetKey", 5, widgetRequestID(4), "2026-11-20T10:03:00Z", "ROLEPRINCIPAL00002:coverage", widgetNoARN)
+	refuse["errorCode"] = "AccessDenied"
+	refuse["errorMessage"] = "User: " + widgetNoARN + " is not authorized to perform: widget:SendWidgetKey because no identity-based policy allows the widget:SendWidgetKey action"
+	refuse["requestParameters"] = nil
+	for _, rec := range []map[string]any{launch, launched, send, get, refuse} {
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", rec["eventName"].(string)+"-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	return capture, botocore
+}
+
+// The review names the spec's caller of each label of the harness's own and the operations of the harness's
+// setup: those calls and their records are left out, the spec is the widget's own (its eventSource, Region and
+// account from the widget's first record, though the gadget's comes first), and the call to the gadget's API
+// keeps that API as its own.
+func TestBuildAPISpecPlacesHarnessCallersSetupAndAnotherAPI(t *testing.T) {
+	capture, botocore := widgetCaptureHarness(t)
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", "", report, out); err == nil || !strings.Contains(err.Error(), "not placed") {
+		t.Fatalf("labels of the harness's own and its setup were placed with nothing reviewed: %v", err)
+	}
+	raw, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(r.Unresolved, "\n"); !strings.Contains(got, "wid  <-  who") || !strings.Contains(got, "LaunchGadget  <-  operations.csv") {
+		t.Fatalf("unresolved: %s", got)
+	}
+	// The denial's template is approved as it reads once wid-np is the caller without permissions: on the first
+	// pass, with the label unplaced, the caller's ARN is templated another way.
+	denial := "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"
+	raw, _ = json.Marshal(APISpecReview{Literals: r.Literals, Messages: append(r.Messages, denial),
+		Callers: map[string]string{"wid": "ci", "gadget": "ci", "wid-np": "restricted", "other": "admin"},
+		Setup:   []string{"LaunchGadget"}})
+	put(t, review, string(raw))
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"LaunchGadget", "harness-gadget", "invokedBy"} {
+		if strings.Contains(string(raw), s) {
+			t.Errorf("the spec keeps %q of the setup", s)
+		}
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.Source != "widget.amazonaws.com" || len(spec.Calls) != 3 || len(spec.Before) != 0 {
+		t.Fatalf("spec: %+v", spec)
+	}
+	for i, want := range []struct{ op, caller, api string }{
+		{"SendWidgetKey", "ci", ""}, {"GetGadgetSetting", "ci", "gadget.amazonaws.com"}, {"SendWidgetKey", "restricted", ""},
+	} {
+		c := spec.Calls[i]
+		if c.Op != want.op || c.Caller != want.caller || c.Api != want.api || len(c.After) != 0 {
+			t.Errorf("call %d: %+v, want %+v", i, c, want)
+		}
+	}
+	if !spec.Calls[1].ReadOnly || spec.Calls[0].ReadOnly {
+		t.Errorf("read only: %v %v", spec.Calls[0].ReadOnly, spec.Calls[1].ReadOnly)
+	}
+	b := newAPISpecBuilder("widget")
+	b.review.Callers = map[string]string{"wid": "ci", "other": "admin"}
+	for who, want := range map[string]string{"wid": "ci", "other": "", "admin": "ci", "denied": "restricted"} {
+		if got := b.caller(who); got != want {
+			t.Errorf("caller(%q) = %q, want %q", who, got, want)
+		}
+	}
+}

@@ -38,6 +38,8 @@ type APISpecReview struct {
 	Names    map[string]string `json:"names"`    // captured values to bind as names although no member names them as such (a tag value, a custom suffix), and what each names
 	Roles    map[string]string `json:"roles"`    // the roles of the account another AWS service assumes to run code of the account's, and that service (the execution role of a rotation function: lambda.amazonaws.com)
 	Ignore   []string          `json:"ignore"`   // a service's own internal orchestration, not replayed: the role names (an issuer's userName) and the service principals (an AWSService call's invokedBy) whose records between the calls are dropped, their operations covered by the caller's own calls (CloudFormation's stack-set execution and administration roles, its stack service role, and the AWSService AssumeRole calls it and its hooks make to reach them)
+	Callers  map[string]string `json:"callers"`  // the harness's own labels of its sessions, when they are not admin, denied or actor, and the spec's caller each one is: ci or restricted (EC2 Instance Connect's harness names a session after the client it used)
+	Setup    []string          `json:"setup"`    // operations of another service the harness called only to set up and tear down what its calls need (a VPC and an instance to push a key to), whose own run replays them: left out of the spec, with their records
 }
 
 // APISpecReport lists what the builder saw: every string and number it could not place, the names and ids it
@@ -419,6 +421,15 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	if err != nil {
 		return err
 	}
+	// The harness's own setup and teardown (another service's operations, which that service's run replays) are
+	// left out: its calls here, its records in loadRecords.
+	calls = slices.DeleteFunc(calls, func(c specRawCall) bool { return slices.Contains(b.review.Setup, c.Op) })
+	if len(calls) == 0 {
+		return fmt.Errorf("%s: every call is the harness's setup", capture)
+	}
+	if err != nil {
+		return err
+	}
 	// One run may cover two APIs of a service (ECR's private and public registries); its calls and their records
 	// name the API, and the spec keeps the one it is built for.
 	calls, b.otherCalls = specOwnCalls(calls, service)
@@ -455,7 +466,7 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 		if rec == nil {
 			continue
 		}
-		if i < len(calls) && !specRoleCallers[specCaller(calls[i].Who)] {
+		if i < len(calls) && !specRoleCallers[b.caller(calls[i].Who)] {
 			// A session the run assumed itself (role-<label>) is a resource of the run: the AssumeRole that made it
 			// names it in its response, where it is not the caller of that call.
 			continue
@@ -964,6 +975,9 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 		if b.otherCalls[str(rec["requestID"])] {
 			continue // the record of a call to the run's other API
 		}
+		if slices.Contains(b.review.Setup, str(rec["eventName"])) {
+			continue // the harness's own setup and teardown, or what AWS logged of it (see APISpecReview.Setup)
+		}
 		at, err := time.Parse(time.RFC3339, str(rec["eventTime"]))
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: eventTime: %w", path, err)
@@ -1093,6 +1107,18 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 			delete(follows, own)
 		}
 	}
+	// The service's own records name the run's service, Region and account: the first of them, when the capture
+	// holds one (a run that calls another service's API too may log one of those first), else the first record.
+	ownSource := ""
+	if b.model != nil && b.model.Metadata.EndpointPrefix != "" {
+		ownSource = b.model.Metadata.EndpointPrefix + ".amazonaws.com"
+	}
+	for _, r := range all {
+		if str(r.rec["eventSource"]) == ownSource {
+			b.source, b.region, b.account = ownSource, str(r.rec["awsRegion"]), str(r.rec["recipientAccountId"])
+			break
+		}
+	}
 	events := make([]specEvent, len(all))
 	for i, r := range all {
 		events[i] = specEvent{rec: r.rec, call: -1, follows: -1, order: len(calls), at: r.at}
@@ -1194,6 +1220,15 @@ func specCaller(who string) string {
 		return who
 	}
 	return ""
+}
+
+// caller is the spec's caller of a harness label: the one the review names for a label of the harness's own
+// (ci or restricted), else specCaller's.
+func (b *apiSpecBuilder) caller(who string) string {
+	if c := b.review.Callers[who]; specRoleCallers[c] {
+		return c
+	}
+	return specCaller(who)
 }
 
 // regionRef is the placeholder of a region of the capture: {region} for the capture's own, {region2}, ... for
@@ -1541,7 +1576,7 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 	// own, not taken for a role another service assumes. buildCalls registers each again as it meets the call.
 	for _, e := range events {
 		if e.call >= 0 {
-			if who := specCaller(calls[e.call].Who); who != "" {
+			if who := b.caller(calls[e.call].Who); who != "" {
 				b.principals[specPrincipal(e.rec)] = who
 			}
 		}
@@ -1562,7 +1597,7 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 			continue
 		}
 		rec := e.rec
-		sc := specCall{Op: calls[e.call].Op, Caller: specCaller(calls[e.call].Who), Keys: b.keyset(rec), Region: b.stepRegion(rec),
+		sc := specCall{Op: calls[e.call].Op, Caller: b.caller(calls[e.call].Who), Keys: b.keyset(rec), Region: b.stepRegion(rec),
 			Api: b.otherAPI(rec), Data: dataEvent(rec), Agent: b.agent(rec)}
 		if name := str(rec["eventName"]); name != sc.Op {
 			sc.Name = name
