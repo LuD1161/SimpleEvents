@@ -2000,3 +2000,70 @@ func TestAPIRunSignInAPI(t *testing.T) {
 		t.Errorf("Regions %v, want the run's own (%s) and the next", regions, region)
 	}
 }
+
+// EventBridge names its API's model version (apiVersion) on a call that did not fail, and logs PutEvents as a
+// data event, on the event bus: its records in the run say eventCategory Data and
+// managementEvent false, list the bus under resources and hide each entry's detail, as the capture shows; every
+// other record of the run is a management event. A spoofed aws.* source fails per entry, with no errorCode on the
+// record, and the denial keeps resources with no request parameters.
+func TestAPIRunEventBridgeDataEvents(t *testing.T) {
+	t.Parallel()
+	spec := apiSpecSet()["events"]
+	want := 0
+	for _, st := range apiSteps(spec) {
+		if st.Data {
+			if st.Op != "PutEvents" {
+				t.Errorf("%s is a data event in the spec", st.Op)
+			}
+			want++
+		}
+	}
+	if want == 0 {
+		t.Fatal("the EventBridge spec has no data event")
+	}
+	got, perEntry, denied := 0, 0, 0
+	for _, e := range mustDrive(t, "events", 5, 0, "111111111111", "us-east-1") {
+		r := rec(e)
+		if r["eventSource"] != "events.amazonaws.com" {
+			continue
+		}
+		if _, failed := r["errorCode"]; !failed && r["apiVersion"] != "2015-10-07" {
+			t.Errorf("%s: apiVersion %v, want the model's 2015-10-07", r["eventName"], r["apiVersion"])
+		}
+		if r["eventName"] != "PutEvents" {
+			if r["eventCategory"] != "Management" || r["managementEvent"] != true {
+				t.Errorf("%s: eventCategory %v, managementEvent %v", r["eventName"], r["eventCategory"], r["managementEvent"])
+			}
+			continue
+		}
+		got++
+		res, _ := r["resources"].([]any)
+		if r["eventCategory"] != "Data" || r["managementEvent"] != false || r["readOnly"] != false || len(res) == 0 {
+			t.Fatalf("PutEvents: %v", r)
+		}
+		if bus, _ := res[0].(map[string]any); bus["type"] != "AWS::Events::EventBus" || !strings.HasPrefix(str(bus, "ARN"), "arn:aws:events:us-east-1:111111111111:event-bus/") {
+			t.Errorf("PutEvents resources: %v", res)
+		}
+		if r["errorCode"] == "AccessDenied" {
+			denied++
+			if r["requestParameters"] != nil {
+				t.Errorf("a denied PutEvents keeps its parameters: %v", r["requestParameters"])
+			}
+			continue
+		}
+		for _, x := range sub(r, "requestParameters")["entries"].([]any) {
+			if d := x.(map[string]any)["detail"]; d != "HIDDEN_DUE_TO_SECURITY_REASONS" {
+				t.Errorf("PutEvents detail %v", d)
+			}
+		}
+		if n := fmt.Sprint(sub(r, "responseElements")["failedEntryCount"]); n != "0" {
+			perEntry++
+			if _, set := r["errorCode"]; set {
+				t.Errorf("a per-entry failure has an errorCode: %v", r["errorCode"])
+			}
+		}
+	}
+	if got != want || perEntry == 0 || denied == 0 {
+		t.Errorf("%d PutEvents records (want %d), %d with a per-entry failure, %d denied", got, want, perEntry, denied)
+	}
+}

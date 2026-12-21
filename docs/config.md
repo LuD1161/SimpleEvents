@@ -1698,6 +1698,7 @@ aws:
       - {service: cloudtrail, api: cloudtrail, version: 1.44.2}
       - {service: ec2, api: ec2, version: 1.182.0}
       - {service: ecr, api: ecr, version: 1.36.2}
+      - {service: events, api: eventbridge, version: 1.35.2}
       - {service: iam, api: iam, version: 1.37.2}
       - {service: kms, api: kms, version: 1.37.2}
       - {service: lambda, api: lambda, version: 1.63.2}

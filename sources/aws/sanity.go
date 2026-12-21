@@ -160,8 +160,9 @@ func shapeRules() []sanity.Rule {
 }
 
 // sdkAPIID is the api/<id> an AWS SDK names for an eventSource host prefix where the two differ (the
-// aws-sdk-go-v2 and JavaScript v3 clients both use the service id; CloudWatch Logs is cloudwatchlogs).
-var sdkAPIID = map[string]string{"logs": "cloudwatchlogs"}
+// aws-sdk-go-v2 and JavaScript v3 clients both use the service id; CloudWatch Logs is cloudwatchlogs, EventBridge
+// eventbridge).
+var sdkAPIID = map[string]string{"logs": "cloudwatchlogs", "events": "eventbridge"}
 
 // cliCommands are the AWS CLI top-level commands that call a service, where they differ from the host prefix
 // (aws-cli v2 records the command lineage as md/command#<command>.<subcommand>).

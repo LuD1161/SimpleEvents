@@ -35,7 +35,7 @@ type Call struct {
 	RequestID                     string   // a requestID the service composed (a batch call's children carry its own): used as it is; empty, one is drawn
 	Keyset                        []string // the keys the captured record had (an API run's spec): the record is shaped to them; nil, as record builds it
 	Endpoint                      string   // the vpcEndpointId and vpcEndpointAccountId a record of an API run logs, when the capture's are not the service it came through (AWS Internal)
-	APIVersion                    string   // the apiVersion a record of an API run logs when its keyset has one (CloudWatch Logs: 20140328)
+	APIVersion                    string   // the apiVersion a record of an API run logs when its keyset has one (CloudWatch Logs: 20140328; EventBridge: 2015-10-07)
 	Host                          string   // the clientProvidedHostHeader of a record of an API run when the capture's is not the eventSource's own endpoint (an instance's agent on SSM's message gateway); empty, the service's own
 	Data                          bool     // a data event (eventCategory Data, managementEvent false): an S3 object read or write, as an API run's spec says
 	Scenario, Incident            string
@@ -302,3 +302,7 @@ func apiHost(source, region string) string {
 	}
 	return hostPrefix(source) + "." + region + ".amazonaws.com"
 }
+
+// apiVersionDashed are the services whose records write their API version as the model's date with its hyphens
+// (EventBridge: 2015-10-07); the others drop them (CloudWatch Logs: 20140328).
+var apiVersionDashed = map[string]bool{"events.amazonaws.com": true}

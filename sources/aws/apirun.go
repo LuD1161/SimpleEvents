@@ -524,7 +524,10 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 		Data: st.Data}
 	if src == spec.Source { // the API version a record of the service's own API logs: its model's date without hyphens
 		if _, date, ok := strings.Cut(spec.Model, "/"); ok {
-			k.APIVersion = strings.ReplaceAll(date, "-", "")
+			k.APIVersion = date
+			if !apiVersionDashed[src] {
+				k.APIVersion = strings.ReplaceAll(date, "-", "")
+			}
 		}
 	}
 	switch {
@@ -925,6 +928,7 @@ var apiServiceNames = map[string]string{
 	"logs":           "Amazon CloudWatch Logs",
 	"ec2":            "Amazon EC2",
 	"ecr":            "Amazon ECR",
+	"events":         "Amazon EventBridge",
 	"rds":            "Amazon RDS",
 	"s3":             "Amazon S3",
 	"secretsmanager": "AWS Secrets Manager",
