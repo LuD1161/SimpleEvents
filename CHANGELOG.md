@@ -4,6 +4,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+## v0.4.1 - 2026-12-20
+
+### TL;DR
+
+- **The README says what SimpleEvents covers:** a generated "What's covered" table per source, and the six AWS services whose API coverage runs it replays. A test fails if either table drifts from the catalog or the specs.
+
 ### Added
 
 - **README "What's covered" table.** One row per source: the services or event families its everyday traffic and its planted scenarios emit (for AWS, the API coverage replays apart; for GCP, the four Cloud Audit Logs streams), the number of documented event names, and its scenario count. `go generate` writes it from the same sweep that checks docs/events.md, so CI fails when it drifts. A new test (`TestReadmeAPICoverageTable`) also checks the README's AWS API coverage table against the committed specs: every service with a run, its operations and the calls a run replays.
