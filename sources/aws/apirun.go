@@ -451,8 +451,9 @@ func apiMessage(v any, f *apiFill, c *sdk.Ctx) string {
 // callerSession is the name of the caller's session, which {caller-session} becomes.
 func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor, region string, began float64, names, ids map[string]string, callID, callerSession string) sdk.Ev {
 	src := apiStepSource(spec, st)
+	name := firstNonEmpty(st.Name, st.Op) // the eventName the service logs: Sign-In logs CreateOAuth2TokenWithIAM as CreateOAuth2Token
 	f := &apiFill{account: str(a.Identity, "accountId"), region: callRegion(src, region), caller: str(a.Identity, "arn"),
-		action: hostPrefix(src) + ":" + st.Op, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids}
+		action: hostPrefix(src) + ":" + name, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids}
 	if st.Identity != "" {
 		a = apiScoped(a, src) // the scope alone as userIdentity, the user agent naming the service, no tlsDetails
 	}
@@ -468,7 +469,7 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 		// does, so the replica's awsRegion and the key ARN in its body name the same Region.
 		recRegion = f.ref(r, c, "awsRegion")
 	}
-	k := Call{Source: src, Name: st.Op, Region: recRegion, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
+	k := Call{Source: src, Name: name, Region: recRegion, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
 		Endpoint: st.Endpoint, Host: apiMessage(st.Host, f, c)} // the host the capture's tlsDetails named, when not the service's own
 	switch {
 	case st.RequestID != nil:
@@ -810,6 +811,7 @@ var apiServiceNames = map[string]string{
 	"ec2":            "Amazon EC2",
 	"rds":            "Amazon RDS",
 	"secretsmanager": "AWS Secrets Manager",
+	"signin":         "AWS Sign-In",
 	"ssm":            "AWS Systems Manager",
 }
 

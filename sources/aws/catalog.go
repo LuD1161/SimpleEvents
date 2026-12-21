@@ -370,11 +370,12 @@ func apiRunRows() []sdk.EventRow {
 		own      way      // the run's own caller makes it again (in another Region, or through the service)
 		ownHows  []string // how, in order of first appearance: plainly, in another Region, under a name (AWS Internal, a service of the same service)
 		ownByHow map[string][]string
-		child    way // a batch call's children: with the call's requestID
-		event    way // the service's own event (eventType AwsServiceEvent)
-		role     way // through the service's service-linked role
-		function way // through a function the service invoked, with its execution role
-		api      way // in the caller's own session, to another service's API
+		child    way      // a batch call's children: with the call's requestID
+		event    way      // the service's own event (eventType AwsServiceEvent)
+		role     way      // through the service's service-linked role
+		function way      // through a function the service invoked, with its execution role
+		api      way      // in the caller's own session, to another service's API
+		sdkOps   []string // the operations the run calls that the service logs under this name (Sign-In's CreateOAuth2TokenWithIAM)
 	}
 	// logged notes that w's records follow call, in the run of svc.
 	logged := func(w *way, svc, call string) {
@@ -469,8 +470,11 @@ func apiRunRows() []sdk.EventRow {
 			w.region = w.region || a.Region != ""
 		}
 		for _, call := range spec.Calls {
-			s := seenOp(svc, call.Op)
+			s := seenOp(svc, firstNonEmpty(call.Name, call.Op)) // a row is keyed by the logged eventName
 			s.called = true
+			if call.Name != "" && !slices.Contains(s.sdkOps, call.Op) {
+				s.sdkOps = append(s.sdkOps, call.Op)
+			}
 			if call.Caller == "restricted" && !slices.Contains(s.denied, svc) {
 				s.denied = append(s.denied, svc)
 				if d := apiDenial(call.Step); !slices.Contains(s.denials, d) {
@@ -613,6 +617,9 @@ func apiRunRows() []sdk.EventRow {
 		case !s.called:
 			row.Doc.When = fmt.Sprintf("%s, the run's own caller makes `%s` again%s, as the capture showed (`aws.events.api_run`).", apiLead(s.own), op, apiOwnAgain(s.ownHows, s.ownByHow, true))
 		default:
+			if len(s.sdkOps) > 0 {
+				row.Doc.When += " The run calls the API's " + apiCalls(s.sdkOps) + ", which the service logs under this name."
+			}
 			if len(s.denied) > 0 {
 				roles := make([]string, len(s.denied))
 				for i, svc := range s.denied {
@@ -665,10 +672,14 @@ func apiRequestID(call, composed bool) string {
 }
 
 // apiDenial is what the role without permissions gets from a call, as the spec lists it: IAM's AccessDenied with
-// no request parameters, or EC2's Client.UnauthorizedOperation, which keeps them.
+// no request parameters, or a denial that keeps them (EC2's Client.UnauthorizedOperation, Sign-In's AccessDenied).
 func apiDenial(call apispec.Step) string {
-	if call.Error != "" && call.Error != "AccessDenied" && call.Params != nil {
-		return "a `" + call.Error + "` with the request's parameters kept"
+	if call.Error != "" && call.Params != nil { // EC2's Client.UnauthorizedOperation; Sign-In's AccessDenied with its own text
+		article := "a"
+		if strings.ContainsAny(call.Error[:1], "AEIOU") {
+			article = "an"
+		}
+		return article + " `" + call.Error + "` with the request's parameters kept"
 	}
 	return "an `AccessDenied` with no request parameters"
 }

@@ -209,7 +209,7 @@ One row per log source. "Everyday traffic" is what the fictional company does on
 <!-- BEGIN GENERATED: coverage (go generate; do not edit) -->
 | Source | `--sources` | Everyday traffic | Planted scenarios | Event names | Scenarios |
 |---|---|---|---|---|---|
-| AWS CloudTrail (management events)<br>`aws.cloudtrail` | `aws` | `cloudtrail`, `ec2`, `iam`, `kms`, `lambda`, `logs`, `rds`, `s3`, `secretsmanager`, `signin`, `ssm`, `sts`<br>API coverage replays: `ec2`, `iam`, `kms`, `rds`, `secretsmanager`, `ssm`, `sts` | `cloudtrail`, `ec2`, `iam`, `lambda`, `s3`, `signin`, `ssm`, `sts` | 895 | 25, plus 4 cross-source stories |
+| AWS CloudTrail (management events)<br>`aws.cloudtrail` | `aws` | `cloudtrail`, `ec2`, `iam`, `kms`, `lambda`, `logs`, `rds`, `s3`, `secretsmanager`, `signin`, `ssm`, `sts`<br>API coverage replays: `ec2`, `iam`, `kms`, `rds`, `secretsmanager`, `signin`, `ssm`, `sts` | `cloudtrail`, `ec2`, `iam`, `lambda`, `s3`, `signin`, `ssm`, `sts` | 903 | 25, plus 4 cross-source stories |
 | Google Cloud Audit Logs<br>`gcp.audit` | `gcp` | Audit log streams: Admin Activity, Data Access, System Event, Policy Denied<br>Services: `appengine.googleapis.com`, `bigquery.googleapis.com`, `cloudfunctions.googleapis.com`, `cloudkms.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudsql.googleapis.com`, `compute.googleapis.com`, `container.googleapis.com`, `iam.googleapis.com`, `iamcredentials.googleapis.com`, `logging.googleapis.com`, `run.googleapis.com`, `secretmanager.googleapis.com`, `storage.googleapis.com`, `sts.googleapis.com` | `bigquery.googleapis.com`, `cloudkms.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudsql.googleapis.com`, `compute.googleapis.com`, `container.googleapis.com`, `iam.googleapis.com`, `iamcredentials.googleapis.com`, `logging.googleapis.com`, `run.googleapis.com`, `secretmanager.googleapis.com`, `storage.googleapis.com`, `sts.googleapis.com` | 84 | 20, plus 1 cross-source story |
 | GitHub organization audit log<br>`github.audit` | `github` | `api.*`, `git.*`, `oauth_application.*`, `org.*`, `personal_access_token.*`, `protected_branch.*`, `pull_request.*`, `pull_request_review.*`, `repo.*`, `repository_vulnerability_alerts.*`, `required_status_check.*`, `team.*`, `workflows.*` | `oauth_application.*`, `protected_branch.*`, `repo.*`, `repository_vulnerability_alerts.*`, `team.*` | 33 | 3, plus 1 cross-source story |
 | Okta System Log<br>`okta.system_log` | `okta` | `app.*`, `policy.*`, `user.*` | `application.*`, `group.*`, `policy.*`, `user.*` | 16 | 5, plus 4 cross-source stories |
@@ -230,6 +230,7 @@ Besides the everyday traffic and the planted attacks, the `aws` source can repla
 | Secrets Manager | `secretsmanager.amazonaws.com` | 26 | 111 |
 | Amazon EC2 | `ec2.amazonaws.com` | 263 | 395 |
 | Systems Manager | `ssm.amazonaws.com` | 154 | 279 |
+| AWS Sign-In | `signin.amazonaws.com` | 13 | 21 |
 
 More services follow, one at a time. [docs/events.md](docs/events.md) lists every event name the generator writes and what writes it.
 

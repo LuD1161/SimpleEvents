@@ -284,10 +284,13 @@ func eventFailure(source, eventType string) bool {
 // the instance's detailed monitoring, RebootInstances reboots it and SendDiagnosticInterrupt interrupts it: writes.
 // SSM's ResumeSession, LabelParameterVersion, UnlabelParameterVersion and OpenDataChannel are writes as its coverage
 // run logs them, and it logs GetDeployablePatchSnapshotForInstance readOnly false: the instance's patch snapshot
-// lands in its inventory.
+// lands in its inventory. The Sign-In API logs every call readOnly true, its revocations and token requests too
+// (BatchRevokeSessions, CreateBearerToken, CreateOAuth2Token, RevokeOAuth2Token), as its coverage run shows.
 func awsReadOnly(source, name string) (readOnly, ok bool) {
 	switch {
 	case stsCredentialCalls[name] || name == "GetCallerIdentity":
+		return true, true
+	case source == "signin.amazonaws.com" && signinAPIWrites[name]:
 		return true, true
 	case source == "kms.amazonaws.com" && (name == "Decrypt" || name == "Encrypt" || strings.HasPrefix(name, "GenerateDataKey") ||
 		name == "Sign" || name == "Verify" || name == "ReEncrypt"):
@@ -310,6 +313,9 @@ func awsReadOnly(source, name string) (readOnly, ok bool) {
 	}
 	return false, false
 }
+
+// signinAPIWrites are the calls of the Sign-In API whose names say write and which the service logs readOnly true.
+var signinAPIWrites = map[string]bool{"BatchRevokeSessions": true, "CreateBearerToken": true, "CreateOAuth2Token": true, "RevokeOAuth2Token": true}
 
 var (
 	s3RequestIDRe = regexp.MustCompile(`^[0-9A-F]{16}$`)
@@ -496,7 +502,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.read_only", Source: Kind, Citation: citeRecord,
-			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter/Validate/BatchGet are true, Create/Delete/Put/Update/Attach/.../Cancel/Rotate/Replicate/Synchronize/Monitor/Unmonitor/Reboot/Send are false; documented exceptions: STS credential calls and KMS cryptographic operations are read-only, ConsoleLogin is not.",
+			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter/Validate/BatchGet are true, Create/Delete/Put/Update/Attach/.../Cancel/Rotate/Replicate/Synchronize/Monitor/Unmonitor/Reboot/Send are false; documented exceptions: STS credential calls and KMS cryptographic operations are read-only, ConsoleLogin is not; the Sign-In API logs its revocations and token requests read-only.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				want, ok := awsReadOnly(sanity.Str(r.M, "eventSource"), sanity.Str(r.M, "eventName"))
 				got, isBool := sanity.Get(r.M, "readOnly").(bool)

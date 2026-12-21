@@ -1667,8 +1667,8 @@ aws:
       per_day: 6  # instances launched per day
     api_run:                       # API coverage runs: each replays the captured run of one service, drawn at random
       per_week: 1  # runs a week, each of one service drawn among those with a captured run
-                    # A run is a background sequence: 140 to 450 records, forty to a hundred and twenty successful writes among
-                    # them, that never delay a routine change and take only the slots the routine changes leave
+                    # A run is a background sequence: 20 to 450 records, none to a hundred and twenty successful writes among
+                    # them (the Sign-In API's run logs every call read-only), that never delay a routine change and take only the slots the routine changes leave
                     # (outside schedule.max_share). At the README's 20,000 events a run is about 4% of the AWS
                     # events; one a week keeps the AWS writes of the baseline at a few hundred, where the realism
                     # tests bound them.
@@ -1702,6 +1702,7 @@ aws:
       - {service: rds, api: rds, version: 1.83.2}
       - {service: s3, api: s3, version: 1.66.0}
       - {service: secretsmanager, api: secretsmanager, version: 1.34.2}
+      - {service: signin, api: signin, version: 1.0.4}
       - {service: ssm, api: ssm, version: 1.55.2}
       - {service: sts, api: sts, version: 1.32.2}
     # the Terraform AWS provider prefix before the aws-sdk-go-v2 user agent (CI deploys)

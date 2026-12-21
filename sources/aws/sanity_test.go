@@ -515,6 +515,11 @@ func TestReadOnlyClassification(t *testing.T) {
 		{"ec2.amazonaws.com", "UnmonitorInstances", false, true},
 		{"ec2.amazonaws.com", "RebootInstances", false, true},
 		{"ec2.amazonaws.com", "SendDiagnosticInterrupt", false, true},
+		{"signin.amazonaws.com", "BatchRevokeSessions", true, true}, // the Sign-In API logs its revocations and token requests read-only
+		{"signin.amazonaws.com", "CreateOAuth2Token", true, true},
+		{"signin.amazonaws.com", "RevokeOAuth2Token", true, true},
+		{"signin.amazonaws.com", "CreateBearerToken", true, true},
+		{"iam.amazonaws.com", "CreateBearerToken", false, true}, // a Sign-In exception only
 	}
 	for _, tc := range cases {
 		if ro, ok := awsReadOnly(tc.source, tc.name); ro != tc.ro || ok != tc.ok {

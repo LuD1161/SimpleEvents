@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Added
+
+- **AWS: the Sign-In API coverage run.** The `signin` run replays the Sign-In API calls of the console sign-in capture (13 operations called, 21 records a run, plus the run's OIDC session and its `AssumeRole` into `signin-smoke-denied`): `ListSessions`, `GetSession`, `BatchRevokeSessions`, `GetResourcePolicy`, `ListResourcePermissionStatements`, `GetConsoleAuthorizationConfiguration`, and the OAuth token calls, in the run's Region and again in the next one. Its records keep what the capture shows: every one is logged `readOnly` true, the revocations and token requests too (the sanity rule `aws.read_only` follows); `CreateOAuth2TokenWithIAM` and `RevokeOAuth2TokenWithIAM` are logged as `CreateOAuth2Token` and `RevokeOAuth2Token` (a call's new `name` in the spec, the logged eventName when it is not the operation's, which the docs rows and a denial's `{action}` follow); `tlsDetails` names the dual-stack endpoint `signin.<region>.api.aws`, or `<region>.oauth.signin.aws` for the token calls (a call's `host` may now be under `api.aws` or `signin.aws`); a refused token call is an `AccessDenied` with the service's own text (`Authorization denied for action: signin:CreateOAuth2Token`) and its parameters kept. Calls the service does not log (validation errors) leave no record. The capture's console flows (`ConsoleLogin`, `CheckMfa`, `SwitchRole`, `ExitRole`, `GetSigninToken`) are a person at a browser, not a CI job calling an API, so the run does not replay them; the everyday `ConsoleLogin` is unchanged. `aws.user_agents.sdk_go_modules` gains the signin module.
+
 ## v0.4.1 - 2026-12-20
 
 ### TL;DR
