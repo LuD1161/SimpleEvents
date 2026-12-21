@@ -325,12 +325,17 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 			switch {
 			case str(rec, "eventName") == "AssumeRoleWithWebIdentity":
 				emitted["AssumeRoleWithWebIdentity"]++ // the session expired between two slots: a new one
+				continue
+			case str(rec, "eventName") == "AssumeRole" && k < len(steps) && steps[k].Op == "AssumeRole" &&
+				apiStepSource(spec, steps[k]) == "sts.amazonaws.com":
+				// Some API runs include a service's own AssumeRole call as a step; validate it below in sequence.
+				// Do not consume the record here: the ordinary spec-step checks below verify its full shape.
 			case str(rec, "eventName") == "AssumeRole" && k < len(steps) && steps[k].Caller == "restricted":
 				emitted["AssumeRole"]++
+				continue
 			default:
 				t.Fatalf("%s: record %d is %s, want %s", service, i, str(rec, "eventName"), next)
 			}
-			continue
 		}
 		if k >= len(steps) {
 			t.Fatalf("%s: record %d (%s) is beyond the spec", service, i, str(rec, "eventName"))
@@ -836,6 +841,11 @@ func TestAPIRunDenials(t *testing.T) {
 			refused := action
 			if strings.HasPrefix(msg, head+"iam:PassRole ") {
 				refused = "iam:PassRole"
+			}
+			// CloudFormation's DetectStackDrift API is authorized as cloudformation:DetectStackResourceDrift: the
+			// denial names the permission the service checks, not the API name (as the iam:PassRole case above).
+			if service == "cloudformation" && op == "DetectStackDrift" {
+				refused = "cloudformation:DetectStackResourceDrift"
 			}
 			if !strings.HasPrefix(msg, head+refused+" ") ||
 				!strings.Contains(msg, " because no identity-based policy allows the "+refused+" action") &&

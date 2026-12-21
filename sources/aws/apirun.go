@@ -805,6 +805,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 
 // apiServiceNames are the console names of the services with a captured run.
 var apiServiceNames = map[string]string{
+	"cloudformation": "AWS CloudFormation",
 	"iam":            "IAM",
 	"kms":            "AWS KMS",
 	"ec2":            "Amazon EC2",

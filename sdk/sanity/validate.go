@@ -336,6 +336,22 @@ func ValidARN(s string) error {
 			return bad("CloudTrail resource must be trail/<name>")
 		}
 		return nil
+	case "cloudformation":
+		if err := regional(); err != nil {
+			return err
+		}
+		typ, rest, _ := strings.Cut(a.Resource, "/")
+		switch typ {
+		// stack/<name>/<id>, changeSet/<name>/<id>, stackset/<name>:<id> (the id after a colon), type/<RESOURCE|hook|MODULE>/<name>[/*],
+		// resourceScan/<id>, generatedTemplate/<id>, stackset-target; a trailing /* or :* stands for every resource of the type.
+		case "stack", "changeSet", "stackset", "type", "resourceScan", "generatedTemplate", "stackset-target":
+			if rest == "" {
+				return bad("CloudFormation %s ARN must be %s/<name or id>", typ, typ)
+			}
+		default:
+			return bad("unknown CloudFormation resource type %q", typ)
+		}
+		return nil
 	}
 	return nil
 }

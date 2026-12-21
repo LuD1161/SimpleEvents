@@ -485,6 +485,7 @@ aws:
     # aws-sdk-go-v2 (scripts, workloads, the platform), up to exec-env/ and api/
     sdk_go: "aws-sdk-go-v2/1.32.2 os/linux lang/go#1.23.2 md/GOOS#linux md/GOARCH#amd64"
     sdk_go_modules:                # per eventSource service: the api id and module version in api/<id>#<version>
+      - {service: cloudformation, api: cloudformation, version: 1.55.2}
       - {service: cloudtrail, api: cloudtrail, version: 1.44.2}
       - {service: ec2, api: ec2, version: 1.182.0}
       - {service: iam, api: iam, version: 1.37.2}

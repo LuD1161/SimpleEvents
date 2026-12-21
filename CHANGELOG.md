@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Added
+
+- **AWS CloudFormation API coverage run.** `aws.events.api_run` replays a seventh service: a captured CloudFormation coverage run (190 calls, 188 logged, 95 operations) as baseline traffic, with the caller's own IAM and SSM calls before the first call and between calls (the CI job creating its roles, then reading and cleaning them up) in the caller's own session. CloudFormation's internal orchestration (its stack-set execution and administration roles, the stack service role, and the AWS-service `AssumeRole` records CloudFormation and its hooks make) is not replayed, a stated simplification. The README AWS API coverage table and docs/events.md gain CloudFormation's rows from the same sweep.
+
 ## v0.4.1 - 2026-12-20
 
 ### TL;DR
