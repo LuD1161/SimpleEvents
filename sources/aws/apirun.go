@@ -1026,6 +1026,7 @@ var apiServiceNames = map[string]string{
 	"cloudformation":       "AWS CloudFormation",
 	"cloudtrail":           "AWS CloudTrail",
 	"cloudwatch":           "Amazon CloudWatch",
+	"guardduty":            "Amazon GuardDuty",
 	"iam":                  "IAM",
 	"config":               "AWS Config",
 	"identitycenter":       "IAM Identity Center",

@@ -852,6 +852,9 @@ func apiRequestID(call, composed bool) string {
 // no request parameters, or a denial that keeps them (EC2's Client.UnauthorizedOperation, Sign-In's AccessDenied;
 // EKS's AccessDenied, whose writes put the denial's text in responseElements rather than errorMessage).
 func apiDenial(call apispec.Step) string {
+	if call.Error == "AccessDenied" && call.Response != nil && call.Params == nil { // GuardDuty's denial text in responseElements
+		return "an `AccessDenied` with the denial text in responseElements"
+	}
 	if call.Error == "" || call.Params == nil {
 		return "an `AccessDenied` with no request parameters"
 	}

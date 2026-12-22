@@ -2738,7 +2738,8 @@ func (b *apiSpecBuilder) replaceAccountsAny(s string) string {
 // template builds the template of a string made of names, reviewed text, ids and structural tokens, such as a
 // DNS name or the resource of an ARN. ok is false when any other token is left.
 func (b *apiSpecBuilder) template(key, v string) (string, bool) {
-	out := b.replaceCallerSessions(v, key)
+	out := b.replaceCallerARNs(v) // before the sessions: a caller's ARN ends with its session's name
+	out = b.replaceCallerSessions(out, key)
 	if out == v {
 		if specAcct.MatchString(v) {
 			return b.accountRef(v), true
@@ -2787,6 +2788,25 @@ func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 		return w
 	})
 	return strings.ReplaceAll(out, "\x00", ""), ok
+}
+
+// replaceCallerARNs places the callers' assumed-role ARNs inside a string as {caller}: a service's own text in a
+// response that names the caller, as GuardDuty and Security Hub put the denial in responseElements.message.
+func (b *apiSpecBuilder) replaceCallerARNs(s string) string {
+	if !strings.Contains(s, ":assumed-role/") {
+		return s
+	}
+	arns := make([]string, 0, len(b.callerARNs))
+	for arn := range b.callerARNs {
+		arns = append(arns, arn)
+	}
+	sort.Slice(arns, func(i, j int) bool {
+		return len(arns[i]) > len(arns[j]) || len(arns[i]) == len(arns[j]) && arns[i] < arns[j]
+	})
+	for _, arn := range arns {
+		s = replaceBound(s, arn, "\x00{caller}\x00")
+	}
+	return s
 }
 
 // bindMessageNames binds, as names, the values the review names that a message holds, no call used, and that

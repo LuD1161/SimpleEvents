@@ -282,8 +282,8 @@ var stsCredentialCalls = map[string]bool{
 // service itself logs it so.
 const codeAlone = "CredentialReportNotReadyException"
 
-// ownFailure is a call that failed with the service's own exception (not IAM's AccessDenied), as the KMS and
-// Secrets Manager coverage captures show such a record: the service names what it was asked about in
+// ownFailure is a call whose failed response is kept by the service, as the KMS and Secrets Manager coverage
+// captures show: the service names what it was asked about in
 // responseElements (KMS CreateAlias: AlreadyExistsException; Secrets Manager CreateSecret:
 // ResourceExistsException, PutSecretValue: ResourceNotFoundException). An AccessDenied is IAM's: it always
 // carries IAM's text and a null response. S3 refuses an operation a general purpose bucket does not serve
@@ -300,7 +300,7 @@ func ownFailure(source, code string) bool {
 		return true
 	}
 	return code != "AccessDenied" && (source == "kms.amazonaws.com" || source == "secretsmanager.amazonaws.com") ||
-		source == "s3.amazonaws.com" && code == "NotImplemented"
+		source == "s3.amazonaws.com" && code == "NotImplemented" || source == "guardduty.amazonaws.com"
 }
 
 // responseErrorSources are the services whose coverage captures log no errorMessage at all: a write's failure, an
@@ -324,7 +324,7 @@ func codeAloneService(source, code string) bool {
 		// "maintenance mode" refusals carry no errorMessage (the text, when any, is in responseElements).
 		return true
 	}
-	return source == "sso-oauth.amazonaws.com" || code != "AccessDenied" && (source == "kms.amazonaws.com" || source == "ssm.amazonaws.com" || source == "monitoring.amazonaws.com")
+	return source == "sso-oauth.amazonaws.com" || source == "guardduty.amazonaws.com" || code != "AccessDenied" && (source == "kms.amazonaws.com" || source == "ssm.amazonaws.com" || source == "monitoring.amazonaws.com")
 }
 
 // responseRead is a service that logs what its reads return: IAM Identity Center's identity store

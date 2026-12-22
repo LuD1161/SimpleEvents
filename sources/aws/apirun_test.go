@@ -1132,9 +1132,10 @@ func TestAPIRunRoute53IDPrefixes(t *testing.T) {
 // policy allowed.
 func TestAPIRunDenials(t *testing.T) {
 	t.Parallel()
+	const account = "100000000001"
 	for _, service := range apiServices() {
 		spec := apiSpecSet()[service]
-		evs := mustDrive(t, service, 5, 1, "100000000001", "us-east-1")
+		evs := mustDrive(t, service, 5, 1, account, "us-east-1")
 		// The role without permissions is refused by the service's own API and by the APIs of the other services
 		// the run calls (EC2's, beside EC2 Instance Connect): each logs its own form.
 		refused, sources := 0, map[string]bool{spec.Source: true}
@@ -1172,6 +1173,13 @@ func TestAPIRunDenials(t *testing.T) {
 			} else if iam, ok := apiDenialActions[action]; ok {
 				action = iam
 			}
+			if service == "guardduty" {
+				message := str(sub(rec, "responseElements"), "message")
+				if message != "" && !strings.Contains(message, action) && !strings.Contains(message, "iam:PassRole") {
+					t.Errorf("guardduty %s: response message %q", op, message)
+				}
+				continue
+			}
 			if service == "route53" && op == "ListHostedZonesByVPC" { // Route 53 checks the VPC with EC2 and returns EC2's denial
 				if e := ec2DenialError(msg, "ec2:DescribeVpcs", "arn:aws:sts::100000000001:assumed-role/"+apiDeniedRole(service)+"/APICoverage"); e != "" {
 					t.Errorf("%s %s: %s", service, op, e)
@@ -1184,8 +1192,15 @@ func TestAPIRunDenials(t *testing.T) {
 				}
 				continue
 			}
+			if service == "guardduty" {
+				message := str(sub(rec, "responseElements"), "message")
+				if message != "" && !strings.Contains(message, action) && !strings.Contains(message, "iam:PassRole") {
+					t.Errorf("guardduty %s: response message %q", op, message)
+				}
+				continue
+			}
 			if src == "ec2.amazonaws.com" {
-				if e := ec2DenialError(msg, action, "arn:aws:sts::100000000001:assumed-role/"+apiDeniedRole(service)+"/APICoverage"); e != "" {
+				if e := ec2DenialError(msg, action, "arn:aws:sts::"+account+":assumed-role/"+apiDeniedRole(service)+"/APICoverage"); e != "" {
 					t.Errorf("ec2 %s: %s", op, e)
 				}
 				if rec["requestParameters"] == nil {
@@ -1193,7 +1208,7 @@ func TestAPIRunDenials(t *testing.T) {
 				}
 				continue
 			}
-			head := "User: arn:aws:sts::100000000001:assumed-role/" + apiDeniedRole(service) + "/APICoverage is not authorized to perform: "
+			head := "User: arn:aws:sts::" + account + ":assumed-role/" + apiDeniedRole(service) + "/APICoverage is not authorized to perform: "
 			if service == "dynamodb" {
 				// DynamoDB names the permission it checked, which is not always the operation (dynamodb:PutItem for
 				// TransactWriteItems, dynamodb:PartiQLSelect for a SELECT statement, dynamodb:StartBulkOperation
