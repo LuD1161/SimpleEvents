@@ -290,6 +290,9 @@ const codeAlone = "CredentialReportNotReadyException"
 // (RenameObject, logged as PutObject) with NotImplemented and the Cache-Control header it sent as
 // responseElements, as its coverage capture shows.
 func ownFailure(source, code string) bool {
+	if responseErrorSources[source] {
+		return true // its writes put the error's text in responseElements, denials included
+	}
 	if source == "bedrock.amazonaws.com" {
 		// Bedrock keeps responseElements on failures, as its coverage run shows: most bedrock-agent denied records
 		// put the error body (an AccessDenied "maintenance mode" message, or a ResourceNotFoundException) into
@@ -300,6 +303,12 @@ func ownFailure(source, code string) bool {
 		source == "s3.amazonaws.com" && code == "NotImplemented"
 }
 
+// responseErrorSources are the services whose coverage captures log no errorMessage at all: a write's failure, an
+// AccessDenied included, carries the text in responseElements, and a read's the code alone (EKS: {message}).
+var responseErrorSources = map[string]bool{
+	"eks.amazonaws.com": true,
+}
+
 // codeAloneService is a failure the service logs with the code alone: KMS's own exceptions
 // (InvalidCiphertextException, UnsupportedOperationException, ...), and SSM's (ParameterNotFound, InvalidInstanceId,
 // AssociationDoesNotExist, ...), and CloudWatch's for an alarm or a mute rule that does not exist (SetAlarmState's
@@ -307,6 +316,9 @@ func ownFailure(source, code string) bool {
 // Identity Center's OIDC API (sso-oauth) logs every failure so, its AccessDenied too (InvalidGrantException,
 // InvalidClientException).
 func codeAloneService(source, code string) bool {
+	if responseErrorSources[source] {
+		return true
+	}
 	if source == "bedrock.amazonaws.com" {
 		// Bedrock logs failures with the errorCode alone, including AccessDenied: its denied sweep and its
 		// "maintenance mode" refusals carry no errorMessage (the text, when any, is in responseElements).
@@ -603,7 +615,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.error_fields", Source: Kind, Citation: citeRecord,
-			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null. IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone; KMS logs its own exceptions with the code alone, and some name the key in responseElements; Secrets Manager's own exceptions name the secret in responseElements, and its RotationFailed service event has the message alone; SSM logs some failures with the code alone (ParameterNotFound, InvalidInstanceId, ...), and IAM Identity Center's OIDC API (sso-oauth) every failure, its AccessDenied too; S3 logs a NotImplemented refusal with the response header it sent (Cache-Control), and CloudWatch a missing alarm or mute rule (ResourceNotFound, ResourceNotFoundException). EC2's codes are Client.* with the message, a null response and the request's parameters kept. An AccessDenied (EC2's Client.UnauthorizedOperation is one) has IAM's text, but for sso-oauth's, and no response.",
+			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null. IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone; KMS logs its own exceptions with the code alone, and some name the key in responseElements; Secrets Manager's own exceptions name the secret in responseElements, and its RotationFailed service event has the message alone; SSM logs some failures with the code alone (ParameterNotFound, InvalidInstanceId, ...), and IAM Identity Center's OIDC API (sso-oauth) every failure, its AccessDenied too; S3 logs a NotImplemented refusal with the response header it sent (Cache-Control), and CloudWatch a missing alarm or mute rule (ResourceNotFound, ResourceNotFoundException). EKS's failed writes, an AccessDenied included, put the message in responseElements, and its failed reads log the code alone. EC2's codes are Client.* with the message, a null response and the request's parameters kept. An AccessDenied (EC2's Client.UnauthorizedOperation is one) has IAM's text, but for sso-oauth's, and no response.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				code, msg, source := sanity.Str(r.M, "errorCode"), sanity.Str(r.M, "errorMessage"), sanity.Str(r.M, "eventSource")
 				var out []string

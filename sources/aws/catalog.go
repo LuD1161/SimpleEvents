@@ -849,12 +849,17 @@ func apiRequestID(call, composed bool) string {
 }
 
 // apiDenial is what the role without permissions gets from a call, as the spec lists it: IAM's AccessDenied with
-// no request parameters, or a denial that keeps them (EC2's Client.UnauthorizedOperation, Sign-In's AccessDenied).
+// no request parameters, or a denial that keeps them (EC2's Client.UnauthorizedOperation, Sign-In's AccessDenied;
+// EKS's AccessDenied, whose writes put the denial's text in responseElements rather than errorMessage).
 func apiDenial(call apispec.Step) string {
-	if call.Error != "" && call.Params != nil { // EC2's Client.UnauthorizedOperation; Sign-In's AccessDenied with its own text
-		return apiArticle(call.Error) + " `" + call.Error + "` with the request's parameters kept"
+	if call.Error == "" || call.Params == nil {
+		return "an `AccessDenied` with no request parameters"
 	}
-	return "an `AccessDenied` with no request parameters"
+	article := apiArticle(call.Error)
+	if call.Response != nil && call.Message == nil {
+		return article + " `" + call.Error + "` with the request's parameters kept and the denial's text in `responseElements`"
+	}
+	return article + " `" + call.Error + "` with the request's parameters kept"
 }
 
 // apiArticle is the indefinite article before word: an before a vowel (an AccessDenied), else a (a

@@ -3,6 +3,7 @@ package aws
 import (
 	"embed"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"math"
@@ -202,6 +203,8 @@ func apiIDs(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 		switch id.Kind {
 		case "hex":
 			s = c.Hex(id.N)
+		case "HEX":
+			s = strings.ToUpper(c.Hex(id.N))
 		case "base32":
 			s = c.B32(id.N)
 			if apiMarked(id) {
@@ -378,6 +381,8 @@ func (f *apiFill) ref(r apispec.Ref, c *sdk.Ctx, key string) string {
 		return strconv.FormatInt(f.epochMS(), 10) // inside a longer string; the builder writes it alone
 	case "epoch-s":
 		return strconv.FormatInt(f.epochS(), 10)
+	case "epoch-s-exp":
+		return string(f.epochSExp(key)) // inside a longer string; the builder writes it alone
 	case "epoch":
 		// Seconds since the epoch, as a string: the Expires of a presigned URL is when the URL stops working, an
 		// hour after it was signed by the SDK's default (the capture's was signed just before the request).
@@ -400,10 +405,34 @@ func (f *apiFill) epochMS() int64 { return int64(math.Round(f.ts * 1000)) }
 // query): the record's own moment, as epochMS.
 func (f *apiFill) epochS() int64 { return int64(f.ts) }
 
+// epochSExp is a time the service logs as a JSON number of seconds since the epoch, its milliseconds the
+// fraction, in the exponent form the capture shows (EKS: 1.79773480825E9). The initial value comes from the
+// record's moment, or a day after it for an expiry.
+func (f *apiFill) epochSExp(key string) json.Number {
+	ms := f.epochMS()
+	if strings.HasSuffix(key, "Expiry") {
+		ms += 86400 * 1000
+	}
+	digits := strconv.FormatInt(ms, 10)
+	sign := ""
+	if rest, negative := strings.CutPrefix(digits, "-"); negative {
+		sign, digits = "-", rest
+	}
+	frac := strings.TrimRight(digits[1:], "0")
+	if frac == "" {
+		frac = "0"
+	}
+	exponent := len(digits) - 4
+	if digits == "0" {
+		exponent = 0
+	}
+	return json.Number(sign + digits[:1] + "." + frac + "E" + strconv.Itoa(exponent))
+}
+
 // apiValue deep-copies a compiled shape or message with its placeholders filled; key is the member the value
 // sits under, for the time placeholders. The members are filled in a fixed order: a time placeholder draws
-// from the stream, and the same seed must give the same record. A lone {epoch-ms} or {epoch-s} is the JSON
-// number the service logged, not text.
+// from the stream, and the same seed must give the same record. A lone {epoch-ms}, {epoch-s} or {epoch-s-exp} is
+// the JSON number the service logged, not text.
 func apiValue(v any, f *apiFill, c *sdk.Ctx, key string) any {
 	switch t := v.(type) {
 	case map[string]any:
@@ -436,6 +465,9 @@ func apiValue(v any, f *apiFill, c *sdk.Ctx, key string) any {
 			}
 			if r, ok := t[0].(apispec.Ref); ok && apispec.RefKind(r) == "epoch-s" {
 				return f.epochS()
+			}
+			if r, ok := t[0].(apispec.Ref); ok && apispec.RefKind(r) == "epoch-s-exp" {
+				return f.epochSExp(key)
 			}
 		}
 		return f.render(t, c, key)
@@ -491,6 +523,37 @@ func apiMessage(v any, f *apiFill, c *sdk.Ctx) string {
 	return s
 }
 
+// apiEKSTimes remembers the first creation time for each resource ARN and expiry for each activation ID.
+// Updates can set modifiedAt independently.
+type apiEKSTimes map[string]json.Number
+
+func (times apiEKSTimes) keep(response map[string]any) {
+	for _, field := range [...]struct{ resource, arn string }{
+		{"cluster", "arn"},
+		{"accessEntry", "accessEntryArn"},
+		{"association", "associationArn"},
+		{"addon", "addonArn"},
+		{"fargateProfile", "fargateProfileArn"},
+	} {
+		resource := sub(response, field.resource)
+		times.keepFirst(resource, "createdAt", str(resource, field.arn))
+	}
+	connector := sub(sub(response, "cluster"), "connectorConfig")
+	times.keepFirst(connector, "activationExpiry", str(connector, "activationId"))
+}
+
+func (times apiEKSTimes) keepFirst(fields map[string]any, member, id string) {
+	current, ok := fields[member].(json.Number)
+	if !ok || id == "" {
+		return
+	}
+	if first, exists := times[id]; exists {
+		fields[member] = first
+		return
+	}
+	times[id] = current
+}
+
 // apiRecord is one record of a service's run. The record's eventSource is the API it went to: another service's
 // (a record in the caller's own session that went to KMS through Secrets Manager, api), the one a function the
 // service invoked called (the service key of a role another service assumes is that record's eventSource), else
@@ -498,7 +561,7 @@ func apiMessage(v any, f *apiFill, c *sdk.Ctx) string {
 // this record follows, which its children carry ({call}); it is the call's own when the record is the call's.
 // callerSession is the name of the caller's session, which {caller-session} becomes; account is the run's, for a
 // record whose userIdentity names none or names the AWSAccount anonymous (S3's request with no credentials).
-func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor, account, region string, began float64, names, ids map[string]string, callID, callerSession string) sdk.Ev {
+func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor, account, region string, began float64, names, ids map[string]string, callID, callerSession string, eksTimes apiEKSTimes) sdk.Ev {
 	src := apiStepSource(spec, st)
 	// The service acting as itself names no account in userIdentity, nor does a SAML user, and an anonymous request
 	// names anonymous: the record is the run's account's (the actor's own when it carries one).
@@ -563,6 +626,9 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 		k.Err = &ErrInfo{Code: st.Error, Message: apiMessage(st.Message, f, c)}
 	}
 	k.Response = apiObject(st.Response, f, c) // with an error too: KMS names the key in responseElements when a call fails
+	if eksTimes != nil && st.Error == "" && k.Response != nil {
+		eksTimes.keep(k.Response)
+	}
 	k.Params = apiObject(st.Params, f, c)
 	if src == "sts.amazonaws.com" && st.Op == "AssumeRole" && k.Err == nil {
 		credentials := sub(k.Response, "credentials")
@@ -858,6 +924,10 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 	users := map[string]*Actor{}
 	assumed := map[string]*Actor{} // the roles other services assume, by service: one actor each
 	var names, ids map[string]string
+	var eksTimes apiEKSTimes
+	if spec.Service == "eks" {
+		eksTimes = make(apiEKSTimes)
+	}
 	var callID string // the requestID drawn for the last call whose records name it ({call})
 	pos := 0
 	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
@@ -939,7 +1009,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 		if pos < len(steps) {
 			gap = float64(steps[pos].Pause)
 		}
-		return apiRecord(c, ts, spec, st, a, account, region, began, names, ids, callID, callerSession), gap, pos >= len(steps)
+		return apiRecord(c, ts, spec, st, a, account, region, began, names, ids, callID, callerSession, eksTimes), gap, pos >= len(steps)
 	}
 }
 
@@ -960,6 +1030,7 @@ var apiServiceNames = map[string]string{
 	"dynamodb":             "Amazon DynamoDB",
 	"ec2-instance-connect": "EC2 Instance Connect",
 	"ecr":                  "Amazon ECR",
+	"eks":                  "Amazon EKS",
 	"events":               "Amazon EventBridge",
 	"rds":                  "Amazon RDS",
 	"s3":                   "Amazon S3",

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"net"
 	"reflect"
 	"regexp"
 	"slices"
@@ -158,6 +159,12 @@ func apiShapeError(shape, got any, path string) string {
 				}
 				return fmt.Sprintf("%s: want a time in seconds, got %v", path, got)
 			}
+			if r, isRef := s[0].(apispec.Ref); isRef && apispec.RefKind(r) == "epoch-s-exp" { // EKS: a JSON number of seconds, exponent form
+				if n, isNum := got.(json.Number); isNum && epochSExpRe.MatchString(n.String()) {
+					return ""
+				}
+				return fmt.Sprintf("%s: want a time in seconds in exponent form, got %v", path, got)
+			}
 		}
 		g, ok := got.(string)
 		if !ok {
@@ -192,6 +199,7 @@ var (
 	uuidRe      = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	digits12Re  = regexp.MustCompile(`\b[0-9]{12}\b`)
 	captureRe   = regexp.MustCompile(`ctcov`)
+	epochSExpRe = regexp.MustCompile(`^-?[0-9]\.[0-9]{1,18}E-?[0-9]+$`)
 	ipLiteralRe = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
 	isoRe       = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`)
 )
@@ -220,10 +228,8 @@ func apiLeaks(v any, accounts map[string]bool, path string, out *[]string) {
 		if uuidRe.MatchString(t) {
 			*out = append(*out, path+": UUID "+t)
 		}
-		for _, m := range ipLiteralRe.FindAllString(t, -1) {
-			if !docAddress(m) {
-				*out = append(*out, path+": address "+t)
-			}
+		if capturedAddress(t) != "" {
+			*out = append(*out, path+": address "+t)
 		}
 	}
 }
@@ -237,6 +243,21 @@ func docAddress(ip string) bool {
 		}
 	}
 	return false
+}
+
+// capturedAddress is the first IPv4 address in s that could be a capture's own: not a private (RFC 1918),
+// loopback, link-local, unspecified or documentation address. A spec writes the addresses a service's settings
+// hold as constants of those blocks (an EKS cluster's service CIDR 172.20.0.0/16, a public endpoint open to
+// 0.0.0.0/0 or to a documentation address); a caller's public address is never one of them.
+func capturedAddress(s string) string {
+	for _, m := range ipLiteralRe.FindAllString(s, -1) {
+		ip := net.ParseIP(m)
+		if ip == nil || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || docAddress(m) {
+			continue
+		}
+		return m
+	}
+	return ""
 }
 
 // apiLeaksShape applies apiLeaks to the literal leaves of a record block: a leaf the shape draws (a Parts of
@@ -1104,6 +1125,29 @@ func TestAPIRunDenials(t *testing.T) {
 			// IAM's denial says why: no identity-based policy allows the action, or a resource-based policy denies it
 			// explicitly (a secret whose policy denies the role). A call that passes a role is refused iam:PassRole
 			// (SSM's CreateAssociation with the instance profile's role): the message names that action instead.
+			keep := false
+			if responseErrorSources[spec.Source] {
+				// EKS logs no errorMessage: a write's denial has the text in responseElements, a read's the code
+				// alone, and the request's parameters are kept.
+				keep = true
+				if _, exists := rec["errorMessage"]; exists {
+					t.Errorf("%s %s: unexpected errorMessage %q", service, op, msg)
+				}
+				if spec.Operations[op].ReadOnly {
+					if rec["responseElements"] != nil {
+						t.Errorf("%s %s: denied read has responseElements", service, op)
+					}
+					continue
+				}
+				msg = str0(sub(rec, "responseElements"), "message")
+				if msg == "" {
+					t.Errorf("%s %s: denied write has no message in responseElements", service, op)
+					continue
+				}
+				if msg == "User is not authorized to perform this action" {
+					continue
+				}
+			}
 			if service == "logs" && strings.HasPrefix(msg, "User with accountId: 100000000001 is not authorized to perform "+op+" on resources ") && strings.HasSuffix(msg, ".") {
 				// Logs' own refusal of an Insights query (StartQuery), as the capture shows: the account and the log
 				// groups, not the caller's ARN.
@@ -1153,7 +1197,7 @@ func TestAPIRunDenials(t *testing.T) {
 					(op != "PutApplicationAccessScope" || !strings.HasPrefix(msg, head+refused+" with the provided access scopes. ")) {
 				t.Errorf("%s %s: message %q", service, op, msg)
 			}
-			if rec["requestParameters"] != nil {
+			if rec["requestParameters"] != nil && !keep {
 				t.Errorf("%s %s: a denied call has request parameters", service, op)
 			}
 		}
@@ -1438,10 +1482,8 @@ func TestAPISpecsSynthetic(t *testing.T) {
 				t.Errorf("%s: %q in the spec", service, m)
 			}
 		}
-		for _, m := range ipLiteralRe.FindAll(raw, -1) {
-			if !docAddress(string(m)) {
-				t.Errorf("%s: address %q in the spec", service, m)
-			}
+		if m := capturedAddress(string(raw)); m != "" {
+			t.Errorf("%s: address %q in the spec", service, m)
 		}
 		spec := apiSpecSet()[service]
 		// A spec logs its service's eventSource: its name, except CloudWatch's, which logs as monitoring, and IAM
@@ -1574,12 +1616,12 @@ func TestAPIRecordKeepsAResponseWithError(t *testing.T) {
 		Attribution: sdk.Attribution{Kind: "repo", Value: "example/widgets@refs/heads/main", Confidence: "high"},
 		Identity:    map[string]any{"type": "AssumedRole", "accountId": "100000000001", "arn": "arn:aws:sts::100000000001:assumed-role/ci/api-coverage"}}
 	names, ids := apiNames(c, spec), apiIDs(c, spec)
-	failed := rec(apiRecord(c, apiSweepStart+60, spec, apiStep{Step: spec.Calls[0].Step, call: true}, a, str(a.Identity, "accountId"), "us-east-1", apiSweepStart, names, ids, "", ""))
+	failed := rec(apiRecord(c, apiSweepStart+60, spec, apiStep{Step: spec.Calls[0].Step, call: true}, a, str(a.Identity, "accountId"), "us-east-1", apiSweepStart, names, ids, "", "", nil))
 	if resp, _ := failed["responseElements"].(map[string]any); failed["errorCode"] != "AlreadyExistsException" ||
 		resp["keyId"] != "arn:aws:kms:us-east-1:100000000001:key/"+ids["i1"] || failed["readOnly"] != false {
 		t.Fatalf("failed call: %v", failed)
 	}
-	null := rec(apiRecord(c, apiSweepStart+70, spec, apiStep{Step: spec.Calls[1].Step, call: true}, a, str(a.Identity, "accountId"), "us-east-1", apiSweepStart, names, ids, "", ""))
+	null := rec(apiRecord(c, apiSweepStart+70, spec, apiStep{Step: spec.Calls[1].Step, call: true}, a, str(a.Identity, "accountId"), "us-east-1", apiSweepStart, names, ids, "", "", nil))
 	if response, set := null["responseElements"]; !set || response != nil || null["errorCode"] != "NotFoundException" {
 		t.Fatalf("a failed call the capture shows with no response: %v", null)
 	}
@@ -2317,6 +2359,76 @@ func TestAPIRunCloudWatch(t *testing.T) {
 	}
 	if data != wantData || denied != wantDenied || wantDenied != len(metric) {
 		t.Errorf("%d data events, %d denied, want %d and %d (one denial per metric API)", data, denied, wantData, wantDenied)
+	}
+}
+
+// {epoch-s-exp} is the record's moment as EKS writes it, seconds with the milliseconds as fraction in exponent form,
+// and a day later under a member that says when something expires.
+func TestAPIEpochSecondsExponent(t *testing.T) {
+	for _, c := range []struct {
+		ts        float64
+		key, want string
+	}{
+		{1797734808.25, "createdAt", "1.79773480825E9"},
+		{1797734808.6, "modifiedAt", "1.7977348086E9"},
+		{1797734808.25, "activationExpiry", "1.79782120825E9"},
+		{1797734800, "createdAt", "1.7977348E9"},
+		{0, "createdAt", "0.0E0"},
+		{0.001, "createdAt", "1.0E-3"},
+		{-12.375, "createdAt", "-1.2375E1"},
+	} {
+		got, err := json.Marshal((&apiFill{ts: c.ts}).epochSExp(c.key))
+		if err != nil || string(got) != c.want {
+			t.Errorf("%v %s: %s, %v, want %s", c.ts, c.key, got, err, c.want)
+		}
+	}
+}
+
+func TestAPIRunEKSResourceTimes(t *testing.T) {
+	t.Parallel()
+	events := mustDrive(t, "eks", 11, 0, "111111111111", "us-east-1")
+	type clusterTimes struct {
+		arn, activationID string
+		created, expiry   json.Number
+	}
+	clusters := make(map[string]clusterTimes)
+	for _, event := range events {
+		record := rec(event)
+		cluster := sub(sub(record, "responseElements"), "cluster")
+		if cluster == nil {
+			continue
+		}
+		connector := sub(cluster, "connectorConfig")
+		created, _ := cluster["createdAt"].(json.Number)
+		expiry, _ := connector["activationExpiry"].(json.Number)
+		clusters[str(record, "eventName")] = clusterTimes{str(cluster, "arn"), str(connector, "activationId"), created, expiry}
+	}
+	created, deleted := clusters["CreateCluster"], clusters["DeleteCluster"]
+	if created.arn == "" || created.created == "" || created != deleted {
+		t.Fatalf("cluster times differ between creation and deletion: %+v and %+v", created, deleted)
+	}
+	registered, deregistered := clusters["RegisterCluster"], clusters["DeregisterCluster"]
+	if registered.arn == "" || registered.arn == created.arn || registered.activationID == "" ||
+		registered.created == "" || registered.created == created.created || registered.expiry == "" || registered != deregistered {
+		t.Fatalf("connector times differ between registration and deregistration: %+v and %+v", registered, deregistered)
+	}
+	timestamp, err := registered.created.Float64()
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiry, err := registered.expiry.Float64()
+	if err != nil || expiry-timestamp != 86400 {
+		t.Errorf("activation expiry = %s, want a day after %s", registered.expiry, registered.created)
+	}
+}
+
+// Only an address that could be a capture's own is a leak: private, unspecified and documentation addresses are
+// constants a spec may hold.
+func TestCapturedAddress(t *testing.T) {
+	for s, want := range map[string]string{"198.18.0.1/32": "198.18.0.1", "0.0.0.0/0 172.20.0.0/16 10.0.0.2": "", "203.0.113.10/32 198.51.100.53 192.0.2.1": "", "127.0.0.1 169.254.169.253": ""} {
+		if got := capturedAddress(s); got != want {
+			t.Errorf("%s: %q, want %q", s, got, want)
+		}
 	}
 }
 

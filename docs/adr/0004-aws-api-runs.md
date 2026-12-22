@@ -356,6 +356,17 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   selector is modelled; the run's table schema (attribute names such as `pk` and `sk`, expression attribute
   name tokens) and its invented item key values are kept as reviewed literals, so the expressions and PartiQL
   statements stay consistent with them; a time a refusal message names is a fixed synthetic time.
+- EKS logs a time as a JSON number of seconds with milliseconds (`{epoch-s-exp}`, written in the exponent
+  form the capture shows; Logs' `{epoch-s}` is a whole number), a cluster's OIDC id in upper-case hex, and
+  some ARNs URL-encoded (path parameters), which the review keeps as text with names and accounts placed. Simplifications: only the records with EKS's own
+  eventSource are replayed (the capture's EC2 network interfaces and security groups, CloudWatch Logs groups,
+  IAM service-linked roles, the SSM activation of a registered cluster and the STS calls EKS makes are not);
+  the cluster's certificate authority data is random base64 of the captured length, not a certificate; the
+  harness's made-up Kubernetes namespace, groups and OIDC issuers are constants (`demo`, `oidc.example.com`);
+  `activationExpiry` is a day after registration and stays the same when the cluster deregisters.
+  Resource creation timestamps are reused by ARN throughout the run.
+  The specs' leak test refuses only an address that could be a capture's own: private, loopback, link-local,
+  unspecified and documentation (RFC 5737) addresses are constants a spec may hold.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one
