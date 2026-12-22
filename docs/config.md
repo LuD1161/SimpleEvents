@@ -1713,6 +1713,7 @@ aws:
       - {service: secretsmanager, api: secretsmanager, version: 1.34.2}
       - {service: signin, api: signin, version: 1.0.4}
       - {service: sns, api: sns, version: 1.33.2}
+      - {service: sqs, api: sqs, version: 1.36.2}
       - {service: ssm, api: ssm, version: 1.55.2}
       - {service: sts, api: sts, version: 1.32.2}
     # the Terraform AWS provider prefix before the aws-sdk-go-v2 user agent (CI deploys)

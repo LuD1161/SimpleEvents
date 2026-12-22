@@ -479,9 +479,10 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 			}
 		}
 		if ident := sub(rec, "userIdentity"); st.Identity == apispec.IdentityService {
-			// The service acting as itself: the type AWSService and invokedBy alone, its name as the source and the
-			// user agent, no tlsDetails (Logs creating the log stream that validates a delivery).
-			if len(ident) != 2 || str(ident, "type") != "AWSService" || str(ident, "invokedBy") != st.Via || st.Via != spec.Source ||
+			// A service acting as itself: the type AWSService and invokedBy alone, its name as the source and the
+			// user agent, no tlsDetails, in the run's account (Logs creating the log stream that validates a
+			// delivery, SNS delivering a message to a subscribed SQS queue).
+			if len(ident) != 2 || str(ident, "type") != "AWSService" || str(ident, "invokedBy") != st.Via || str(rec, "recipientAccountId") != account ||
 				str(rec, "sourceIPAddress") != st.Via || str(rec, "userAgent") != st.Via || rec["tlsDetails"] != nil ||
 				evs[i].Label.Attribution == nil || evs[i].Label.Attribution.Kind != "aws_service" || evs[i].Label.Attribution.Value != st.Via {
 				t.Errorf("%s: the service is not acting as itself: %v", where, rec)
@@ -1113,8 +1114,9 @@ func TestAPIRunDenials(t *testing.T) {
 			if service == "cloudformation" && op == "DetectStackDrift" {
 				refused = "cloudformation:DetectStackResourceDrift"
 			}
-			// SNS names the action with its service in capitals (SNS:ListTopics): the action is compared without
-			// case.
+			// SNS names the action with its service in capitals (SNS:ListTopics) and SQS in lower case
+			// (sqs:getqueueattributes), SQS adding where to read the authorization's details: the action is
+			// compared without case.
 			lower, want := strings.ToLower(msg), strings.ToLower(refused)
 			if !strings.HasPrefix(lower, strings.ToLower(head)+want+" ") ||
 				!strings.Contains(lower, " because no identity-based policy allows the "+want+" action") &&
@@ -1132,8 +1134,10 @@ func TestAPIRunDenials(t *testing.T) {
 }
 
 // apiDenialActions are the IAM actions a denial names that are not the operation's and that the engine does not
-// map itself (apiIAMActions): a batch call asks for the action of one (SNS's PublishBatch is sns:Publish).
-var apiDenialActions = map[string]string{"sns:PublishBatch": "sns:Publish"}
+// map itself (apiIAMActions): a batch call asks for the action of one (SNS's PublishBatch is sns:Publish, SQS's
+// SendMessageBatch sqs:SendMessage).
+var apiDenialActions = map[string]string{"sns:PublishBatch": "sns:Publish", "sqs:SendMessageBatch": "sqs:SendMessage",
+	"sqs:DeleteMessageBatch": "sqs:DeleteMessage", "sqs:ChangeMessageVisibilityBatch": "sqs:ChangeMessageVisibility"}
 
 // EC2's run logs what the capture shows after its calls: KMS describes the EBS key for the caller in the caller's
 // own session (through EC2's frontend, AWS Internal as the endpoint, under the call's requestID), the service
@@ -2487,5 +2491,44 @@ func TestAPIRunBedrock(t *testing.T) {
 	}
 	if data != wantData || wantData == 0 || pairs == 0 || denied == 0 {
 		t.Errorf("%d data events (want %d), %d double-logged calls, %d denied InvokeModel", data, wantData, pairs, denied)
+	}
+}
+
+// SNS's and SQS's runs come from one capture: a publish and a queue's messages and reads are data events, and SQS
+// logs each notification SNS delivers to a subscribed queue as SendMessage made by SNS itself (userIdentity the
+// type AWSService and invokedBy sns.amazonaws.com alone), in the run's account.
+func TestAPIRunSNSAndSQS(t *testing.T) {
+	t.Parallel()
+	w := sdktest.World()
+	account := w.AWSStaging
+	data := map[string]map[string]int{}
+	delivered := 0
+	for _, service := range []string{"sns", "sqs"} {
+		spec := apiSpecSet()[service]
+		data[service] = map[string]int{}
+		for _, e := range mustDrive(t, service, 11, 0, account, w.AWSRegions[0]) {
+			r := rec(e)
+			if str(r, "eventSource") != spec.Source {
+				continue
+			}
+			name, ident := str(r, "eventName"), sub(r, "userIdentity")
+			if str(r, "eventCategory") == "Data" {
+				data[service][name]++
+				if r["managementEvent"] != false {
+					t.Errorf("%s %s: a data event with managementEvent %v", service, name, r["managementEvent"])
+				}
+			}
+			if str(ident, "type") == "AWSService" {
+				delivered++
+				if service != "sqs" || name != "SendMessage" || str(ident, "invokedBy") != "sns.amazonaws.com" || len(ident) != 2 ||
+					str(r, "recipientAccountId") != account || str(r, "eventCategory") != "Data" || r["tlsDetails"] != nil {
+					t.Errorf("%s: not SNS delivering to a queue: %v", service, r)
+				}
+			}
+		}
+	}
+	if data["sns"]["Publish"] == 0 || data["sns"]["CreateTopic"] != 0 || data["sqs"]["SendMessage"] == 0 || data["sqs"]["ReceiveMessage"] == 0 ||
+		data["sqs"]["CreateQueue"] != 0 || delivered == 0 {
+		t.Errorf("data events %v, %d deliveries", data, delivered)
 	}
 }

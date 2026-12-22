@@ -30,7 +30,7 @@ type Actor struct {
 	Console     bool // a console session: API calls get sessionCredentialFromConsole and no tlsDetails; sign-in records get tlsDetails (see record)
 	AccessKey   string
 	started     string    // when the session began; stamped on first use when the identity has no creationDate yet
-	account     string    // the account a caller works in when its identity names none (a SAML user of an API run)
+	account     string    // the account a caller works in when its identity names none (a SAML user of an API run, a service acting as itself)
 	dead        deadState // why the key is not active (credential plan), credValid when it is: a dead call leaves no record
 	named       bool      // a CI session whose name follows the gha@<owner>@<repo>@<commit> convention (githubSessionName)
 }

@@ -62,8 +62,8 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   event's own action), the eventName a service logs a call under when it is not the operation's name
   (`event_name`: Lambda's API version suffixes, `CreateFunction20150331`, and a denied `Invoke` logged as
   `Invoke20150331`), a data event (`data`: `eventCategory` Data and `managementEvent` false, Lambda's
-  `Invoke`; Bedrock's model invocations, whose management and data copies share the call's requestID; an SNS `Publish`), a record the service logs as made by itself (`identity: service`: userIdentity is the type
-  AWSService and `invokedBy` alone, Lambda's `InvokeExecution` after an asynchronous invocation), the API a call of the run went to when it is another service's (`api` on a call: EC2
+  `Invoke`; Bedrock's model invocations, whose management and data copies share the call's requestID; an SNS `Publish` or an SQS `SendMessage`), a record the service logs as made by itself (`identity: service`: userIdentity is the type
+  AWSService and `invokedBy` alone, Lambda's `InvokeExecution` after an asynchronous invocation, SNS delivering a message to a subscribed SQS queue), the API a call of the run went to when it is another service's (`api` on a call: EC2
   Instance Connect's run turns EC2's serial console setting on and off and calls the EC2 Instance Connect
   Endpoint operations on EC2's API), and the template of its error message, when the service logs one. The
   review file also names the spec's caller of each session label of the harness's own (`callers`: ci or
@@ -320,12 +320,16 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   key, which the model does not declare as a map, is a synthetic `guardrail01:1`. The sanity rules read
   Bedrock as it logs itself: a failure may keep `responseElements` (the agent APIs put their error body there)
   and carries the `errorCode` alone, and `CreateModelCopyJob` and `StartAsyncInvoke` are logged read-only.
-- SNS's run is the SNS half of a capture that covers SNS and SQS. A publish is a data event, as the capture
-  logs it, replayed at the call's moment; a trail logs it only with a data event selector, which the timeline
-  does not model. The reads AWS Resource Explorer makes of the topics through its service-linked role are
-  replayed as the capture logged them. Calls CloudTrail did not log are not replayed: nine (four
-  `PutDataProtectionPolicy` calls, the three SMS sandbox calls with an invalid number, a `Subscribe` with an
-  invalid protocol and an `Unsubscribe` with an invalid ARN, all refused before CloudTrail logged them).
+- SNS's and SQS's runs come from one capture and are two specs, each replayed as its own run. A publish, a
+  queue's messages and SQS's reads (`GetQueueAttributes`, `GetQueueUrl`, `ListQueues`, ...) are data events, as
+  the capture logs them, replayed at the call's moment; a trail logs them only with a data event selector,
+  which the timeline does not model. SQS logs each notification SNS delivered to a subscribed queue as
+  `SendMessage` made by SNS itself; in the SQS run the four deliveries attach to the SQS call before them, as
+  the SNS `Publish` that caused them is a call of the other run. The reads AWS Resource Explorer makes of the
+  topics and queues through its service-linked role are replayed as the capture logged them. Calls CloudTrail
+  did not log are not replayed: nine of SNS (four `PutDataProtectionPolicy` calls, the three SMS sandbox calls
+  with an invalid number, a `Subscribe` with an invalid protocol and an `Unsubscribe` with an invalid ARN, all
+  refused before CloudTrail logged them) and five of SQS (three invalid calls and two `ListQueues`).
 - The sanity rule `cross.synthetic_values` accepts a private address in the default VPC's range
   (172.31.0.0/16) under a member named `privateIpAddress`: EC2's run draws its instances' addresses there, as
   the capture had them, and the rule rejected them whenever a test's window drew EC2's run.

@@ -445,6 +445,7 @@ func apiRunRows() []sdk.EventRow {
 			switch {
 			case a.Identity == apispec.IdentityService:
 				w = &x.self
+				w.call = w.call || child
 			case a.Event != "" && a.Service == "":
 				w = &x.keyed
 			case a.Event != "":
@@ -550,7 +551,7 @@ func apiRunRows() []sdk.EventRow {
 				if a.Api != "" && a.Event == "" {
 					how = append(how, "to "+a.Api)
 				}
-				if a.Via != "" && a.Event == "" {
+				if a.Via != "" && a.Event == "" && a.Identity != apispec.IdentityService {
 					how = append(how, apiUnder(a.Via))
 				}
 				if a.Region != "" {
@@ -572,6 +573,8 @@ func apiRunRows() []sdk.EventRow {
 				assumedBy := spec.Services[a.Service].AssumedBy
 				what := a.Op
 				switch {
+				case a.Identity == apispec.IdentityService:
+					what += " by " + a.Via + " itself"
 				case a.Event != "" && a.Service == "":
 					what += " for each key, as its own event in the caller's session"
 				case a.Event != "":
@@ -676,8 +679,12 @@ func apiRunRows() []sdk.EventRow {
 			return apiLead(w) + ", " + made + ", as the capture showed"
 		}
 		self := func(w way) string {
-			return fmt.Sprintf("%s, %s makes `%s` as itself (userIdentity is the type AWSService and `invokedBy` alone, naming %s, which is also the source address and the user agent; no tlsDetails)%s, as the capture showed",
-				apiLead(w), apiServiceTitle(w.by), op, w.viaName, apiRegion(w.region))
+			rid := ""
+			if w.call {
+				rid = " and the requestID is the call's own"
+			}
+			return fmt.Sprintf("%s, %s logs `%s` as made by an AWS service itself (userIdentity is the type AWSService and `invokedBy` alone, naming %s, which is also the source address and the user agent: no principal, no session, no tlsDetails%s)%s, as the capture showed",
+				apiLead(w), apiServiceTitle(w.by), op, w.viaName, rid, apiRegion(w.region))
 		}
 		switch {
 		case !s.called && has(s.self):
@@ -703,6 +710,9 @@ func apiRunRows() []sdk.EventRow {
 		default:
 			if len(s.sdkOps) > 0 {
 				row.Doc.When += " The run calls the API's " + apiCalls(s.sdkOps) + ", which the service logs under this name."
+			}
+			if has(s.self) {
+				row.Doc.When += " " + self(s.self) + "."
 			}
 			if len(s.denied) > 0 {
 				roles := make([]string, len(s.denied))
