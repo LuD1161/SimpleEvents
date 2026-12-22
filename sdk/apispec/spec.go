@@ -28,13 +28,25 @@ type Name struct {
 	Domain       string `json:"domain,omitempty"`       // the parent of a name that is a DNS name (login.example.com: example.com)
 	Of           string `json:"of,omitempty"`           // the name this one extends with a suffix of its own ({r1}): a secret's name in its ARN is the name asked for, a hyphen and six characters
 	Hierarchical bool   `json:"hierarchical,omitempty"` // the name is a path that starts with a slash, as a hierarchical name does (an SSM parameter's; its ARN drops the slash)
+	Mail         string `json:"mail,omitempty"`         // the domain of a name that is an email address (a SAML assertion's NameID: name@example.com)
 }
 
-// User is a caller that is an IAM user: the placeholders of its name and of the ids of the user and of its key.
+// User is a caller of the run other than the job's own session and the role without permissions, by Kind:
+//   - "" an IAM user with its own key: the placeholders of its name and of the ids of the user and of its key;
+//   - "token" the same with the temporary credentials GetSessionToken gave the user (an ASIA key; the record's
+//     userIdentity carries a sessionContext with the session's start and no MFA);
+//   - "role" a session of a role of the account the run assumed itself (STS's role chains): Name and ID are the
+//     role's name and id, Session the session's name, AccessKey the session's key and SourceIdentity the source
+//     identity the session carries from its first hop, when it does;
+//   - "saml" a SAML user (the caller of AssumeRoleWithSAML): Name is the assertion's NameID and ID the hash that
+//     names the provider; it has no key.
 type User struct {
-	Name      string `json:"name"`
-	ID        string `json:"id"`
-	AccessKey string `json:"accessKey"`
+	Kind           string `json:"kind,omitempty"`
+	Name           string `json:"name"`
+	ID             string `json:"id"`
+	AccessKey      string `json:"accessKey,omitempty"`
+	Session        string `json:"session,omitempty"`
+	SourceIdentity string `json:"source_identity,omitempty"`
 }
 
 // ID is how an opaque id AWS generates is rebuilt: the text before the random part, the alphabet of that part
@@ -140,8 +152,9 @@ var (
 	dnsName     = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 	// sessionRef is a session of a service's role on a step: a constant, the caller's session, or a placeholder.
 	sessionRef = regexp.MustCompile(`^(?:[^{]+|\{(?:caller-session|r[1-9][0-9]*|i[1-9][0-9]*)\})$`)
-	// hostRef is the host a step's tlsDetails names when it is not the eventSource's own endpoint: labels, the Region's placeholder, amazonaws.com.
-	hostRef = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)*\.\{region[0-9]*\}\.amazonaws\.com$`)
+	// hostRef is the host a step's tlsDetails names when it is not the eventSource's own endpoint: labels, the
+	// Region's placeholder, amazonaws.com; or a service's global endpoint, a label and amazonaws.com (sts.amazonaws.com).
+	hostRef = regexp.MustCompile(`^(?:[a-z0-9-]+(\.[a-z0-9-]+)*\.\{region[0-9]*\}|[a-z0-9-]+)\.amazonaws\.com$`)
 )
 
 // file is a spec as its file holds it: shapes by id, and each record naming its shapes and its message template.
@@ -207,7 +220,8 @@ func Parse(data []byte) (*Spec, error) {
 	// spec by its name.
 	s.Users = make(map[string]User, len(f.Users))
 	for label, u := range f.Users {
-		s.Users[label] = User{Name: strings.Trim(u.Name, "{}"), ID: strings.Trim(u.ID, "{}"), AccessKey: strings.Trim(u.AccessKey, "{}")}
+		s.Users[label] = User{Kind: u.Kind, Name: strings.Trim(u.Name, "{}"), ID: strings.Trim(u.ID, "{}"), AccessKey: strings.Trim(u.AccessKey, "{}"),
+			Session: strings.Trim(u.Session, "{}"), SourceIdentity: strings.Trim(u.SourceIdentity, "{}")}
 	}
 	s.Names = make(map[string]Name, len(f.Names))
 	for ph, n := range f.Names {
@@ -405,9 +419,24 @@ func Parse(data []byte) (*Spec, error) {
 		return st
 	}
 	for label, u := range s.Users {
-		refs("user "+label, Ref(u.Name), false)
-		refs("user "+label, Ref(u.ID), false)
-		refs("user "+label, Ref(u.AccessKey), false)
+		where := "user " + label
+		for _, ph := range []string{u.Name, u.ID, u.AccessKey, u.Session, u.SourceIdentity} {
+			if ph != "" {
+				refs(where, Ref(ph), false)
+			}
+		}
+		// What each kind holds: a key but for a SAML user, a session name for a role's session alone, a source
+		// identity on a role's session alone.
+		switch {
+		case u.Kind != "" && u.Kind != "token" && u.Kind != "role" && u.Kind != "saml":
+			errs = append(errs, fmt.Sprintf("%s: unknown kind %q", where, u.Kind))
+		case u.Name == "" || u.ID == "":
+			errs = append(errs, where+": no name or id")
+		case (u.AccessKey == "") != (u.Kind == "saml"):
+			errs = append(errs, where+": a key is for every caller but a SAML user")
+		case (u.Session == "") != (u.Kind != "role"), u.SourceIdentity != "" && u.Kind != "role":
+			errs = append(errs, where+": a session name and a source identity are for a role's session alone")
+		}
 	}
 	for name, svc := range s.Services {
 		if svc.Role == "" || svc.Session == "" {

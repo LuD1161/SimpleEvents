@@ -60,13 +60,21 @@ type apiSpecName struct {
 	Domain       string `json:"domain,omitempty"`       // the parent of a name that is a DNS name
 	Of           string `json:"of,omitempty"`           // the name this one extends: a secret's name in its ARN is the name asked for, a hyphen and six characters
 	Hierarchical bool   `json:"hierarchical,omitempty"` // the name is a path that starts with a slash (an SSM parameter's hierarchical name, whose ARN drops it)
+	Mail         string `json:"mail,omitempty"`         // the domain of a name that is an email address (a SAML assertion's NameID)
 }
 
-// specUser is a caller that is an IAM user: the placeholders of its name and of the ids of the user and its key.
+// specUser is a caller other than the job's session and the role without permissions: an IAM user (the
+// placeholders of its name and of the ids of the user and its key), the same user with the temporary
+// credentials GetSessionToken gave it (kind token), a session of a role the run assumed itself (kind role: the
+// role's name and id, the session's name, the session's key and the source identity it carries) or a SAML user
+// (kind saml: the NameID and the provider's hash, no key).
 type specUser struct {
-	Name      string `json:"name"`
-	ID        string `json:"id"`
-	AccessKey string `json:"accessKey"`
+	Kind           string `json:"kind,omitempty"`
+	Name           string `json:"name"`
+	ID             string `json:"id"`
+	AccessKey      string `json:"accessKey,omitempty"`
+	Session        string `json:"session,omitempty"`
+	SourceIdentity string `json:"source_identity,omitempty"`
 }
 
 // apiSpecID is how the generator rebuilds an opaque id of the capture: the text before the random part, the
@@ -96,6 +104,7 @@ type specCall struct {
 	RequestID  any         `json:"request_id,omitempty"` // the template of a requestID the service composed, when the record's is not a UUID
 	Pause      int         `json:"pause,omitempty"`      // seconds after the previous record: nothing under ten
 	Via        string      `json:"via,omitempty"`        // the record is logged as made by this AWS service (userIdentity.invokedBy, its host as source and user agent, no tlsDetails)
+	Host       string      `json:"host,omitempty"`       // the host tlsDetails names when it is not the service's own regional endpoint: its global endpoint (sts.amazonaws.com)
 	Keys       int         `json:"keys"`                 // index into the spec's keysets: the record's top-level keys
 	After      []specAfter `json:"after,omitempty"`
 
@@ -183,8 +192,19 @@ var (
 	// authorization failure message of EC2's denials); specHexPairs is a run of colon-separated hex pairs (the
 	// MAC of a network interface, the MD5 fingerprint of a key pair); specOrgID is an organization of AWS
 	// Organizations (o- and ten to twelve characters: o-exampleorg1 in the documentation).
-	specB64    = regexp.MustCompile(`^(?:[A-Za-z0-9+/]{43}=|[A-Za-z0-9+/]{22}==)$`)
+	// A SHA-1 digest is 27 characters and one equals sign: the hash a SAML provider is named by in a SAMLUser's
+	// identityProvider and nameQualifier.
+	specB64    = regexp.MustCompile(`^(?:[A-Za-z0-9+/]{43}=|[A-Za-z0-9+/]{27}=|[A-Za-z0-9+/]{22}==)$`)
 	specB64URL = regexp.MustCompile(`[A-Za-z0-9_-]{64,}`)
+	// specB64URLWhole is a string that is one base64url token and nothing else: an encoded authorization failure
+	// message passed as a parameter (STS's DecodeAuthorizationMessage), which read word by word would split on
+	// its hyphens.
+	specB64URLWhole = regexp.MustCompile(`^[A-Za-z0-9_-]{64,}$`)
+	// specOtherCaller is a harness label of a caller that is neither the job's session nor the role without
+	// permissions: an IAM user (actor-<label>), a session of a role the run assumed (role-<label>), a SAML user.
+	specOtherCaller = regexp.MustCompile(`^(?:actor|role|saml)(?:-[a-z0-9]+)*$`)
+	// specMail is a name that is an email address (a SAML assertion's NameID): its domain is kept as a DNS name's is.
+	specMail = regexp.MustCompile(`^[A-Za-z0-9._+-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$`)
 	// specB64Long is a long run of the standard base64 alphabet, padded or not: a token a service issued (a
 	// session stream's cell-number), the public key an instance registers, the key of an encryption context
 	// (aws-crypto-public-key); specB64Run is such a run inside a longer string (a URL's query).
@@ -282,6 +302,7 @@ type apiSpecBuilder struct {
 	callerSessions                   map[string]bool            // the session names of the callers (never placed, never kept)
 	instanceRole                     map[string]string          // an EC2 instance's id -> the profile its agent acts through
 	instanceIP                       map[string]string          // an instance's source address -> its id
+	regional                         map[string]bool            // the eventSources whose records name a regional endpoint in tlsDetails: for them, the bare DNS name is the global endpoint
 	users                            map[string]specUser        // the IAM users among the callers, by caller
 	principals                       map[string]string          // session issuer of the capture's callers -> ci or restricted
 	callerARNs                       map[string]bool            // the assumed-role ARNs of the capture's callers: a record that names one (createdBy) names the caller
@@ -304,7 +325,7 @@ func newAPISpecBuilder(service string) *apiSpecBuilder {
 		shapes: map[string]string{}, freeText: map[string]bool{}, messages: map[string]bool{},
 		keysets: map[string]int{}, services: map[string]specService{}, users: map[string]specUser{}, principals: map[string]string{},
 		callerARNs: map[string]bool{}, functions: map[string]specService{}, callerSessions: map[string]bool{},
-		instanceRole: map[string]string{}, instanceIP: map[string]string{},
+		instanceRole: map[string]string{}, instanceIP: map[string]string{}, regional: map[string]bool{},
 		unresolved: map[string]map[string]bool{}, bigNumbers: map[string]bool{}, named: map[string]bool{},
 		textWords: map[string]bool{}, ignore: map[string]bool{},
 	}
@@ -386,8 +407,13 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	// The assumed-role ARNs of the callers: one names a session, not a resource, so a record that names it (a
 	// launch template's createdBy) names the caller, and no name is bound of its session. A user's ARN names the
 	// user, a resource like another.
-	for _, rec := range records {
+	for i, rec := range records {
 		if rec == nil {
+			continue
+		}
+		if i < len(calls) && !specRoleCallers[specCaller(calls[i].Who)] {
+			// A session the run assumed itself (role-<label>) is a resource of the run: the AssumeRole that made it
+			// names it in its response, where it is not the caller of that call.
 			continue
 		}
 		if arn := str(sub(rec, "userIdentity")["arn"]); strings.Contains(arn, ":assumed-role/") {
@@ -763,6 +789,10 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 			return nil, nil, fmt.Errorf("%s: eventTime: %w", path, err)
 		}
 		all = append(all, loaded{id, float64(at.UnixMilli()) / 1000, rec})
+		src := str(rec["eventSource"])
+		if str(sub(rec, "tlsDetails")["clientProvidedHostHeader"]) == strings.TrimSuffix(src, ".amazonaws.com")+"."+str(rec["awsRegion"])+".amazonaws.com" {
+			b.regional[src] = true
+		}
 	}
 	sort.Slice(all, func(i, j int) bool {
 		if all[i].at != all[j].at {
@@ -872,6 +902,17 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 			events[i].order, events[i].follows = c, c
 		}
 	}
+	// The capture's own service, Region and account are those of its first logged call's own record, when there is
+	// one: records of one second sort by event id, and the first of them may be a call the run made to another
+	// Region's endpoint (STS's us-west-2 endpoint, called in the same second as the run's own).
+	for _, rec := range out {
+		if rec != nil {
+			b.source, _ = rec["eventSource"].(string)
+			b.region, _ = rec["awsRegion"].(string)
+			b.account, _ = rec["recipientAccountId"].(string)
+			break
+		}
+	}
 	if b.source == "" || b.region == "" || !specAcct.MatchString(b.account) {
 		return nil, nil, fmt.Errorf("%s: no record names the service, the region and the account", dir)
 	}
@@ -926,6 +967,12 @@ func specCaller(who string) string {
 	}
 	if strings.HasPrefix(who, "admin-") {
 		return "ci"
+	}
+	if specOtherCaller.MatchString(who) {
+		// Another caller of the run, named by the harness: an IAM user (actor-<label>, with its key or with the
+		// temporary credentials GetSessionToken gave it), a session of a role the run assumed itself (role-<label>)
+		// or a SAML user (saml). What it is comes from its records (see placeUser).
+		return who
 	}
 	return ""
 }
@@ -1130,6 +1177,14 @@ func (b *apiSpecBuilder) bindName(v string, i apiSpecName) string {
 		}
 		i.Domain = d
 	}
+	if m := specMail.FindStringSubmatch(v); m != nil { // an email address (a SAML NameID): the domain stays, as a DNS name's parent does
+		for _, label := range strings.Split(m[1], ".") {
+			if !b.isLiteral(label) && !b.structural[label] {
+				b.fail(m[1], "name domain")
+			}
+		}
+		i.Mail = m[1]
+	}
 	i.Hierarchical = strings.HasPrefix(v, "/") // met as it was asked for, slash and all: a hierarchical name (an SSM parameter's); met in its ARN, the shapes carry the slash
 	id := fmt.Sprintf("{r%d}", len(b.names)+1)
 	b.names[v] = id
@@ -1254,6 +1309,7 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 		sc.Params, sc.Response, sc.Resources = b.shapeRef(rec["requestParameters"], sc.Op, "requestParameters"),
 			b.shapeRef(rec["responseElements"], sc.Op, "responseElements"), b.shapeRef(rec["resources"], sc.Op, "resources")
 		sc.Message = b.recordMessage(rec, sc.Op)
+		sc.Host = b.tlsHost(rec)
 		sc.Additional = b.shapeRef(rec["additionalEventData"], sc.Op, "additionalEventData")
 		if via := str(sub(rec, "userIdentity")["invokedBy"]); via != "" {
 			if rec["sourceIPAddress"] != via || rec["userAgent"] != via {
@@ -1275,25 +1331,97 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 // returned. One label, one user.
 func (b *apiSpecBuilder) placeUser(caller string, ident map[string]any) {
 	arn := str(ident["arn"])
-	u := specUser{}
-	if name, ok := strings.CutPrefix(arn, "arn:aws:iam::"+b.account+":user/"); ok && name != "" && !strings.Contains(name, "/") {
-		if id, bound := b.names[name]; bound {
-			u.Name = id
-		} else if !b.skipName(name) {
-			u.Name = b.bindName(name, apiSpecName{Key: "userName", Type: "user"})
+	var u specUser
+	switch str(ident["type"]) {
+	case "AssumedRole":
+		u = b.placeRoleSession(arn, ident)
+	case "SAMLUser":
+		u = b.placeSAMLUser(ident)
+	default:
+		if name, ok := strings.CutPrefix(arn, "arn:aws:iam::"+b.account+":user/"); ok && name != "" && !strings.Contains(name, "/") {
+			u.Name = b.callerName(name, "userName", "user")
+		} else {
+			b.fail(arn, "user arn")
 		}
-	} else {
-		b.fail(arn, "user arn")
-	}
-	u.ID = b.identityID(str(ident["principalId"]), "principalId")
-	u.AccessKey = b.identityID(str(ident["accessKeyId"]), "accessKeyId")
-	if str(ident["type"]) != "IAMUser" || str(ident["accountId"]) != b.account || u.Name == "" {
-		b.fail(arn, "user identity")
+		u.ID = b.identityID(str(ident["principalId"]), "principalId")
+		u.AccessKey = b.identityID(str(ident["accessKeyId"]), "accessKeyId")
+		if ctx := sub(ident, "sessionContext"); ctx != nil {
+			// The user's temporary credentials from GetSessionToken: the same user, an ASIA key, and a session
+			// that says when it began and that it was made without MFA (the run makes it so).
+			u.Kind = "token"
+			if len(ctx) != 1 || str(sub(ctx, "attributes")["mfaAuthenticated"]) != "false" || !strings.HasPrefix(str(ident["accessKeyId"]), "ASIA") {
+				b.fail(arn, "user session")
+			}
+		}
+		if str(ident["type"]) != "IAMUser" || str(ident["accountId"]) != b.account || u.Name == "" {
+			b.fail(arn, "user identity")
+		}
 	}
 	if old, ok := b.users[caller]; ok && old != u {
 		b.fail(arn, "two users behind "+caller)
 	}
 	b.users[caller] = u
+}
+
+// callerName is the placeholder of a name a caller's identity holds: bound when a record named it before (the
+// role the run assumed, the session name it asked for), else bound here.
+func (b *apiSpecBuilder) callerName(v, key, typ string) string {
+	if id, bound := b.names[v]; bound {
+		return id
+	}
+	if b.skipName(v) {
+		b.fail(v, key)
+		return ""
+	}
+	return b.bindName(v, apiSpecName{Key: key, Type: typ})
+}
+
+// placeRoleSession places a caller that is a session of a role of the account the run assumed itself (STS's
+// chains: a user assumes role A, role A's session assumes role B): the role and its id, the session's name and
+// key, and the source identity the session carries from its first hop. The identity holds nothing else.
+func (b *apiSpecBuilder) placeRoleSession(arn string, ident map[string]any) specUser {
+	u := specUser{Kind: "role"}
+	rest, ok := strings.CutPrefix(arn, "arn:aws:sts::"+b.account+":assumed-role/")
+	role, session, _ := strings.Cut(rest, "/")
+	if !ok || role == "" || session == "" || strings.Contains(session, "/") {
+		b.fail(arn, "role session arn")
+		return u
+	}
+	ctx := sub(ident, "sessionContext")
+	issuer := sub(ctx, "sessionIssuer")
+	rid, _, _ := strings.Cut(str(ident["principalId"]), ":")
+	u.Name = b.callerName(role, "roleName", "role")
+	u.Session = b.callerName(session, "roleSessionName", "")
+	u.ID = b.identityID(rid, "principalId")
+	u.AccessKey = b.identityID(str(ident["accessKeyId"]), "accessKeyId")
+	if si := str(ctx["sourceIdentity"]); si != "" {
+		u.SourceIdentity = b.callerName(si, "sourceIdentity", "")
+	}
+	for k := range ctx {
+		if k != "sessionIssuer" && k != "attributes" && k != "sourceIdentity" {
+			b.fail(arn, "role session context "+k)
+		}
+	}
+	if len(ident) != 6 || str(ident["principalId"]) != rid+":"+session || str(issuer["principalId"]) != rid ||
+		str(issuer["arn"]) != "arn:aws:iam::"+b.account+":role/"+role || str(sub(ctx, "attributes")["mfaAuthenticated"]) != "false" ||
+		str(ident["accountId"]) != b.account {
+		b.fail(arn, "role session identity")
+	}
+	return u
+}
+
+// placeSAMLUser places a SAML user, the caller of AssumeRoleWithSAML: the assertion's NameID and the hash that
+// names the provider (identityProvider), as STS logs them, with no ARN and no key.
+func (b *apiSpecBuilder) placeSAMLUser(ident map[string]any) specUser {
+	u := specUser{Kind: "saml"}
+	name, provider := str(ident["userName"]), str(ident["identityProvider"])
+	if name == "" || provider == "" || len(ident) != 4 || str(ident["principalId"]) != provider+":"+name {
+		b.fail(str(ident["principalId"]), "saml identity")
+		return u
+	}
+	u.Name = b.callerName(name, "userName", "")
+	u.ID = b.identityID(provider, "identityProvider")
+	return u
 }
 
 // identityID is the placeholder of an id of a caller's identity, which must look the way AWS builds one.
@@ -1446,8 +1574,11 @@ func (b *apiSpecBuilder) tlsHost(rec map[string]any) string {
 		return ""
 	}
 	own := strings.TrimSuffix(str(rec["eventSource"]), ".amazonaws.com") + "." + str(rec["awsRegion"]) + ".amazonaws.com"
-	if host == own || host == str(rec["eventSource"]) {
-		return ""
+	if host == own || (host == str(rec["eventSource"]) && !b.regional[host]) {
+		return "" // the service's own endpoint: its Region's, or its only one (IAM's is global)
+	}
+	if host == str(rec["eventSource"]) {
+		return host // the global endpoint of a service whose other records name its regional ones (STS)
 	}
 	if !specDNSName.MatchString(host) || !strings.HasSuffix(host, ".amazonaws.com") {
 		b.fail(host, "clientProvidedHostHeader")
@@ -1851,7 +1982,13 @@ func (b *apiSpecBuilder) shape(cur, key string, v any) any {
 				out[b.mapKey(k, key)] = b.shape(member, key, t[k])
 				continue
 			}
-			member, _ := b.model.member(cur, k)
+			member, known := b.model.member(cur, k)
+			if !known && b.named[k] {
+				// A block the model does not describe, keyed by a value the review names: STS logs a session's tags
+				// as a map of the tag keys (incomingNonTransitiveTags), which the model lists as Key and Value pairs.
+				out[b.mapKey(k, key)] = b.shape(member, key, t[k])
+				continue
+			}
 			out[k] = b.shape(member, k, t[k])
 		}
 		return out
@@ -1965,6 +2102,10 @@ func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 		}
 		if p, ok := wholeID(v); ok {
 			return b.bindID(v, p, key), true
+		}
+		if specB64URLWhole.MatchString(v) && strings.ContainsAny(v, "-_") && mixedToken(v) {
+			// An encoded authorization failure message passed whole as a parameter (DecodeAuthorizationMessage).
+			return b.bindID(v, apiSpecID{Kind: "b64url", N: len(v)}, key), true
 		}
 		// The Availability Zones of the capture's region, such as us-east-1b.
 		if az, ok := b.az(v); ok {
@@ -2202,6 +2343,13 @@ func (b *apiSpecBuilder) replacePrefixedIDs(s, key string) string {
 	return sb.String()
 }
 
+// mixedToken says whether v has a capital letter, a small letter and a digit, as a random token of a large
+// alphabet has and a name of words joined by hyphens has not.
+func mixedToken(v string) bool {
+	return strings.ContainsAny(v, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") && strings.ContainsAny(v, "abcdefghijklmnopqrstuvwxyz") &&
+		strings.ContainsAny(v, "0123456789")
+}
+
 func isAlnum(c byte) bool {
 	return c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
 }
@@ -2381,8 +2529,12 @@ func (b *apiSpecBuilder) message(msg, caller, op string) string {
 		out = replaceBound(out, caller, "\x00{caller}\x00")
 	}
 	out = replaceBound(out, strings.TrimSuffix(b.source, ".amazonaws.com")+":"+op, "\x00{action}\x00")
-	out = b.bindMessageNames(out)                  // before the bound names: a name that holds another (a role named after the run) is one name
-	out = specARN.ReplaceAllStringFunc(out, b.arn) // and before them too: an ARN's resource is one name when only a message names it
+	out = b.bindMessageNames(out)                                   // before the bound names: a name that holds another (a role named after the run) is one name
+	out = specARN.ReplaceAllStringFunc(out, func(a string) string { // and before them too: an ARN's resource is one name when only a message names it
+		// An ARN that ends a sentence is followed by its full stop, which is the message's, not the ARN's.
+		t := strings.TrimRight(a, ".")
+		return b.arn(t) + a[len(t):]
+	})
 	out = b.replaceNames(out)
 	out = b.replaceCallerSessions(out, "errorMessage")
 	out = specB64URL.ReplaceAllStringFunc(out, func(w string) string { // an EC2 denial's encoded authorization failure message

@@ -210,7 +210,7 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"id no bound", replace(`"y":"{i2}"`, `"y":"{i9}"`), "i9 names no bound id"},
 		{"an endpoint that is not AWS Internal", replace(`"endpoint":"AWS Internal"`, `"endpoint":"svc.amazonaws.com"`), `endpoint "svc.amazonaws.com" is not AWS Internal`},
 		{"a host that is not a name under amazonaws.com", replace(`"host":"svcmessages.{region}.amazonaws.com"`, `"host":"svcmessages.example.org"`), `host "svcmessages.example.org" is a name under amazonaws.com`},
-		{"a host without the Region", replace(`"host":"svcmessages.{region}.amazonaws.com"`, `"host":"svcmessages.amazonaws.com"`), `host "svcmessages.amazonaws.com" is a name under amazonaws.com`},
+		{"a host of two labels without the Region", replace(`"host":"svcmessages.{region}.amazonaws.com"`, `"host":"svc.messages.amazonaws.com"`), `host "svc.messages.amazonaws.com" is a name under amazonaws.com`},
 		{"a host on a record logged through a service", replace(`"op":"GenerateKey","api":"kms.amazonaws.com","via":"svc.amazonaws.com","endpoint":"AWS Internal",`,
 			`"op":"GenerateKey","api":"kms.amazonaws.com","via":"svc.amazonaws.com","endpoint":"AWS Internal","host":"svcmessages.{region}.amazonaws.com",`), "host is for a record with tlsDetails"},
 		{"an endpoint on a service event", replace(`"op":"Rotate","service":"svc.amazonaws.com","event":"AwsServiceEvent","via":"AWS Internal",`,
@@ -279,5 +279,41 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 	broken := strings.Replace(full, `"response":"s2"`, `"response":"s9"`, 1)
 	if _, err := Parse([]byte(broken)); err == nil || !strings.Contains(err.Error(), "no shape s9") {
 		t.Errorf("missing shape accepted: %v", err)
+	}
+}
+
+// The callers other than the job and the role without permissions: an IAM user with its key or with temporary
+// credentials, a session of a role the run assumed (with its session name and source identity) and a SAML user
+// (no key). A name may be an email address, and a call may name a service's global endpoint.
+func TestParseOtherCallers(t *testing.T) {
+	users := `"users":{"user":{"name":"{r1}","id":"{i3}","accessKey":"{i5}"},"tok":{"kind":"token","name":"{r1}","id":"{i3}","accessKey":"{i1}"},` +
+		`"role-a":{"kind":"role","name":"{r1}","id":"{i3}","accessKey":"{i5}","session":"{r2}","source_identity":"{r1}"},"saml":{"kind":"saml","name":"{r1}","id":"{i6}"}}`
+	text := strings.Replace(full, `"users":{"user":{"name":"{r1}","id":"{i3}","accessKey":"{i5}"}}`, users, 1)
+	text = strings.Replace(text, `"what":"team","domain":"example.com"}`, `"what":"team","domain":"example.com","mail":"example.com"}`, 1)
+	text = strings.Replace(text, `{"op":"Read","caller":"user","message"`, `{"op":"Read","caller":"role-a","host":"svc.amazonaws.com","message"`, 1)
+	s, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Users["role-a"] != (User{Kind: "role", Name: "r1", ID: "i3", AccessKey: "i5", Session: "r2", SourceIdentity: "r1"}) ||
+		s.Users["saml"] != (User{Kind: "saml", Name: "r1", ID: "i6"}) || s.Users["tok"].Kind != "token" || s.Names["r1"].Mail != "example.com" ||
+		s.Calls[1].Caller != "role-a" || s.Calls[1].Host != "svc.amazonaws.com" {
+		t.Fatalf("users %+v, call %+v", s.Users, s.Calls[1])
+	}
+	for _, tc := range []struct{ name, old, new, want string }{
+		{"an unknown kind", `"kind":"token"`, `"kind":"robot"`, `user tok: unknown kind "robot"`},
+		{"a SAML user with a key", `"kind":"saml","name":"{r1}","id":"{i6}"`, `"kind":"saml","name":"{r1}","id":"{i6}","accessKey":"{i5}"`, "user saml: a key is for every caller but a SAML user"},
+		{"a role's session without a key", `"accessKey":"{i5}","session":"{r2}"`, `"session":"{r2}"`, "user role-a: a key is for every caller but a SAML user"},
+		{"a role's session without a name", `,"session":"{r2}","source_identity":"{r1}"`, ``, "user role-a: a session name and a source identity are for a role's session alone"},
+		{"a source identity on a user", `"kind":"token","name":"{r1}"`, `"kind":"token","source_identity":"{r1}","name":"{r1}"`, "user tok: a session name and a source identity are for a role's session alone"},
+		{"a user without an id", `"kind":"saml","name":"{r1}","id":"{i6}"`, `"kind":"saml","name":"{r1}"`, "user saml: no name or id"},
+		{"a session naming no name", `"session":"{r2}"`, `"session":"{r9}"`, "user role-a: r9 names no bound name"},
+	} {
+		if strings.Count(text, tc.old) != 1 {
+			t.Fatalf("%s: %q appears %d times", tc.name, tc.old, strings.Count(text, tc.old))
+		}
+		if _, err := Parse([]byte(strings.Replace(text, tc.old, tc.new, 1))); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: Parse = %v, want an error naming %q", tc.name, err, tc.want)
+		}
 	}
 }
