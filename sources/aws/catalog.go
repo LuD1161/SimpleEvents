@@ -637,7 +637,10 @@ func apiRunRows() []sdk.EventRow {
 					apiLead(s.child), apiServiceTitle(s.child.by), what, apiThrough(s.child.via), apiInRegion(s.child.region))
 			}
 			if has(s.event) {
-				row.Doc.When += " " + event(s.event) + "."
+				// The service also logs the operation as its own event (ECR's pull-through cache creates the
+				// repository a pull asked for): a record of another eventType, so a row of its own.
+				rows = append(rows, sdk.EventRow{ID: "AwsServiceEvent/" + op, Doc: sdk.EventDoc{
+					When: event(s.event) + " (`aws.events.api_run`).", UI: "None: AWS does it.", Transitive: "None."}})
 			}
 			if has(s.function) {
 				row.Doc.When += " " + function(s.function) + "."

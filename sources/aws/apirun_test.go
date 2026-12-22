@@ -295,9 +295,11 @@ func apiIDShape(id apispec.ID, s string) bool {
 
 // apiWantHost is the clientProvidedHostHeader of a step's record: the host the spec names (Step.Host, the Region
 // filled), else the eventSource's own endpoint.
-func apiWantHost(st apiStep, source, region string) string {
+func apiWantHost(st apiStep, source, region, runRegion string) string {
 	if st.Host != nil {
-		return apiMessage(st.Host, &apiFill{region: region}, sdktest.Ctx(11))
+		// The engine fills a host's {regionN} from the run's own Region, as it does the body's: a call logged in
+		// another Region (ECR's in the replication Region) names that Region's endpoint.
+		return apiMessage(st.Host, &apiFill{region: runRegion}, sdktest.Ctx(11))
 	}
 	return apiHost(source, region)
 }
@@ -322,6 +324,7 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 	if len(evs) == 0 || str0(rec(evs[0]), "eventName") != "AssumeRoleWithWebIdentity" {
 		t.Fatalf("%s: the run does not start with the OIDC session", service)
 	}
+	runRegion := str(rec(evs[0]), "awsRegion") // the job's session signs in in the run's own Region
 	k := 0
 	for i := 1; i < len(evs); i++ {
 		rec := rec(evs[i])
@@ -439,7 +442,7 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		if st.Source != "" && (str(rec, "sourceIPAddress") != st.Source || str(rec, "userAgent") != st.Source) {
 			t.Errorf("%s: not made from %s: source %q, agent %q", where, st.Source, str(rec, "sourceIPAddress"), str(rec, "userAgent"))
 		}
-		if host := str(sub(rec, "tlsDetails"), "clientProvidedHostHeader"); host != "" && host != apiWantHost(st, str(rec, "eventSource"), str(rec, "awsRegion")) {
+		if host := str(sub(rec, "tlsDetails"), "clientProvidedHostHeader"); host != "" && host != apiWantHost(st, str(rec, "eventSource"), str(rec, "awsRegion"), runRegion) {
 			t.Errorf("%s: tlsDetails names %s", where, host)
 		}
 		if st.Issuer != nil { // the issuer the spec names, and the session under it
@@ -1651,5 +1654,76 @@ func TestAPIRunSTSCallers(t *testing.T) {
 	}
 	if roles == 0 || saml != 1 || global == 0 {
 		t.Errorf("%d records of a role's session, %d of a SAML user, %d on the global endpoint", roles, saml, global)
+	}
+}
+
+// ECR's run: every digest of an image or a layer is a sha256 the run draws (new in every run, never the capture's),
+// a call on the whole registry names the resource "*", the account setting written is logged read-only, and the
+// pull-through cache's service-linked role acts in a session an SDK named with a random number, one per run.
+func TestAPIRunECR(t *testing.T) {
+	t.Parallel()
+	w := sdktest.World()
+	account, region := w.AWSStaging, w.AWSRegions[0]
+	digest := regexp.MustCompile(`sha256:[0-9a-f]+`)
+	digests := func(seed int64) map[string]bool {
+		out := map[string]bool{}
+		for _, e := range mustDrive(t, "ecr", seed, 0, account, region) {
+			raw, err := json.Marshal(e.Record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range digest.FindAllString(string(raw), -1) {
+				if len(d) != len("sha256:")+64 {
+					t.Errorf("digest %q is not 64 hex characters", d)
+				}
+				out[d] = true
+			}
+		}
+		return out
+	}
+	a, b := digests(11), digests(12)
+	if len(a) < 50 {
+		t.Fatalf("%d digests in a run, want the capture's images and layers", len(a))
+	}
+	for d := range a {
+		if b[d] {
+			t.Errorf("digest %s in two runs of different seeds: digests are drawn, not kept", d)
+		}
+	}
+	sessions := map[string]bool{}
+	var registry, setting, cache int
+	for _, e := range mustDrive(t, "ecr", 11, 0, account, region) {
+		r := rec(e)
+		if str(r, "eventSource") != "ecr.amazonaws.com" {
+			continue
+		}
+		if res, _ := r["resources"].([]any); len(res) == 1 {
+			if m, _ := res[0].(map[string]any); m["ARN"] == "*" {
+				registry++
+			}
+		}
+		if str(r, "eventName") == "PutAccountSetting" && r["errorCode"] == nil {
+			setting++
+			if r["readOnly"] != true {
+				t.Errorf("PutAccountSetting readOnly %v, want true as ECR logs it", r["readOnly"])
+			}
+		}
+		ident := sub(r, "userIdentity")
+		if str(ident, "invokedBy") != "pullthroughcache.ecr.amazonaws.com" {
+			continue
+		}
+		cache++
+		issuer := sub(sub(ident, "sessionContext"), "sessionIssuer")
+		if str(issuer, "arn") != "arn:aws:iam::"+account+":role/aws-service-role/pullthroughcache.ecr.amazonaws.com/AWSServiceRoleForECRPullThroughCache" {
+			t.Errorf("pull-through cache issuer %q", str(issuer, "arn"))
+		}
+		_, session, _ := strings.Cut(str(ident, "principalId"), ":")
+		if !regexp.MustCompile(`^aws-go-sdk-[0-9]{19}$`).MatchString(session) {
+			t.Errorf("pull-through cache session %q, want aws-go-sdk- and 19 digits", session)
+		}
+		sessions[session] = true
+	}
+	if registry == 0 || setting == 0 || cache < 100 || len(sessions) != 1 {
+		t.Errorf("%d registry-wide records, %d account settings written, %d pull-through cache records in %d sessions", registry, setting, cache, len(sessions))
 	}
 }

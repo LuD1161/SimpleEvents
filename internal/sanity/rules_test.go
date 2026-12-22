@@ -292,6 +292,14 @@ var cases = []ruleCase{
 			both(set("eventName", "ResumeSession"), set("readOnly", true)),
 			both(set("eventName", "LabelParameterVersion"), set("readOnly", true)),
 		}},
+	// ECR's coverage run: an account setting written is logged read-only, a pull-through cache rule validated is
+	// not, as the capture logs them.
+	{rule: "aws.read_only", source: awsK, pick: eq("eventName", "DescribeInstances"),
+		good: both(set("eventSource", "ecr.amazonaws.com"), set("eventName", "PutAccountSetting"), set("readOnly", true)),
+		bad: []func(map[string]any){
+			set("readOnly", false),
+			both(set("eventName", "ValidatePullThroughCacheRule"), set("readOnly", true)),
+		}},
 	// EC2's monitoring of an instance, a reboot and a diagnostic interrupt are writes, as the coverage capture
 	// logs them: the rule reads their names now.
 	{rule: "aws.read_only", source: awsK, pick: eq("eventName", "DescribeInstances"),

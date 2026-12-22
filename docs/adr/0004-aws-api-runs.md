@@ -93,11 +93,17 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   Names are drawn from the seed alone and are the same in every run of a seed (the job reuses its
   resources), a secret's name in its ARN being the name asked for with the suffix AWS adds, a private
   address one of the default VPC (`172.31.x.y`) and the DNS name EC2 gives an instance extending it, a
-  hierarchical name (an SSM parameter's) behind a slash; ids are new in every run; times are moments of the
+  hierarchical name (an SSM parameter's) behind a slash; ids are new in every run (an ECR image's and layer's
+  digests among them, so a manifest the run pushes names the layers it uploaded); times are moments of the
   run. A time placeholder under a member that says when something was created is between the start of the
   run and the record, and a time logged as a JSON number of milliseconds is the record's own moment. A
   denial keeps the service's form: IAM's `AccessDenied` with no request parameters, EC2's
   `Client.UnauthorizedOperation` with them.
+- A capture may cover two APIs of one service (ECR's private registry, `ecr.amazonaws.com`, and ECR Public):
+  calls.jsonl and operations.csv then name the API of each call and row, and the builder keeps the calls, the
+  operations and the records of the API it builds. A service-linked role's session that an SDK named with a
+  random number (ECR's pull-through cache: `aws-go-sdk-<digits>`) is an id the run draws, one a run, as a
+  session named by a UUID is; a repository's name is a path (`namespace/name`) and one name in its ARN.
 - The spec lives in `sources/aws/apidata/` and not in `corpus/` because the source embeds it, and a source
   cannot import `internal/`. It is still derived data under the corpus rules, and `corpus/SOURCES.md`
   lists it with its capture date.
@@ -163,6 +169,20 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   time); the copy of a cross-account `AssumeRole` AWS writes to the role's account (`userIdentity.type`
   AWSAccount, a `sharedEventID`) is not in the run, which makes no cross-account call; the callers call from
   the job's address with its user agent, as the other runs' do.
+- ECR's run is the capture's private-registry calls alone: the 50 calls to ECR Public are not replayed (another
+  eventSource, for another spec), and the harness's own IAM setup and cleanup (its throwaway role, the
+  deletion of the service-linked roles) is left out of the copy the spec is built from, as no other capture
+  held it. The pull-through cache's records attach to the call before them (the `docker pull` that caused
+  them is no call of the run), its three SDK sessions are one session a run, and the records of the cache
+  are the capture's, about 390 a run. The digests the harness made up to fail a call (all zeros, all ones) are
+  drawn like the others; the public image the cache pulled keeps its public annotations (Docker Hub's
+  `hello-world`, its source repository and its platforms), and the names are drawn as the other runs' are
+  (`ecr-smoke-<what>-<4 characters>`), so a repository no longer sits under the run's label. The sanity
+  rules read ECR's capture as it logs itself: `aws.read_only` logs `PutAccountSetting` read-only (a write of
+  an account setting) and `ValidatePullThroughCacheRule` as a write, and `aws.arn_syntax` accepts the
+  resource `"*"` ECR names for a call on the whole registry. Built with the builder that keeps a call's own
+  host (STS's), every call names ECR's API endpoint `api.ecr.<region>.amazonaws.com` in `tlsDetails`, as the
+  capture does, the replication Region's for the calls logged there.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one

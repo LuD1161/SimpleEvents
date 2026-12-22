@@ -233,11 +233,18 @@ func awsARNs(r *sanity.Rec) map[string]string {
 		}
 	}
 	for i, res := range sanity.Arr(r.M, "resources") {
-		if s := sanity.Str(res, "ARN"); s != "" {
+		if s := sanity.Str(res, "ARN"); s != "" && !registryWide(r, s) {
 			out[fmt.Sprintf("resources.%d.ARN", i)] = s
 		}
 	}
 	return out
+}
+
+// registryWide is the resource ECR names for a call on the whole registry (the scanning, pull-through cache and
+// account settings, the registry policy): an ARN of "*", as the ECR coverage capture logs it. Any other source's
+// "*" is still no ARN.
+func registryWide(r *sanity.Rec, arn string) bool {
+	return arn == "*" && sanity.Str(r.M, "eventSource") == "ecr.amazonaws.com"
 }
 
 // awsAccountOK reports whether id is one of the configured AWS accounts.
@@ -298,8 +305,12 @@ func awsReadOnly(source, name string) (readOnly, ok bool) {
 	case source == "kms.amazonaws.com" && (name == "Decrypt" || name == "Encrypt" || strings.HasPrefix(name, "GenerateDataKey") ||
 		name == "Sign" || name == "Verify" || name == "ReEncrypt"):
 		return true, true
-	case name == "ConsoleLogin", source == "ssm.amazonaws.com" && name == "GetDeployablePatchSnapshotForInstance":
+	case name == "ConsoleLogin", source == "ssm.amazonaws.com" && name == "GetDeployablePatchSnapshotForInstance",
+		source == "ecr.amazonaws.com" && name == "ValidatePullThroughCacheRule":
 		return false, true
+	case source == "ecr.amazonaws.com" && name == "PutAccountSetting":
+		// ECR logs its account-wide setting write as read-only, as its coverage capture shows (a same-value write).
+		return true, true
 	}
 	for _, p := range []string{"Describe", "List", "Get", "Head", "Lookup", "Filter", "Validate", "BatchGet"} {
 		if strings.HasPrefix(name, p) {
@@ -341,7 +352,7 @@ func AWSRules() []sanity.Rule {
 	return append(shapeRules(), []sanity.Rule{
 		{
 			ID: "aws.arn_syntax", Source: Kind, Citation: citeARN,
-			Description: "Every ARN (userIdentity, sessionIssuer, resources, role/policy parameters, assumed-role user) follows the documented resource syntax of its service: IAM and STS have no region, S3 has neither region nor account, regional services have both, AWS managed policies live under account aws.",
+			Description: "Every ARN (userIdentity, sessionIssuer, resources, role/policy parameters, assumed-role user) follows the documented resource syntax of its service: IAM and STS have no region, S3 has neither region nor account, regional services have both, AWS managed policies live under account aws. ECR names a call on the whole registry with a resource ARN of \"*\".",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				var out []string
 				for f, a := range awsARNs(r) {
@@ -502,7 +513,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.read_only", Source: Kind, Citation: citeRecord,
-			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter/Validate/BatchGet are true, Create/Delete/Put/Update/Attach/.../Cancel/Rotate/Replicate/Synchronize/Monitor/Unmonitor/Reboot/Send are false; documented exceptions: AssumeRole and its SAML and web identity forms and KMS cryptographic operations are read-only, ConsoleLogin is not, and STS logs GetScopedCredentials and GetWebIdentityToken readOnly false (its coverage capture); GetSessionToken and GetFederationToken, which that capture logs readOnly false and the source's scenarios still write true, are not judged.",
+			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter/Validate/BatchGet are true, Create/Delete/Put/Update/Attach/.../Cancel/Rotate/Replicate/Synchronize/Monitor/Unmonitor/Reboot/Send are false; documented exceptions: AssumeRole and its SAML and web identity forms and KMS cryptographic operations are read-only, ConsoleLogin is not, and STS logs GetScopedCredentials and GetWebIdentityToken readOnly false (its coverage capture); GetSessionToken and GetFederationToken, which that capture logs readOnly false and the source's scenarios still write true, are not judged; as their coverage captures log them, SSM's GetDeployablePatchSnapshotForInstance and ECR's ValidatePullThroughCacheRule are not read-only and ECR's PutAccountSetting is.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				want, ok := awsReadOnly(sanity.Str(r.M, "eventSource"), sanity.Str(r.M, "eventName"))
 				got, isBool := sanity.Get(r.M, "readOnly").(bool)

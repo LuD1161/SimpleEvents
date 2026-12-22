@@ -849,6 +849,7 @@ var apiServiceNames = map[string]string{
 	"iam":            "IAM",
 	"kms":            "AWS KMS",
 	"ec2":            "Amazon EC2",
+	"ecr":            "Amazon ECR",
 	"rds":            "Amazon RDS",
 	"secretsmanager": "AWS Secrets Manager",
 	"ssm":            "AWS Systems Manager",
