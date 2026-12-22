@@ -1140,7 +1140,7 @@ func TestAPIRunDenials(t *testing.T) {
 		// the run calls (EC2's, beside EC2 Instance Connect): each logs its own form.
 		refused, sources := 0, map[string]bool{spec.Source: true}
 		for _, st := range apiSteps(spec) {
-			if st.Caller == "restricted" && authzError(st.Error) && (st.Api == "" || st.Api == spec.Source) { // the spec's own API: the records counted below
+			if service != "securityhub" && st.Caller == "restricted" && authzError(st.Error) && (st.Api == "" || st.Api == spec.Source) { // the spec's own API: the records counted below
 				refused++
 				sources[apiStepSource(spec, st)] = true
 			}
@@ -1155,6 +1155,9 @@ func TestAPIRunDenials(t *testing.T) {
 			issuer := sub(sub(sub(rec, "userIdentity"), "sessionContext"), "sessionIssuer")
 			if str0(issuer, "userName") != apiDeniedRole(service) {
 				continue // a denial by the service itself, which does not log the IAM form
+			}
+			if service == "securityhub" {
+				continue // Security Hub logs its own failures with the code alone, not the IAM denial form
 			}
 			seen++
 			op := str(rec, "eventName")
@@ -2978,5 +2981,38 @@ func TestAPIRunConfigActsAsItselfAndThroughItsRoles(t *testing.T) {
 	want["assume"] = 1 // the CI job's switch into the role without permissions (its own session is AssumeRoleWithWebIdentity)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("records %v, want %v", got, want)
+	}
+}
+
+// Security Hub logs its failures with the code alone, a denial's text, when it has one, in responseElements naming
+// the record's own caller; an ARN in a path parameter keeps its colons URL-encoded and names the run's account.
+func TestAPIRunSecurityHubDenialsAndEncodedARNs(t *testing.T) {
+	t.Parallel()
+	const account = "100000000001"
+	denials, encoded := 0, 0
+	for _, e := range mustDrive(t, "securityhub", 11, 0, account, "us-east-1") {
+		rec := rec(e)
+		if code := str(rec, "errorCode"); code != "" && str(rec, "eventSource") == "securityhub.amazonaws.com" {
+			if _, ok := rec["errorMessage"]; ok {
+				t.Errorf("a Security Hub failure with an errorMessage: %v", rec)
+			}
+			if msg := str(sub(rec, "responseElements"), "message"); code == "AccessDenied" && strings.HasPrefix(msg, "User: ") {
+				denials++
+				if !strings.HasPrefix(msg, "User: "+str(sub(rec, "userIdentity"), "arn")+" is not authorized to perform: ") {
+					t.Errorf("the denial's text does not name its caller: %q", msg)
+				}
+			}
+		}
+		for _, v := range sub(rec, "requestParameters") {
+			if s, ok := v.(string); ok && strings.HasPrefix(s, "arn%3A") {
+				encoded++
+				if !strings.HasPrefix(s, "arn%3Aaws%3Asecurityhub%3Aus-east-1%3A"+account+"%3A") || strings.Contains(s, "{") {
+					t.Errorf("an encoded ARN: %q", s)
+				}
+			}
+		}
+	}
+	if denials == 0 || encoded == 0 {
+		t.Errorf("%d denials with their text, %d encoded ARNs", denials, encoded)
 	}
 }

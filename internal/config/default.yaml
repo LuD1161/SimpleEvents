@@ -510,6 +510,7 @@ aws:
       - {service: route53resolver, api: route53resolver, version: 1.33.0}
       - {service: s3, api: s3, version: 1.66.0}
       - {service: secretsmanager, api: secretsmanager, version: 1.34.2}
+      - {service: securityhub, api: securityhub, version: 1.57.2}
       - {service: signin, api: signin, version: 1.0.4}
       - {service: sns, api: sns, version: 1.33.2}
       - {service: sqs, api: sqs, version: 1.36.2}

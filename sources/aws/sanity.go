@@ -304,9 +304,11 @@ func ownFailure(source, code string) bool {
 }
 
 // responseErrorSources are the services whose coverage captures log no errorMessage at all: a write's failure, an
-// AccessDenied included, carries the text in responseElements, and a read's the code alone (EKS: {message}).
+// AccessDenied included, carries the text in responseElements, and a read's the code alone (EKS: {message};
+// Security Hub: message, Code, Message).
 var responseErrorSources = map[string]bool{
-	"eks.amazonaws.com": true,
+	"eks.amazonaws.com":         true,
+	"securityhub.amazonaws.com": true,
 }
 
 // codeAloneService is a failure the service logs with the code alone: KMS's own exceptions
@@ -350,6 +352,8 @@ func eventFailure(source, eventType string) bool {
 // token requests too (BatchRevokeSessions, CreateBearerToken, CreateOAuth2Token, RevokeOAuth2Token), as its coverage run shows.
 // AWS Organizations' AcceptHandshake, DeclineHandshake, MoveAccount and
 // ResendOneTimePasscode are writes as its coverage run logs them: the Accept, Decline, Move and Resend prefixes.
+// Security Hub logs GetFindingHistory and BatchGetAutomationRules readOnly false, with the bodies they return in
+// responseElements.
 func awsReadOnly(source, name string) (readOnly, ok bool) {
 	switch {
 	case source == "sts.amazonaws.com" && (name == "GetSessionToken" || name == "GetFederationToken"):
@@ -366,7 +370,8 @@ func awsReadOnly(source, name string) (readOnly, ok bool) {
 		name == "Sign" || name == "Verify" || name == "ReEncrypt"):
 		return true, true
 	case name == "ConsoleLogin", source == "ssm.amazonaws.com" && name == "GetDeployablePatchSnapshotForInstance",
-		source == "ecr.amazonaws.com" && name == "ValidatePullThroughCacheRule":
+		source == "ecr.amazonaws.com" && name == "ValidatePullThroughCacheRule",
+		source == "securityhub.amazonaws.com" && (name == "GetFindingHistory" || name == "BatchGetAutomationRules"):
 		return false, true
 	case source == "ecr.amazonaws.com" && name == "PutAccountSetting":
 		// ECR logs its account-wide setting write as read-only, as its coverage capture shows (a same-value write).
@@ -615,7 +620,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.error_fields", Source: Kind, Citation: citeRecord,
-			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null. IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone; KMS logs its own exceptions with the code alone, and some name the key in responseElements; Secrets Manager's own exceptions name the secret in responseElements, and its RotationFailed service event has the message alone; SSM logs some failures with the code alone (ParameterNotFound, InvalidInstanceId, ...), and IAM Identity Center's OIDC API (sso-oauth) every failure, its AccessDenied too; S3 logs a NotImplemented refusal with the response header it sent (Cache-Control), and CloudWatch a missing alarm or mute rule (ResourceNotFound, ResourceNotFoundException). EKS's failed writes, an AccessDenied included, put the message in responseElements, and its failed reads log the code alone. EC2's codes are Client.* with the message, a null response and the request's parameters kept. An AccessDenied (EC2's Client.UnauthorizedOperation is one) has IAM's text, but for sso-oauth's, and no response.",
+			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null. IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone; KMS logs its own exceptions with the code alone, and some name the key in responseElements; Secrets Manager's own exceptions name the secret in responseElements, and its RotationFailed service event has the message alone; SSM logs some failures with the code alone (ParameterNotFound, InvalidInstanceId, ...), and IAM Identity Center's OIDC API (sso-oauth) every failure, its AccessDenied too; S3 logs a NotImplemented refusal with the response header it sent (Cache-Control), and CloudWatch a missing alarm or mute rule (ResourceNotFound, ResourceNotFoundException). EKS's failed writes, an AccessDenied included, put the message in responseElements, and its failed reads log the code alone. Security Hub's failed writes, an AccessDenied included, put the text, if any, in responseElements, and its failed reads log the code alone. EC2's codes are Client.* with the message, a null response and the request's parameters kept. An AccessDenied (EC2's Client.UnauthorizedOperation is one) has IAM's text, but for sso-oauth's, and no response.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				code, msg, source := sanity.Str(r.M, "errorCode"), sanity.Str(r.M, "errorMessage"), sanity.Str(r.M, "eventSource")
 				var out []string

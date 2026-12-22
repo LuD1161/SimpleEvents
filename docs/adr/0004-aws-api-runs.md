@@ -437,3 +437,10 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   lists, is left out by the builder: the run assumes its callers' roles itself. Simplifications: the
   evaluation id AWS made for a resource evaluation is a constant of the spec, and the recorder role's id in
   the `AssumeRole` response is an id the run draws, not the id of the role the run's other records name.
+- Security Hub logs every failure of its own API with the code alone and its text, when there is one, in
+  `responseElements`; a denial's text names the caller, which the builder places as `{caller}`, and
+  `aws.error_fields` accepts the form for Security Hub. An ARN it logs in a path parameter has its colons
+  URL-encoded: the builder places the ARN and keeps the encoding. `aws.read_only` follows the capture for
+  `GetFindingHistory` and `BatchGetAutomationRules`, logged readOnly false. Simplification: the harness's
+  made-up values for invalid input (a fake invitation id, a project key) and the run's label as a tag value
+  are constants of the spec (`api-coverage`).

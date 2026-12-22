@@ -1046,6 +1046,7 @@ var apiServiceNames = map[string]string{
 	"route53resolver":      "Amazon Route 53 Resolver",
 	"s3":                   "Amazon S3",
 	"secretsmanager":       "AWS Secrets Manager",
+	"securityhub":          "AWS Security Hub",
 	"signin":               "AWS Sign-In",
 	"sns":                  "Amazon SNS",
 	"sqs":                  "Amazon SQS",
