@@ -573,9 +573,11 @@ func TestRegistryRefusesBadSchemas(t *testing.T) {
 }
 
 // A change effect must name an entity field or created key of its action, a known verb and a known op; a path
-// for an op. Good ones load.
+// for an op; create only on the key the action creates and delete only on a field it moves to a terminal state.
+// Good ones load.
 func TestRegistryChangeEffects(t *testing.T) {
-	head := "provider: zz\nversion: 1\nentity_types:\n  zz.b:\n    states: [x]\n    live: [x]\nactions:\n  zz.s.Put:\n"
+	head := "provider: zz\nversion: 1\nentity_types:\n  zz.b:\n    states: [x, gone]\n    live: [x]\n    terminal: [gone]\n" +
+		"  zz.k:\n    parent: zz.b\n    states: [x, gone]\n    live: [x]\n    terminal: [gone]\nactions:\n  zz.s.Put:\n"
 	cases := map[string]string{
 		"{fields: {b: {type: zz.b}}, change: {entity: c, action: update}}":                       `change names field "c", which it does not have`,
 		"{fields: {b: {type: zz.b}, n: {type: string}}, change: {entity: n, action: update}}":    `change names field "n", which is not an entity`,
@@ -584,6 +586,13 @@ func TestRegistryChangeEffects(t *testing.T) {
 		"{fields: {b: {type: zz.b}}, change: {entity: b, action: update, path: p, op: replace}}": `change op "replace" is not one of`,
 		"{fields: {b: {type: zz.b}}, change: {entity: b, action: update, op: add}}":              `change op "add" needs a path`,
 		"{fields: {b: {type: zz.b}}, change: {entity: b, action: update, paths: p}}":             `field paths not found`,
+		// hub ADR-0002, "Noun and verb": create and delete only on the noun the call creates or deletes
+		"{fields: {b: {type: zz.b}}, change: {entity: b, action: create}}":                                                                   `change action create on "b", which the action does not create`,
+		"{fields: {b: {type: zz.b}}, creates: {k: {type: zz.k, state: x}}, change: {entity: b, action: create}}":                             `change action create on "b", which the action does not create`,
+		"{creates: {k: {type: zz.k, state: x}}, change: {entity: k, action: update, path: status}}":                                          `change action update on "k", which the action creates: its row is create`,
+		"{fields: {b: {type: zz.b}}, change: {entity: b, action: delete}}":                                                                   `change action delete on "b", which the action does not move to a terminal state`,
+		"{fields: {b: {type: zz.b}, k: {type: zz.k}}, transitions: [{entity: k, from: [x], to: gone}], change: {entity: b, action: delete}}": `change action delete on "b", which the action does not move`,
+		"{fields: {b: {type: zz.b}}, transitions: [{entity: b, from: [x], to: gone}], change: {entity: b, action: update, path: status}}":    `change action update on "b", which the action ends: its row is delete`,
 	}
 	for body, want := range cases {
 		_, err := NewRegistry(map[string]fsys{"zz": mapFS{"v1/schema.yaml": head + "    " + body + "\n"}})
@@ -594,6 +603,8 @@ func TestRegistryChangeEffects(t *testing.T) {
 	for _, body := range []string{
 		"{fields: {b: {type: zz.b}}, change: {entity: b, action: update, path: p, op: add}}",
 		"{creates: {b: {type: zz.b, state: x}}, change: {entity: b, action: create}}",
+		"{fields: {b: {type: zz.b}}, transitions: [{entity: b, from: [x], to: gone}], change: {entity: b, action: delete}}",
+		"{fields: {b: {type: zz.b}}, creates: {k: {type: zz.k, state: x}}, change: {entity: k, action: create}}",
 	} {
 		if _, err := NewRegistry(map[string]fsys{"zz": mapFS{"v1/schema.yaml": head + "    " + body + "\n"}}); err != nil {
 			t.Errorf("%s: %v", body, err)

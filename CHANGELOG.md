@@ -32,6 +32,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 ### Changed
 
 - **The API-spec builder models data events and a sub-API's operations.** A record's `data` is carried through to the replay, and DynamoDB's `apiVersion` comes from its model's date as EventBridge's does; a service that folds a sub-API into its own event source (DynamoDB Streams under `dynamodb.amazonaws.com`) is keyed by the operation name; a step's `host` may name the account (DynamoDB's account endpoint, `{account}.ddb.{region}.amazonaws.com`). SSM's `CreateControlChannel` is now replayed as the data event its capture logs. A service-linked role's data-event background flood that no call of the run lists (DynamoDB global-table replication polling a replica's stream) is left out of the spec, so a run stays the size of its own records.
+- **Scenario schemas: `create` and `delete` only on the noun the call creates or deletes** (hub ADR-0002, "Noun and verb"). A provider schema whose `change:` writes `create` on a field the action does not create, `delete` on one it does not move to a terminal state, or another verb on an entity it creates or ends, no longer loads. Every shipped schema already follows the rule, so output is unchanged; a test over every truth writer (Go stories, the credential plan, the people's facts, the GCP method table and scenario files) now checks the verb and the noun of each row.
 
 ## v0.4.1 - 2026-12-20
 

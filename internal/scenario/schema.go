@@ -416,6 +416,12 @@ func (r *Registry) validate(s *Schema) error {
 		_, ok := r.core.EntityTypes[t]
 		return ok
 	}
+	typeOf := func(t string) *EntityType {
+		if et, ok := s.EntityTypes[t]; ok {
+			return et
+		}
+		return r.core.EntityTypes[t]
+	}
 	scalar := map[string]bool{"string": true, "bool": true, "int": true, "duration": true, "port": true, "cidr": true,
 		"account": true, "duration_range": true, "int_range": true, "any": true}
 	named := func(t string) bool {
@@ -529,6 +535,28 @@ func (r *Registry) validate(s *Schema) error {
 			}
 			if ch.Op != "" && ch.Path == "" {
 				bad("action %s: change op %q needs a path", n, ch.Op)
+			}
+			// Hub ADR-0002, "Noun and verb": create and delete are written only on the noun the call creates or
+			// deletes, and that noun's row is the create or the delete. The schema says which noun that is: the
+			// key the action creates, or the field a transition moves to a terminal state of its type.
+			_, created := a.Creates[ch.Entity]
+			ended := false
+			if f := all[ch.Entity]; f != nil {
+				if t := typeOf(f.Type); t != nil {
+					for _, tr := range a.Transitions {
+						ended = ended || (tr.Entity == ch.Entity && slices.Contains(t.Terminal, tr.To))
+					}
+				}
+			}
+			switch {
+			case ch.Action == "create" && !created:
+				bad("action %s: change action create on %q, which the action does not create", n, ch.Entity)
+			case ch.Action == "delete" && !ended:
+				bad("action %s: change action delete on %q, which the action does not move to a terminal state", n, ch.Entity)
+			case ch.Action != "create" && created:
+				bad("action %s: change action %s on %q, which the action creates: its row is create", n, ch.Action, ch.Entity)
+			case ch.Action != "delete" && ended:
+				bad("action %s: change action %s on %q, which the action ends: its row is delete", n, ch.Action, ch.Entity)
 			}
 		}
 	}
