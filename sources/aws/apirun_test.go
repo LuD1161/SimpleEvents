@@ -581,7 +581,7 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				sessions[st.Service][st.Session] = true
 			}
 		}
-		ci, denied, user, scoped, issued, anonymous := 0, 0, 0, 0, 0, 0
+		ci, denied, user, scoped, issued, anonymous, itself := 0, 0, 0, 0, 0, 0, 0
 		for _, e := range evs[1:] {
 			rec := rec(e)
 			if str(rec, "eventSource") != spec.Source || apiSessionRecord(rec, service) {
@@ -604,11 +604,9 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 			case str(rec, "eventType") == "AwsServiceEvent":
 				// the service's own event, by no caller: checked record by record in apiRunRecords
 			case str(ident, "type") == "AWSService":
-				// the service acting as itself (identity: service): checked record by record in apiRunRecords
+				itself++ // the service acting as itself (identity: service): checked record by record in apiRunRecords
 			case str(ident, "arn") == "" && str(ident, "type") == "AssumedRole":
 				scoped++ // the scope alone as the identity (identity: scope): checked record by record in apiRunRecords
-			case str(ident, "type") == "AWSService":
-				itself++ // the service acting as itself (identity: service): checked record by record in apiRunRecords
 			default:
 				svc := str(ident, "invokedBy")
 				s, ok := spec.Services[svc]
@@ -685,7 +683,8 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 		}
 		wantScoped, wantItself := 0, 0
 		for _, st := range apiSteps(spec) {
-			if st.Identity == "scope" {
+			switch st.Identity {
+			case "scope":
 				wantScoped++
 			case apispec.IdentityService:
 				wantItself++
@@ -704,6 +703,76 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 		for _, e := range evs {
 			sdktest.AssertPlainJSON(t, e)
 		}
+	}
+}
+
+func TestAPIRunLambda(t *testing.T) {
+	t.Parallel()
+	spec := apiSpecSet()["lambda"]
+	w := sdktest.World()
+	evs := mustDrive(t, "lambda", 11, 0, w.AWSStaging, w.AWSRegions[0])
+	names := map[string]int{}
+	var last map[string]any
+	executions, afterInvoke, data, deniedInvoke := 0, 0, 0, 0
+	for _, e := range evs {
+		r := rec(e)
+		if str(r, "eventSource") != spec.Source {
+			continue
+		}
+		name := str(r, "eventName")
+		names[name]++
+		ident := sub(r, "userIdentity")
+		if str(r, "eventCategory") == "Data" {
+			data++
+			if r["managementEvent"] != false {
+				t.Errorf("%s: a data event with managementEvent %v", name, r["managementEvent"])
+			}
+		} else if str(r, "eventCategory") != "Management" || r["managementEvent"] != true {
+			t.Errorf("%s: eventCategory %v, managementEvent %v", name, r["eventCategory"], r["managementEvent"])
+		}
+		switch name {
+		case "Invoke":
+			if str(ident, "type") == "AssumedRole" {
+				last = r
+			}
+		case "Invoke20150331":
+			deniedInvoke++
+			if str(r, "errorCode") != "AccessDenied" || r["requestParameters"] != nil ||
+				str(sub(sub(ident, "sessionContext"), "sessionIssuer"), "userName") != apiDeniedRole("lambda") {
+				t.Errorf("the denied Invoke: %v", r)
+			}
+		case "InvokeExecution":
+			executions++
+			if len(ident) != 2 || str(ident, "type") != "AWSService" || str(ident, "invokedBy") != spec.Source ||
+				str(r, "sourceIPAddress") != spec.Source || str(r, "userAgent") != spec.Source || r["tlsDetails"] != nil ||
+				str(r, "eventCategory") != "Data" || !uuidRe.MatchString(str0(r, "sharedEventID")) {
+				t.Errorf("InvokeExecution is not Lambda's own data event: %v", r)
+			}
+			if last != nil && str(r, "requestID") == str(last, "requestID") {
+				afterInvoke++
+			}
+		}
+	}
+	for _, want := range []string{"CreateFunction20150331", "UpdateFunctionCode20150331v2", "AddPermission20150331v2", "GetAccountSettings20160819",
+		"PutFunctionConcurrency20171031", "PublishLayerVersion20181031", "CreateFunctionUrlConfig", "PutResourcePolicy"} {
+		if names[want] == 0 {
+			t.Errorf("the run logs no %s: %v", want, names)
+		}
+	}
+	for _, unsuffixed := range []string{"CreateFunction", "UpdateFunctionCode", "AddPermission"} {
+		if names[unsuffixed] != 0 {
+			t.Errorf("the run logs %s under the operation's name, not Lambda's", unsuffixed)
+		}
+	}
+	wantData := 0
+	for _, st := range apiSteps(spec) {
+		if st.Data {
+			wantData++
+		}
+	}
+	if data != wantData || wantData == 0 || deniedInvoke == 0 || executions != 2 || afterInvoke != 1 {
+		t.Errorf("%d data events (want %d), %d denied Invoke, %d InvokeExecution (want 2: one of InvokeAsync, one after an asynchronous Invoke, %d of them under its requestID)",
+			data, wantData, deniedInvoke, executions, afterInvoke)
 	}
 }
 
@@ -944,10 +1013,6 @@ func TestAPIRunMovesWhenEverySlotIsLate(t *testing.T) {
 // which IAM's action names do not.
 var apiVersionRe = regexp.MustCompile(`20[0-9]{6}(v[0-9]+)?$`)
 
-// apiIAMActions are the IAM actions whose name is not the operation's: both of Lambda's invocations ask for
-// lambda:InvokeFunction.
-var apiIAMActions = map[string]string{"lambda:Invoke": "lambda:InvokeFunction", "lambda:InvokeWithResponseStream": "lambda:InvokeFunction"}
-
 // A call IAM refuses logs the documented form, with the caller, the action and no request parameters; KMS's texts
 // end with a console link, and EC2's (Client.UnauthorizedOperation) keep the request's parameters and end with
 // an authorization id or an encoded authorization failure message. The role without permissions gets what the
@@ -977,8 +1042,11 @@ func TestAPIRunDenials(t *testing.T) {
 			seen++
 			op := str(rec, "eventName")
 			msg := str(rec, "errorMessage")
-			action := spec.Service + ":" + op // IAM's action prefix is the service's (cloudwatch), not its endpoint's (monitoring)
-			if service == "signin" {          // the Sign-In API's own text, naming the logged action, and the request kept
+			action := spec.Service + ":" + apiVersionRe.ReplaceAllString(op, "") // IAM's action uses the service name, without Lambda's API version suffix
+			if iam, ok := apiIAMActions[action]; ok {
+				action = iam
+			}
+			if service == "signin" { // the Sign-In API's own text, naming the logged action, and the request kept
 				if msg != "Authorization denied for action: "+action || rec["requestParameters"] == nil {
 					t.Errorf("signin %s: message %q, request %v", op, msg, rec["requestParameters"])
 				}

@@ -105,8 +105,6 @@ type Step struct {
 	Pause      int    `json:"pause,omitempty"`      // seconds after the previous record
 	Count      int    `json:"count,omitempty"`      // times in a row the record repeated in the capture
 	Keys       int    `json:"keys"`                 // index into Keysets: the record's top-level keys
-	EventName  string `json:"event_name,omitempty"` // the record's eventName when the service logs the call under another name than Op (Lambda's API version suffix: CreateFunction20150331; a denied Invoke is Invoke20150331)
-	Data       bool   `json:"data,omitempty"`       // a data event: eventCategory Data and managementEvent false (Lambda's Invoke)
 }
 
 // Call is one API call of the run and the records logged between it and the next one.
@@ -162,7 +160,7 @@ type Parts []any
 type Ref string
 
 var (
-	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-ms|epoch-ms|epoch-s|epoch|date|caller|caller-session|action|call)\}`)
+	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-ms|time-offset|time-text|epoch-ms|epoch-s|epoch|date|caller|caller-session|action|call)\}`)
 	regionRef   = regexp.MustCompile(`^\{region(?:[2-9][0-9]*)?\}$`)
 	shapeID     = regexp.MustCompile(`^s[1-9][0-9]*$`)
 	dnsName     = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
@@ -218,7 +216,6 @@ type fileStep struct {
 	Event      string  `json:"event"`
 	Details    *string `json:"details"`
 	Additional *string `json:"additional"`
-	Data       bool    `json:"data"`
 	Agent      string  `json:"agent"`
 	Pause      int     `json:"pause"`
 	Count      int     `json:"count"`
@@ -330,7 +327,11 @@ func Parse(data []byte) (*Spec, error) {
 		return v
 	}
 	step := func(where string, fs fileStep, callOK bool) Step {
-		st := Step{Op: fs.Op, Name: fs.Name, Caller: fs.Caller, Service: fs.Service, Api: fs.Api, Session: fs.Session, Identity: fs.Identity, Source: fs.Source, ReadOnly: fs.ReadOnly, Error: fs.Error, Via: fs.Via, Endpoint: fs.Endpoint, Region: fs.Region, Event: fs.Event,
+		name := fs.Name
+		if name == "" {
+			name = fs.EventName
+		}
+		st := Step{Op: fs.Op, Name: name, Caller: fs.Caller, Service: fs.Service, Api: fs.Api, Session: fs.Session, Identity: fs.Identity, Source: fs.Source, ReadOnly: fs.ReadOnly, Error: fs.Error, Via: fs.Via, Endpoint: fs.Endpoint, Region: fs.Region, Event: fs.Event,
 			Data: fs.Data, Agent: fs.Agent, Pause: fs.Pause, Count: fs.Count, Keys: fs.Keys, Params: shape(where+".params", fs.Params), Response: shape(where+".response", fs.Response),
 			Resources: shape(where+".resources", fs.Resources), Details: shape(where+".details", fs.Details),
 			Additional: shape(where+".additional", fs.Additional)}

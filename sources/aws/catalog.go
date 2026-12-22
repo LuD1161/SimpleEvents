@@ -564,7 +564,7 @@ func apiRunRows() []sdk.EventRow {
 				if !slices.Contains(s.after, what) {
 					s.after = append(s.after, what)
 				}
-				place(a, name)
+				place(a, call.Op)
 			}
 		}
 		for _, a := range spec.Before {

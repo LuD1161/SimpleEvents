@@ -93,7 +93,8 @@ type specOp struct {
 
 type specCall struct {
 	Op         string      `json:"op"`
-	Name       string      `json:"name,omitempty"`    // the record's eventName, when it is not the operation's own (Sign-In logs CreateOAuth2TokenWithIAM as CreateOAuth2Token)
+	Name       string      `json:"name,omitempty"` // the record's eventName, when it is not the operation's own (Sign-In logs CreateOAuth2TokenWithIAM as CreateOAuth2Token)
+	Identity   string      `json:"identity,omitempty"`
 	Caller     string      `json:"caller"`            // ci, restricted or a user (a key of the spec's users)
 	Outcome    string      `json:"outcome,omitempty"` // empty for a success, error, denied
 	Error      string      `json:"error,omitempty"`
@@ -226,11 +227,12 @@ var (
 	// specEpochMS is a time as a JSON number of milliseconds since the epoch (2001 to 2286), and specEpochS one of
 	// seconds, under a member that says when (launchTime, createdAt, lastModifiedDate, the from and to of an
 	// export); specPrivateDNS is the name EC2 gives a private address: ip-a-b-c-d under a domain.
-	specIPv4       = regexp.MustCompile(`^\d{1,3}(?:\.\d{1,3}){3}$`)
-	specEpochMS    = regexp.MustCompile(`^1[0-9]{12}$`)
-	specEpochS     = regexp.MustCompile(`^1[0-9]{9}$`)
-	specTimeKey    = regexp.MustCompile(`(?i:time)$|^date$|[a-z]Date$|[a-z]At$|^(?:from|to)$`)
-	specPrivateDNS = regexp.MustCompile(`^ip-(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.`)
+	specIPv4         = regexp.MustCompile(`^\d{1,3}(?:\.\d{1,3}){3}$`)
+	specEpochMS      = regexp.MustCompile(`^1[0-9]{12}$`)
+	specEpochS       = regexp.MustCompile(`^1[0-9]{9}(\.[0-9]{1,3})?$`)
+	specTimeKey      = regexp.MustCompile(`(?i:time)$|^date$|[a-z]Date$|[a-z]At$|^(?:from|to)$`)
+	specTimestampKey = regexp.MustCompile(`(?i)timestamp$`)
+	specPrivateDNS   = regexp.MustCompile(`^ip-(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.`)
 	// specARNID is an ARN inside a requestID a service composed: its resource ends before a colon (the time of a
 	// deletion follows one) and a hyphenated word (the state of a replication) is part of it.
 	specARNID = regexp.MustCompile(`arn:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[^\s'"),;:]*`)
@@ -2342,7 +2344,7 @@ func (b *apiSpecBuilder) shape(cur, key string, v any) any {
 		if specEpochMS.MatchString(t.String()) && specTimeKey.MatchString(key) {
 			return "{epoch-ms}" // EC2 writes when an instance was launched as a JSON number of milliseconds
 		}
-		if specEpochS.MatchString(t.String()) && specTimeKey.MatchString(key) {
+		if specEpochS.MatchString(t.String()) && (specTimeKey.MatchString(key) || specTimestampKey.MatchString(key)) {
 			return "{epoch-s}" // Logs writes the window of an Insights query as JSON numbers of seconds
 		}
 		if f, err := t.Float64(); err == nil && (f >= 1e6 || f <= -1e6) && !specSizeKey.MatchString(key) && !b.numbers[t.String()] {
@@ -2364,6 +2366,10 @@ func (b *apiSpecBuilder) string(key, v string) any {
 		return "{time}"
 	case specTSMilli.MatchString(v):
 		return "{time-ms}"
+	case specTSOffset.MatchString(v):
+		return "{time-offset}"
+	case specTSText.MatchString(v):
+		return "{time-text}"
 	case specDate.MatchString(v):
 		return "{date}"
 	case b.callRID != "" && v == b.callRID:

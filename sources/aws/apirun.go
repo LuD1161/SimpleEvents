@@ -364,6 +364,10 @@ func (f *apiFill) ref(r apispec.Ref, c *sdk.Ctx, key string) string {
 		return sdk.ISO(c.Uniform(lo, max(lo, hi)), false)
 	case "time-ms":
 		return sdk.FromEpoch(f.ts).Format("2006-01-02 15:04:05")
+	case "time-offset":
+		return sdk.FromEpoch(f.ts).Format("2006-01-02T15:04:05.000-0700")
+	case "time-text":
+		return sdk.FromEpoch(f.ts).Format("Jan 2, 2006, 3:04:05 PM")
 	case "epoch-ms":
 		return strconv.FormatInt(f.epochMS(), 10) // inside a longer string; the builder writes it alone
 	case "epoch-s":
@@ -497,8 +501,12 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 		identityAccount = ""
 	}
 	name := firstNonEmpty(st.Name, st.Op) // the eventName the service logs: Sign-In logs CreateOAuth2TokenWithIAM as CreateOAuth2Token
+	action := hostPrefix(src) + ":" + st.Op
+	if iam, ok := apiIAMActions[action]; ok {
+		action = iam
+	}
 	f := &apiFill{account: firstNonEmpty(identityAccount, firstNonEmpty(a.account, account)), region: callRegion(src, region), caller: str(a.Identity, "arn"),
-		action: hostPrefix(src) + ":" + name, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids}
+		action: action, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids}
 	if st.Identity == "scope" {
 		a = apiScoped(a, src) // the scope alone as userIdentity, the user agent naming the service, no tlsDetails
 	}
@@ -554,15 +562,6 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 		k.Resources, _ = apiValue(st.Resources, f, c, "resources").([]any)
 	}
 	return Event(c, ts, a, k)
-}
-
-// apiEventName is the eventName of a step's record: the operation's name, or the name the service logs the call
-// under (Lambda's API version suffix: CreateFunction20150331; a denied Invoke is Invoke20150331).
-func apiEventName(st apispec.Step) string {
-	if st.EventName != "" {
-		return st.EventName
-	}
-	return st.Op
 }
 
 // apiStepSource is the eventSource of a step's record: another service's API when it went to one (api), the one
@@ -935,6 +934,7 @@ var apiServiceNames = map[string]string{
 	"cloudwatch":     "Amazon CloudWatch",
 	"iam":            "IAM",
 	"kms":            "AWS KMS",
+	"lambda":         "AWS Lambda",
 	"logs":           "Amazon CloudWatch Logs",
 	"ec2":            "Amazon EC2",
 	"ecr":            "Amazon ECR",
@@ -945,6 +945,11 @@ var apiServiceNames = map[string]string{
 	"signin":         "AWS Sign-In",
 	"ssm":            "AWS Systems Manager",
 	"sts":            "AWS STS",
+}
+
+// apiIAMActions are API operations whose IAM permission name differs from the operation name.
+var apiIAMActions = map[string]string{
+	"lambda:Invoke": "lambda:InvokeFunction", "lambda:InvokeWithResponseStream": "lambda:InvokeFunction",
 }
 
 // apiSessionRecord says whether a record of a service's run is the job's own session rather than a record of the
