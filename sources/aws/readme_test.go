@@ -13,7 +13,9 @@ import (
 // of its calls (the spec's own first: a service whose API is several, as IAM Identity Center's, lists each), the
 // number of operations its spec covers and the calls a run replays (the records the replay marks as a call's own,
 // not those AWS logs after one). A new service, or a spec that gains or loses a call, fails here until the README
-// says so too.
+// says so too. A row is a spec's by its first event source and its
+// service's name: two specs may share an event source (VPC's operations are EC2's API), and the name tells them
+// apart.
 func TestReadmeAPICoverageTable(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
@@ -25,10 +27,6 @@ func TestReadmeAPICoverageTable(t *testing.T) {
 		t.Fatal(`README has no "## AWS API coverage" section`)
 	}
 	section, _, _ = strings.Cut(section, "\n## ")
-	bySource := map[string]string{}
-	for _, service := range apiServices() {
-		bySource[apiSpecSet()[service].Source] = service
-	}
 	seen := map[string]bool{}
 	for _, line := range strings.Split(section, "\n") {
 		cells := strings.Split(strings.Trim(line, "|"), "|")
@@ -41,9 +39,9 @@ func TestReadmeAPICoverageTable(t *testing.T) {
 		for _, s := range strings.Split(cells[1], ",") {
 			sources = append(sources, strings.Trim(strings.TrimSpace(s), "`"))
 		}
-		service, ok := bySource[sources[0]]
-		if !ok {
-			t.Errorf("README lists %s, which has no API run", sources[0])
+		service := readmeSpec(strings.TrimSpace(cells[0]), sources[0])
+		if _, ok := apiSpecSet()[service]; !ok {
+			t.Errorf("README lists %s (%s), which has no API run", sources[0], strings.TrimSpace(cells[0]))
 			continue
 		}
 		if seen[service] {
@@ -78,7 +76,18 @@ func TestReadmeAPICoverageTable(t *testing.T) {
 	}
 	for _, service := range apiServices() {
 		if !seen[service] {
-			t.Errorf("README AWS API coverage table lacks %s", apiSpecSet()[service].Source)
+			t.Errorf("README AWS API coverage table lacks %s (%s)", apiServiceNames[service], apiSpecSet()[service].Source)
 		}
 	}
+}
+
+// readmeSpec is the service of the spec a row of the README's table names: the one whose event source is the
+// row's and whose console name ends with the row's name (the README may drop the AWS before it); "" for none.
+func readmeSpec(name, source string) string {
+	for _, service := range apiServices() {
+		if apiSpecSet()[service].Source == source && name != "" && strings.HasSuffix(apiServiceNames[service], name) {
+			return service
+		}
+	}
+	return ""
 }

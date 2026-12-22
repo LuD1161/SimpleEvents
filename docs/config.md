@@ -1667,9 +1667,10 @@ aws:
       per_day: 6  # instances launched per day
     api_run:                       # API coverage runs: each replays the captured run of one service, drawn at random
       per_week: 1  # runs a week, each of one service drawn among those with a captured run
-                    # A run is a background sequence: 20 to 630 records, none to a hundred and thirty successful writes
+                    # A run is a background sequence: 20 to 890 records, none to a hundred and sixty successful writes
                     # among them (ECR's about 330, most of them its pull-through cache's; the Sign-In API's run logs every
-                    # call read-only, AWS Organizations refuses a member account's writes), that never delay a routine
+                    # call read-only, AWS Organizations refuses a member account's writes; VPC's about 880, most of them
+                    # dry runs and calls refused for a missing resource), that never delay a routine
                     # change and take only the slots the routine changes leave (outside schedule.max_share). At the
                     # README's 20,000 events a run is about 4% of the AWS events; one a week keeps the AWS writes of the
                     # baseline at a few hundred, where the realism tests bound them.

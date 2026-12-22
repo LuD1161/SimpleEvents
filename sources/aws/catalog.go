@@ -354,12 +354,14 @@ func apiRunRows() []sdk.EventRow {
 		rid      bool     // a service event whose requestID the service composed (Secrets Manager names the secret)
 		call     bool     // a record carrying the call's own requestID (a batch call's children, the KMS read EC2 makes for the caller, the interface EC2 deletes)
 		extra    bool     // a service event with additionalEventData rather than serviceEventDetails
+		ownRID   bool     // a service event with a requestID of its own, neither the call's nor composed (EC2's CreateVpcResourceCreation)
 		endpoint bool     // a call to another service's API whose vpcEndpointId is AWS Internal rather than the service it came through
 		before   bool     // logged before the run's first call, by AWS rather than by a call of the run (an instance's agent registering itself)
 		instance bool     // an EC2 instance's agent under the instance profile, not a function the service invoked
 		issuer   bool     // a registration whose session issuer is the pseudo-role EC2 names (aws:ec2-instance), not the profile
 		scoped   bool     // a record in the scope alone (userIdentity is the type, the account and an empty inScopeOf, with no session)
 		session  string   // the constant session a role another service assumes acts in (S3's replication: s3-replication)
+		direct   bool     // a service-linked role's own code calls from AWS's network, without invokedBy
 	}
 	// A row is keyed by the event name: a service that logs a call under another name than its operation's
 	// (Lambda's API version suffix) has its row under the logged name, which says what operation it logs.
@@ -454,6 +456,7 @@ func apiRunRows() []sdk.EventRow {
 				w.rid = w.rid || a.RequestID != nil
 				w.call = w.call || child
 				w.extra = w.extra || a.Additional != nil
+				w.ownRID = w.ownRID || a.RequestID == nil && slices.Contains(spec.Keysets[a.Keys], "requestID")
 			case a.Api != "" && a.Service == "":
 				w = &x.api
 				w.name = firstNonEmpty(w.name, a.Api)
@@ -471,6 +474,7 @@ func apiRunRows() []sdk.EventRow {
 			case a.Service != "":
 				w = &x.role
 				w.name = firstNonEmpty(w.name, spec.Services[a.Service].Role)
+				w.direct = w.direct || a.Source != ""
 			case child:
 				w = &x.child
 			default:
@@ -585,6 +589,9 @@ func apiRunRows() []sdk.EventRow {
 					what += " for the caller"
 				case a.Service != "" && assumedBy != "" && spec.Services[a.Service].InScopeOf != "":
 					what += " by the agent of an EC2 instance"
+				case a.Service != "" && assumedBy != "" && assumedBy != lambdaService && assumedBy != spec.Source:
+					// a role of the account another service assumes to deliver for it (VPC Flow Logs' delivery role)
+					what += " by the role of the account " + assumedBy + " assumes"
 				case a.Service != "" && assumedBy != "":
 					what += " by the function it invoked"
 				case a.Service != "":
@@ -632,7 +639,7 @@ func apiRunRows() []sdk.EventRow {
 				details = "additionalEventData"
 			}
 			return fmt.Sprintf("%s, %s logs `%s` as its own event (eventType AwsServiceEvent: no principal makes it, `userIdentity.invokedBy` names %s, %s, and %s stands in for the parameters), as the capture showed",
-				apiLead(w), apiServiceTitle(w.by), op, w.viaName, apiRequestID(w.call, w.rid), details)
+				apiLead(w), apiServiceTitle(w.by), op, w.viaName, apiRequestID(w.call, w.rid, w.ownRID), details)
 		}
 		function := func(w way) string {
 			if w.instance {
@@ -660,6 +667,11 @@ func apiRunRows() []sdk.EventRow {
 				// bucket's replication role.
 				return fmt.Sprintf("%s, %s makes `%s` under a role of the account it assumes itself (userIdentity is AssumedRole under the role in the session `%s`, and %s)%s, as the capture showed",
 					apiLead(w), apiServiceTitle(w.by), op, w.session, how, apiRegion(w.region))
+			}
+			if w.name != lambdaService {
+				// A role of the account another service assumes to deliver for it (VPC Flow Logs writing to a log group).
+				return fmt.Sprintf("%s, %s makes `%s` with a role of the account it assumes to work for the account (userIdentity is AssumedRole under the role and %s)%s, as the capture showed",
+					apiLead(w), apiServiceTitle(w.name), op, how, apiRegion(w.region))
 			}
 			return fmt.Sprintf("%s, the function %s invoked makes `%s` under its execution role, a role of the account that %s assumes for it (userIdentity is AssumedRole under the role, the session is the function's name and %s)%s, as the capture showed",
 				apiLead(w), apiServiceTitle(w.by), op, w.name, how, apiRegion(w.region))
@@ -691,6 +703,14 @@ func apiRunRows() []sdk.EventRow {
 			return fmt.Sprintf("%s, %s logs `%s` as made by an AWS service itself (userIdentity is the type AWSService and `invokedBy` alone, naming %s, which is also the source address and the user agent: no principal, no session, no tlsDetails%s)%s, as the capture showed",
 				apiLead(w), apiServiceTitle(w.by), op, w.viaName, rid, apiRegion(w.region))
 		}
+		role := func(w way) string {
+			how := "userIdentity is the role in a session and `invokedBy` names the service"
+			if w.direct {
+				how = "userIdentity is the role in a session, and the service's own code makes the call from AWS's network, with no `invokedBy`"
+			}
+			return fmt.Sprintf("%s, %s makes `%s` through its service-linked role `%s`: %s%s",
+				apiLead(w), apiServiceTitle(w.by), op, w.name, how, apiRegion(w.region))
+		}
 		switch {
 		case !s.called && has(s.self):
 			row.Doc.UI, row.Doc.Transitive = "None: AWS does it.", "None."
@@ -708,8 +728,7 @@ func apiRunRows() []sdk.EventRow {
 			row.Doc.When = api(s.api) + " (`aws.events.api_run`)."
 		case !s.called && has(s.role):
 			row.Doc.UI, row.Doc.Transitive = "None: AWS does it.", "None."
-			row.Doc.When = fmt.Sprintf("%s, %s makes `%s` through its service-linked role `%s`: userIdentity is the role in a session and `invokedBy` names the service%s. As the capture showed (`aws.events.api_run`).",
-				apiLead(s.role), apiServiceTitle(s.role.by), op, s.role.name, apiRegion(s.role.region))
+			row.Doc.When = role(s.role) + ". As the capture showed (`aws.events.api_run`)."
 		case !s.called:
 			row.Doc.When = fmt.Sprintf("%s, the run's own caller makes `%s` again%s, as the capture showed (`aws.events.api_run`).", apiLead(s.own), op, apiOwnAgain(s.ownHows, s.ownByHow, true))
 		default:
@@ -785,6 +804,11 @@ func apiRunRows() []sdk.EventRow {
 			if has(s.api) {
 				row.Doc.When += " " + api(s.api) + "."
 			}
+			if has(s.role) && s.role.direct {
+				// A service-linked role's own code making a call another run makes too (EC2 Instance Connect
+				// reading the network interfaces EC2's run lists); a role through its service is not told here.
+				row.Doc.When += " " + role(s.role) + ", as the capture showed."
+			}
 			if has(s.self) {
 				row.Doc.When += " " + self(s.self) + "."
 			}
@@ -836,12 +860,14 @@ func apiCallerKind(service, kind string) string {
 
 // apiRequestID is what a service event's record has in place of a requestID: none, one the service composed, or
 // the call's own (the network interface EC2 deletes after a TerminateInstances call, under its requestID).
-func apiRequestID(call, composed bool) string {
+func apiRequestID(call, composed, own bool) string {
 	switch {
 	case call:
 		return "the requestID is the call's own"
 	case composed:
 		return "the requestID names the resource it is about"
+	case own:
+		return "the requestID is a UUID of its own"
 	}
 	return "there is no requestID"
 }
@@ -953,6 +979,10 @@ func apiInRegion(region bool) string {
 	}
 	return ""
 }
+
+// lambdaService is the service that assumes a rotation function's execution role: the role of the account a
+// function the service invoked calls with, rather than one a service assumes to deliver for the account.
+const lambdaService = "lambda.amazonaws.com"
 
 // apiServiceTitle is a service's DNS name as prose: what apiServiceNames says, else the name itself.
 func apiServiceTitle(svc string) string {

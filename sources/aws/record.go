@@ -166,6 +166,18 @@ func apiRunKeys(c *sdk.Ctx, rec map[string]any, a *Actor, k *Call) {
 				panic("aws: " + k.Name + " has apiVersion without its service's model version")
 			}
 			rec[key] = v
+		case "tlsDetails":
+			// A service-linked role's own code calling over the service's public endpoint (EC2 Instance Connect
+			// with its SDK): the TLS session of any SDK client, to the service's regional endpoint.
+			host := apiHost(k.Source, k.Region)
+			if k.Host != "" {
+				host = k.Host
+			}
+			rec[key] = map[string]any{"tlsVersion": "TLSv1.3", "cipherSuite": "TLS_AES_128_GCM_SHA256", "clientProvidedHostHeader": host}
+		case "requestID":
+			// A service's own event that names a request of its own, neither the call's nor one it composed (EC2's
+			// CreateVpcResourceCreation after a CreateVpc): a UUID drawn for it.
+			rec[key] = c.UUID()
 		case "vpcEndpointId", "vpcEndpointAccountId":
 			// A call to KMS that came through a service: the record names the service as the endpoint the request
 			// came through (Secrets Manager), or AWS Internal, as the spec says of a service whose frontend made

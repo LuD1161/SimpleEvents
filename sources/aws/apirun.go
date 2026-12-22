@@ -155,6 +155,11 @@ func apiDrawName(c *sdk.Ctx, spec *apispec.Spec, n apispec.Name, r *rand.Rand) s
 		// An address of the default VPC of a Region (172.31.0.0/16), as the capture's instances had.
 		return fmt.Sprintf("172.31.%d.%d", r.IntN(256), 1+r.IntN(254))
 	}
+	if n.Mail != "" && strings.EqualFold(n.Mail, c.World.Domain) && len(c.World.ActivePeople) > 0 {
+		// A SAML assertion's NameID at the company's own domain names one of its people, as every source writes
+		// them: a made-up address there would be no configured person.
+		return c.World.ActivePeople[r.IntN(len(c.World.ActivePeople))].Email()
+	}
 	what := n.What
 	if what == "" {
 		what = n.Type
@@ -587,7 +592,7 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 		a = apiScoped(a, src) // the scope alone as userIdentity, the user agent naming the service, no tlsDetails
 	}
 	if st.Source != "" {
-		a = apiFrom(a, st.Source) // AWS's network made the call: the source and the user agent say so
+		a = apiFrom(a, st.Source) // AWS's network made the call: the source and the user agent say so, and no invokedBy
 	}
 	if st.Issuer != nil {
 		a = apiIssued(a, f.account, apiMessage(st.Issuer, f, c)) // registered before the profile's credentials: under the issuer the spec names
@@ -684,9 +689,16 @@ func apiScoped(a *Actor, src string) *Actor {
 // apiFrom is a record of a service's role that AWS's network made (Step.Source AWS Internal): the source and
 // the user agent say so. The record keeps its tlsDetails, naming the host the spec gives (Step.Host), as the
 // capture's does: the agent of an instance opens its control channel from AWS's network, on SSM's message gateway.
+// The service's own code made the call, not the service on its behalf, so there is no invokedBy: EC2 Instance
+// Connect deletes its endpoint's network interface with its service-linked role (the capture's record comes from
+// an address of AWS's with the service's SDK as the user agent; the run writes AWS Internal for both).
 func apiFrom(a *Actor, source string) *Actor {
 	b := *a
 	b.IP, b.UA = source, source
+	if _, via := a.Identity["invokedBy"]; via {
+		b.Identity = cloneMap(a.Identity)
+		delete(b.Identity, "invokedBy")
+	}
 	return &b
 }
 
@@ -801,7 +813,7 @@ func apiInternal(account, svc, via string) *Actor {
 // an ASIA one, the user agent the SDK's. The run keeps one actor for the role, so its session lasts the run as
 // the capture's does (the instance's records show one session).
 func apiAssumed(c *sdk.Ctx, account, region string, spec *apispec.Spec, s apispec.Service, names, ids map[string]string) *Actor {
-	role, session := apiRef(s.Role, names, ids, ""), apiRef(s.Session, names, ids, "")
+	role, session := apiRef(s.Role, account, names, ids, ""), apiRef(s.Session, account, names, ids, "")
 	rid, k := "AROA"+"EXAMPLE"+c.StableB32(10, "api-function-role-id", account, role), "ASIA"+"EXAMPLE"+c.StableB32(9, "api-function-key", account, role)
 	ctx := map[string]any{
 		"sessionIssuer": issuer("Role", rid, "arn:aws:iam::"+account+":role/"+role, account, role),
@@ -822,21 +834,26 @@ func apiAssumed(c *sdk.Ctx, account, region string, spec *apispec.Spec, s apispe
 		Identity:    ident}
 }
 
-// apiRef is the value of a service's role or session as the spec says it: a name of the run, the id drawn for
-// its placeholder, or the caller's session name ({caller-session}).
-func apiRef(v string, names, ids map[string]string, callerSession string) string {
-	switch {
-	case v == "{caller-session}":
-		if callerSession == "" {
-			panic("aws: {caller-session} for a role whose caller has no session")
+// apiRef is the value of a service's role or session as the spec says it: a constant, or a name of the run, the
+// id drawn for its placeholder, the caller's session name ({caller-session}) or the account, alone or within the
+// constant text around it (EC2 Instance Connect's CreateCustomerENI-<endpoint>, VPC Flow Logs'
+// vpc-flow-logging+<account>).
+func apiRef(v, account string, names, ids map[string]string, callerSession string) string {
+	return apispec.SessionRefs.ReplaceAllStringFunc(v, func(p string) string {
+		switch ref := strings.Trim(p, "{}"); {
+		case ref == "caller-session":
+			if callerSession == "" {
+				panic("aws: {caller-session} for a role whose caller has no session")
+			}
+			return callerSession
+		case ref == "account":
+			return account
+		case strings.HasPrefix(ref, "i"):
+			return ids[ref]
+		default:
+			return names[ref]
 		}
-		return callerSession
-	case strings.HasPrefix(v, "{i"):
-		return ids[strings.Trim(v, "{}")]
-	case strings.HasPrefix(v, "{r"):
-		return names[strings.Trim(v, "{}")]
-	}
-	return v
+	})
 }
 
 // apiSessionName is the session name in a caller's assumed-role ARN
@@ -982,7 +999,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 			}
 		case st.Event != "":
 			a = apiInternal(account, st.Service, st.Via)
-		case st.Identity == apispec.IdentityService: // the service acting as itself: no principal, its name as source (Logs; AWS Config assuming the role it records with)
+		case st.Identity == apispec.IdentityService: // the service acting as itself: no principal, its name as source (Logs; AWS Config assuming the role it records with; VPC Flow Logs assuming its delivery role)
 			a = Service(st.Via)
 		case st.Service != "" && spec.Services[st.Service].AssumedBy != "":
 			if assumed[st.Service] == nil {
@@ -991,7 +1008,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 			a = assumed[st.Service]
 		case st.Service != "":
 			svc := spec.Services[st.Service]
-			a = apiService(c, account, st.Service, svc.Path, svc.Role, apiRef(firstNonEmpty(st.Session, svc.Session), names, ids, callerSession))
+			a = apiService(c, account, st.Service, svc.Path, svc.Role, apiRef(firstNonEmpty(st.Session, svc.Session), account, names, ids, callerSession))
 		case st.Caller == apispec.Anonymous:
 			a = caller
 		case st.Caller == "restricted":
@@ -1026,6 +1043,7 @@ var apiServiceNames = map[string]string{
 	"cloudformation":       "AWS CloudFormation",
 	"cloudtrail":           "AWS CloudTrail",
 	"cloudwatch":           "Amazon CloudWatch",
+	"vpc":                  "Amazon VPC",
 	"guardduty":            "Amazon GuardDuty",
 	"iam":                  "IAM",
 	"config":               "AWS Config",

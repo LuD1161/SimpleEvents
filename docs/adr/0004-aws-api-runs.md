@@ -123,7 +123,12 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   CloudWatch Logs making a log alarm's scheduled query for the caller under CloudWatch's override name
   `aws-called-via-override.cloudwatch.amazonaws.com`; a record logged in another Region than the run's own takes
   the next Region of the world; AWS Organizations refusing nearly every call of the run's own caller, the role
-  of a member account).
+  of a member account; Amazon VPC's flow-log service assuming the flow-log delivery role, a role of the account
+  it is passed, as an `AWSService` caller and then creating the log stream under it with `invokedBy` and a
+  session named by the account, the log delivery service reading the bucket's ACL under its own identity
+  (`identity: service` with `api`, no role and no session), and EC2 Instance Connect's service-linked role
+  calling EC2 directly in a session that names the network interface it makes (`CreateCustomerENI-<id>`),
+  under AWS Internal).
 
   Names are drawn from the seed alone and are the same in every run of a seed (the job reuses its
   resources), a secret's name in its ARN being the name asked for with the suffix AWS adds, a private
@@ -142,6 +147,32 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   operations and the records of the API it builds. A service-linked role's session that an SDK named with a
   random number (ECR's pull-through cache: `aws-go-sdk-<digits>`) is an id the run draws, one a run, as a
   session named by a UUID is; a repository's name is a path (`namespace/name`) and one name in its ARN.
+- Amazon VPC is part of EC2's API (`ec2.amazonaws.com`, the botocore model `ec2`) and has a spec of its own,
+  `vpc.json`, built with `api-spec -service vpc -model ec2`. Of the VPC run's 377 operations, 9 are in
+  `ec2.json` too (security groups, `DescribeVpcs`, flow logs); the other 368 are new. Specs are keyed by
+  service and catalog rows by event name, so the 9 shared names have one row each that names both runs.
+  Merging the two captures into `ec2.json` would need a builder of several captures and would change EC2's
+  run, its README row and its byte-identical rebuild; a second spec needs neither.
+  The run's caller also reads EC2 operations that VPC's list does not hold (`DescribeSubnets`,
+  `DescribeRouteTables` before it deletes its VPC): such a step names `api: ec2.amazonaws.com`, the spec's own
+  event source, which a spec accepts only for an operation it does not list. The builder takes the spec's
+  event source, Region and account from the first call's own record, not the first record of the capture
+  (the harness's setup in IAM comes first).
+- What else the VPC capture needed of the engine: EC2's own events for the VPC resources it makes and deletes
+  (`CreateVpcResourceCreation`, `DeleteVpcResourceDeletion`) carry a requestID of their own, neither the call's
+  nor one EC2 composed, which the run draws; a record of CloudWatch Logs writes its `apiVersion` (20140328);
+  EC2 Instance Connect's service-linked role calls over EC2's public endpoint, so its records keep
+  `tlsDetails`. An operation the VPC run calls and the EC2 run logs as EC2's own event
+  (`DeleteNetworkInterface`) has a catalog row for each. The builder places the session ARN an `AssumeRole`
+  returns for a service-linked role (role name kept, session placed as the role's session is), and finds an
+  id glued after a word and a hyphen (`CreateCustomerENI-eice-<hex>`).
+- A session's name may be a template: constant text around `{caller-session}`, `{account}` or one name or id
+  placeholder (`CreateCustomerENI-{i2}`, `vpc-flow-logging+{account}`).
+- The leak scan refuses an address a network routes: any IPv4 or IPv6 address that is global unicast and
+  not private, outside the documentation blocks (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32)
+  and the benchmarking block 198.18.0.0/15, standing on its own (not inside a word such as `AWS::S3::Bucket`
+  or a longer colon-separated run such as a key's fingerprint). A coverage run's private ranges (its VPC's
+  CIDR, its subnets) are the harness's own constants and stay.
 - The spec lives in `sources/aws/apidata/` and not in `corpus/` because the source embeds it, and a source
   cannot import `internal/`. It is still derived data under the corpus rules, and `corpus/SOURCES.md`
   lists it with its capture date.
@@ -384,6 +415,20 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   service, it renumbered ids in CloudFormation's messages and broke its review. A denial logged again under a
   lower-case event name (Route 53 Domains' `deleteDomain`) names the operation's own action
   (`route53domains:DeleteDomain`): the builder binds `{action}` to whichever of the two the message names.
+- The VPC run's simplifications: the private addresses and CIDRs are the harness's (10.250.0.0/16 and its
+  subnets), and the endpoint service names and zone ids are us-east-1's; the Elastic IP, its PTR name and the
+  Amazon-provided IPv6 block become documentation addresses (203.0.113.10, 2001:db8::/32), and the public
+  block the harness associated with the VPC a second private one (10.255.0.0/16). EC2 Instance Connect's service-linked role logs its calls from
+  an AWS public address with the Java SDK's user agent: the run writes them under AWS Internal. The
+  harness's own setup calls in IAM, S3 and CloudWatch Logs (the flow-log role, bucket and log group) replay as
+  the caller's; its `AssumeRole` into the role without permissions is the engine's own; a waiter's 60 polls
+  are 3; log delivery's `GetBucketAcl` under its own identity names S3's own endpoint in `tlsDetails` where the capture
+  has the bucket's virtual host; the harness's all-zero ids of the gateway, pool and token types the builder has
+  no id form for become constants without twelve digits in a row. Two calls CloudTrail does not log (`MoveAddressToVpc`, `RestoreAddressToClassic`, refused as
+  unsupported) and one the harness never sent are not replayed.
+  The VPC spec is built from EC2's model (`-models ec2`). Only a caller's own record may name the spec's own
+  event source as `api`, for an EC2 operation VPC's list does not hold; every other spec builds as before.
+  The specs' leak test also refuses an IPv6 address a network routes (`apispec.RoutableAddress`).
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one

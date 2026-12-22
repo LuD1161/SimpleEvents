@@ -246,6 +246,11 @@ func apiLeaks(v any, accounts map[string]bool, path string, out *[]string) {
 		if capturedAddress(t) != "" {
 			*out = append(*out, path+": address "+t)
 		}
+		// Nor an IPv6 one a network routes (an Amazon-provided block): private, unspecified, documentation (RFC
+		// 3849) and benchmarking ones stay (a VPC run's own blocks).
+		if a := apispec.RoutableAddress(t); a != "" {
+			*out = append(*out, path+": address "+a)
+		}
 	}
 }
 
@@ -467,13 +472,13 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 				str(ident, "invokedBy") != "" || str(sub(rec, "additionalEventData"), "parentRequestID") != lastCallID {
 				t.Errorf("%s: a service event in the caller's session %v", where, rec)
 			}
-		} else if st.Event != "" { // a service event: the account alone as principal, under the name the spec says, no tlsDetails, and a requestID only when the service composed one
+		} else if st.Event != "" { // a service event: the account alone as principal, under the name the spec says, no tlsDetails, and a requestID when the capture's had one (composed, the call's, or one of its own)
 			ident := sub(rec, "userIdentity")
 			via := st.Via
 			if via == "" {
 				via = internalCaller
 			}
-			if str(rec, "eventType") != st.Event || (rec["requestID"] != nil) != (st.RequestID != nil) || rec["tlsDetails"] != nil ||
+			if str(rec, "eventType") != st.Event || (rec["requestID"] != nil) != slices.Contains(spec.Keysets[st.Keys], "requestID") || rec["tlsDetails"] != nil ||
 				str(rec, "sourceIPAddress") != via || str(rec, "userAgent") != via ||
 				len(ident) != 2 || str(ident, "accountId") != account || str(ident, "invokedBy") != via {
 				t.Errorf("%s: service event %v", where, rec)
@@ -647,9 +652,11 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				s, ok := spec.Services[svc]
 				if !ok && svc == "" {
 					// A role another service assumes calls directly: under the service the spec keys it by, by its
-					// role, which is a name of the run (the same role stands under each service it called).
+					// role, which is a name of the run (the same role stands under each service it called). A
+					// service-linked role's own code calls directly too (EC2 Instance Connect), by the role's name.
 					for name, cand := range spec.Services {
-						if cand.AssumedBy != "" && names[strings.Trim(cand.Role, "{}")] == str(issuer, "userName") {
+						if (cand.AssumedBy != "" && names[strings.Trim(cand.Role, "{}")] == str(issuer, "userName")) ||
+							(cand.AssumedBy == "" && cand.Role == str(issuer, "userName")) {
 							svc, s, ok = name, cand, true
 							break
 						}
@@ -686,6 +693,11 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				case strings.HasPrefix(s.Session, "{r"):
 					if session != names[strings.Trim(s.Session, "{}")] {
 						t.Errorf("%s: function session %q, want %q", service, session, names[strings.Trim(s.Session, "{}")])
+					}
+				case strings.Contains(s.Session, "{") && s.Session != "{caller-session}":
+					// A placeholder within constant text: the constant around the account, a name or an id the run drew.
+					if !apiSessionTemplate(s.Session, account, names).MatchString(session) {
+						t.Errorf("%s: service session %q, want %s", service, session, s.Session)
 					}
 				case session != s.Session && !sessions[svc][session]:
 					t.Errorf("%s: service session %q, want %q or a step's", service, session, s.Session)
@@ -887,12 +899,36 @@ func apiSpecUser(spec *apispec.Spec, names map[string]string, ident map[string]a
 	return ""
 }
 
+// apiSessionTemplate matches a session a spec writes as a placeholder within constant text: the account and the
+// names of the run as they are, an id or the caller's session as any text.
+func apiSessionTemplate(tmpl, account string, names map[string]string) *regexp.Regexp {
+	var b strings.Builder
+	b.WriteString("^")
+	last := 0
+	for _, m := range apispec.SessionRefs.FindAllStringIndex(tmpl, -1) {
+		b.WriteString(regexp.QuoteMeta(tmpl[last:m[0]]))
+		switch ref := strings.Trim(tmpl[m[0]:m[1]], "{}"); {
+		case ref == "account":
+			b.WriteString(regexp.QuoteMeta(account))
+		case strings.HasPrefix(ref, "r"):
+			b.WriteString(regexp.QuoteMeta(names[ref]))
+		default:
+			b.WriteString(".+")
+		}
+		last = m[1]
+	}
+	b.WriteString(regexp.QuoteMeta(tmpl[last:]) + "$")
+	return regexp.MustCompile(b.String())
+}
+
 // countCaller is how many records of the run a caller makes to the service's own API: a record that went to
 // another service's API (api) is not counted, as the test reads the records by eventSource.
 func countCaller(spec *apispec.Spec, caller string) int {
 	n := 0
 	for _, st := range apiSteps(spec) {
-		if st.Service == "" && st.Api == "" && st.Identity != apispec.IdentityService && apiStepCaller(st) == caller {
+		// The caller's own records of the spec's API: its operations, and those of the API it does not list (VPC's
+		// caller reading EC2's subnets).
+		if st.Service == "" && (st.Api == "" || st.Api == spec.Source) && st.Identity != apispec.IdentityService && apiStepCaller(st) == caller {
 			n++
 		}
 	}
@@ -1139,7 +1175,11 @@ func TestAPIRunDenials(t *testing.T) {
 		// The role without permissions is refused by the service's own API and by the APIs of the other services
 		// the run calls (EC2's, beside EC2 Instance Connect): each logs its own form.
 		refused, sources := 0, map[string]bool{spec.Source: true}
+		bare := map[string]bool{} // the denied calls the capture shows with no parameters (VPC's CreateInternetGateway)
 		for _, st := range apiSteps(spec) {
+			if st.Caller == "restricted" && authzError(st.Error) && st.Params == nil {
+				bare[st.Op] = true
+			}
 			if service != "securityhub" && st.Caller == "restricted" && authzError(st.Error) && (st.Api == "" || st.Api == spec.Source) { // the spec's own API: the records counted below
 				refused++
 				sources[apiStepSource(spec, st)] = true
@@ -1163,8 +1203,8 @@ func TestAPIRunDenials(t *testing.T) {
 			op := str(rec, "eventName")
 			msg := str(rec, "errorMessage")
 			// IAM's action uses the service name (IAM Identity Center's admin API, the spec's own, is authorized as
-			// sso), or the other service's whose API the call went to.
-			prefix := firstNonEmpty(map[string]string{"identitycenter": "sso"}[service], spec.Service)
+			// sso; VPC's operations, EC2's API, as ec2), or the other service's whose API the call went to.
+			prefix := firstNonEmpty(map[string]string{"identitycenter": "sso", "vpc": "ec2"}[service], spec.Service)
 			if src != spec.Source {
 				prefix = hostPrefix(src)
 			}
@@ -1206,8 +1246,8 @@ func TestAPIRunDenials(t *testing.T) {
 				if e := ec2DenialError(msg, action, "arn:aws:sts::"+account+":assumed-role/"+apiDeniedRole(service)+"/APICoverage"); e != "" {
 					t.Errorf("ec2 %s: %s", op, e)
 				}
-				if rec["requestParameters"] == nil {
-					t.Errorf("ec2 %s: an EC2 denial keeps the request parameters, and logs none", op)
+				if rec["requestParameters"] == nil && !bare[op] {
+					t.Errorf("%s %s: an EC2 denial keeps the request parameters, and logs none", service, op)
 				}
 				continue
 			}
@@ -1604,10 +1644,13 @@ func TestAPISpecsSynthetic(t *testing.T) {
 		if m := capturedAddress(string(raw)); m != "" {
 			t.Errorf("%s: address %q in the spec", service, m)
 		}
+		if a := apispec.RoutableAddress(string(raw)); a != "" {
+			t.Errorf("%s: address %q in the spec", service, a)
+		}
 		spec := apiSpecSet()[service]
 		// A spec logs its service's eventSource: its name, except CloudWatch's, which logs as monitoring, and IAM
-		// Identity Center's, whose spec's own is its admin API's (sso).
-		if want := map[string]string{"cloudwatch": "monitoring.amazonaws.com", "identitycenter": "sso.amazonaws.com"}[service]; spec.Source != firstNonEmpty(want, service+".amazonaws.com") {
+		// Identity Center's, whose spec's own is its admin API's (sso), and VPC's, whose operations are EC2's API.
+		if want := map[string]string{"cloudwatch": "monitoring.amazonaws.com", "identitycenter": "sso.amazonaws.com", "vpc": "ec2.amazonaws.com"}[service]; spec.Source != firstNonEmpty(want, service+".amazonaws.com") {
 			t.Errorf("%s: eventSource %s", service, spec.Source)
 		}
 		if _, ok := apiServiceNames[service]; !ok {
@@ -2002,14 +2045,21 @@ func TestAPIRunSTSSessionApart(t *testing.T) {
 		}
 	}
 	// The other services' runs: their only STS records are the session's, and a service's own AssumeRole as itself
-	// (AWS Config assuming the role it records with: userIdentity the type AWSService), which names no caller.
+	// (AWS Config assuming the role it records with, VPC Flow Logs its delivery role: userIdentity the type
+	// AWSService), which names no caller and is not taken for the session.
 	for _, service := range apiServices() {
 		if service == "sts" {
 			continue
 		}
 		for _, e := range mustDrive(t, service, 5, 1, w.AWSStaging, w.AWSRegions[0]) {
-			if r := rec(e); str(r, "eventSource") == "sts.amazonaws.com" && !apiSessionRecord(r, service) &&
-				str(sub(r, "userIdentity"), "type") != "AWSService" {
+			r := rec(e)
+			if str(sub(r, "userIdentity"), "type") == "AWSService" {
+				if apiSessionRecord(r, service) {
+					t.Errorf("%s: a service's %s is taken for the job's session", service, str(r, "eventName"))
+				}
+				continue
+			}
+			if str(r, "eventSource") == "sts.amazonaws.com" && !apiSessionRecord(r, service) {
 				t.Errorf("%s: an STS record that is not the session's: %s", service, str(r, "eventName"))
 			}
 		}
@@ -2053,6 +2103,10 @@ func TestAPIRunSTSCallers(t *testing.T) {
 			if str(sub(r, "requestParameters"), "roleSessionName") != str(ident, "userName") ||
 				str(resp, "nameQualifier") != str(ident, "identityProvider") || !strings.HasSuffix(str(ident, "userName"), "@example.com") {
 				t.Errorf("SAML user %v, request %v, response %v", ident, r["requestParameters"], resp)
+			}
+			// The NameID at the company's domain is one of its people's addresses, as every source writes it.
+			if !slices.ContainsFunc(w.ActivePeople, func(p sdk.Person) bool { return p.Email() == str(ident, "userName") }) {
+				t.Errorf("SAML user %s is no configured person", str(ident, "userName"))
 			}
 		}
 		host := str(sub(r, "tlsDetails"), "clientProvidedHostHeader")
@@ -2695,9 +2749,10 @@ func TestAPIRunEC2InstanceConnect(t *testing.T) {
 		roots == 0 || refused != 6 || disabled != 3 || len(sessions) != 2 {
 		t.Errorf("records by source %v, serial console %v, root pushes %d, refusals %d, disabled %d, sessions %d", bySource, order, roots, refused, disabled, len(sessions))
 	}
-	// A call on EC2's API is made in EC2's console, whichever run makes it.
+	// A call on EC2's API is made in EC2's console, whichever run makes it (and in VPC's too, when VPC's run, a
+	// part of EC2's API, makes it as well: the Instance Connect Endpoint's calls).
 	for _, row := range apiRunRows() {
-		want := map[string]string{"AwsApiCall/CreateInstanceConnectEndpoint": "The Amazon EC2 console,", "AwsApiCall/GetSerialConsoleAccessStatus": "The Amazon EC2 console,",
+		want := map[string]string{"AwsApiCall/CreateInstanceConnectEndpoint": "The Amazon EC2 and Amazon VPC console,", "AwsApiCall/GetSerialConsoleAccessStatus": "The Amazon EC2 console,",
 			"AwsApiCall/SendSSHPublicKey": "The EC2 Instance Connect console,"}[row.ID]
 		if want != "" && !strings.HasPrefix(row.Doc.UI, want) {
 			t.Errorf("%s: UI %q, want %q", row.ID, row.Doc.UI, want)
@@ -3014,5 +3069,64 @@ func TestAPIRunSecurityHubDenialsAndEncodedARNs(t *testing.T) {
 	}
 	if denials == 0 || encoded == 0 {
 		t.Errorf("%d denials with their text, %d encoded ARNs", denials, encoded)
+	}
+}
+
+// VPC's run (its operations are EC2's API: eventSource ec2.amazonaws.com) replays the services that act after a
+// call as its capture shows them. VPC Flow Logs and EC2 Instance Connect assume a role under their own identity
+// (userIdentity.type AWSService, invokedBy, no account); Flow Logs writes to a log group with a delivery role of
+// the account, through itself, in a session named after the account; EC2 Instance Connect's own code manages its
+// endpoint's network interface with its service-linked role, without invokedBy and from AWS's network, in a
+// session named after the endpoint. The run's only AssumeRole as its caller is its own, into the role without
+// permissions: the capture's, made by the harness, is not replayed.
+func TestAPIRunVPCServicesActingAfterACall(t *testing.T) {
+	t.Parallel()
+	const account = "100000000001"
+	w := sdktest.World()
+	spec := apiSpecSet()["vpc"]
+	if spec == nil || spec.Source != "ec2.amazonaws.com" || !strings.HasPrefix(spec.Model, "ec2/") {
+		t.Fatalf("the VPC spec: %+v", spec)
+	}
+	evs := mustDrive(t, "vpc", 11, 0, account, "us-east-1")
+	got := map[string]int{}
+	for _, e := range evs {
+		rec := rec(e)
+		ident := sub(rec, "userIdentity")
+		issuer := sub(sub(ident, "sessionContext"), "sessionIssuer")
+		_, session, _ := strings.Cut(str(ident, "principalId"), ":")
+		switch {
+		case str(ident, "type") == "AWSService":
+			via := str(ident, "invokedBy")
+			if len(ident) != 2 || str(rec, "sourceIPAddress") != via || str(rec, "userAgent") != via || rec["tlsDetails"] != nil ||
+				str(rec, "recipientAccountId") != account {
+				t.Errorf("an AWS service's own identity: %v", rec)
+			}
+			got["aws service "+via]++
+		case strings.Contains(str(issuer, "arn"), ":role/aws-service-role/ec2-instance-connect.amazonaws.com/"):
+			if _, via := ident["invokedBy"]; via || str(rec, "sourceIPAddress") != internalCaller || str(rec, "userAgent") != internalCaller ||
+				!regexp.MustCompile(`^CreateCustomerENI-eice-[0-9a-f]{17}$`).MatchString(session) {
+				t.Errorf("EC2 Instance Connect's own code: %v", rec)
+			}
+			got["instance connect"]++
+		case str(ident, "invokedBy") == "vpc-flow-logs.amazonaws.com" && str(issuer, "userName") != w.CIRole:
+			if session != "vpc-flow-logging+"+account || str(rec, "eventSource") != "logs.amazonaws.com" || str(rec, "sourceIPAddress") != "vpc-flow-logs.amazonaws.com" {
+				t.Errorf("the flow logs delivery role: %v", rec)
+			}
+			got["delivery role"]++
+		case str(rec, "eventName") == "AssumeRole" && str(issuer, "userName") == w.CIRole:
+			if !strings.HasSuffix(str(sub(rec, "requestParameters"), "roleArn"), ":role/"+apiDeniedRole("vpc")) {
+				t.Errorf("an AssumeRole of the caller into %v", sub(rec, "requestParameters"))
+			}
+			got["caller's AssumeRole"]++
+		}
+	}
+	for _, what := range []string{"aws service vpc-flow-logs.amazonaws.com", "aws service ec2-instance-connect.amazonaws.com",
+		"aws service delivery.logs.amazonaws.com", "instance connect", "delivery role"} {
+		if got[what] == 0 {
+			t.Errorf("no record of %s: %v", what, got)
+		}
+	}
+	if got["caller's AssumeRole"] != 1 {
+		t.Errorf("%d AssumeRole records of the caller, want the run's own alone", got["caller's AssumeRole"])
 	}
 }

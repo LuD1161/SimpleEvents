@@ -354,6 +354,9 @@ func eventFailure(source, eventType string) bool {
 // ResendOneTimePasscode are writes as its coverage run logs them: the Accept, Decline, Move and Resend prefixes.
 // Security Hub logs GetFindingHistory and BatchGetAutomationRules readOnly false, with the bodies they return in
 // responseElements.
+// The VPC coverage run logs Accept/Reject (attachments, peering, endpoint connections), Allocate/Release
+// (addresses, IPAM allocations), Assign/Unassign (addresses), Advertise/Withdraw and Provision/Deprovision
+// (address ranges) readOnly false.
 func awsReadOnly(source, name string) (readOnly, ok bool) {
 	switch {
 	case source == "sts.amazonaws.com" && (name == "GetSessionToken" || name == "GetFederationToken"):
@@ -398,7 +401,8 @@ func awsReadOnly(source, name string) (readOnly, ok bool) {
 		"Run", "Stop", "Start", "Terminate", "Tag", "Untag", "Enable", "Disable", "Set", "Add", "Remove", "Associate",
 		"Disassociate", "Replace", "Reset", "Upload", "Restore", "Import", "Copy", "Register", "Deregister",
 		"Cancel", "Rotate", "Replicate", "Synchronize", "Monitor", "Unmonitor", "Reboot", "Send", "Resume", "Label", "Unlabel", "Open",
-		"Accept", "Decline", "Move", "Resend"} {
+		"Accept", "Decline", "Move", "Resend",
+		"Reject", "Allocate", "Release", "Assign", "Unassign", "Advertise", "Withdraw", "Provision", "Deprovision"} {
 		if strings.HasPrefix(name, p) {
 			return false, true
 		}
@@ -605,7 +609,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.read_only", Source: Kind, Citation: citeRecord,
-			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter/Validate/BatchGet are true, Create/Delete/Put/Update/Attach/.../Cancel/Rotate/Replicate/Synchronize/Monitor/Unmonitor/Reboot/Send/Accept/Decline/Move/Resend are false; documented exceptions: AssumeRole and its SAML and web identity forms, KMS cryptographic operations and CloudWatch Logs' StartQuery, StopQuery and StartLiveTail are read-only, ConsoleLogin is not, and STS logs GetScopedCredentials and GetWebIdentityToken readOnly false (its coverage capture); GetSessionToken and GetFederationToken, which that capture logs readOnly false and the source's scenarios still write true, are not judged; as their coverage captures log them, SSM's GetDeployablePatchSnapshotForInstance and ECR's ValidatePullThroughCacheRule are not read-only and ECR's PutAccountSetting is; the Sign-In API logs its revocations and token requests read-only; DynamoDB logs its export and import reads (DescribeExport, ListExports, DescribeImport, ListImports) readOnly false.",
+			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter/Validate/BatchGet are true, Create/Delete/Put/Update/Attach/.../Cancel/Rotate/Replicate/Synchronize/Monitor/Unmonitor/Reboot/Send/Accept/Decline/Move/Resend/Reject/Allocate/Release/Assign/Advertise/Provision are false; documented exceptions: AssumeRole and its SAML and web identity forms, KMS cryptographic operations and CloudWatch Logs' StartQuery, StopQuery and StartLiveTail are read-only, ConsoleLogin is not, and STS logs GetScopedCredentials and GetWebIdentityToken readOnly false (its coverage capture); GetSessionToken and GetFederationToken, which that capture logs readOnly false and the source's scenarios still write true, are not judged; as their coverage captures log them, SSM's GetDeployablePatchSnapshotForInstance and ECR's ValidatePullThroughCacheRule are not read-only and ECR's PutAccountSetting is; the Sign-In API logs its revocations and token requests read-only; DynamoDB logs its export and import reads (DescribeExport, ListExports, DescribeImport, ListImports) readOnly false.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				want, ok := awsReadOnly(sanity.Str(r.M, "eventSource"), sanity.Str(r.M, "eventName"))
 				got, isBool := sanity.Get(r.M, "readOnly").(bool)
