@@ -285,8 +285,8 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"a session inside a string", replace(`"session":"StateManagerService"`, `"session":"sess-{i2}"`), `session "sess-{i2}" is a constant, {caller-session} or a name or an id placeholder`},
 		{"a session naming no id", replace(`"session":"{caller-session}"`, `"session":"{i9}"`), "i9 names no bound id"},
 		{"an identity that is not the scope", replace(`"identity":"scope"`, `"identity":"account"`), `identity "account"`},
-		{"the service as itself under another name", replace(`"identity":"service","via":"svc.amazonaws.com"`, `"identity":"service","via":"kms.amazonaws.com"`),
-			"a record of the service acting as itself is logged under its name (via svc.amazonaws.com)"},
+		{"the service as itself under no service's name", replace(`"identity":"service","via":"svc.amazonaws.com"`, `"identity":"service","via":"Some Service"`),
+			"a record of a service acting as itself is logged under a service's name"},
 		{"the service as itself with a host", replace(`"identity":"service","via":"svc.amazonaws.com"`, `"identity":"service","via":"svc.amazonaws.com","host":"stream-svc.{region}.amazonaws.com"`),
 			"host is for a record with tlsDetails"},
 		{"a call's host that is not a name under amazonaws.com", replace(`"host":"stream-svc.{region}.amazonaws.com"`, `"host":"stream.example.org"`), `host "stream.example.org" is a name under amazonaws.com`},
@@ -412,5 +412,44 @@ func TestParseDataEvent(t *testing.T) {
 	}
 	if a := d.After[0]; a.Op != "APICall" || !a.Data || !reflect.DeepEqual(a.RequestID, Parts{Ref("call")}) {
 		t.Fatalf("the data copy after the call: %+v", a)
+	}
+}
+
+// A data event, and a record a service logs as made by a service itself (identity: service): another service
+// delivering to this one (SNS to a subscribed SQS queue), or this one under its own name.
+func TestParseDataAndAServiceItself(t *testing.T) {
+	const call = `{"op":"APICall","caller":"restricted","error":"AccessDenied","response":"s2","keys":1,"after":[{"op":"Sync","service":"rot.amazonaws.com","keys":1}]}`
+	const delivered = `{"op":"APICall","caller":"restricted","error":"AccessDenied","response":"s2","keys":1,"data":true,` +
+		`"after":[{"op":"Deliver","identity":"service","via":"other.amazonaws.com","data":true,"keys":1}]}`
+	if strings.Count(full, call) != 1 {
+		t.Fatal("the denied call of the full spec moved")
+	}
+	text := strings.Replace(full, call, delivered, 1)
+	s, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := s.Calls[2]
+	if !d.Data || d.Identity != "" || s.Calls[0].Data {
+		t.Fatalf("the call: %+v", d)
+	}
+	if a := d.After[0]; a.Op != "Deliver" || a.Identity != IdentityService || a.Via != "other.amazonaws.com" || !a.Data || a.ReadOnly {
+		t.Fatalf("the delivery: %+v", a)
+	}
+	if _, err := Parse([]byte(strings.Replace(text, `"via":"other.amazonaws.com"`, `"via":"svc.amazonaws.com"`, 1))); err != nil {
+		t.Errorf("the service under its own name: %v", err)
+	}
+	for _, tc := range []struct{ name, old, new, want string }{
+		{"no service's name", `"via":"other.amazonaws.com"`, `"via":"Other Service"`, "logged under a service's name"},
+		{"no via", `"via":"other.amazonaws.com",`, ``, "logged under a service's name"},
+		{"the service with a role", `"identity":"service","via":"other.amazonaws.com",`, `"identity":"service","via":"other.amazonaws.com","service":"rot.amazonaws.com",`, "names no role, other API or service event"},
+		{"an unknown op without the service itself", `"identity":"service","via":"other.amazonaws.com",`, ``, "Deliver is not an operation of the spec"},
+	} {
+		if strings.Count(text, tc.old) != 1 {
+			t.Fatalf("%s: %q appears %d times", tc.name, tc.old, strings.Count(text, tc.old))
+		}
+		if _, err := Parse([]byte(strings.Replace(text, tc.old, tc.new, 1))); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: Parse = %v, want an error naming %q", tc.name, err, tc.want)
+		}
 	}
 }

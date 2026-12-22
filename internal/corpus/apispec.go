@@ -348,7 +348,8 @@ type apiSpecBuilder struct {
 	unresolved                       map[string]map[string]bool // value -> keys
 	bigNumbers                       map[string]bool
 	unlogged                         []string
-	otherCalls                       map[string]bool // the requestIDs of the calls to another API the run covered (ECR's public registry)
+	otherCalls                       map[string]bool // the requestIDs of the calls to another service the run covered (SNS's in a run that covers SQS too)
+	otherSources                     map[string]bool // the eventSources of the other services the run covered: their records are their own specs'
 	named                            map[string]bool // the captured values the review binds as names
 	textWords                        map[string]bool // every word of a reviewed replacement: a token template accepts
 	ignore                           map[string]bool // the roles and service principals whose records are not replayed (review.Ignore)
@@ -435,7 +436,9 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	}
 	// One run may cover two APIs of a service (ECR's private and public registries); its calls and their records
 	// name the API, and the spec keeps the one it is built for.
-	calls, b.otherCalls = specOwnCalls(calls, service)
+	// A run may also cover several services (SNS and SQS: a notification SNS publishes is delivered to a
+	// subscribed queue): the records another service logs on its own are that service's too.
+	calls, b.otherCalls, b.otherSources = specOwnCalls(calls, service)
 	if len(calls) == 0 {
 		return fmt.Errorf("%s: no calls of %s", capture, service)
 	}
@@ -682,7 +685,7 @@ func (b *apiSpecBuilder) loadModel(dir string) (string, error) {
 }
 
 type specRawCall struct {
-	Service string `json:"service"` // the API the call went to, when one run covers two (ecr and ecr-public)
+	Service string `json:"service"` // the API or service the call went to, when one run covers two (ecr and ecr-public, sns and sqs)
 	Op      string `json:"op"`
 	Variant string `json:"variant"`
 	Who     string `json:"who"`
@@ -740,21 +743,22 @@ func readSpecMatch(path string) (map[string]specMatch, error) {
 	return out, nil
 }
 
-// specOwnCalls keeps the calls of service when calls.jsonl names the API of each (a run that covers two), and
-// returns the requestIDs of the others: their records are not the service's.
-func specOwnCalls(calls []specRawCall, service string) ([]specRawCall, map[string]bool) {
-	other := map[string]bool{}
+// specOwnCalls keeps the calls of service when calls.jsonl names the service of each (a run that covers several),
+// and returns the requestIDs of the others and their services' eventSources: their records are not the service's.
+func specOwnCalls(calls []specRawCall, service string) ([]specRawCall, map[string]bool, map[string]bool) {
+	other, sources := map[string]bool{}, map[string]bool{}
 	own := calls[:0:0]
 	for _, c := range calls {
 		if c.Service != "" && c.Service != service {
 			if c.Request != "" {
 				other[c.Request] = true
 			}
+			sources[c.Service+".amazonaws.com"] = true
 			continue
 		}
 		own = append(own, c)
 	}
-	return own, other
+	return own, other, sources
 }
 
 // readSpecRun reads the calls of a capture and what it says of their records. A capture of the first harness
@@ -872,6 +876,12 @@ func readSpecOps(path, service string) (map[string]specOp, map[string]string, er
 		if r["service"] != "" && r["service"] != service {
 			continue
 		}
+		// A prefix that names another service (sns:CreateTopic beside SQS, its records logged under that service's
+		// own eventSource, or no eventSource column at all) is a row of that service's spec; a second client of this
+		// service (s3control:PutPublicAccessBlock) logs under this service's eventSource and is kept.
+		if svc, _, prefixed := strings.Cut(r["operation"], ":"); prefixed && svc != service && (r["event_source"] == "" || r["event_source"] == svc+".amazonaws.com") {
+			continue
+		}
 		if !strings.HasPrefix(r["called"], "yes") {
 			continue
 		}
@@ -975,8 +985,8 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 		if err != nil {
 			return nil, nil, err
 		}
-		if b.otherCalls[str(rec["requestID"])] {
-			continue // the record of a call to the run's other API
+		if b.otherCalls[str(rec["requestID"])] || b.otherSources[str(rec["eventSource"])] {
+			continue // the record of a call to another API or service the run covered, or one that service logged on its own
 		}
 		if slices.Contains(b.review.Setup, str(rec["eventName"])) {
 			continue // the harness's own setup and teardown, or what AWS logged of it (see APISpecReview.Setup)
@@ -1226,12 +1236,24 @@ func specCaller(who string) string {
 }
 
 // caller is the spec's caller of a harness label: the one the review names for a label of the harness's own
-// (checkReview allows ci or restricted alone), else specCaller's.
+// (checkReview allows ci or restricted alone), else specCaller's, else a bundled capture's service label.
 func (b *apiSpecBuilder) caller(who string) string {
 	if c, ok := b.review.Callers[who]; ok {
 		return c
 	}
-	return specCaller(who)
+	if c := specCaller(who); c != "" {
+		return c
+	}
+	// A capture that bundles several services labels a caller by the service it drove (sns, sqs for the job's
+	// own session; dsns, dsqs for the role without permissions): the build's own service is ci, and that service
+	// with a d prefix is restricted.
+	switch who {
+	case b.service:
+		return "ci"
+	case "d" + b.service:
+		return "restricted"
+	}
+	return ""
 }
 
 // checkReview refuses a review decision the builder would otherwise apply wrongly without a word: a caller label
@@ -1387,9 +1409,11 @@ func (b *apiSpecBuilder) collectNames(records []map[string]any) {
 			})
 		}
 	}
-	// A flat ARN that is only a type (arn:aws:rds:us-east-1:A:db) names no resource.
+	// A flat ARN that is only a type (arn:aws:rds:us-east-1:A:db) names no resource. A token that is a resource of
+	// its own elsewhere is a name, never a type: an SNS subscription ARN (topic:subscription-id) carries the topic
+	// name in the type's place, and the topic is a resource in its own topic ARN.
 	for _, a := range arns {
-		if _, typ, _ := specARNTail(a); typ != "" && !strings.ContainsAny(typ, "/:") {
+		if _, typ, _ := specARNTail(a); typ != "" && !strings.ContainsAny(typ, "/:") && !tails[typ] {
 			b.types[typ] = true
 			for _, w := range strings.Split(typ, "-") {
 				b.typeWords[w] = true

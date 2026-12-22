@@ -1932,3 +1932,95 @@ func TestBuildAPISpecKeepsADoubleLoggedDataEventAndAPublicModelARN(t *testing.T)
 		t.Fatalf("a management call: %+v", spec.Calls[0])
 	}
 }
+
+// widgetCaptureTwoServices is a run that covers two services, as SNS and SQS are covered together: calls.jsonl
+// names the service of each call and its caller by that service (widget), operations.csv prefixes each operation
+// with its service (widget:CreateWidget). The other service (gadget) delivers to a widget as itself (userIdentity
+// the type AWSService and invokedBy alone), a data event the widget service logs; gadget's own call and the record
+// gadget logs on its own are gadget's. The create returns a flat ARN and a child of it, as an SNS topic and its
+// subscription (topic:subscription-id).
+func widgetCaptureTwoServices(t *testing.T) (capture, botocore string) {
+	t.Helper()
+	capture, botocore = t.TempDir(), t.TempDir()
+	gzput(t, filepath.Join(botocore, "widget", widgetModel, "service-2.json.gz"), `{"metadata":{"endpointPrefix":"widget","signingName":"widget"},"shapes":{}}`)
+	put(t, filepath.Join(capture, "operations.csv"), "operation,called,read_only,cloudtrail_logged\n"+
+		"widget:CreateWidget,yes,false,yes\nwidget:ReceiveWidget,yes,true,yes\ngadget:PublishGadget,yes,false,yes\n")
+	put(t, filepath.Join(capture, "raw", "calls.jsonl"), fmt.Sprintf(
+		`{"service":"widget","op":"CreateWidget","variant":"","who":"widget","outcome":"success","request_id":%q,"region":"eu-west-1"}`+"\n"+
+			`{"service":"gadget","op":"PublishGadget","variant":"","who":"gadget","outcome":"success","request_id":%q,"region":"eu-west-1"}`+"\n"+
+			`{"service":"widget","op":"ReceiveWidget","variant":"","who":"widget","outcome":"success","request_id":%q,"region":"eu-west-1"}`+"\n",
+		widgetRequestID(1), widgetRequestID(2), widgetRequestID(3)))
+	topic := "arn:aws:widget:eu-west-1:" + widgetAccount + ":team1-board"
+	create := widgetRecord("CreateWidget", 1, widgetRequestID(1), "2026-11-20T10:00:00Z", widgetCID, widgetCIARN)
+	create["responseElements"] = map[string]any{"boardArn": topic, "subscriptionArn": topic + ":0f1e2d3c-4b5a-4968-8778-a1b2c3d4e5f6"}
+	publish := widgetRecord("PublishGadget", 2, widgetRequestID(2), "2026-11-20T10:00:01Z", widgetCID, widgetCIARN)
+	publish["eventSource"] = "gadget.amazonaws.com"
+	own := widgetRecord("ListGadgets", 3, widgetRequestID(4), "2026-11-20T10:00:02Z", widgetCID, widgetCIARN)
+	own["eventSource"] = "gadget.amazonaws.com"
+	deliver := widgetRecord("DeliverWidget", 4, widgetRequestID(5), "2026-11-20T10:00:03Z", "", "")
+	deliver["userIdentity"] = map[string]any{"type": "AWSService", "invokedBy": "gadget.amazonaws.com"}
+	deliver["sourceIPAddress"], deliver["userAgent"] = "gadget.amazonaws.com", "gadget.amazonaws.com"
+	deliver["eventCategory"], deliver["managementEvent"] = "Data", false
+	receive := widgetRecord("ReceiveWidget", 5, widgetRequestID(3), "2026-11-20T10:00:30Z", widgetCID, widgetCIARN)
+	receive["eventCategory"], receive["managementEvent"] = "Data", false
+	for _, rec := range []map[string]any{create, publish, own, deliver, receive} {
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", rec["eventName"].(string)+"-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	return capture, botocore
+}
+
+// The spec of one service of two keeps that service's calls, operations and records; the other service's
+// delivery is a record of the service acting as itself and a data event, as is the receive; a flat ARN's child
+// (topic:subscription-id) leaves the parent's name a name, not a type.
+func TestBuildAPISpecKeepsOneServiceOfTwo(t *testing.T) {
+	capture, botocore := widgetCaptureTwoServices(t)
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	put(t, review, `{}`)
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err != nil {
+		raw, _ := os.ReadFile(report)
+		t.Fatalf("%v\n%s", err, raw)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"PublishGadget", "ListGadgets", "team1-board", widgetAccount} {
+		if strings.Contains(string(raw), s) {
+			t.Errorf("the spec keeps %q", s)
+		}
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(spec.Operations, map[string]apispec.Op{"CreateWidget": {Logged: "yes"}, "ReceiveWidget": {ReadOnly: true, Logged: "yes"}}) || len(spec.Calls) != 2 {
+		t.Fatalf("operations %+v, %d calls", spec.Operations, len(spec.Calls))
+	}
+	create, receive := spec.Calls[0], spec.Calls[1]
+	if create.Caller != "ci" || create.Data || len(create.After) != 1 || receive.Caller != "ci" || !receive.Data || len(receive.After) != 0 {
+		t.Fatalf("calls: %+v", spec.Calls)
+	}
+	if d := create.After[0]; d.Op != "DeliverWidget" || d.Identity != apispec.IdentityService || d.Via != "gadget.amazonaws.com" || !d.Data || d.Caller != "" || d.Service != "" {
+		t.Errorf("the delivery: %+v", d)
+	}
+	if len(spec.Names) != 1 {
+		t.Errorf("names: %+v", spec.Names)
+	}
+	// A run that names no service keeps every call, and a label of a service is no caller without one.
+	calls := []specRawCall{{Op: "A"}, {Op: "B", Service: "widget"}}
+	if own, other, sources := specOwnCalls(calls[:1], "widget"); len(own) != 1 || len(other) != 0 || len(sources) != 0 {
+		t.Errorf("one service: %v %v %v", own, other, sources)
+	}
+	b := &apiSpecBuilder{service: "widget"}
+	for who, want := range map[string]string{"widget": "ci", "dwidget": "restricted", "admin": "ci", "gadget": ""} {
+		if got := b.caller(who); got != want {
+			t.Errorf("caller(%q) = %q, want %q", who, got, want)
+		}
+	}
+}

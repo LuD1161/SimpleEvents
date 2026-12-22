@@ -83,7 +83,7 @@ type Step struct {
 	Service    string `json:"service,omitempty"`    // the DNS name of the AWS service that made it, and the record's eventSource: a key of Services (its role), or the service a service event names
 	Api        string `json:"api,omitempty"`        // the service whose API a record in a caller's own session went to, when it is not this spec's own (its eventSource): through this one (Via: Secrets Manager has KMS generate a data key for the caller), or by the caller itself (the key the coverage run made for its parameters)
 	Session    string `json:"session,omitempty"`    // the session name of the service's role for this record, when the service has several: a constant, {caller-session} (the caller's own), or the placeholder of a name or an id
-	Identity   string `json:"identity,omitempty"`   // scope: userIdentity is the type, the account and an empty inScopeOf alone, without the session (the agent's OpenDataChannel on a session's data channel); service: the type AWSService and invokedBy (Via) alone, the service acting as itself (Logs creating the log stream that validates a delivery)
+	Identity   string `json:"identity,omitempty"`   // scope: userIdentity is the type, the account and an empty inScopeOf alone, without the session (the agent's OpenDataChannel on a session's data channel); service: the type AWSService and invokedBy (Via) alone, a service acting as itself (SNS delivering a message to a subscribed SQS queue)
 	Source     string `json:"source,omitempty"`     // AWS Internal: sourceIPAddress and userAgent, when AWS's network made the call for a service's role (the agent's CreateControlChannel)
 	Host       any    `json:"host,omitempty"`       // the clientProvidedHostHeader of tlsDetails as a template when it is not the eventSource's own endpoint: an instance's agent opens its channels on SSM's message gateway (ssmmessages), whose records SSM logs as ssm
 	Issuer     any    `json:"issuer,omitempty"`     // the template of the session issuer's principalId, when it is not the role's id ({account}:aws:ec2-instance: the instance's RegisterManagedInstance)
@@ -137,9 +137,10 @@ const Anonymous = "anonymous"
 // frontend went through to another service's API.
 const AWSInternal = "AWS Internal"
 
-// IdentityService is a Step's Identity when the service logs a record as made by itself: userIdentity is the
-// type AWSService and invokedBy alone, no principal and no session, its name as source and user agent (CloudWatch
-// Logs creating the log stream that validates a delivery to a log group).
+// IdentityService is a Step's Identity when a service logs a record as made by a service itself: userIdentity is
+// the type AWSService and invokedBy alone, no principal and no session, the invoking service's name as source and
+// user agent (CloudWatch Logs creating the log stream that validates a delivery; SNS delivering a message to a subscribed SQS
+// queue, which SQS logs as SendMessage).
 const IdentityService = "service"
 
 // MaxRepeats is how many times a record that repeated in a row is replayed: a waiter polling for minutes is
@@ -355,6 +356,9 @@ func Parse(data []byte) (*Spec, error) {
 		if st.Name == st.Op {
 			errs = append(errs, fmt.Sprintf("%s: name %q is the operation's own: leave it out", where, st.Name))
 		}
+		if st.Identity == IdentityService && (st.Service != "" || st.Api != "" || st.Event != "") {
+			errs = append(errs, fmt.Sprintf("%s: a record of a service acting as itself names no role, other API or service event", where))
+		}
 		if st.Keys < 0 || st.Keys >= len(s.Keysets) {
 			errs = append(errs, fmt.Sprintf("%s: keyset %d", where, st.Keys))
 		}
@@ -386,9 +390,9 @@ func Parse(data []byte) (*Spec, error) {
 			if _, ok := s.Services[st.Service]; !ok {
 				errs = append(errs, fmt.Sprintf("%s: unknown service %q", where, st.Service))
 			}
-		case st.Identity == IdentityService: // the service acting as itself, under its own name
-			if st.Via != s.Source {
-				errs = append(errs, fmt.Sprintf("%s: a record of the service acting as itself is logged under its name (via %s)", where, s.Source))
+		case st.Identity == IdentityService: // a service acting as itself: this one, or another delivering to it (SNS to SQS)
+			if st.Via != s.Source && (!dnsName.MatchString(st.Via) || !strings.HasSuffix(st.Via, ".amazonaws.com")) {
+				errs = append(errs, fmt.Sprintf("%s: a record of a service acting as itself is logged under a service's name (via %q)", where, st.Via))
 			}
 		case st.Api != "": // a call to another service's API in a caller's own session: through this one (via), or the caller's own
 			if !dnsName.MatchString(st.Api) || st.Api == s.Source {
