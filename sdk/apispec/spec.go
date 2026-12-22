@@ -81,7 +81,7 @@ type Step struct {
 	Service    string `json:"service,omitempty"`    // the DNS name of the AWS service that made it, and the record's eventSource: a key of Services (its role), or the service a service event names
 	Api        string `json:"api,omitempty"`        // the service whose API a record in a caller's own session went to, when it is not this spec's own (its eventSource): through this one (Via: Secrets Manager has KMS generate a data key for the caller), or by the caller itself (the key the coverage run made for its parameters)
 	Session    string `json:"session,omitempty"`    // the session name of the service's role for this record, when the service has several: a constant, {caller-session} (the caller's own), or the placeholder of a name or an id
-	Identity   string `json:"identity,omitempty"`   // scope: userIdentity is the type, the account and an empty inScopeOf alone, without the session (the agent's OpenDataChannel on a session's data channel)
+	Identity   string `json:"identity,omitempty"`   // scope: userIdentity is the type, the account and an empty inScopeOf alone, without the session (the agent's OpenDataChannel on a session's data channel); service: the type AWSService and invokedBy (Via) alone, the service acting as itself (Logs creating the log stream that validates a delivery)
 	Source     string `json:"source,omitempty"`     // AWS Internal: sourceIPAddress and userAgent, when AWS's network made the call for a service's role (the agent's CreateControlChannel)
 	Host       any    `json:"host,omitempty"`       // the clientProvidedHostHeader of tlsDetails as a template when it is not the eventSource's own endpoint: an instance's agent opens its channels on SSM's message gateway (ssmmessages), whose records SSM logs as ssm
 	Issuer     any    `json:"issuer,omitempty"`     // the template of the session issuer's principalId, when it is not the role's id ({account}:aws:ec2-instance: the instance's RegisterManagedInstance)
@@ -130,6 +130,11 @@ type Spec struct {
 // frontend went through to another service's API.
 const AWSInternal = "AWS Internal"
 
+// IdentityService is a Step's Identity when the service logs a record as made by itself: userIdentity is the
+// type AWSService and invokedBy alone, no principal and no session, its name as source and user agent (CloudWatch
+// Logs creating the log stream that validates a delivery to a log group).
+const IdentityService = "service"
+
 // MaxRepeats is how many times a record that repeated in a row is replayed: a waiter polling for minutes is
 // shown polling, at the capture's interval, without taking hundreds of slots.
 const MaxRepeats = 3
@@ -139,14 +144,15 @@ type Parts []any
 
 // Ref is a placeholder in a shape or a message: rN (a name), iN (an id), account or accountN, region, or
 // regionN for another Region of the run (also as an Availability Zone, a region followed by a letter), time,
-// time-ms, epoch-ms (a JSON number of milliseconds since the epoch), date, caller (the caller's ARN),
+// time-ms, epoch-ms (a JSON number of milliseconds since the epoch), epoch-s (a JSON number of seconds since the
+// epoch: the window of a Logs Insights query), date, caller (the caller's ARN),
 // caller-session (the name of the caller's session: SSM names a service role's session and a session's id after
 // it), action (<service>:<operation>) and call (the requestID of the call the record follows, in a request_id
 // alone).
 type Ref string
 
 var (
-	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-ms|epoch-ms|date|caller|caller-session|action|call)\}`)
+	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-ms|epoch-ms|epoch-s|date|caller|caller-session|action|call)\}`)
 	regionRef   = regexp.MustCompile(`^\{region(?:[2-9][0-9]*)?\}$`)
 	shapeID     = regexp.MustCompile(`^s[1-9][0-9]*$`)
 	dnsName     = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
@@ -353,6 +359,10 @@ func Parse(data []byte) (*Spec, error) {
 			if _, ok := s.Services[st.Service]; !ok {
 				errs = append(errs, fmt.Sprintf("%s: unknown service %q", where, st.Service))
 			}
+		case st.Identity == IdentityService: // the service acting as itself, under its own name
+			if st.Via != s.Source {
+				errs = append(errs, fmt.Sprintf("%s: a record of the service acting as itself is logged under its name (via %s)", where, s.Source))
+			}
 		case st.Api != "": // a call to another service's API in a caller's own session: through this one (via), or the caller's own
 			if !dnsName.MatchString(st.Api) || st.Api == s.Source {
 				errs = append(errs, fmt.Sprintf("%s: api %q is another service's DNS name", where, st.Api))
@@ -373,7 +383,7 @@ func Parse(data []byte) (*Spec, error) {
 		// The session, the scope alone as identity, AWS's network as source and the issuer's principalId are for a
 		// record of a service's role.
 		if st.Service == "" || st.Event != "" {
-			for what, set := range map[string]bool{"session": st.Session != "", "identity": st.Identity != "", "source": st.Source != "", "issuer": st.Issuer != nil} {
+			for what, set := range map[string]bool{"session": st.Session != "", "identity": st.Identity != "" && st.Identity != IdentityService, "source": st.Source != "", "issuer": st.Issuer != nil} {
 				if set {
 					errs = append(errs, fmt.Sprintf("%s: %s is for a record of a service's role", where, what))
 				}
@@ -385,7 +395,7 @@ func Parse(data []byte) (*Spec, error) {
 		if strings.HasPrefix(st.Session, "{") && st.Session != "{caller-session}" {
 			refs(where+".session", Ref(strings.Trim(st.Session, "{}")), false)
 		}
-		if st.Identity != "" && st.Identity != "scope" {
+		if st.Identity != "" && st.Identity != "scope" && st.Identity != IdentityService {
 			errs = append(errs, fmt.Sprintf("%s: identity %q", where, st.Identity))
 		}
 		if st.Source != "" && st.Source != AWSInternal {
@@ -592,7 +602,7 @@ func Refs(v any) []Ref {
 	return out
 }
 
-// RefKind is the kind of a placeholder: r, i, account, region, time, time-ms, epoch-ms, date, caller, action or call.
+// RefKind is the kind of a placeholder: r, i, account, region, time, time-ms, epoch-ms, epoch-s, date, caller, action or call.
 func RefKind(r Ref) string {
 	s := string(r)
 	if i := strings.IndexAny(s, "0123456789"); i > 0 && (s[0] == 'r' || s[0] == 'i' || strings.HasPrefix(s, "account") || strings.HasPrefix(s, "region")) {

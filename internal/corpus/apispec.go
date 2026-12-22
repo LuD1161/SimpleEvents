@@ -104,7 +104,7 @@ type specCall struct {
 	RequestID  any         `json:"request_id,omitempty"` // the template of a requestID the service composed, when the record's is not a UUID
 	Pause      int         `json:"pause,omitempty"`      // seconds after the previous record: nothing under ten
 	Via        string      `json:"via,omitempty"`        // the record is logged as made by this AWS service (userIdentity.invokedBy, its host as source and user agent, no tlsDetails)
-	Host       string      `json:"host,omitempty"`       // the host tlsDetails names when it is not the service's own regional endpoint: its global endpoint (sts.amazonaws.com)
+	Host       string      `json:"host,omitempty"`       // the host tlsDetails names when it is not the service's own regional endpoint: its global endpoint (sts.amazonaws.com), a streaming endpoint (Logs' live tail: stream-logs), the Region as {region}
 	Keys       int         `json:"keys"`                 // index into the spec's keysets: the record's top-level keys
 	After      []specAfter `json:"after,omitempty"`
 
@@ -212,11 +212,13 @@ var (
 	specB64Run   = regexp.MustCompile(`[A-Za-z0-9+/]{40,}={0,2}`)
 	specHexPairs = regexp.MustCompile(`^(?:[0-9a-f]{2}:){2,}[0-9a-f]{2}$`)
 	specOrgID    = regexp.MustCompile(`^o-[a-z0-9]{10,12}$`)
-	// specEpochMS is a time as a JSON number of milliseconds since the epoch (2001 to 2286), under a member that
-	// says when (launchTime); specPrivateDNS is the name EC2 gives a private address: ip-a-b-c-d under a domain.
+	// specEpochMS is a time as a JSON number of milliseconds since the epoch (2001 to 2286), and specEpochS one of
+	// seconds, under a member that says when (launchTime, createdAt, lastModifiedDate, the from and to of an
+	// export); specPrivateDNS is the name EC2 gives a private address: ip-a-b-c-d under a domain.
 	specIPv4       = regexp.MustCompile(`^\d{1,3}(?:\.\d{1,3}){3}$`)
 	specEpochMS    = regexp.MustCompile(`^1[0-9]{12}$`)
-	specTimeKey    = regexp.MustCompile(`(?i)time$`)
+	specEpochS     = regexp.MustCompile(`^1[0-9]{9}$`)
+	specTimeKey    = regexp.MustCompile(`(?i:time)$|^date$|[a-z]Date$|[a-z]At$|^(?:from|to)$`)
 	specPrivateDNS = regexp.MustCompile(`^ip-(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.`)
 	// specARNID is an ARN inside a requestID a service composed: its resource ends before a colon (the time of a
 	// deletion follows one) and a hyphenated word (the state of a replication) is part of it.
@@ -994,13 +996,14 @@ func sub(m map[string]any, key string) map[string]any {
 }
 
 // specCaller is the spec's caller of a harness label: the job's own session (from the region of the run or from
-// another one, as admin-w2), a role without permissions, or an IAM user. Any other label is unplaced.
+// another one, as admin-w2, or over another client, as admin-stream: Logs' live tail), a role without permissions
+// (denied, denied-stream likewise), or an IAM user. Any other label is unplaced.
 func specCaller(who string) string {
 	if c, ok := specCallers[who]; ok {
 		return c
 	}
-	if strings.HasPrefix(who, "admin-") {
-		return "ci"
+	if base, _, ok := strings.Cut(who, "-"); ok && (base == "admin" || base == "denied") {
+		return specCallers[base]
 	}
 	if specOtherCaller.MatchString(who) {
 		// Another caller of the run, named by the harness: an IAM user (actor-<label>, with its key or with the
@@ -1160,6 +1163,9 @@ func (b *apiSpecBuilder) collectNames(records []map[string]any) {
 					order = append(order, v)
 				}
 				i := info[v]
+				if b.named[key] {
+					key = "value" // the value of a map entry keyed by a name of the run (a tag the run keyed with its label): not a member
+				}
 				if i.Key == "" {
 					i.Key = key
 				}
@@ -1530,6 +1536,11 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 	switch svc, p := str(ident["invokedBy"]), b.principals[specPrincipal(rec)]; {
 	case svc != "":
 		switch {
+		case awsService(ident): // the service acting as itself: Logs creating a log stream to check a delivery it validates
+			if rec["sourceIPAddress"] != svc || rec["userAgent"] != svc {
+				b.fail(svc, "invokedBy")
+			}
+			a.Identity, a.Via = "service", svc
 		case str(ident["type"]) == "": // the service's own event: no principal, the service's name alone
 			a.Service, a.Via = b.placeInternal(rec)
 			a.Event = str(rec["eventType"])
@@ -1635,6 +1646,12 @@ func sameShapeRef(p, a *string) bool {
 		return p == a
 	}
 	return *p == *a
+}
+
+// awsService says whether a record's identity is an AWS service acting as itself: the type AWSService and
+// invokedBy alone, no principal, no session (Logs creating the log stream that validates a delivery).
+func awsService(ident map[string]any) bool {
+	return str(ident["type"]) == "AWSService" && str(ident["invokedBy"]) != "" && len(ident) == 2
 }
 
 // serviceLinked says whether the record was made through an AWS service-linked role: the session issuer is
@@ -2051,6 +2068,9 @@ func (b *apiSpecBuilder) shape(cur, key string, v any) any {
 		if specEpochMS.MatchString(t.String()) && specTimeKey.MatchString(key) {
 			return "{epoch-ms}" // EC2 writes when an instance was launched as a JSON number of milliseconds
 		}
+		if specEpochS.MatchString(t.String()) && specTimeKey.MatchString(key) {
+			return "{epoch-s}" // Logs writes the window of an Insights query as JSON numbers of seconds
+		}
 		if f, err := t.Float64(); err == nil && (f >= 1e6 || f <= -1e6) && !specSizeKey.MatchString(key) && !b.numbers[t.String()] {
 			b.bigNumbers[t.String()] = true
 		}
@@ -2200,6 +2220,9 @@ func (b *apiSpecBuilder) bindMessageNames(s string) string {
 	for v := range b.review.Names {
 		if _, bound := b.names[v]; bound || !strings.Contains(s, v) {
 			continue
+		}
+		if slices.ContainsFunc(b.nameBound, func(n string) bool { return n != v && strings.Contains(n, v) && strings.Contains(s, n) }) {
+			continue // a part of a longer name the message holds, already bound (the run's label in a scheduled query's name): replaceNames places it whole
 		}
 		if slices.ContainsFunc(b.nameBound, func(n string) bool { return n != v && strings.Contains(v, n) }) {
 			unbound = append(unbound, v)

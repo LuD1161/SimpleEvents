@@ -163,7 +163,7 @@ func widgetCaptureWith(t *testing.T, more bool) (capture, botocore string) {
 	look := map[string]any{"widgetName": widgetName}
 	create := widgetRecord("CreateWidget", 1, widgetRequestID(1), "2026-11-20T10:00:00Z", widgetCID, widgetCIARN)
 	create["requestParameters"] = map[string]any{"widgetName": widgetName, "description": widgetText, "engine": "WIDGET_V2", "status": "ACTIVE", "retentionDays": 30}
-	create["responseElements"] = map[string]any{"widgetArn": widgetARN, "widgetId": widgetID, "auditId": widgetAuditID, "createdAt": "2026-11-20T10:00:01Z", "lastModifiedTime": 1763932800}
+	create["responseElements"] = map[string]any{"widgetArn": widgetARN, "widgetId": widgetID, "auditId": widgetAuditID, "createdAt": "2026-11-20T10:00:01Z", "revision": 1763932800}
 	poll1 := widgetRecord("DescribeWidgets", 5, "", "2026-11-20T10:00:05Z", widgetCID, widgetCIARN)
 	poll1["requestParameters"] = look
 	poll2 := widgetRecord("DescribeWidgets", 6, "", "2026-11-20T10:00:05Z", widgetCID, widgetCIARN)
@@ -316,7 +316,7 @@ func TestBuildAPISpecWritesAReviewedSpec(t *testing.T) {
 			"engine": "WIDGET_V2", "status": "ACTIVE", "retentionDays": int64(30)}) ||
 		!reflect.DeepEqual(create.Response, map[string]any{
 			"widgetArn": apispec.Parts{"arn:aws:widget:", apispec.Ref("region"), ":", apispec.Ref("account"), ":widget/", apispec.Ref("r1")}, "widgetId": apispec.Parts{apispec.Ref("i2")}, "auditId": apispec.Parts{apispec.Ref("i1")},
-			"createdAt": apispec.Parts{apispec.Ref("time")}, "lastModifiedTime": int64(1763932800)}) ||
+			"createdAt": apispec.Parts{apispec.Ref("time")}, "revision": int64(1763932800)}) ||
 		len(create.After) != 1 || !reflect.DeepEqual(create.After[0], apispec.Step{Op: "DescribeWidgets", ReadOnly: true, Count: 2, Params: map[string]any{"widgetName": apispec.Parts{apispec.Ref("r1")}}, Keys: poll}) {
 		t.Fatalf("CreateWidget: %+v", create)
 	}
@@ -1034,7 +1034,7 @@ func TestAPISpecMarkerIsNoID(t *testing.T) {
 	if got := b.replacePrefixedIDs("alias/wid-0123456789abcdef", "aliasName"); got != "alias/\x00{i1}\x00" {
 		t.Errorf("a prefixed id without the marker: %q", got)
 	}
-	for who, want := range map[string]string{"admin": "ci", "admin-usw2": "ci", "denied": "restricted", "actor": "user", "nobody": ""} {
+	for who, want := range map[string]string{"admin": "ci", "admin-usw2": "ci", "denied": "restricted", "denied-stream": "restricted", "actor": "user", "actor-x": "actor-x", "nobody": ""} {
 		if got := specCaller(who); got != want {
 			t.Errorf("specCaller(%q) = %q, want %q", who, got, want)
 		}
@@ -1380,5 +1380,118 @@ func TestBuildAPISpecKeepsOneAPIOfTwo(t *testing.T) {
 	}
 	if replicate := spec.Calls[1]; replicate.Op != "ReplicateImage" || replicate.Caller != "ci" || replicate.Region != "{region2}" {
 		t.Errorf("ReplicateImage from west: %+v", replicate)
+	}
+}
+
+// Logs writes the window of an Insights query as JSON numbers of seconds and many times as milliseconds under a
+// member that says when (createdAt, lastModifiedDate, the from and to of an export): times of the run. A number
+// of that size under any other member is one to review.
+func TestAPISpecEpochSecondsAndTimeMembers(t *testing.T) {
+	b := newAPISpecBuilder("logs")
+	for key, want := range map[string]any{"startTime": "{epoch-s}", "endTime": "{epoch-s}", "createdAt": "{epoch-ms}", "lastModifiedDate": "{epoch-ms}",
+		"from": "{epoch-ms}", "to": "{epoch-ms}", "creationTime": "{epoch-ms}"} {
+		n := json.Number("1763932800000")
+		if want == "{epoch-s}" {
+			n = json.Number("1763932800")
+		}
+		if got := b.shape("", key, n); got != want {
+			t.Errorf("%s: %v, want %v", key, got, want)
+		}
+	}
+	for _, key := range []string{"format", "revision", "toggle", "update"} {
+		if got := b.shape("", key, json.Number("1763932800000")); got != json.Number("1763932800000") {
+			t.Errorf("%s: %v, want the number to review", key, got)
+		}
+	}
+	if len(b.bigNumbers) != 1 {
+		t.Errorf("big numbers %v", b.bigNumbers)
+	}
+}
+
+// A service acting as itself (userIdentity the type AWSService and invokedBy alone: Logs creating the log stream
+// that validates a delivery) follows the call before it as a step with the identity service; a call over another
+// client of the job (admin-stream) is the job's own, and its record keeps the host its tlsDetails names when that
+// is not the service's own endpoint (Logs' live tail on stream-logs).
+func TestBuildAPISpecPlacesTheServiceAsItselfAndACallsHost(t *testing.T) {
+	capture, botocore := widgetCapture(t)
+	tail := widgetRecord("DescribeWidgets", 11, widgetRequestID(11), "2026-11-20T10:03:00Z", widgetCID, widgetCIARN)
+	tail["requestParameters"] = map[string]any{"widgetName": widgetName, "startTime": 1763932800}
+	tail["tlsDetails"] = map[string]any{"tlsVersion": "TLSv1.3", "clientProvidedHostHeader": "stream-widget.eu-west-1.amazonaws.com"}
+	self := widgetRecord("DescribeWidgets", 12, widgetRequestID(12), "2026-11-20T10:03:20Z", "", "")
+	self["userIdentity"] = map[string]any{"type": "AWSService", "invokedBy": "widget.amazonaws.com"}
+	self["sourceIPAddress"], self["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
+	self["requestParameters"] = map[string]any{"widgetName": widgetName}
+	for _, rec := range []map[string]any{tail, self} {
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", "DescribeWidgets-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	add(t, filepath.Join(capture, "raw", "calls.jsonl"), fmt.Sprintf(`{"op":"DescribeWidgets","variant":"tail","who":"admin-stream","outcome":"success","request_id":%q}`+"\n", widgetRequestID(11)))
+	add(t, filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"), fmt.Sprintf(widgetRequestID(11)+",DescribeWidgets,admin-stream,,yes,1,%s\n", widgetEventID(11)))
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", "", report, out); err == nil {
+		t.Fatal("the first pass wrote a spec with nothing reviewed")
+	}
+	raw, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	text := map[string]string{}
+	for _, v := range r.Text {
+		text[v] = "a widget of the test suite"
+	}
+	raw, _ = json.Marshal(APISpecReview{Literals: r.Literals, Text: text, Messages: r.Messages, Numbers: r.Numbers})
+	put(t, review, string(raw))
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spec.Calls) != 4 {
+		t.Fatalf("calls: %+v", spec.Calls)
+	}
+	call := spec.Calls[3]
+	if call.Op != "DescribeWidgets" || call.Caller != "ci" || !reflect.DeepEqual(call.Host, apispec.Parts{"stream-widget.", apispec.Ref("region"), ".amazonaws.com"}) ||
+		!reflect.DeepEqual(call.Params, map[string]any{"widgetName": apispec.Parts{apispec.Ref("r1")}, "startTime": apispec.Parts{apispec.Ref("epoch-s")}}) {
+		t.Fatalf("the call over the stream client: %+v", call.Step)
+	}
+	if len(call.After) != 1 || !reflect.DeepEqual(call.After[0], apispec.Step{Op: "DescribeWidgets", Identity: apispec.IdentityService, Via: "widget.amazonaws.com", ReadOnly: true,
+		Count: 1, Params: map[string]any{"widgetName": apispec.Parts{apispec.Ref("r1")}}, Pause: 20, Keys: call.After[0].Keys}) {
+		t.Fatalf("the service as itself: %+v", call.After)
+	}
+}
+
+// A message naming a bound name whole (a scheduled query named after the run's label) keeps it whole: the label's
+// prefix the review also names is not bound inside it, so the message places the longer name.
+func TestAPISpecMessageKeepsABoundNameWhole(t *testing.T) {
+	b := newAPISpecBuilder("logs")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	b.review.Names = map[string]string{"run": "label", "run-logs": "prefix", "run-logs-q1-sq": "scheduled query", "run-logs-denied": "denied"}
+	for _, v := range []string{"run", "run-logs-q1-sq"} {
+		b.named[v] = true
+		b.bindName(v, apiSpecName{Key: "name"})
+	}
+	if got := b.bindMessageNames("identifier run-logs-q1-sq not found"); got != "identifier run-logs-q1-sq not found" || len(b.names) != 2 {
+		t.Errorf("a prefix bound inside a bound name: %q, names %v", got, b.names)
+	}
+	if got := strings.ReplaceAll(b.replaceNames("identifier run-logs-q1-sq not found"), "\x00", ""); got != "identifier {r2} not found" {
+		t.Errorf("the bound name: %q", got)
+	}
+	if got := strings.ReplaceAll(b.bindMessageNames("role run-logs-denied"), "\x00", ""); got != "role {r3}" {
+		t.Errorf("a name the review names, holding a bound one: %q", got)
 	}
 }
