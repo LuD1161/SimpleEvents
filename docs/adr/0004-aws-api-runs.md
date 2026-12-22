@@ -83,7 +83,13 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   SSM's message gateway, a data channel's identity the scope alone); SSM's service-linked role sending
   commands in two sessions; KMS generating a data key, encrypting and decrypting for the caller under AWS
   Internal; the caller reading a document and updating a setting through the service, and making its own
-  KMS key; a record logged in another Region than the run's own takes the next Region of the world).
+  KMS key; the caller of a CloudFormation run creating its stack roles through IAM before the run's first
+  call and reading and deleting them through IAM and SSM between and after the calls, all in the caller's
+  own session, while CloudFormation's own internal orchestration — its stack-set execution and
+  administration roles, the stack service role, and the AWS-service `AssumeRole` records CloudFormation and
+  its hooks make — is not replayed (a stated simplification, because the builder keys one assumed role per
+  event source and CloudFormation's execution and service roles both act on SSM); a record logged in another
+  Region than the run's own takes the next Region of the world).
   Names are drawn from the seed alone and are the same in every run of a seed (the job reuses its
   resources), a secret's name in its ARN being the name asked for with the suffix AWS adds, a private
   address one of the default VPC (`172.31.x.y`) and the DNS name EC2 gives an instance extending it, a
