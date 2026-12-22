@@ -383,7 +383,7 @@ func apiRunRows() []sdk.EventRow {
 		role      way      // through the service's service-linked role
 		function  way      // through a function the service invoked, with its execution role
 		api       way      // in the caller's own session, to another service's API
-		self      way      // the service acting as itself: userIdentity is the type AWSService and invokedBy alone
+		self      way      // the service acting as itself: userIdentity is the type AWSService and invokedBy alone, to its own API or another's (name)
 		keyed     way      // the service's own event in the caller's session, one per key of a batch call (S3's DeleteObjects)
 		hosts     []string // the hosts the call's own record names in tlsDetails when not the service's own endpoint (STS's global one, ECR's api.ecr, Logs' live tail, S3's bucket and control hosts)
 		data      bool     // logged as a data event (eventCategory Data)
@@ -446,6 +446,7 @@ func apiRunRows() []sdk.EventRow {
 			case a.Identity == apispec.IdentityService:
 				w = &x.self
 				w.call = w.call || child
+				w.name = firstNonEmpty(w.name, a.Api)
 			case a.Event != "" && a.Service == "":
 				w = &x.keyed
 			case a.Event != "":
@@ -453,7 +454,7 @@ func apiRunRows() []sdk.EventRow {
 				w.rid = w.rid || a.RequestID != nil
 				w.call = w.call || child
 				w.extra = w.extra || a.Additional != nil
-			case a.Api != "":
+			case a.Api != "" && a.Service == "":
 				w = &x.api
 				w.name = firstNonEmpty(w.name, a.Api)
 				w.call = w.call || child
@@ -466,7 +467,7 @@ func apiRunRows() []sdk.EventRow {
 				}
 				w.instance = w.instance || spec.Services[a.Service].InScopeOf != ""
 				w.issuer = w.issuer || a.Issuer != nil
-				w.scoped = w.scoped || a.Identity == "scope"
+				w.scoped = w.scoped || a.Identity == apispec.IdentityScope
 			case a.Service != "":
 				w = &x.role
 				w.name = firstNonEmpty(w.name, spec.Services[a.Service].Role)
@@ -580,7 +581,9 @@ func apiRunRows() []sdk.EventRow {
 					what += " for each key, as its own event in the caller's session"
 				case a.Event != "":
 					what += " as its own event"
-				case a.Api != "":
+				case a.Identity == apispec.IdentityService:
+					what += " by the service as itself"
+				case a.Api != "" && a.Service == "":
 					what += " for the caller"
 				case a.Service != "" && assumedBy != "" && spec.Services[a.Service].InScopeOf != "":
 					what += " by the agent of an EC2 instance"
@@ -683,6 +686,9 @@ func apiRunRows() []sdk.EventRow {
 			rid := ""
 			if w.call {
 				rid = " and the requestID is the call's own"
+			}
+			if w.name != "" { // another service's API (AWS Config assuming its role in STS)
+				rid += "; eventSource is " + w.name
 			}
 			return fmt.Sprintf("%s, %s logs `%s` as made by an AWS service itself (userIdentity is the type AWSService and `invokedBy` alone, naming %s, which is also the source address and the user agent: no principal, no session, no tlsDetails%s)%s, as the capture showed",
 				apiLead(w), apiServiceTitle(w.by), op, w.viaName, rid, apiRegion(w.region))

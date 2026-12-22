@@ -401,3 +401,11 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   `tlsDetails.keyExchange`; the run's records carry the session's key and the engine's `tlsDetails` (no
   `keyExchange`); the capture's API calls were made from a Python SDK, the run's carry the Go SDK's user agent;
   the capture's second Region (us-east-2) is the next Region of the world.
+- AWS Config acts on other services' APIs as itself and through its roles. Its `AssumeRole` of the recorder
+  role in STS has no principal but the service (`userIdentity` of the type `AWSService` and `invokedBy`
+  alone: a step's `identity: service`, made under `via` on the API `api` names), and a service-linked role's
+  record may name another service's API (`api` on a service's step: the conformance packs' role creating
+  stacks in CloudFormation). The harness's own `AssumeRole` into the role without permissions, which no call
+  lists, is left out by the builder: the run assumes its callers' roles itself. Simplifications: the
+  evaluation id AWS made for a resource evaluation is a constant of the spec, and the recorder role's id in
+  the `AssumeRole` response is an id the run draws, not the id of the role the run's other records name.

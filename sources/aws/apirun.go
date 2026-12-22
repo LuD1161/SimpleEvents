@@ -513,7 +513,7 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 	}
 	f := &apiFill{account: firstNonEmpty(identityAccount, firstNonEmpty(a.account, account)), region: callRegion(src, region), caller: str(a.Identity, "arn"), callerID: str(a.Identity, "principalId"),
 		action: action, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids}
-	if st.Identity == "scope" {
+	if st.Identity == apispec.IdentityScope {
 		a = apiScoped(a, src) // the scope alone as userIdentity, the user agent naming the service, no tlsDetails
 	}
 	if st.Source != "" {
@@ -564,6 +564,16 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 	}
 	k.Response = apiObject(st.Response, f, c) // with an error too: KMS names the key in responseElements when a call fails
 	k.Params = apiObject(st.Params, f, c)
+	if src == "sts.amazonaws.com" && st.Op == "AssumeRole" && k.Err == nil {
+		credentials := sub(k.Response, "credentials")
+		if _, logged := credentials["expiration"]; logged {
+			duration, _ := k.Params["durationSeconds"].(float64)
+			if duration == 0 {
+				duration = 3600
+			}
+			credentials["expiration"] = sdk.ISO(ts+duration, false)
+		}
+	}
 	if st.Resources != nil {
 		k.Resources, _ = apiValue(st.Resources, f, c, "resources").([]any)
 	}
@@ -895,7 +905,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 			}
 		case st.Event != "":
 			a = apiInternal(account, st.Service, st.Via)
-		case st.Identity == apispec.IdentityService: // the service acting as itself: no principal, its name as source
+		case st.Identity == apispec.IdentityService: // the service acting as itself: no principal, its name as source (Logs; AWS Config assuming the role it records with)
 			a = Service(st.Via)
 		case st.Service != "" && spec.Services[st.Service].AssumedBy != "":
 			if assumed[st.Service] == nil {
@@ -940,6 +950,7 @@ var apiServiceNames = map[string]string{
 	"cloudtrail":           "AWS CloudTrail",
 	"cloudwatch":           "Amazon CloudWatch",
 	"iam":                  "IAM",
+	"config":               "AWS Config",
 	"identitycenter":       "IAM Identity Center",
 	"kms":                  "AWS KMS",
 	"lambda":               "AWS Lambda",

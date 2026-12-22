@@ -390,7 +390,7 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		emitted[st.Op]++
 		where := fmt.Sprintf("%s record %d (%s)", service, i, st.Op)
 		if str(rec, "eventSource") != apiStepSource(spec, st) || str(rec, "eventName") != firstNonEmpty(st.Name, st.Op) {
-			t.Fatalf("%s: is %s %s", where, str(rec, "eventSource"), str(rec, "eventName"))
+			t.Fatalf("%s: is %s %s (step %d)", where, str(rec, "eventSource"), str(rec, "eventName"), k-1)
 		}
 		if data := str(rec, "eventCategory") == "Data"; data != st.Data || rec["managementEvent"] != !st.Data {
 			t.Errorf("%s: eventCategory %v and managementEvent %v, want a data event %v", where, rec["eventCategory"], rec["managementEvent"], st.Data)
@@ -697,10 +697,12 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 		wantScoped, wantItself := 0, 0
 		for _, st := range apiSteps(spec) {
 			switch st.Identity {
-			case "scope":
+			case apispec.IdentityScope:
 				wantScoped++
 			case apispec.IdentityService:
-				wantItself++
+				if st.Api == "" { // the count above reads the spec's own eventSource: AWS Config's AssumeRole is STS's
+					wantItself++
+				}
 			}
 		}
 		if scoped != wantScoped || itself != wantItself {
@@ -1418,14 +1420,18 @@ func apiIDForm(id apispec.ID, v string) bool {
 	return len(v) == id.N
 }
 
-// The embedded specs hold no captured value: no account id, UUID, address or capture name anywhere in the file,
-// and every record of a run names one of the accounts a placeholder may become.
+// The embedded specs hold no literal account ID, IAM role ID, UUID, address or capture name, and every record
+// of a run names one of the accounts a placeholder may become.
 func TestAPISpecsSynthetic(t *testing.T) {
 	t.Parallel()
+	roleID := regexp.MustCompile(`\bAROA[A-Z0-9]{17}\b`)
 	for _, service := range apiServices() {
 		raw, err := apiSpecFiles.ReadFile("apidata/" + service + ".json")
 		if err != nil {
 			t.Fatal(err)
+		}
+		if roleID.Match(raw) {
+			t.Errorf("%s: literal IAM role ID in the spec", service)
 		}
 		for _, re := range []*regexp.Regexp{digits12Re, uuidRe, captureRe} {
 			if m := re.Find(raw); m != nil {
@@ -1834,13 +1840,15 @@ func TestAPIRunSTSSessionApart(t *testing.T) {
 			t.Errorf("record %d (%s) of the run is taken for the job's session", i+1, str(rec(e), "eventName"))
 		}
 	}
-	// The other services' runs: their only STS records are the session's.
+	// The other services' runs: their only STS records are the session's, and a service's own AssumeRole as itself
+	// (AWS Config assuming the role it records with: userIdentity the type AWSService), which names no caller.
 	for _, service := range apiServices() {
 		if service == "sts" {
 			continue
 		}
 		for _, e := range mustDrive(t, service, 5, 1, w.AWSStaging, w.AWSRegions[0]) {
-			if r := rec(e); str(r, "eventSource") == "sts.amazonaws.com" && !apiSessionRecord(r, service) {
+			if r := rec(e); str(r, "eventSource") == "sts.amazonaws.com" && !apiSessionRecord(r, service) &&
+				str(sub(r, "userIdentity"), "type") != "AWSService" {
 				t.Errorf("%s: an STS record that is not the session's: %s", service, str(r, "eventName"))
 			}
 		}
@@ -2671,5 +2679,76 @@ func TestAPIRunIdentityCenterAPIs(t *testing.T) {
 	}
 	if createdBy == 0 || !through["CreateIdentityStore"] || !through["DeleteIdentityStore"] {
 		t.Errorf("%d createdBy or updatedBy, records through Identity Center %v", createdBy, through)
+	}
+}
+
+// AWS Config acts as itself and through its service-linked roles on other services' APIs: it assumes the role the
+// caller gave it in STS with no principal but the service (userIdentity type AWSService and invokedBy alone), and
+// its conformance packs' role creates and deletes stacks in CloudFormation. The run assumes the role without
+// permissions once itself: the harness's own switch into it is not replayed.
+func TestAPIRunConfigActsAsItselfAndThroughItsRoles(t *testing.T) {
+	t.Parallel()
+	const account = "100000000001"
+	spec := apiSpecSet()["config"]
+	want := map[string]int{}
+	for _, st := range apiSteps(spec) {
+		switch {
+		case st.Identity == apispec.IdentityService:
+			want["self"]++
+		case st.Api == "cloudformation.amazonaws.com":
+			want["stack"]++
+		}
+	}
+	if want["self"] == 0 || want["stack"] == 0 {
+		t.Fatalf("the spec has no record of the service as itself or of its stacks: %v", want)
+	}
+	got := map[string]int{}
+	for _, e := range mustDrive(t, "config", 11, 0, account, "us-east-1") {
+		rec := rec(e)
+		ident := sub(rec, "userIdentity")
+		switch {
+		case str(ident, "type") == "AWSService":
+			got["self"]++
+			params := sub(rec, "requestParameters")
+			role, _ := strings.CutPrefix(str(params, "roleArn"), "arn:aws:iam::"+account+":role/")
+			if len(ident) != 2 || str(ident, "invokedBy") != "config.amazonaws.com" || str(rec, "eventSource") != "sts.amazonaws.com" ||
+				str(rec, "eventName") != "AssumeRole" || str(rec, "sourceIPAddress") != "config.amazonaws.com" || str(rec, "userAgent") != "config.amazonaws.com" ||
+				str(rec, "recipientAccountId") != account || rec["tlsDetails"] != nil ||
+				!strings.HasPrefix(str(sub(rec, "requestParameters"), "roleArn"), "arn:aws:iam::"+account+":role/") {
+				t.Errorf("Config assuming a role as itself: %v", rec)
+			}
+			response := sub(rec, "responseElements")
+			if user := sub(response, "assumedRoleUser"); user != nil {
+				wantARN := "arn:aws:sts::" + account + ":assumed-role/" + role + "/" + str(params, "roleSessionName")
+				if arn := str(user, "arn"); arn != wantARN {
+					t.Errorf("Config's assumed role ARN is %q, want %q", arn, wantARN)
+				}
+				if roleID, session, _ := strings.Cut(str(user, "assumedRoleId"), ":"); len(roleID) != 21 ||
+					!strings.HasPrefix(roleID, "AROAEXAMPLE") || session != str(params, "roleSessionName") {
+					t.Error("Config's assumed role ID must use the synthetic IAM role ID and the requested session")
+				}
+			}
+			if credentials := sub(response, "credentials"); credentials != nil {
+				duration, set := params["durationSeconds"].(float64)
+				if !set {
+					duration = 3600
+				}
+				if got, want := str(credentials, "expiration"), sdk.ISO(e.TS+duration, false); got != want {
+					t.Errorf("Config's credentials expire at %q, want %q", got, want)
+				}
+			}
+		case str(rec, "eventSource") == "cloudformation.amazonaws.com":
+			got["stack"]++
+			if str(ident, "invokedBy") != "config-conforms.amazonaws.com" ||
+				!strings.HasPrefix(str(sub(sub(ident, "sessionContext"), "sessionIssuer"), "arn"), "arn:aws:iam::"+account+":role/aws-service-role/config-conforms.amazonaws.com/") {
+				t.Errorf("the conformance packs' role on CloudFormation: %v", rec)
+			}
+		case str(rec, "eventName") == "AssumeRole":
+			got["assume"]++
+		}
+	}
+	want["assume"] = 1 // the CI job's switch into the role without permissions (its own session is AssumeRoleWithWebIdentity)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("records %v, want %v", got, want)
 	}
 }
