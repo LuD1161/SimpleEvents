@@ -629,6 +629,14 @@ var cases = []ruleCase{
 		good: set("requestParameters.crossAccountReplicaARN", "arn:aws:secretsmanager:us-east-1:111122223333:secret:app"),
 		bad:  []func(map[string]any){set("requestParameters.crossAccountReplicaARN", "arn:aws:secretsmanager:us-east-1:100200300400:secret:app")},
 	},
+	// An EC2 API run draws an instance's private address in the default VPC (172.31.0.0/16), as its capture had: a
+	// private address there is synthetic under privateIpAddress, and nowhere else.
+	{rule: "cross.synthetic_values", source: awsK, pick: eq("eventName", "DescribeInstances"),
+		good: set("responseElements.instancesSet.items.0.privateIpAddress", "172.31.20.5"),
+		bad: []func(map[string]any){
+			set("responseElements.instancesSet.items.0.privateIpAddress", "10.0.0.5"),
+			set("responseElements.instancesSet.items.0.ipAddress", "172.31.20.5"),
+		}},
 	{rule: "cross.synthetic_values", source: okK, bad: []func(map[string]any){set("securityContext.asNumber", json.Number("15169"))}},
 }
 

@@ -93,6 +93,10 @@ func walkStrings(v any, path string, f func(path, s string)) {
 // service accounts and service agents.
 var vendorMailDomains = []string{"gserviceaccount.com"}
 
+// defaultVPC is the private range of every AWS account's default VPC (172.31.0.0/16): an EC2 API run draws an
+// instance's private address in it, as the capture's instances had, and it names no one.
+var defaultVPC = netip.MustParsePrefix("172.31.0.0/16")
+
 // vendorMailAddresses are real addresses the vendor fixes for its own principal: Okta's SystemPrincipal (the
 // actor of events Okta itself performs, such as a group rule run) has alternateId system@okta.com. Google's System
 // Event entries name system@google.com, Google's own systems acting on a resource (sources/gcp/streams_doc.go).
@@ -184,7 +188,7 @@ func CrossRules() []Rule {
 		},
 		{
 			ID: "cross.synthetic_values", Source: "*", Citation: citeRFC5737 + " " + citeRFC2606 + " " + citeRFC5398,
-			Description: "Every value is synthetic unless real values are allowed: IP addresses in the RFC 5737 / RFC 3849 documentation ranges, e-mail domains reserved by RFC 2606 (or Google's fixed service-account domains), AWS accounts in ARNs only the configured ones (or aws for managed policies, or the AWS documentation's example accounts), Okta ASNs in the RFC 5398 documentation ranges.",
+			Description: "Every value is synthetic unless real values are allowed: IP addresses in the RFC 5737 / RFC 3849 documentation ranges (a private address in the default VPC's 172.31.0.0/16 under a member named privateIpAddress too), e-mail domains reserved by RFC 2606 (or Google's fixed service-account domains), AWS accounts in ARNs only the configured ones (or aws for managed policies, or the AWS documentation's example accounts), Okta ASNs in the RFC 5398 documentation ranges.",
 			Event: func(x *Env, r *Rec) []string {
 				if x.AllowRealValues {
 					return nil
@@ -192,7 +196,7 @@ func CrossRules() []Rule {
 				var out []string
 				walkStrings(r.M, "", func(path, s string) {
 					if ip, err := netip.ParseAddr(s); err == nil {
-						if !sanity.SyntheticIP(ip) {
+						if !sanity.SyntheticIP(ip) && (!defaultVPC.Contains(ip) || !strings.HasSuffix(path, ".privateIpAddress")) {
 							out = append(out, fmt.Sprintf("%s: address %s is outside the documentation ranges", path[1:], s))
 						}
 						return

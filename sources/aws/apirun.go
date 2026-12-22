@@ -946,6 +946,7 @@ var apiServiceNames = map[string]string{
 	"s3":                   "Amazon S3",
 	"secretsmanager":       "AWS Secrets Manager",
 	"signin":               "AWS Sign-In",
+	"sns":                  "Amazon SNS",
 	"ssm":                  "AWS Systems Manager",
 	"sts":                  "AWS STS",
 }

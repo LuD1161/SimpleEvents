@@ -1053,6 +1053,8 @@ func TestAPIRunDenials(t *testing.T) {
 			action := prefix + ":" + apiVersionRe.ReplaceAllString(op, "") // without Lambda's API version suffix
 			if iam, ok := apiIAMActions[action]; ok {
 				action = iam
+			} else if iam, ok := apiDenialActions[action]; ok {
+				action = iam
 			}
 			if service == "signin" { // the Sign-In API's own text, naming the logged action, and the request kept
 				if msg != "Authorization denied for action: "+action || rec["requestParameters"] == nil {
@@ -1111,8 +1113,11 @@ func TestAPIRunDenials(t *testing.T) {
 			if service == "cloudformation" && op == "DetectStackDrift" {
 				refused = "cloudformation:DetectStackResourceDrift"
 			}
-			if !strings.HasPrefix(msg, head+refused+" ") ||
-				!strings.Contains(msg, " because no identity-based policy allows the "+refused+" action") &&
+			// SNS names the action with its service in capitals (SNS:ListTopics): the action is compared without
+			// case.
+			lower, want := strings.ToLower(msg), strings.ToLower(refused)
+			if !strings.HasPrefix(lower, strings.ToLower(head)+want+" ") ||
+				!strings.Contains(lower, " because no identity-based policy allows the "+want+" action") &&
 					!strings.HasSuffix(msg, " with an explicit deny in a resource-based policy") {
 				t.Errorf("%s %s: message %q", service, op, msg)
 			}
@@ -1125,6 +1130,10 @@ func TestAPIRunDenials(t *testing.T) {
 		}
 	}
 }
+
+// apiDenialActions are the IAM actions a denial names that are not the operation's and that the engine does not
+// map itself (apiIAMActions): a batch call asks for the action of one (SNS's PublishBatch is sns:Publish).
+var apiDenialActions = map[string]string{"sns:PublishBatch": "sns:Publish"}
 
 // EC2's run logs what the capture shows after its calls: KMS describes the EBS key for the caller in the caller's
 // own session (through EC2's frontend, AWS Internal as the endpoint, under the call's requestID), the service
