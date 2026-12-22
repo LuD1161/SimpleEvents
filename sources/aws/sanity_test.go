@@ -246,6 +246,10 @@ func TestSanityRulesRejectBrokenRecords(t *testing.T) {
 		{"s3 request id lowercase", "aws.request_id_format", s3, []func(map[string]any){set("requestID", "0123456789abcdef")}, "16 uppercase hex"},
 		{"api request id not a uuid", "aws.request_id_format", user, []func(map[string]any){set("eventSource", "iam.amazonaws.com"), set("requestID", "REQ")}, "requestID:"},
 		{"no request id", "aws.request_id_format", user, []func(map[string]any){set("requestID", nil)}, ""},
+		{"DynamoDB's own request id", "aws.request_id_format", user, []func(map[string]any){set("eventSource", "dynamodb.amazonaws.com"),
+			set("requestID", strings.Repeat("0123456789ABCDEFGHIJKLMNOPQRSTUV", 2)[:52])}, ""},
+		{"DynamoDB request id as a UUID", "aws.request_id_format", user, []func(map[string]any){set("eventSource", "dynamodb.amazonaws.com"),
+			set("requestID", "1f2e3d4c-5b6a-4890-abcd-ef1234567890")}, "52 base32hex"},
 		{"Secrets Manager event names the secret", "aws.request_id_format", user, []func(map[string]any){set("eventSource", "secretsmanager.amazonaws.com"),
 			set("eventType", "AwsServiceEvent"), set("requestID", "Rotation-arn:aws:secretsmanager:us-east-1:111111111111:secret:app-AbCdEf-1f2e3d4c-5b6a-7890-abcd-ef1234567890")}, ""},
 		{"Secrets Manager replication event", "aws.request_id_format", user, []func(map[string]any){set("eventSource", "secretsmanager.amazonaws.com"),
@@ -586,6 +590,9 @@ func TestReadOnlyClassification(t *testing.T) {
 		{"signin.amazonaws.com", "RevokeOAuth2Token", true, true},
 		{"signin.amazonaws.com", "CreateBearerToken", true, true},
 		{"iam.amazonaws.com", "CreateBearerToken", false, true}, // a Sign-In exception only
+		{"dynamodb.amazonaws.com", "DescribeExport", false, true},
+		{"dynamodb.amazonaws.com", "ListImports", false, true},
+		{"dynamodb.amazonaws.com", "DescribeTable", true, true},
 	}
 	for _, tc := range cases {
 		if ro, ok := awsReadOnly(tc.source, tc.name); ro != tc.ro || ok != tc.ok {

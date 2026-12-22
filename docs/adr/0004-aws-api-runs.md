@@ -333,6 +333,29 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
 - The sanity rule `cross.synthetic_values` accepts a private address in the default VPC's range
   (172.31.0.0/16) under a member named `privateIpAddress`: EC2's run draws its instances' addresses there, as
   the capture had them, and the rule rejected them whenever a test's window drew EC2's run.
+- DynamoDB's capture is the first with data-plane events and a folded-in sub-API. A record CloudTrail logs
+  as a data event keeps `eventCategory: Data` and `managementEvent: false` (an item read or write, a PartiQL
+  statement, a stream read), and most records carry the service's `apiVersion`: `data` is the spec's field Lambda's, S3's and Bedrock's
+  runs use, and the apiVersion is the model's date, as EventBridge's (the keyset says which records carry it). DynamoDB Streams'
+  operations (`GetRecords`, `GetShardIterator`, `DescribeStream`, `ListStreams`) log under
+  `dynamodb.amazonaws.com` too, so the builder keys an operation by its name without the `streams:` namespace
+  the operations list prefixes. A stream's label is a zone-less ISO-8601 time used as an identifier
+  (`2026-12-20T02:13:45.150`), which fits none of the time placeholders, so it is a new one, `{time-local}`,
+  the record's own moment to the millisecond. DynamoDB composes a 52-character base32hex requestID rather
+  than a UUID, and the engine draws one of that form. The global-table replication service-linked role polls
+  each replica's stream continuously; those `GetRecords` data events (no call of the run lists them, each with
+  a unique shard iterator) are the bulk of the capture and are left out of the spec, so a run stays the size
+  of its own records while every stream operation is still covered by the run's own calls. The sanity rules
+  read DynamoDB as it logs itself: `aws.read_only` logs `DescribeExport`, `ListExports`, `DescribeImport` and
+  `ListImports` readOnly false (they report on an asynchronous job, not the table).
+  DynamoDB's SDK calls the account's own endpoint (`<account>.ddb.<region>.amazonaws.com`, and
+  `streams-ddb` for its streams), which `tlsDetails` names: a step's `host` may name `{account}`. A record after
+  a call can be a data event too, so SSM's spec
+  gains `data: true` on its `CreateControlChannel`, which its capture logs as a data event.
+  Stated simplifications for DynamoDB: data events are replayed at the call's moment and no trail data event
+  selector is modelled; the run's table schema (attribute names such as `pk` and `sk`, expression attribute
+  name tokens) and its invented item key values are kept as reviewed literals, so the expressions and PartiQL
+  statements stay consistent with them; a time a refusal message names is a fixed synthetic time.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one

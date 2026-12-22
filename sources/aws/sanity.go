@@ -357,6 +357,11 @@ func awsReadOnly(source, name string) (readOnly, ok bool) {
 		return true, true
 	case source == "logs.amazonaws.com" && (name == "StartQuery" || name == "StopQuery" || name == "StartLiveTail"):
 		return true, true
+	case source == "dynamodb.amazonaws.com" && (name == "DescribeExport" || name == "ListExports" ||
+		name == "DescribeImport" || name == "ListImports"):
+		// DynamoDB logs its export and import reads readOnly false (the coverage capture shows them so): they report
+		// on an asynchronous job rather than the table itself.
+		return false, true
 	}
 	for _, p := range []string{"Describe", "List", "Get", "Head", "Lookup", "Filter", "Validate", "BatchGet"} {
 		if strings.HasPrefix(name, p) {
@@ -380,8 +385,10 @@ var signinAPIWrites = map[string]bool{"BatchRevokeSessions": true, "CreateBearer
 
 var (
 	s3RequestIDRe = regexp.MustCompile(`^[0-9A-F]{16}$`)
-	awsTimeRe     = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$`)
-	awsServiceRe  = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)*\.amazonaws\.com$`)
+	// ddbRequestIDRe is the requestID DynamoDB logs: 52 base32hex characters (0-9A-V), as its coverage capture shows.
+	ddbRequestIDRe = regexp.MustCompile(`^[0-9A-V]{52}$`)
+	awsTimeRe      = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$`)
+	awsServiceRe   = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)*\.amazonaws\.com$`)
 	// secretsARN is a secret's ARN as Secrets Manager names it in a requestID it composed: the name runs to the
 	// next colon or the end, and has no whitespace.
 	secretsARN = `arn:aws:secretsmanager:[a-z0-9-]+:\d{12}:secret:[^:\s]+`
@@ -539,7 +546,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.request_id_format", Source: Kind, Citation: citeS3Entries,
-			Description: "requestID, when present, is a UUID for API services, and for Amazon S3 the 16-character uppercase hexadecimal request id S3 returns (x-amz-request-id), as in the S3 CloudTrail examples. Secrets Manager composes its own: a service event's names the secret (Rotation-arn:aws:secretsmanager:<region>:<account>:secret:<name>-<version id>, SecretDeleteMessage:<ARN>:<time>:Forced), and a record it makes for a batch call carries the call's requestID and the secret (<uuid>:<ARN or name>).",
+			Description: "requestID, when present, is a UUID for API services, and for Amazon S3 the 16-character uppercase hexadecimal request id S3 returns (x-amz-request-id), as in the S3 CloudTrail examples; for Amazon DynamoDB the 52-character base32hex (0-9A-V) id DynamoDB logs, as its coverage capture shows. Secrets Manager composes its own: a service event's names the secret (Rotation-arn:aws:secretsmanager:<region>:<account>:secret:<name>-<version id>, SecretDeleteMessage:<ARN>:<time>:Forced), and a record it makes for a batch call carries the call's requestID and the secret (<uuid>:<ARN or name>).",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				id := sanity.Str(r.M, "requestID")
 				if id == "" {
@@ -549,6 +556,11 @@ func AWSRules() []sanity.Rule {
 				case "s3.amazonaws.com":
 					if !s3RequestIDRe.MatchString(id) {
 						return []string{fmt.Sprintf("S3 requestID %q is not 16 uppercase hex characters", id)}
+					}
+					return nil
+				case "dynamodb.amazonaws.com":
+					if !ddbRequestIDRe.MatchString(id) {
+						return []string{fmt.Sprintf("DynamoDB requestID %q is not 52 base32hex characters", id)}
 					}
 					return nil
 				case "secretsmanager.amazonaws.com":
@@ -564,7 +576,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.read_only", Source: Kind, Citation: citeRecord,
-			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter/Validate/BatchGet are true, Create/Delete/Put/Update/Attach/.../Cancel/Rotate/Replicate/Synchronize/Monitor/Unmonitor/Reboot/Send/Accept/Decline/Move/Resend are false; documented exceptions: AssumeRole and its SAML and web identity forms, KMS cryptographic operations and CloudWatch Logs' StartQuery, StopQuery and StartLiveTail are read-only, ConsoleLogin is not, and STS logs GetScopedCredentials and GetWebIdentityToken readOnly false (its coverage capture); GetSessionToken and GetFederationToken, which that capture logs readOnly false and the source's scenarios still write true, are not judged; as their coverage captures log them, SSM's GetDeployablePatchSnapshotForInstance and ECR's ValidatePullThroughCacheRule are not read-only and ECR's PutAccountSetting is; the Sign-In API logs its revocations and token requests read-only.",
+			Description: "readOnly matches the API: Describe/List/Get/Head/Lookup/Filter/Validate/BatchGet are true, Create/Delete/Put/Update/Attach/.../Cancel/Rotate/Replicate/Synchronize/Monitor/Unmonitor/Reboot/Send/Accept/Decline/Move/Resend are false; documented exceptions: AssumeRole and its SAML and web identity forms, KMS cryptographic operations and CloudWatch Logs' StartQuery, StopQuery and StartLiveTail are read-only, ConsoleLogin is not, and STS logs GetScopedCredentials and GetWebIdentityToken readOnly false (its coverage capture); GetSessionToken and GetFederationToken, which that capture logs readOnly false and the source's scenarios still write true, are not judged; as their coverage captures log them, SSM's GetDeployablePatchSnapshotForInstance and ECR's ValidatePullThroughCacheRule are not read-only and ECR's PutAccountSetting is; the Sign-In API logs its revocations and token requests read-only; DynamoDB logs its export and import reads (DescribeExport, ListExports, DescribeImport, ListImports) readOnly false.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				want, ok := awsReadOnly(sanity.Str(r.M, "eventSource"), sanity.Str(r.M, "eventName"))
 				got, isBool := sanity.Get(r.M, "readOnly").(bool)

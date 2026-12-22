@@ -544,6 +544,7 @@ func apiRunRows() []sdk.EventRow {
 					}
 				}
 			}
+			s.data = s.data || call.Data
 			for _, a := range call.After {
 				// how says what else the capture shows of the record: the API it went to, the service it went
 				// through, the Region it landed in, the network it came from.
@@ -736,6 +737,9 @@ func apiRunRows() []sdk.EventRow {
 			}
 			if len(s.users) > 0 {
 				row.Doc.When += " The run also makes the call " + apiJoin(s.users) + "."
+			}
+			if s.data {
+				row.Doc.When += " It is logged as a data event (`eventCategory` Data, `managementEvent` false), as the capture showed."
 			}
 			if again := apiOwnAgain(s.ownHows, s.ownByHow, false); again != "" {
 				row.Doc.When += " The capture also logs it " + again + ", as the run does."

@@ -43,15 +43,26 @@ type Call struct {
 	Detections                    []string
 }
 
+// ddbRequestIDAlphabet is the alphabet of a DynamoDB requestID: base32hex (0-9A-V), as DynamoDB's CloudTrail
+// records log a 52-character requestID (not a UUID).
+const ddbRequestIDAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUV"
+
 // requestID returns the record's requestID. Amazon S3 records carry the 16-character uppercase hexadecimal request
 // id S3 returns (x-amz-request-id), as in the examples at
-// https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-understanding-s3-entries.html; other
-// services use a UUID. Both branches draw two 64-bit values, so the choice never shifts the RNG for later draws,
-// and a record whose requestID the service composed draws one all the same.
+// https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-understanding-s3-entries.html; DynamoDB
+// logs a 52-character base32hex id; other services use a UUID. The first branches draw two 64-bit values, so the
+// choice never shifts the RNG for later draws, and a record whose requestID the service composed draws one all the same.
 func requestID(c *sdk.Ctx, source string) string {
-	if source == "s3.amazonaws.com" {
+	switch source {
+	case "s3.amazonaws.com":
 		hi, _ := c.RNG.Uint64(), c.RNG.Uint64()
 		return fmt.Sprintf("%016X", hi)
+	case "dynamodb.amazonaws.com":
+		b := make([]byte, 52)
+		for i := range b {
+			b[i] = ddbRequestIDAlphabet[c.RNG.IntN(len(ddbRequestIDAlphabet))]
+		}
+		return string(b)
 	}
 	return c.UUID()
 }
@@ -311,5 +322,5 @@ func apiHost(source, region string) string {
 }
 
 // apiVersionDashed are the services whose records write their API version as the model's date with its hyphens
-// (EventBridge: 2015-10-07); the others drop them (CloudWatch Logs: 20140328).
-var apiVersionDashed = map[string]bool{"events.amazonaws.com": true}
+// (EventBridge: 2015-10-07, DynamoDB: 2012-08-10); the others drop them (CloudWatch Logs: 20140328).
+var apiVersionDashed = map[string]bool{"events.amazonaws.com": true, "dynamodb.amazonaws.com": true}

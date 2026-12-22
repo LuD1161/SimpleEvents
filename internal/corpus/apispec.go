@@ -748,13 +748,17 @@ func readSpecMatch(path string) (map[string]specMatch, error) {
 	return out, nil
 }
 
+// specFoldedClients are SDK clients whose API logs under another service's eventSource: their calls are that
+// service's own (DynamoDB Streams' dynamodbstreams client logs under dynamodb.amazonaws.com).
+var specFoldedClients = map[string]string{"dynamodbstreams": "dynamodb"}
+
 // specOwnCalls keeps the calls of service when calls.jsonl names the service of each (a run that covers several),
 // and returns the requestIDs of the others and their services' eventSources: their records are not the service's.
 func specOwnCalls(calls []specRawCall, service string) ([]specRawCall, map[string]bool, map[string]bool) {
 	other, sources := map[string]bool{}, map[string]bool{}
 	own := calls[:0:0]
 	for _, c := range calls {
-		if c.Service != "" && c.Service != service {
+		if c.Service != "" && c.Service != service && specFoldedClients[c.Service] != service {
 			if c.Request != "" {
 				other[c.Request] = true
 			}
@@ -1185,14 +1189,17 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 	if b.source == "" || b.region == "" || !specAcct.MatchString(b.account) {
 		return nil, nil, fmt.Errorf("%s: no record names the service, the region and the account", dir)
 	}
-	// A service-linked role's data events that no call of the run lists are the service's own background traffic
-	// (DynamoDB global-table replication polls a replica's stream thousands of times a minute, from
+	// The data events of the service's own service-linked role that no call of the run lists are its background
+	// traffic (DynamoDB global-table replication polls a replica's stream thousands of times a minute, from
 	// AWSServiceRoleForDynamoDBReplication): a run replays the calls of the coverage run and the records services
 	// log for them, not a replica's continuous stream polling, whose per-poll shard iterators never recur. They
 	// are dropped here; the operations they log (GetRecords, GetShardIterator) stay covered by the run's own calls.
+	// Another service's role reading this one (AWS Resource Explorer reading SQS queues) is kept.
 	kept := events[:0]
 	for _, e := range events {
-		if e.call < 0 && e.follows < 0 && dataEvent(e.rec) && serviceLinked(e.rec, b.account) {
+		issuer := str(sub(sub(sub(e.rec, "userIdentity"), "sessionContext"), "sessionIssuer")["userName"])
+		if e.call < 0 && e.follows < 0 && dataEvent(e.rec) && serviceLinked(e.rec, b.account) &&
+			strings.Contains(strings.ToLower(issuer), strings.ToLower(b.service)) {
 			continue
 		}
 		kept = append(kept, e)
@@ -2598,8 +2605,7 @@ func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 	})
 	out = b.replaceAccounts(out)
 	out = b.replaceRegions(out)
-	out = specClock.ReplaceAllString(out, "\x00{time}\x00")
-	out = specClockLocal.ReplaceAllString(out, "\x00{time-local}\x00")
+	out = replaceLocalClocks(out)
 	out = specDateAny.ReplaceAllString(out, "\x00{date}\x00")
 	out = b.replaceB64Runs(out, key)
 	out = b.replacePrefixedIDs(out, key)
@@ -3192,4 +3198,22 @@ func context(s string, re *regexp.Regexp) string {
 	}
 	lo, hi := max(loc[0]-40, 0), min(loc[1]+40, len(s))
 	return s[lo:hi]
+}
+
+// replaceLocalClocks places a zone-less ISO 8601 time inside a template (a DynamoDB stream label in a stream ARN)
+// as {time-local}. A time with a zone is left as it was before (its date placed alone), and the zone-less pattern
+// never cuts it short.
+func replaceLocalClocks(s string) string {
+	var out strings.Builder
+	last := 0
+	for _, m := range specClockLocal.FindAllStringIndex(s, -1) {
+		if m[1] < len(s) && strings.ContainsRune("Z+-", rune(s[m[1]])) {
+			continue
+		}
+		out.WriteString(s[last:m[0]])
+		out.WriteString("\x00{time-local}\x00")
+		last = m[1]
+	}
+	out.WriteString(s[last:])
+	return out.String()
 }

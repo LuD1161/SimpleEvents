@@ -368,6 +368,9 @@ func (f *apiFill) ref(r apispec.Ref, c *sdk.Ctx, key string) string {
 		return sdk.FromEpoch(f.ts).Format("2006-01-02T15:04:05.000-0700")
 	case "time-text":
 		return sdk.FromEpoch(f.ts).Format("Jan 2, 2006, 3:04:05 PM")
+	case "time-local":
+		// an ISO 8601 time with no zone (a DynamoDB stream label): the record's own moment, to the millisecond
+		return sdk.FromEpoch(f.ts).Format("2006-01-02T15:04:05.000")
 	case "epoch-ms":
 		return strconv.FormatInt(f.epochMS(), 10) // inside a longer string; the builder writes it alone
 	case "epoch-s":
@@ -939,6 +942,7 @@ var apiServiceNames = map[string]string{
 	"logs":                 "Amazon CloudWatch Logs",
 	"organizations":        "AWS Organizations",
 	"ec2":                  "Amazon EC2",
+	"dynamodb":             "Amazon DynamoDB",
 	"ec2-instance-connect": "EC2 Instance Connect",
 	"ecr":                  "Amazon ECR",
 	"events":               "Amazon EventBridge",

@@ -314,7 +314,8 @@ func apiIDShape(id apispec.ID, s string) bool {
 }
 
 // apiHostError says how the clientProvidedHostHeader of a step's record differs from the host the spec names
-// (Step.Host: a template that may name the Region, the account or a name of the run, S3's virtual-hosted bucket),
+// (Step.Host: a template that may name the Region, the account or a name of the run, S3's virtual-hosted bucket,
+// DynamoDB's account endpoint),
 // else from the eventSource's own endpoint.
 func apiHostError(st apiStep, host, source, region, where string) string {
 	if st.Host != nil {
@@ -329,11 +330,21 @@ func apiHostError(st apiStep, host, source, region, where string) string {
 // s3RequestID is the requestID S3 returns (x-amz-request-id): 16 uppercase hexadecimal characters.
 var s3RequestID = regexp.MustCompile(`^[0-9A-F]{16}$`)
 
-// apiOwnRequestID says whether rid is a requestID the service draws for a record of its own: S3's form for S3, a
-// UUID for every other service.
+// ddbAccountHost is DynamoDB's account endpoint after the account: its data, streams or vector search plane in a
+// Region.
+var ddbAccountHost = regexp.MustCompile(`^\.(?:ddb|streams-ddb|search-ddb)\.[a-z]{2}(?:-[a-z]+)+-[0-9]\.amazonaws\.com$`)
+
+// ddbRequestID is the requestID DynamoDB logs: 52 base32hex characters (0-9A-V).
+var ddbRequestID = regexp.MustCompile(`^[0-9A-V]{52}$`)
+
+// apiOwnRequestID says whether rid is a requestID the service draws for a record of its own: S3's form for S3,
+// DynamoDB's for DynamoDB, a UUID for every other service.
 func apiOwnRequestID(rid, source string) bool {
-	if source == "s3.amazonaws.com" {
+	switch source {
+	case "s3.amazonaws.com":
 		return s3RequestID.MatchString(rid)
+	case "dynamodb.amazonaws.com":
+		return ddbRequestID.MatchString(rid)
 	}
 	return uuidRe.MatchString(rid)
 }
@@ -645,7 +656,8 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				_, session, _ := strings.Cut(str(ident, "principalId"), ":")
 				switch {
 				case strings.HasPrefix(s.Session, "{i"):
-					if !apiIDShape(spec.IDs[strings.Trim(s.Session, "{}")], session) {
+					// or a step's constant session (DynamoDB's replication role acts in ProdReplDynamoSession too)
+					if !apiIDShape(spec.IDs[strings.Trim(s.Session, "{}")], session) && !sessions[svc][session] {
 						t.Errorf("%s: service session %q, want an id of the shape of %s", service, session, s.Session)
 					}
 				case strings.HasPrefix(s.Session, "{r"):
@@ -1072,6 +1084,19 @@ func TestAPIRunDenials(t *testing.T) {
 				}
 				continue
 			}
+			head := "User: arn:aws:sts::100000000001:assumed-role/" + apiDeniedRole(service) + "/APICoverage is not authorized to perform: "
+			if service == "dynamodb" {
+				// DynamoDB names the permission it checked, which is not always the operation (dynamodb:PutItem for
+				// TransactWriteItems, dynamodb:PartiQLSelect for a SELECT statement, dynamodb:StartBulkOperation
+				// for StartBulkPutItems), and a denied data event keeps its request parameters, as the capture shows.
+				if !strings.HasPrefix(msg, head+"dynamodb:") || !strings.Contains(msg, " because no identity-based policy allows the dynamodb:") {
+					t.Errorf("dynamodb %s: message %q", op, msg)
+				}
+				if rec["requestParameters"] != nil && rec["eventCategory"] != "Data" {
+					t.Errorf("dynamodb %s: a denied management call has request parameters", op)
+				}
+				continue
+			}
 			// IAM's denial says why: no identity-based policy allows the action, or a resource-based policy denies it
 			// explicitly (a secret whose policy denies the role). A call that passes a role is refused iam:PassRole
 			// (SSM's CreateAssociation with the instance profile's role): the message names that action instead.
@@ -1083,7 +1108,6 @@ func TestAPIRunDenials(t *testing.T) {
 				}
 				continue
 			}
-			head := "User: arn:aws:sts::100000000001:assumed-role/" + apiDeniedRole(service) + "/APICoverage is not authorized to perform: "
 			if service == "s3" {
 				// S3 names its own permission, which is not always the operation (s3:ListAllMyBuckets for
 				// ListBuckets, s3:ListBucket for ListObjects, s3:GetObject for HeadObject and a copy's source), and a
@@ -2530,5 +2554,49 @@ func TestAPIRunSNSAndSQS(t *testing.T) {
 	if data["sns"]["Publish"] == 0 || data["sns"]["CreateTopic"] != 0 || data["sqs"]["SendMessage"] == 0 || data["sqs"]["ReceiveMessage"] == 0 ||
 		data["sqs"]["CreateQueue"] != 0 || delivered == 0 {
 		t.Errorf("data events %v, %d deliveries", data, delivered)
+	}
+}
+
+// DynamoDB's run logs what its capture shows and the earlier services never did: item, PartiQL and stream calls
+// as data events, the service's apiVersion on every record, DynamoDB's own 52-character requestID, and the
+// account's own endpoint ({account}.ddb.{region}.amazonaws.com) as the host its SDK called.
+func TestAPIRunDynamoDBForms(t *testing.T) {
+	t.Parallel()
+	const account = "100000000001"
+	evs := mustDrive(t, "dynamodb", 11, 0, account, "us-east-1")
+	var data, versioned, accountHost, own int
+	for _, e := range evs {
+		r := rec(e)
+		if str(r, "eventSource") != "dynamodb.amazonaws.com" {
+			continue
+		}
+		own++
+		name := str(r, "eventName")
+		if r["eventCategory"] == "Data" {
+			data++
+			if r["managementEvent"] != false {
+				t.Errorf("%s: a data event with managementEvent %v", name, r["managementEvent"])
+			}
+		} else if r["eventCategory"] != "Management" || r["managementEvent"] != true {
+			t.Errorf("%s: category %v, managementEvent %v", name, r["eventCategory"], r["managementEvent"])
+		}
+		if r["apiVersion"] != nil {
+			versioned++
+			if r["apiVersion"] != "2012-08-10" {
+				t.Errorf("%s: apiVersion %v", name, r["apiVersion"])
+			}
+		}
+		if rid := str(r, "requestID"); r["requestID"] != nil && !ddbRequestID.MatchString(rid) {
+			t.Errorf("%s: requestID %q is not DynamoDB's form", name, rid)
+		}
+		if host := str(sub(r, "tlsDetails"), "clientProvidedHostHeader"); strings.HasPrefix(host, account+".") {
+			accountHost++
+			if !ddbAccountHost.MatchString(strings.TrimPrefix(host, account)) {
+				t.Errorf("%s: host %s", name, host)
+			}
+		}
+	}
+	if data == 0 || versioned == 0 || accountHost == 0 || own == 0 {
+		t.Errorf("of %d records: data %d, apiVersion %d, the account's endpoint %d", own, data, versioned, accountHost)
 	}
 }
