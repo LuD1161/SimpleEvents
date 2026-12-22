@@ -214,6 +214,10 @@ func apiIDs(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 			}
 		case "lower":
 			s = strings.ToLower(c.B32(id.N))
+		case "upper": // capitals and digits, as Route 53's ids are (a hosted zone's Z..., a change's C...)
+			for len(s) < id.N {
+				s += string(apiUpper[c.Intn(len(apiUpper))])
+			}
 		case "digits":
 			for len(s) < id.N {
 				s += string(apiDigits[c.Intn(len(apiDigits))])
@@ -248,6 +252,9 @@ func apiIDs(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 	}
 	return out
 }
+
+// apiUpper is the alphabet of an upper-case id.
+const apiUpper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 // apiB64URL is the alphabet of a base64url token.
 const apiB64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
@@ -1033,6 +1040,9 @@ var apiServiceNames = map[string]string{
 	"eks":                  "Amazon EKS",
 	"events":               "Amazon EventBridge",
 	"rds":                  "Amazon RDS",
+	"route53":              "Amazon Route 53",
+	"route53domains":       "Amazon Route 53 Domains",
+	"route53resolver":      "Amazon Route 53 Resolver",
 	"s3":                   "Amazon S3",
 	"secretsmanager":       "AWS Secrets Manager",
 	"signin":               "AWS Sign-In",

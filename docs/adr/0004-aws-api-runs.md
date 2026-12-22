@@ -367,6 +367,23 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   Resource creation timestamps are reused by ARN throughout the run.
   The specs' leak test refuses only an address that could be a capture's own: private, loopback, link-local,
   unspecified and documentation (RFC 5737) addresses are constants a spec may hold.
+- Route 53's capture covers three APIs, each its own event source, so it gives three specs and three runs. Route
+  53 logs in `us-east-1` with the global `route53.amazonaws.com` endpoint. Route 53 Domains logs in
+  `us-east-1` with its regional endpoint, and Route 53 Resolver uses the run's Region. Route 53's `upper` IDs
+  retain the `C`, `N`, and `Z` prefixes for changes, delegation sets, and hosted zones. Route 53 Domains logs
+  some calls twice with one request ID, the second under another
+  event name (a step's `name`). Simplifications: the hosted zones' DNS names are constants under the reserved
+  `.test` domain (`smoke-zone.test`, `smoke-zone-private.test`), not names the seed draws, so a delegation and
+  its records stay one hierarchy without a DNS-name generator; the TXT values the harness wrote are kept,
+  and the two private addresses it used (an A record's value, and the health check Route 53 refused for naming
+  one, message included) are documentation addresses (RFC 5737), as the sanity rule `cross.synthetic_values`
+  asks of every address; a caller reference keeps its label without the capture's
+  time; Route 53's opaque CIDR-collection token is random base64url of its length; a status message's trace id
+  is made up.
+  The builder classifies a run of capitals and digits as an `upper` id for Route 53 alone: read for every
+  service, it renumbered ids in CloudFormation's messages and broke its review. A denial logged again under a
+  lower-case event name (Route 53 Domains' `deleteDomain`) names the operation's own action
+  (`route53domains:DeleteDomain`): the builder binds `{action}` to whichever of the two the message names.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one

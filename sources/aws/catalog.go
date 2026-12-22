@@ -439,7 +439,7 @@ func apiRunRows() []sdk.EventRow {
 		// service's API), and how the caller's own records come again.
 		place := func(a apispec.Step, call string) {
 			child := carriesCall(a)
-			x := seenOp(svc, a.Op)
+			x := seenOp(svc, firstNonEmpty(a.Name, a.Op))
 			x.dataCopy = x.dataCopy || a.Data // a record after a call: the data copy of a management call (Bedrock's Converse) or a record of its own
 			var w *way
 			switch {
@@ -573,7 +573,7 @@ func apiRunRows() []sdk.EventRow {
 					how = append(how, "tlsDetails naming another of the service's endpoints")
 				}
 				assumedBy := spec.Services[a.Service].AssumedBy
-				what := a.Op
+				what := firstNonEmpty(a.Name, a.Op)
 				switch {
 				case a.Identity == apispec.IdentityService:
 					what += " by " + a.Via + " itself"

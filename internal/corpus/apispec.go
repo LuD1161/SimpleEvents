@@ -3263,7 +3263,9 @@ func (b *apiSpecBuilder) message(msg, caller, action string) string {
 	out = b.replaceRegions(out)
 	out = b.replacePrefixedIDs(out, "errorMessage")
 	out = specWord.ReplaceAllStringFunc(out, func(w string) string {
-		if w[0] == 0 || b.isLiteral(w) { // a reviewed constant shaped like an id stays (route53resolver, the service in an ARN)
+		// A reviewed constant shaped like an id stays (route53resolver, the service in an ARN) in Route 53's messages;
+		// Bedrock's made-up probe ids, literals where a record names them whole, are bound as ids in a message.
+		if w[0] == 0 || b.isLiteral(w) && strings.HasPrefix(b.service, "route53") {
 			return w
 		}
 		if specAcct.MatchString(w) {

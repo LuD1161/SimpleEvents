@@ -205,7 +205,9 @@ func refresh(c *sdk.Ctx, ts float64, a *Actor, r sdk.Resource) sdk.Ev {
 // STS endpoint, S3's bucket listing, and AWS Organizations, whose one endpoint is organizations.us-east-1), else
 // the Region asked for.
 func callRegion(src, region string) string {
-	if src == "iam.amazonaws.com" || src == "s3.amazonaws.com" || src == "sts.amazonaws.com" || src == "organizations.amazonaws.com" {
+	switch src {
+	case "iam.amazonaws.com", "s3.amazonaws.com", "sts.amazonaws.com", "organizations.amazonaws.com", "route53.amazonaws.com", "route53domains.amazonaws.com":
+		// Route 53 hosted zones and domain registration log their requests in us-east-1.
 		return "us-east-1"
 	}
 	return region

@@ -204,6 +204,21 @@ var (
 	isoRe       = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`)
 )
 
+// capturedAddress is the first IPv4 address in s that could be a capture's own: not a private (RFC 1918),
+// loopback, link-local, unspecified or documentation address. A spec writes the addresses a service's settings
+// hold as constants of those blocks (an EKS cluster's service CIDR 172.20.0.0/16, a public endpoint open to
+// 0.0.0.0/0 or to a documentation address); a caller's public address is never one of them.
+func capturedAddress(s string) string {
+	for _, m := range ipLiteralRe.FindAllString(s, -1) {
+		ip := net.ParseIP(m)
+		if ip == nil || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || docAddress(m) {
+			continue
+		}
+		return m
+	}
+	return ""
+}
+
 // apiLeaks are strings of a value that look captured: an account id that is not one of the run's or the
 // documentation's, a capture name, or (in a shape) a UUID.
 func apiLeaks(v any, accounts map[string]bool, path string, out *[]string) {
@@ -243,21 +258,6 @@ func docAddress(ip string) bool {
 		}
 	}
 	return false
-}
-
-// capturedAddress is the first IPv4 address in s that could be a capture's own: not a private (RFC 1918),
-// loopback, link-local, unspecified or documentation address. A spec writes the addresses a service's settings
-// hold as constants of those blocks (an EKS cluster's service CIDR 172.20.0.0/16, a public endpoint open to
-// 0.0.0.0/0 or to a documentation address); a caller's public address is never one of them.
-func capturedAddress(s string) string {
-	for _, m := range ipLiteralRe.FindAllString(s, -1) {
-		ip := net.ParseIP(m)
-		if ip == nil || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || docAddress(m) {
-			continue
-		}
-		return m
-	}
-	return ""
 }
 
 // apiLeaksShape applies apiLeaks to the literal leaves of a record block: a leaf the shape draws (a Parts of
@@ -313,7 +313,7 @@ func apiKeys(rec map[string]any) []string {
 }
 
 // apiIDShape says whether s is an id of the spec's kind: the captured prefix and N characters of the captured
-// kind (hex, a UUID, base32, lowercase, digits).
+// kind (hex, a UUID, base32, uppercase, lowercase, digits).
 func apiIDShape(id apispec.ID, s string) bool {
 	if !strings.HasPrefix(s, id.Prefix) {
 		return false
@@ -326,6 +326,8 @@ func apiIDShape(id apispec.ID, s string) bool {
 		return uuidRe.MatchString(s)
 	case "base32":
 		return len(s) == id.N && strings.Trim(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") == ""
+	case "upper":
+		return len(s) == id.N && strings.Trim(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") == ""
 	case "lower":
 		return len(s) == id.N && strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789") == ""
 	case "digits":
@@ -1049,6 +1051,80 @@ func TestAPIRunMovesWhenEverySlotIsLate(t *testing.T) {
 // which IAM's action names do not.
 var apiVersionRe = regexp.MustCompile(`20[0-9]{6}(v[0-9]+)?$`)
 
+// The three Route 53 APIs have distinct endpoint and CloudTrail behavior.
+func TestAPIRunRoute53Endpoints(t *testing.T) {
+	t.Parallel()
+	w := sdktest.World()
+	const runRegion = "us-west-2"
+	for _, tc := range []struct {
+		service string
+		region  string
+		host    string
+		version string
+	}{
+		{"route53", "us-east-1", "route53.amazonaws.com", "2013-04-01"},
+		{"route53domains", "us-east-1", "route53domains.us-east-1.amazonaws.com", ""},
+		{"route53resolver", runRegion, "route53resolver.us-west-2.amazonaws.com", ""},
+	} {
+		t.Run(tc.service, func(t *testing.T) {
+			spec := apiSpecSet()[tc.service]
+			steps := apiSteps(spec)
+			n := 0
+			for _, e := range mustDrive(t, tc.service, 11, 0, w.AWSStaging, runRegion) {
+				r := rec(e)
+				if str(r, "eventSource") != spec.Source {
+					continue
+				}
+				if n >= len(steps) {
+					t.Fatal("more records than steps")
+				}
+				st := steps[n]
+				n++
+				if r["awsRegion"] != tc.region || sub(r, "tlsDetails")["clientProvidedHostHeader"] != tc.host {
+					t.Errorf("%s: region %v and TLS details %v", st.Op, r["awsRegion"], r["tlsDetails"])
+				}
+				version, hasVersion := r["apiVersion"]
+				wantVersion := slices.Contains(spec.Keysets[st.Keys], "apiVersion")
+				if hasVersion != wantVersion || hasVersion && version != tc.version {
+					t.Errorf("%s: apiVersion = %v, present = %t", st.Op, version, hasVersion)
+				}
+			}
+			if n != len(steps) {
+				t.Errorf("replayed %d records for %d steps", n, len(steps))
+			}
+		})
+	}
+}
+
+func TestAPIRunRoute53IDPrefixes(t *testing.T) {
+	t.Parallel()
+	w := sdktest.World()
+	events := mustDrive(t, "route53", 11, 0, w.AWSStaging, "us-east-1")
+	for _, target := range []struct {
+		object string
+		prefix string
+	}{
+		{"hostedZone", "/hostedzone/Z"},
+		{"changeInfo", "/change/C"},
+		{"delegationSet", "/delegationset/N"},
+	} {
+		var count int
+		for _, e := range events {
+			id := str0(sub(sub(rec(e), "responseElements"), target.object), "id")
+			if id == "" {
+				continue
+			}
+			count++
+			if !strings.HasPrefix(id, target.prefix) {
+				t.Errorf("%s ID %q should start with %q", target.object, id, target.prefix)
+			}
+		}
+		if count == 0 {
+			t.Errorf("no %s ID replayed", target.object)
+		}
+	}
+}
+
 // A call IAM refuses logs the documented form, with the caller, the action and no request parameters; KMS's texts
 // end with a console link, and EC2's (Client.UnauthorizedOperation) keep the request's parameters and end with
 // an authorization id or an encoded authorization failure message. The role without permissions gets what the
@@ -1088,11 +1164,19 @@ func TestAPIRunDenials(t *testing.T) {
 			if src != spec.Source {
 				prefix = hostPrefix(src)
 			}
-			action := prefix + ":" + apiVersionRe.ReplaceAllString(op, "") // without Lambda's API version suffix
+			// Without Lambda's API version suffix, and the operation's own name when the record is logged again under
+			// a lower-case one (Route 53 Domains' pushDomain).
+			action := prefix + ":" + apiDeniedAction(service, apiVersionRe.ReplaceAllString(op, ""))
 			if iam, ok := apiIAMActions[action]; ok {
 				action = iam
 			} else if iam, ok := apiDenialActions[action]; ok {
 				action = iam
+			}
+			if service == "route53" && op == "ListHostedZonesByVPC" { // Route 53 checks the VPC with EC2 and returns EC2's denial
+				if e := ec2DenialError(msg, "ec2:DescribeVpcs", "arn:aws:sts::100000000001:assumed-role/"+apiDeniedRole(service)+"/APICoverage"); e != "" {
+					t.Errorf("%s %s: %s", service, op, e)
+				}
+				continue
 			}
 			if service == "signin" { // the Sign-In API's own text, naming the logged action, and the request kept
 				if msg != "Authorization denied for action: "+action || rec["requestParameters"] == nil {
@@ -1308,6 +1392,8 @@ var eniIDRe = regexp.MustCompile(`^eni-[0-9a-f]{17}$`)
 // a console link with an authorization id (followed or not by the encoded authorization failure message) or the
 // encoded message alone. The id in the link and after "authorization id:" is the same.
 func ec2DenialError(msg, action, caller string) string {
+	msg = strings.TrimPrefix(msg, "Failed to verify the given VPC by calling ec2:DescribeVpcs: ")
+	msg = ec2ServiceSuffixRE.ReplaceAllString(msg, "")
 	const because = " because no identity-based policy allows the "
 	head := "You are not authorized to perform this operation. User: " + caller + " is not authorized to perform: " + action
 	if !strings.HasPrefix(msg, head) {
@@ -1359,6 +1445,18 @@ func ec2DenialError(msg, action, caller string) string {
 	return ""
 }
 
+// apiDeniedAction is the IAM action the captured denial names. Some services expose a lower-cased event name,
+// and a batch operation can be denied under the underlying per-item action.
+func apiDeniedAction(service, eventName string) string {
+	if service == "route53resolver" && eventName == "BatchDeleteFirewallRule" {
+		return "DeleteFirewallRule"
+	}
+	if eventName != "" {
+		return strings.ToUpper(eventName[:1]) + eventName[1:]
+	}
+	return eventName
+}
+
 // ec2EncodedError says what is off in " Encoded authorization failure message: <token>...": the token is a long
 // base64url one.
 func ec2EncodedError(s string) string {
@@ -1373,8 +1471,9 @@ func ec2EncodedError(s string) string {
 // ec2AuthIDRe is an EC2 authorization id in a denial's console link; ec2EncodedRe the encoded authorization
 // failure message the denial ends with.
 var (
-	ec2AuthIDRe  = regexp.MustCompile(`^[a-z2-7]{25}$`)
-	ec2EncodedRe = regexp.MustCompile(`^[A-Za-z0-9_-]{64,}$`)
+	ec2AuthIDRe        = regexp.MustCompile(`^[a-z2-7]{25}$`)
+	ec2EncodedRe       = regexp.MustCompile(`^[A-Za-z0-9_-]{64,}$`)
+	ec2ServiceSuffixRE = regexp.MustCompile(` \(Service: AmazonEC2; Status Code: 403; Error Code: UnauthorizedOperation; Request ID: [0-9a-f-]{36}; Proxy: null\)$`)
 )
 
 // The same seed replays the same run, names and ids included; another seed gives other names and ids.
@@ -1444,6 +1543,8 @@ func apiIDForm(id apispec.ID, v string) bool {
 	}
 	v = strings.TrimPrefix(v, id.Prefix)
 	switch id.Kind {
+	case "upper":
+		return len(v) == id.N && strings.Trim(v, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") == ""
 	case "b64":
 		_, err := base64.StdEncoding.DecodeString(v)
 		return err == nil && len(v)%4 == 0 && len(strings.TrimRight(v, "=")) == id.N

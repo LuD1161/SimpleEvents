@@ -312,15 +312,15 @@ func consoleLogin(c *sdk.Ctx, ts float64, a *Actor, account, scenario, incident 
 
 // apiHost is the endpoint host a client calls for source in region. IAM is a global service with the single
 // endpoint iam.amazonaws.com (the IAM CloudTrail examples show it as clientProvidedHostHeader:
-// https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html); every other service is called
-// at its regional endpoint.
+// https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html). Route 53 also uses a global
+// endpoint (https://docs.aws.amazon.com/general/latest/gr/r53.html). Other services use regional endpoints.
 func apiHost(source, region string) string {
-	if source == "iam.amazonaws.com" {
+	if source == "iam.amazonaws.com" || source == "route53.amazonaws.com" {
 		return source
 	}
 	return hostPrefix(source) + "." + region + ".amazonaws.com"
 }
 
 // apiVersionDashed are the services whose records write their API version as the model's date with its hyphens
-// (EventBridge: 2015-10-07, DynamoDB: 2012-08-10); the others drop them (CloudWatch Logs: 20140328).
-var apiVersionDashed = map[string]bool{"events.amazonaws.com": true, "dynamodb.amazonaws.com": true}
+// (EventBridge: 2015-10-07, DynamoDB: 2012-08-10, Route 53: 2013-04-01); the others drop them (CloudWatch Logs: 20140328).
+var apiVersionDashed = map[string]bool{"events.amazonaws.com": true, "dynamodb.amazonaws.com": true, "route53.amazonaws.com": true}

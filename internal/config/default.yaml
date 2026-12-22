@@ -505,6 +505,9 @@ aws:
       - {service: monitoring, api: cloudwatch, version: 1.42.2}
       - {service: organizations, api: organizations, version: 1.34.2}
       - {service: rds, api: rds, version: 1.83.2}
+      - {service: route53, api: route53, version: 1.45.2}
+      - {service: route53domains, api: route53domains, version: 1.27.2}
+      - {service: route53resolver, api: route53resolver, version: 1.33.0}
       - {service: s3, api: s3, version: 1.66.0}
       - {service: secretsmanager, api: secretsmanager, version: 1.34.2}
       - {service: signin, api: signin, version: 1.0.4}
