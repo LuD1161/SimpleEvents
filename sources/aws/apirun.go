@@ -162,7 +162,7 @@ func apiDrawName(c *sdk.Ctx, spec *apispec.Spec, n apispec.Name, r *rand.Rand) s
 	// The name fits a 63-character identifier whatever it names (RDS, S3 and IAM role names are that long at
 	// most): the part that says what it names is cut to what is left.
 	what = apiLower(what)
-	if room := apiNameMax - len(spec.Service) - len("-smoke-") - apiNameChars - len(n.Domain) - len("."); len(what) > room {
+	if room := apiNameMax - len(spec.Service) - len("-smoke-") - apiNameChars - len(n.Domain) - len(n.Mail) - len("."); len(what) > room {
 		what = what[:room]
 	}
 	suffix := make([]byte, apiNameChars)
@@ -172,6 +172,9 @@ func apiDrawName(c *sdk.Ctx, spec *apispec.Spec, n apispec.Name, r *rand.Rand) s
 	name := spec.Service + "-smoke-" + what + "-" + string(suffix)
 	if n.Domain != "" {
 		name += "." + n.Domain
+	}
+	if n.Mail != "" { // an email address (a SAML assertion's NameID) under the domain the capture's had
+		name += "@" + n.Mail
 	}
 	if n.Hierarchical { // a path, as a hierarchical name is asked for: an SSM parameter's, whose ARN drops the slash
 		name = "/" + name
@@ -451,7 +454,11 @@ func apiMessage(v any, f *apiFill, c *sdk.Ctx) string {
 // callerSession is the name of the caller's session, which {caller-session} becomes.
 func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor, region string, began float64, names, ids map[string]string, callID, callerSession string) sdk.Ev {
 	src := apiStepSource(spec, st)
-	f := &apiFill{account: str(a.Identity, "accountId"), region: callRegion(src, region), caller: str(a.Identity, "arn"),
+	account := str(a.Identity, "accountId")
+	if account == "" {
+		account = a.account
+	}
+	f := &apiFill{account: account, region: callRegion(src, region), caller: str(a.Identity, "arn"),
 		action: hostPrefix(src) + ":" + st.Op, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids}
 	if st.Identity != "" {
 		a = apiScoped(a, src) // the scope alone as userIdentity, the user agent naming the service, no tlsDetails
@@ -702,14 +709,46 @@ func apiVia(caller *Actor, via string) *Actor {
 	return &a
 }
 
-// apiUser is an IAM user among the callers of a run: the user the job created earlier in the run, with the key
-// it made for the user (both the ids the run drew for the placeholders CreateUser and CreateAccessKey returned),
-// calling from the job's address with the job's user agent. A long-lived key does not expire with a session.
-func apiUser(ci *Actor, account string, u apispec.User, names, ids map[string]string) *Actor {
+// apiUser is a caller of a run other than the job's session and the role without permissions, calling from the
+// job's address with the job's user agent and attributed as the job is, with the names and ids the run drew for
+// the placeholders the spec gives it, so its records name what the run's own responses returned:
+//   - an IAM user with its own key (IAM's user, which the job created earlier in the run with CreateUser and
+//     CreateAccessKey; STS's users, which the run uses): a long-lived key does not expire with a session;
+//   - the same user with the temporary credentials GetSessionToken gave it (kind token): an ASIA key and a
+//     sessionContext saying when the session began and that it was made without MFA;
+//   - a session of a role the run assumed itself (kind role, STS's chains): AssumedRole under the role, the
+//     session the name the AssumeRole asked for, and the source identity the session carries from its first hop;
+//   - a SAML user (kind saml): the assertion's NameID and the provider's hash, no ARN and no key, as STS logs the
+//     caller of AssumeRoleWithSAML.
+//
+// A session's creationDate is the moment of its first record in the run (started).
+func apiUser(ci *Actor, account string, u apispec.User, names, ids map[string]string, ts float64) *Actor {
 	id, k, name := ids[u.ID], ids[u.AccessKey], names[u.Name]
-	return &Actor{Kind: "iam_user", IP: ci.IP, UA: ci.UA, ExecEnv: ci.ExecEnv, AccessKey: k, Attribution: ci.Attribution,
+	a := &Actor{Kind: "iam_user", IP: ci.IP, UA: ci.UA, ExecEnv: ci.ExecEnv, AccessKey: k, Attribution: ci.Attribution,
 		Identity: map[string]any{"type": "IAMUser", "principalId": id, "arn": "arn:aws:iam::" + account + ":user/" + name,
 			"accountId": account, "accessKeyId": k, "userName": name}}
+	switch u.Kind {
+	case "token":
+		a.Kind, a.started = "iam_session", sdk.ISO(ts, false)
+		a.Identity["sessionContext"] = map[string]any{"attributes": attrs("", "false")}
+	case "role":
+		session := names[u.Session]
+		ctx := map[string]any{
+			"sessionIssuer": issuer("Role", id, "arn:aws:iam::"+account+":role/"+name, account, name),
+			"attributes":    attrs("", "false")}
+		if u.SourceIdentity != "" {
+			ctx["sourceIdentity"] = names[u.SourceIdentity]
+		}
+		a.Kind, a.started = "assumed", sdk.ISO(ts, false)
+		a.Identity = map[string]any{"type": "AssumedRole", "principalId": id + ":" + session,
+			"arn": "arn:aws:sts::" + account + ":assumed-role/" + name + "/" + session, "accountId": account, "accessKeyId": k,
+			"sessionContext": ctx}
+	case "saml":
+		a.Kind, a.AccessKey = "saml", ""
+		a.Identity = map[string]any{"type": "SAMLUser", "principalId": id + ":" + name, "userName": name, "identityProvider": id}
+		a.account = account // the identity names no account; the records it makes are still the run's account's
+	}
+	return a
 }
 
 // apiRun is one replay of the API run of service in account and region, a CI job of repository repo: an OIDC
@@ -786,7 +825,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 			a = denied
 		case st.Caller != "" && st.Caller != "ci":
 			if users[st.Caller] == nil {
-				users[st.Caller] = apiUser(ci, account, spec.Users[st.Caller], names, ids)
+				users[st.Caller] = apiUser(ci, account, spec.Users[st.Caller], names, ids, ts)
 			}
 			a = users[st.Caller]
 		}
@@ -813,6 +852,26 @@ var apiServiceNames = map[string]string{
 	"rds":            "Amazon RDS",
 	"secretsmanager": "AWS Secrets Manager",
 	"ssm":            "AWS Systems Manager",
+	"sts":            "AWS STS",
+}
+
+// apiSessionRecord says whether a record of a service's run is the job's own session rather than a record of the
+// spec: the OIDC session's AssumeRoleWithWebIdentity (the job signing in, at the start and when a session expired
+// between two slots) or the AssumeRole into the role without permissions. Both are STS records, as every record of
+// STS's own run is, so they are told apart by what they are: the web identity caller (STS's run never logs an
+// AssumeRoleWithWebIdentity of its own: its capture's failed ones left no record, and TestAPIRunSTSSessionApart
+// holds it so) and the role the AssumeRole names, which no drawn name of a run can be.
+func apiSessionRecord(rec map[string]any, service string) bool {
+	if str(rec, "eventSource") != "sts.amazonaws.com" {
+		return false
+	}
+	switch str(rec, "eventName") {
+	case "AssumeRoleWithWebIdentity":
+		return str(sub(rec, "userIdentity"), "type") == "WebIdentityUser"
+	case "AssumeRole":
+		return strings.HasSuffix(str(sub(rec, "requestParameters"), "roleArn"), ":role/"+apiDeniedRole(service))
+	}
+	return false
 }
 
 // Sweep emits every record of every service's API run, for the documentation sweep (docs/events.md): the queue

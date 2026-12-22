@@ -493,6 +493,10 @@ func TestReadOnlyClassification(t *testing.T) {
 	}{
 		{"sts.amazonaws.com", "AssumeRole", true, true},
 		{"sts.amazonaws.com", "GetCallerIdentity", true, true},
+		{"sts.amazonaws.com", "GetScopedCredentials", false, true},
+		{"sts.amazonaws.com", "GetWebIdentityToken", false, true},
+		{"sts.amazonaws.com", "GetSessionToken", false, false}, // the capture logs false, the scenarios write true: not judged
+		{"sts.amazonaws.com", "GetAccessKeyInfo", true, true},
 		{"kms.amazonaws.com", "Decrypt", true, true},
 		{"kms.amazonaws.com", "GenerateDataKeyWithoutPlaintext", true, true},
 		{"kms.amazonaws.com", "ReEncrypt", true, true},

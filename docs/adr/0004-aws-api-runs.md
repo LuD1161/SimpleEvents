@@ -105,6 +105,17 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   the queue: the coverage check needs every operation of every service in a short run, and a generated run
   holds one service's run a week. Every operation has a row in `docs/events.md`; the UI column names the
   coverage run, because the services do not document the console page behind each call.
+- A run's callers other than the job's session and the role without permissions are the spec's `users`, by
+  kind: an IAM user with its own key (IAM's, which the run creates; STS's, which the harness made before the
+  run), the same user with the temporary credentials `GetSessionToken` gave it (`token`: an `ASIA` key and a
+  `sessionContext`), a session of a role the run assumed itself (`role`: the role, its id, the session's name
+  and key and the `sourceIdentity` of its first hop, so a chained session is the one the `AssumeRole` before it
+  returned) and a SAML user (`saml`: the assertion's NameID, an email address under the capture's domain, and
+  the provider's hash, with no ARN and no key). A call to a service's global endpoint names it in `tlsDetails`
+  (a call's `host`). STS's own run logs to STS as the job's session does: the session's records (the OIDC
+  `AssumeRoleWithWebIdentity`, the `AssumeRole` into the role without permissions) are told apart from the
+  run's by what they are (`apiSessionRecord`: the web identity caller, the role without permissions), never
+  by their eventSource, and STS's spec has neither (its own `AssumeRoleWithWebIdentity` calls failed unlogged).
 - One commit per service, in the order the captures were taken, RDS first.
 
 ## Consequences
@@ -142,6 +153,16 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   events the run does not emit); the one `UpdateDashboard` CloudTrail did not log and the call the SDK refused
   before sending it are not replayed. The ARN rule accepts CloudTrail's event data stores, channels (AWS's own
   under `aws-service-channel/<service>`), dashboards and imports besides trails.
+- STS's run is the capture's 48 logged calls (57 made; the failed web identity and SAML federations,
+  `GetDelegatedAccessToken`, `GetCertificate` and `IssueWorkloadIdentityContext` left no record, and 4 of
+  its 15 operations are never logged). What it does not model, stated: a session's creationDate is its first
+  record's moment (the capture's is the `AssumeRole`'s, seconds earlier); a call to the global endpoint is
+  logged in the run's Region (AWS logs it in us-east-1); session tokens, `ExtendedRequestId` and the encoded
+  message `DecodeAuthorizationMessage` is given are random tokens of the captured length and alphabet (the
+  capture's tokens start with the format's own prefix, and its `ExtendedRequestId` encodes a Region and a
+  time); the copy of a cross-account `AssumeRole` AWS writes to the role's account (`userIdentity.type`
+  AWSAccount, a `sharedEventID`) is not in the run, which makes no cross-account call; the callers call from
+  the job's address with its user agent, as the other runs' do.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one

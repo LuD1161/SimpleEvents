@@ -365,7 +365,7 @@ func apiRunRows() []sdk.EventRow {
 		called   bool     // by the run itself; else only AWS logs it, after a call
 		denied   []string // the services whose run also makes the call from a role without permissions
 		denials  []string // what each of them logs for it: IAM's AccessDenied with no request parameters, or EC2's Client.UnauthorizedOperation with them
-		user     bool     // or as the IAM user the run created
+		users    []string // or as another caller of the run: what each is (apiCallerKind)
 		after    []string // records logged after the call, by the caller or an AWS service
 		own      way      // the run's own caller makes it again (in another Region, or through the service)
 		ownHows  []string // how, in order of first appearance: plainly, in another Region, under a name (AWS Internal, a service of the same service)
@@ -478,7 +478,9 @@ func apiRunRows() []sdk.EventRow {
 				}
 			}
 			if call.Caller != "" && call.Caller != "ci" && call.Caller != "restricted" {
-				s.user = true
+				if k := apiCallerKind(svc, spec.Users[call.Caller].Kind); !slices.Contains(s.users, k) {
+					s.users = append(s.users, k)
+				}
 			}
 			for _, a := range call.After {
 				// how says what else the capture shows of the record: the API it went to, the service it went
@@ -620,8 +622,8 @@ func apiRunRows() []sdk.EventRow {
 				}
 				row.Doc.When += " The run also makes the call from a role without permissions (" + apiJoin(roles) + "), which logs " + apiJoin(s.denials) + "."
 			}
-			if s.user {
-				row.Doc.When += " The run also makes the call as the IAM user it created earlier in the run, with that user's own key (`userIdentity.type` IAMUser)."
+			if len(s.users) > 0 {
+				row.Doc.When += " The run also makes the call " + apiJoin(s.users) + "."
 			}
 			if again := apiOwnAgain(s.ownHows, s.ownByHow, false); again != "" {
 				row.Doc.When += " The capture also logs it " + again + ", as the run does."
@@ -650,6 +652,24 @@ func apiRunRows() []sdk.EventRow {
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+// apiCallerKind says how a call of a run's other caller is made, by the kind of the spec's user: IAM's run
+// creates its user itself; STS's run calls as users the harness made before the run, with their keys or the
+// temporary credentials GetSessionToken gave them, as the sessions of roles it assumed itself, and as a SAML user.
+func apiCallerKind(service, kind string) string {
+	switch kind {
+	case "token":
+		return "with the temporary credentials GetSessionToken gave an IAM user (`userIdentity.type` IAMUser with an `ASIA` key and a `sessionContext`)"
+	case "role":
+		return "in the session of a role the run assumed itself (`userIdentity.type` AssumedRole, a chained session carrying the `sourceIdentity` of its first hop)"
+	case "saml":
+		return "as a SAML user (`userIdentity.type` SAMLUser: the assertion's NameID and the provider's hash, no ARN and no key)"
+	}
+	if service == "iam" {
+		return "as the IAM user it created earlier in the run, with that user's own key (`userIdentity.type` IAMUser)"
+	}
+	return "as an IAM user of the test account, with that user's own key (`userIdentity.type` IAMUser)"
 }
 
 // apiRequestID is what a service event's record has in place of a requestID: none, one the service composed, or

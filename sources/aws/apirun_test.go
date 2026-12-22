@@ -24,6 +24,10 @@ import (
 var (
 	apiUserID = regexp.MustCompile(`^AIDA[A-Z2-7]{17}$`)
 	apiKeyID  = regexp.MustCompile(`^AKIA[A-Z2-7]{16}$`)
+	// apiTempKeyID is a key of temporary credentials (a user's GetSessionToken, a role's session); apiRoleID a
+	// role's unique id.
+	apiTempKeyID = regexp.MustCompile(`^ASIA[A-Z2-7]{16}$`)
+	apiRoleID    = regexp.MustCompile(`^AROA[A-Z2-7]{17}$`)
 )
 
 // apiDrive runs one API run of service to its end from start, a slot every twelve seconds plus the pause each
@@ -182,6 +186,7 @@ var (
 	digits12Re  = regexp.MustCompile(`\b[0-9]{12}\b`)
 	captureRe   = regexp.MustCompile(`ctcov`)
 	ipLiteralRe = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
+	isoRe       = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`)
 )
 
 // apiLeaks are strings of a value that look captured: an account id that is not one of the run's or the
@@ -299,6 +304,9 @@ func apiWantHost(st apiStep, source, region string) string {
 
 // apiRunRecords checks each record of a run against the step of the spec it replays: the top-level keys, the
 // error code, the shape of both blocks, the message template and the host tlsDetails names.
+// apiSessionKey prefixes the count apiRunRecords keeps of the job's own session records.
+const apiSessionKey = "session "
+
 func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.Ev, account string) map[string]int {
 	t.Helper()
 	w := sdktest.World()
@@ -317,25 +325,15 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 	k := 0
 	for i := 1; i < len(evs); i++ {
 		rec := rec(evs[i])
-		if str(rec, "eventSource") == "sts.amazonaws.com" {
-			next := "the end of the spec"
-			if k < len(steps) {
-				next = "the step " + steps[k].Op
+		// The job's own session records (a new OIDC session when the last one expired between two slots, the
+		// AssumeRole into the role without permissions before its first record) are not the spec's: told apart by
+		// what they are, not by their eventSource, as every record of STS's own run is STS's too.
+		if apiSessionRecord(rec, service) {
+			if str(rec, "eventName") == "AssumeRole" && (k >= len(steps) || steps[k].Caller != "restricted") {
+				t.Fatalf("%s: record %d assumes the role without permissions before %d, a step of another caller", service, i, k)
 			}
-			switch {
-			case str(rec, "eventName") == "AssumeRoleWithWebIdentity":
-				emitted["AssumeRoleWithWebIdentity"]++ // the session expired between two slots: a new one
-				continue
-			case str(rec, "eventName") == "AssumeRole" && k < len(steps) && steps[k].Op == "AssumeRole" &&
-				apiStepSource(spec, steps[k]) == "sts.amazonaws.com":
-				// Some API runs include a service's own AssumeRole call as a step; validate it below in sequence.
-				// Do not consume the record here: the ordinary spec-step checks below verify its full shape.
-			case str(rec, "eventName") == "AssumeRole" && k < len(steps) && steps[k].Caller == "restricted":
-				emitted["AssumeRole"]++
-				continue
-			default:
-				t.Fatalf("%s: record %d is %s, want %s", service, i, str(rec, "eventName"), next)
-			}
+			emitted[apiSessionKey+str(rec, "eventName")]++ // keyed apart from STS's own steps of the same name
+			continue
 		}
 		if k >= len(steps) {
 			t.Fatalf("%s: record %d (%s) is beyond the spec", service, i, str(rec, "eventName"))
@@ -474,18 +472,15 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 			t.Errorf("%s: %s", service, strings.Join(leaks, "; "))
 		}
 		ident := sub(rec, "userIdentity")
-		if spec.Users[st.Caller].Name != "" { // the user the run created: one identity for all of its records
+		if u := spec.Users[st.Caller]; u.Name != "" { // another caller of the run: one identity for all of its records
 			if first, seen := users[st.Caller]; seen {
 				if !reflect.DeepEqual(ident, first) {
-					t.Errorf("%s: the user's identity changed from %v", where, first)
+					t.Errorf("%s: the identity of %s changed from %v", where, st.Caller, first)
 				}
 			} else {
 				users[st.Caller] = ident
-				if name := str(ident, "userName"); str(ident, "type") != "IAMUser" || str(ident, "accountId") != account ||
-					str(ident, "arn") != "arn:aws:iam::"+account+":user/"+name ||
-					!apiUserID.MatchString(str(ident, "principalId")) || !apiKeyID.MatchString(str(ident, "accessKeyId")) ||
-					!strings.Contains(str(ident, "principalId"), "EXAMPLE") || !strings.Contains(str(ident, "accessKeyId"), "EXAMPLE") {
-					t.Errorf("%s: userIdentity %v", where, ident)
+				if e := apiUserIdentityError(u, ident, account); e != "" {
+					t.Errorf("%s: %s: userIdentity %v", where, e, ident)
 				}
 			}
 		}
@@ -528,8 +523,8 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 		ci, denied, user, scoped, issued := 0, 0, 0, 0, 0
 		for _, e := range evs[1:] {
 			rec := rec(e)
-			if str(rec, "eventSource") != spec.Source {
-				continue
+			if str(rec, "eventSource") != spec.Source || apiSessionRecord(rec, service) {
+				continue // another service's API, or the job's own session (STS's run logs both to STS)
 			}
 			ident := sub(rec, "userIdentity")
 			issuer := sub(sub(ident, "sessionContext"), "sessionIssuer")
@@ -538,8 +533,8 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				ci++
 			case str(issuer, "userName") == apiDeniedRole(service):
 				denied++
-			case str(ident, "type") == "IAMUser":
-				user++
+			case apiSpecUser(spec, names, ident) != "":
+				user++ // a caller of the spec's users (an IAM user, a role's session the run assumed, a SAML user)
 			case str(rec, "eventType") == "AwsServiceEvent":
 				// the service's own event, by no caller: checked record by record in apiRunRecords
 			case str(ident, "arn") == "" && str(ident, "type") == "AssumedRole":
@@ -607,9 +602,13 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				}
 			}
 		}
-		if denied != countCaller(spec, "restricted") || ci != countCaller(spec, "ci") || user != countCaller(spec, "user") {
-			t.Errorf("%s: %d records from the denied role, %d from the CI role and %d from the user, want %d, %d and %d", service, denied, ci, user,
-				countCaller(spec, "restricted"), countCaller(spec, "ci"), countCaller(spec, "user"))
+		wantUser := 0
+		for label := range spec.Users {
+			wantUser += countCaller(spec, label)
+		}
+		if denied != countCaller(spec, "restricted") || ci != countCaller(spec, "ci") || user != wantUser {
+			t.Errorf("%s: %d records from the denied role, %d from the CI role and %d from the other callers, want %d, %d and %d", service, denied, ci, user,
+				countCaller(spec, "restricted"), countCaller(spec, "ci"), wantUser)
 		}
 		wantScoped := 0
 		for _, st := range apiSteps(spec) {
@@ -633,8 +632,79 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 	}
 }
 
-// countCaller is how many records of the spec the ci or the restricted caller makes: a record after a call is
-// its caller's own unless the spec says otherwise.
+// apiUserIdentityError says what is wrong with the userIdentity of a record a caller of the spec's users made,
+// by its kind: an IAM user with its own key, the same with GetSessionToken's credentials, a session of a role the
+// run assumed itself, a SAML user. Every id is visibly fake (EXAMPLE).
+func apiUserIdentityError(u apispec.User, ident map[string]any, account string) string {
+	ctx := sub(ident, "sessionContext")
+	at := sub(ctx, "attributes")
+	session := func() string {
+		if len(at) != 2 || !isoRe.MatchString(str(at, "creationDate")) || str(at, "mfaAuthenticated") != "false" {
+			return "a session's attributes say when it began and that it was made without MFA"
+		}
+		return ""
+	}
+	switch u.Kind {
+	case "", "token":
+		name := str(ident, "userName")
+		if str(ident, "type") != "IAMUser" || str(ident, "accountId") != account || str(ident, "arn") != "arn:aws:iam::"+account+":user/"+name ||
+			!apiUserID.MatchString(str(ident, "principalId")) || !strings.Contains(str(ident, "principalId"), "EXAMPLE") {
+			return "an IAM user"
+		}
+		// The user's own key is visibly fake; a temporary key is the one GetSessionToken returned earlier in the
+		// run, drawn as every returned key is.
+		if u.Kind == "" && (!apiKeyID.MatchString(str(ident, "accessKeyId")) || !strings.Contains(str(ident, "accessKeyId"), "EXAMPLE") || ctx != nil) {
+			return "a user's own key, no session"
+		}
+		if u.Kind == "token" {
+			if !apiTempKeyID.MatchString(str(ident, "accessKeyId")) || len(ctx) != 1 {
+				return "a user's temporary key and a session"
+			}
+			return session()
+		}
+	case "role":
+		is := sub(ctx, "sessionIssuer")
+		role, rid := str(is, "userName"), str(is, "principalId")
+		_, sess, _ := strings.Cut(str(ident, "principalId"), ":")
+		if str(ident, "type") != "AssumedRole" || str(ident, "accountId") != account || !apiRoleID.MatchString(rid) || !strings.Contains(rid, "EXAMPLE") ||
+			str(ident, "principalId") != rid+":"+sess || str(ident, "arn") != "arn:aws:sts::"+account+":assumed-role/"+role+"/"+sess ||
+			str(is, "arn") != "arn:aws:iam::"+account+":role/"+role || !apiTempKeyID.MatchString(str(ident, "accessKeyId")) ||
+			(ctx["sourceIdentity"] != nil) != (u.SourceIdentity != "") {
+			return "a role's session"
+		}
+		return session()
+	case "saml":
+		provider, name := str(ident, "identityProvider"), str(ident, "userName")
+		if len(ident) != 4 || str(ident, "type") != "SAMLUser" || str(ident, "principalId") != provider+":"+name || !strings.Contains(name, "@") {
+			return "a SAML user"
+		}
+	}
+	return ""
+}
+
+// apiSpecUser is the label of the caller among the spec's users a record's identity is, "" for none: an IAM user
+// by its name, a role's session by the role and the session, a SAML user by its NameID.
+func apiSpecUser(spec *apispec.Spec, names map[string]string, ident map[string]any) string {
+	for label, u := range spec.Users {
+		name := names[u.Name]
+		switch u.Kind {
+		case "", "token":
+			if str(ident, "type") == "IAMUser" && str(ident, "userName") == name && (u.Kind == "token") == (ident["sessionContext"] != nil) {
+				return label
+			}
+		case "role":
+			if str(ident, "type") == "AssumedRole" && strings.HasSuffix(str(ident, "arn"), ":assumed-role/"+name+"/"+names[u.Session]) {
+				return label
+			}
+		case "saml":
+			if str(ident, "type") == "SAMLUser" && str(ident, "userName") == name {
+				return label
+			}
+		}
+	}
+	return ""
+}
+
 // countCaller is how many records of the run a caller makes to the service's own API: a record that went to
 // another service's API (api) is not counted, as the test reads the records by eventSource.
 func countCaller(spec *apispec.Spec, caller string) int {
@@ -770,7 +840,7 @@ func TestAPIRunRenewsSession(t *testing.T) {
 			t.Fatal(err)
 		}
 		emitted := apiRunRecords(t, service, spec, evs, "100000000001")
-		if sessions := emitted["AssumeRoleWithWebIdentity"]; sessions < len(apiSteps(spec))/7 {
+		if sessions := emitted[apiSessionKey+"AssumeRoleWithWebIdentity"]; sessions < len(apiSteps(spec))/7 {
 			t.Errorf("%s: %d sessions over %d records two hours apart", service, sessions, len(apiSteps(spec)))
 		}
 	}
@@ -789,7 +859,7 @@ func TestAPIRunMovesWhenEverySlotIsLate(t *testing.T) {
 			t.Fatal(err)
 		}
 		emitted := apiRunRecords(t, service, spec, evs, "100000000001")
-		if s := emitted["AssumeRoleWithWebIdentity"]; s < 2 || s > len(steps)+1 {
+		if s := emitted[apiSessionKey+"AssumeRoleWithWebIdentity"]; s < 2 || s > len(steps)+1 {
 			t.Errorf("%s: %d sessions for %d records thirteen hours apart", service, s, len(steps))
 		}
 	}
@@ -1191,7 +1261,7 @@ func TestAPIUserIsTheUserTheRunMade(t *testing.T) {
 	ci := &Actor{Kind: "ci", IP: "192.0.2.10", UA: sdkUA, ExecEnv: "exec-env/github-actions", AccessKey: "ASIAEXAMPLEKEY",
 		Attribution: sdk.Attribution{Kind: "repo", Value: "example/widgets@refs/heads/main", Confidence: "high"}}
 	u := apiUser(ci, "100000000001", apispec.User{Name: "r2", ID: "i3", AccessKey: "i4"},
-		map[string]string{"r2": "widget-smoke-user-abcd"}, map[string]string{"i3": "AIDAEXAMPLE2222222222", "i4": "AKIAEXAMPLE222222222"})
+		map[string]string{"r2": "widget-smoke-user-abcd"}, map[string]string{"i3": "AIDAEXAMPLE2222222222", "i4": "AKIAEXAMPLE222222222"}, apiSweepStart)
 	if u.Kind != "iam_user" || u.IP != ci.IP || u.UA != ci.UA || u.ExecEnv != ci.ExecEnv || !reflect.DeepEqual(u.Attribution, ci.Attribution) || u.AccessKey != "AKIAEXAMPLE222222222" {
 		t.Fatalf("%+v", u)
 	}
@@ -1485,5 +1555,101 @@ func TestAPIRunCloudTrailTampering(t *testing.T) {
 	}
 	if lookups == 0 {
 		t.Error("no LookupEvents record")
+	}
+}
+
+// STS's run logs to STS, as the job's own session does: the OIDC session's AssumeRoleWithWebIdentity before the
+// first record and the AssumeRole into another run's role without permissions are told apart from the run's own
+// records by what they are, not by their eventSource, so nothing of the run is counted as the session's and the
+// session's records are not the run's. STS's spec has no AssumeRoleWithWebIdentity of its own (its capture's
+// failed ones left no record) and no caller without permissions.
+func TestAPIRunSTSSessionApart(t *testing.T) {
+	t.Parallel()
+	spec := apiSpecSet()["sts"]
+	if spec == nil {
+		t.Fatal("no STS spec")
+	}
+	for _, st := range apiSteps(spec) {
+		if st.Op == "AssumeRoleWithWebIdentity" || st.Caller == "restricted" {
+			t.Fatalf("the STS spec has a step the job's own session would be mistaken for: %+v", st.Step)
+		}
+	}
+	w := sdktest.World()
+	evs := mustDrive(t, "sts", 11, 0, w.AWSStaging, w.AWSRegions[0])
+	if len(evs) != len(apiSteps(spec))+1 || !apiSessionRecord(rec(evs[0]), "sts") {
+		t.Fatalf("%d records, want the session and %d steps", len(evs), len(apiSteps(spec)))
+	}
+	for i, e := range evs[1:] {
+		if apiSessionRecord(rec(e), "sts") {
+			t.Errorf("record %d (%s) of the run is taken for the job's session", i+1, str(rec(e), "eventName"))
+		}
+	}
+	// The other services' runs: their only STS records are the session's.
+	for _, service := range apiServices() {
+		if service == "sts" {
+			continue
+		}
+		for _, e := range mustDrive(t, service, 5, 1, w.AWSStaging, w.AWSRegions[0]) {
+			if r := rec(e); str(r, "eventSource") == "sts.amazonaws.com" && !apiSessionRecord(r, service) {
+				t.Errorf("%s: an STS record that is not the session's: %s", service, str(r, "eventName"))
+			}
+		}
+	}
+}
+
+// A session the run assumed itself is the one the AssumeRole that made it returned: the caller's ARN and key in
+// its records are the assumedRoleUser and the credentials of that response, and a chained session carries the
+// source identity its first hop set. A SAML user is the NameID its AssumeRoleWithSAML asked for and the provider
+// hash its response names. A call to the global endpoint names it in tlsDetails, the others their Region's.
+func TestAPIRunSTSCallers(t *testing.T) {
+	t.Parallel()
+	w := sdktest.World()
+	evs := mustDrive(t, "sts", 7, 0, w.AWSStaging, w.AWSRegions[0])
+	issued := map[string]string{} // assumedRoleUser.arn -> credentials.accessKeyId, from the responses
+	sources := map[string]string{}
+	roles, saml, global := 0, 0, 0
+	for _, e := range evs[1:] {
+		r := rec(e)
+		ident, resp := sub(r, "userIdentity"), sub(r, "responseElements")
+		if arn := str(sub(resp, "assumedRoleUser"), "arn"); arn != "" {
+			issued[arn] = str(sub(resp, "credentials"), "accessKeyId")
+			sources[arn] = str(resp, "sourceIdentity")
+		}
+		switch str(ident, "type") {
+		case "AssumedRole":
+			if str(sub(sub(ident, "sessionContext"), "sessionIssuer"), "userName") == w.CIRole {
+				break
+			}
+			roles++
+			arn := str(ident, "arn")
+			key, ok := issued[arn]
+			if !ok || key != str(ident, "accessKeyId") {
+				t.Errorf("%s by %s: no earlier AssumeRole returned this session and key", str(r, "eventName"), arn)
+			}
+			if si := str(sub(ident, "sessionContext"), "sourceIdentity"); si != "" && si != sources[arn] {
+				t.Errorf("%s: source identity %q, the AssumeRole returned %q", arn, si, sources[arn])
+			}
+		case "SAMLUser":
+			saml++
+			if str(sub(r, "requestParameters"), "roleSessionName") != str(ident, "userName") ||
+				str(resp, "nameQualifier") != str(ident, "identityProvider") || !strings.HasSuffix(str(ident, "userName"), "@example.com") {
+				t.Errorf("SAML user %v, request %v, response %v", ident, r["requestParameters"], resp)
+			}
+		}
+		host := str(sub(r, "tlsDetails"), "clientProvidedHostHeader")
+		switch str(sub(sub(r, "additionalEventData"), "RequestDetails"), "endpointType") {
+		case "global":
+			global++
+			if host != "sts.amazonaws.com" {
+				t.Errorf("%s on the global endpoint names %s", str(r, "eventName"), host)
+			}
+		case "regional":
+			if host != "sts."+str(r, "awsRegion")+".amazonaws.com" {
+				t.Errorf("%s on a regional endpoint names %s", str(r, "eventName"), host)
+			}
+		}
+	}
+	if roles == 0 || saml != 1 || global == 0 {
+		t.Errorf("%d records of a role's session, %d of a SAML user, %d on the global endpoint", roles, saml, global)
 	}
 }
