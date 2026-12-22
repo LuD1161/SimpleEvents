@@ -235,8 +235,9 @@ var (
 	specDigits       = regexp.MustCompile(`^[0-9]{10,}$`)
 	specPrefix       = regexp.MustCompile(`^[A-Za-z]{1,12}(-[A-Za-z]{1,12}){0,2}$`)
 	specPrefixed     = regexp.MustCompile(`[A-Za-z]{1,12}(-[A-Za-z]{1,12}){0,2}-[0-9A-Za-z]{12,}`)
-	// specARNPath is an ARN type whose resource is a path, the name of the resource as it is asked for.
-	specARNPath = map[string]bool{"parameter": true}
+	// specARNPath is an ARN type whose resource is a path, the name of the resource as it is asked for (an SSM
+	// parameter's, an ECR repository's namespace/name).
+	specARNPath = map[string]bool{"parameter": true, "repository": true}
 	specWord    = regexp.MustCompile(`\x00\{[^}]*\}\x00|[A-Za-z0-9]+`)
 	specARN     = regexp.MustCompile(`arn:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[A-Za-z0-9-]*:[^\s'"),;]*`)
 	specNameKey = regexp.MustCompile(`(Identifier|[nN]ame)$`)
@@ -265,9 +266,9 @@ var (
 	// operations and its denied downstream are covered, but not its distinct role.
 	specMarker = "ctcov"
 	// specCallers maps the harness's name of a caller to the spec's: the job's own session, a role without
-	// permissions, or an IAM user (see specUsers). The job's own session from another region (admin-w2) is the
-	// job's own session too (see specCaller). Any other label is unplaced.
-	specCallers = map[string]string{"admin": "ci", "denied": "restricted", "actor": "user", "limited": "ci"}
+	// permissions, or an IAM user (see specUsers). The job's own session from another region (admin-w2, west) is
+	// the job's own session too (see specCaller). Any other label is unplaced.
+	specCallers = map[string]string{"admin": "ci", "west": "ci", "denied": "restricted", "actor": "user", "limited": "ci"}
 	// specRegion is an AWS Region code, as a record's awsRegion and an ARN name it.
 	specRegion      = regexp.MustCompile(`^(af|ap|ca|cn|eu|il|me|mx|sa|us)(-(gov|iso[a-z]))?-[a-z]+-[1-9]$`)
 	specRoleCallers = map[string]bool{"ci": true, "restricted": true}
@@ -309,6 +310,7 @@ type apiSpecBuilder struct {
 	unresolved                       map[string]map[string]bool // value -> keys
 	bigNumbers                       map[string]bool
 	unlogged                         []string
+	otherCalls                       map[string]bool // the requestIDs of the calls to another API the run covered (ECR's public registry)
 	named                            map[string]bool // the captured values the review binds as names
 	textWords                        map[string]bool // every word of a reviewed replacement: a token template accepts
 	ignore                           map[string]bool // the roles and service principals whose records are not replayed (review.Ignore)
@@ -376,11 +378,17 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	if err != nil {
 		return err
 	}
+	// One run may cover two APIs of a service (ECR's private and public registries); its calls and their records
+	// name the API, and the spec keeps the one it is built for.
+	calls, b.otherCalls = specOwnCalls(calls, service)
+	if len(calls) == 0 {
+		return fmt.Errorf("%s: no calls of %s", capture, service)
+	}
 	match, err := readSpecMatch(filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"))
 	if err != nil {
 		return err
 	}
-	ops, err := readSpecOps(filepath.Join(capture, "operations.csv"))
+	ops, err := readSpecOps(filepath.Join(capture, "operations.csv"), service)
 	if err != nil {
 		return err
 	}
@@ -624,6 +632,7 @@ func (b *apiSpecBuilder) loadModel(dir string) (string, error) {
 }
 
 type specRawCall struct {
+	Service string `json:"service"` // the API the call went to, when one run covers two (ecr and ecr-public)
 	Op      string `json:"op"`
 	Variant string `json:"variant"`
 	Who     string `json:"who"`
@@ -681,7 +690,26 @@ func readSpecMatch(path string) (map[string]specMatch, error) {
 	return out, nil
 }
 
-func readSpecOps(path string) (map[string]specOp, error) {
+// specOwnCalls keeps the calls of service when calls.jsonl names the API of each (a run that covers two), and
+// returns the requestIDs of the others: their records are not the service's.
+func specOwnCalls(calls []specRawCall, service string) ([]specRawCall, map[string]bool) {
+	other := map[string]bool{}
+	own := calls[:0:0]
+	for _, c := range calls {
+		if c.Service != "" && c.Service != service {
+			if c.Request != "" {
+				other[c.Request] = true
+			}
+			continue
+		}
+		own = append(own, c)
+	}
+	return own, other
+}
+
+// readSpecOps reads operations.csv: the operations the run called, how each is logged. A capture that covers two
+// APIs names each row's in a service column; the rows of another API are skipped.
+func readSpecOps(path, service string) (map[string]specOp, error) {
 	rows, err := readSpecCSV(path)
 	if err != nil {
 		return nil, err
@@ -690,6 +718,9 @@ func readSpecOps(path string) (map[string]specOp, error) {
 	// The columns say yes, partial (at times with a note) or no; the earlier captures capitalise True and
 	// count the calls after yes.
 	for _, r := range rows {
+		if r["service"] != "" && r["service"] != service {
+			continue
+		}
 		if !strings.HasPrefix(r["called"], "yes") {
 			continue
 		}
@@ -783,6 +814,9 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 		rec, err := readSpecRecord(path)
 		if err != nil {
 			return nil, nil, err
+		}
+		if b.otherCalls[str(rec["requestID"])] {
+			continue // the record of a call to the run's other API
 		}
 		at, err := time.Parse(time.RFC3339, str(rec["eventTime"]))
 		if err != nil {
@@ -1731,7 +1765,20 @@ func (b *apiSpecBuilder) placeService(rec map[string]any, svc string) (key, sess
 	if placed && (old.Role != s.Role || old.Path != s.Path) {
 		b.fail(str(ident["arn"]), "two roles behind "+svc)
 	}
+	idLike, isID := wholeID(captured)
 	switch {
+	case isID && !specUUID.MatchString(captured) && !b.callerSessions[captured] && !b.literals[captured]:
+		// A session an SDK names with a random number (ECR's pull-through cache: aws-go-sdk-<digits>) is drawn as an
+		// id of its shape, one a service as a UUID is. Its number is digits, though hex would read it too.
+		if idLike.Kind == "hex" && strings.Trim(captured[len(idLike.Prefix):], "0123456789") == "" {
+			idLike.Kind = "digits"
+		}
+		if placed && strings.HasPrefix(old.Session, "{i") {
+			s.Session, session = old.Session, old.Session
+		} else {
+			s.Session = b.bindID(captured, idLike, "session")
+			session = s.Session
+		}
 	case !specUUID.MatchString(captured):
 		session = captured
 		if b.callerSessions[captured] {

@@ -1275,3 +1275,110 @@ func add(t *testing.T, path, text string) {
 	}
 	put(t, path, string(old)+text)
 }
+
+const (
+	widgetRepo      = "team1-repo/app" // a name that is a path: a namespace and a name, as an ECR repository's
+	widgetRepoARN   = "arn:aws:widget:eu-west-1:" + widgetAccount + ":repository/" + widgetRepo
+	widgetCacheSLR  = "AWSServiceRoleForWidgetCache"
+	widgetCacheID   = "AROAEXAMPLE7777777777"
+	widgetPublicARN = "arn:aws:widget-public::" + widgetAccount + ":repository/team1-public"
+)
+
+// widgetCaptureTwoAPIs is a run that covers two APIs of one service, as ECR's covers its private and public
+// registries: calls.jsonl names the API of each call and operations.csv the API of each row. The run also calls
+// from the job's own session in another Region under the label west, names a repository by a path, and the
+// service's role acts in sessions an SDK names with a random number.
+func widgetCaptureTwoAPIs(t *testing.T) (capture, botocore string) {
+	t.Helper()
+	capture, botocore = t.TempDir(), t.TempDir()
+	gzput(t, filepath.Join(botocore, "widget", widgetModel, "service-2.json.gz"), `{"metadata":{"endpointPrefix":"widget","signingName":"widget"},"shapes":{}}`)
+	put(t, filepath.Join(capture, "operations.csv"), "service,operation,called,read_only,cloudtrail_logged\n"+
+		"widget,CreateRepository,yes,false,yes\nwidget,ReplicateImage,yes,false,yes\nwidget-public,CreateRepository,yes,false,yes\nwidget-public,DeleteRepository,yes,false,yes\n")
+	put(t, filepath.Join(capture, "raw", "calls.jsonl"), fmt.Sprintf(
+		`{"service":"widget","op":"CreateRepository","variant":"ok","who":"admin","outcome":"success","request_id":%q,"region":"eu-west-1"}`+"\n"+
+			`{"service":"widget-public","op":"CreateRepository","variant":"ok","who":"pub","outcome":"success","request_id":%q,"region":"us-east-1"}`+"\n"+
+			`{"service":"widget","op":"ReplicateImage","variant":"ok","who":"west","outcome":"success","request_id":%q,"region":"us-west-2"}`+"\n",
+		widgetRequestID(1), widgetRequestID(2), widgetRequestID(3)))
+	create := widgetRecord("CreateRepository", 1, widgetRequestID(1), "2026-11-20T10:00:00Z", widgetCID, widgetCIARN)
+	create["requestParameters"] = map[string]any{"repositoryName": widgetRepo}
+	create["responseElements"] = map[string]any{"repository": map[string]any{"repositoryArn": widgetRepoARN, "repositoryName": widgetRepo}}
+	public := widgetRecord("CreateRepository", 2, widgetRequestID(2), "2026-11-20T10:00:01Z", widgetCID, widgetCIARN)
+	public["eventSource"], public["awsRegion"] = "widget-public.amazonaws.com", "us-east-1"
+	public["requestParameters"] = map[string]any{"repositoryName": "team1-public"}
+	public["responseElements"] = map[string]any{"repository": map[string]any{"repositoryArn": widgetPublicARN}}
+	recs := []map[string]any{create, public}
+	for i, session := range []string{"aws-go-sdk-1797732743155103131", "aws-go-sdk-1797732743394433494"} {
+		at := fmt.Sprintf("2026-11-20T10:00:0%dZ", 3+i)
+		read := widgetRecord("BatchCheckLayerAvailability", 10+i, widgetRequestID(10+i), at, widgetCacheID+":"+session,
+			"arn:aws:sts::"+widgetAccount+":assumed-role/"+widgetCacheSLR+"/"+session)
+		ident := read["userIdentity"].(map[string]any)
+		ident["invokedBy"] = "widget.amazonaws.com"
+		ident["sessionContext"] = map[string]any{
+			"sessionIssuer": map[string]any{"type": "Role", "principalId": widgetCacheID, "accountId": widgetAccount, "userName": widgetCacheSLR,
+				"arn": "arn:aws:iam::" + widgetAccount + ":role/aws-service-role/widget.amazonaws.com/" + widgetCacheSLR},
+			"attributes": map[string]any{"creationDate": at, "mfaAuthenticated": "false"}}
+		read["sourceIPAddress"], read["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
+		read["requestParameters"] = map[string]any{"repositoryName": widgetRepo}
+		recs = append(recs, read)
+	}
+	replicate := widgetRecord("ReplicateImage", 20, widgetRequestID(3), "2026-11-20T10:00:30Z", widgetCID, widgetCIARN)
+	replicate["awsRegion"] = "us-west-2"
+	replicate["requestParameters"] = map[string]any{"repositoryName": widgetRepo}
+	recs = append(recs, replicate)
+	for _, rec := range recs {
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", rec["eventName"].(string)+"-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	return capture, botocore
+}
+
+// The spec of one API keeps that API's calls, operations and records alone; a call from the job's own session in
+// another Region (west) is the job's; a repository's path is one name, in its ARN too; and the sessions an SDK
+// names with a random number are one session of the run, an id of their shape.
+func TestBuildAPISpecKeepsOneAPIOfTwo(t *testing.T) {
+	capture, botocore := widgetCaptureTwoAPIs(t)
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	raw, _ := json.Marshal(APISpecReview{Literals: []string{widgetCacheSLR}})
+	put(t, review, string(raw))
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"widget-public", "team1", "aws-go-sdk-1797", "DeleteRepository"} {
+		if strings.Contains(string(raw), s) {
+			t.Errorf("the spec keeps %q", s)
+		}
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(spec.Operations, map[string]apispec.Op{"CreateRepository": {Logged: "yes"}, "ReplicateImage": {Logged: "yes"}}) || len(spec.Calls) != 2 {
+		t.Fatalf("operations %+v, %d calls", spec.Operations, len(spec.Calls))
+	}
+	if !reflect.DeepEqual(spec.Names, map[string]apispec.Name{"r1": {Key: "repositoryName", Type: "repository"}}) {
+		t.Errorf("names: %+v", spec.Names)
+	}
+	if !reflect.DeepEqual(spec.Services, map[string]apispec.Service{"widget.amazonaws.com": {Role: widgetCacheSLR, Session: "{i1}"}}) ||
+		!reflect.DeepEqual(spec.IDs, map[string]apispec.ID{"i1": {Prefix: "aws-go-sdk-", Kind: "digits", N: 19}}) {
+		t.Errorf("services %+v, ids %+v", spec.Services, spec.IDs)
+	}
+	create := spec.Calls[0]
+	arn := apispec.Parts{"arn:aws:widget:", apispec.Ref("region"), ":", apispec.Ref("account"), ":repository/", apispec.Ref("r1")}
+	name := apispec.Parts{apispec.Ref("r1")}
+	if create.Op != "CreateRepository" || create.Caller != "ci" || len(create.After) != 1 || create.After[0].Count != 2 ||
+		!reflect.DeepEqual(create.Response, map[string]any{"repository": map[string]any{"repositoryArn": arn, "repositoryName": name}}) {
+		t.Errorf("CreateRepository: %+v", create)
+	}
+	if replicate := spec.Calls[1]; replicate.Op != "ReplicateImage" || replicate.Caller != "ci" || replicate.Region != "{region2}" {
+		t.Errorf("ReplicateImage from west: %+v", replicate)
+	}
+}
