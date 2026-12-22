@@ -392,3 +392,25 @@ func TestParseAcceptsS3Forms(t *testing.T) {
 		t.Errorf("{call} in a key's request parameters: %v", err)
 	}
 }
+
+// A data event (Bedrock's model invocations): data on a call, and on the data copy of a double-logged call, a
+// record after it under the call's own requestID. A step without data is a management event.
+func TestParseDataEvent(t *testing.T) {
+	const call = `{"op":"APICall","caller":"restricted","error":"AccessDenied","response":"s2","keys":1,"after":[{"op":"Sync","service":"rot.amazonaws.com","keys":1}]}`
+	const bedrock = `{"op":"APICall","caller":"restricted","error":"AccessDenied","response":"s2","keys":1,"data":true,` +
+		`"after":[{"op":"APICall","request_id":"{call}","keys":1,"data":true}]}`
+	if strings.Count(full, call) != 1 {
+		t.Fatal("the denied call of the full spec moved")
+	}
+	s, err := Parse([]byte(strings.Replace(full, call, bedrock, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := s.Calls[2]
+	if !d.Data || s.Calls[0].Data || len(d.After) != 1 {
+		t.Fatalf("the call: %+v", d)
+	}
+	if a := d.After[0]; a.Op != "APICall" || !a.Data || !reflect.DeepEqual(a.RequestID, Parts{Ref("call")}) {
+		t.Fatalf("the data copy after the call: %+v", a)
+	}
+}

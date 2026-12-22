@@ -1852,3 +1852,83 @@ func TestBuildAPISpecRefusesABadCallerOrSetup(t *testing.T) {
 		}
 	}
 }
+
+// Bedrock logs a model invocation twice on a trail with its data selectors: a management record and a data
+// record (eventCategory Data, managementEvent false) under the same requestID. The call keeps the management
+// copy and the data copy follows it, naming the call's requestID. The model it invokes is a public id behind its
+// type in an ARN (foundation-model/vendor.model-v1:0): approved as a literal, it stays whole in the ARN instead
+// of being split at its colon into a bound name "0".
+func TestBuildAPISpecKeepsADoubleLoggedDataEventAndAPublicModelARN(t *testing.T) {
+	capture, botocore := widgetCapture(t)
+	const model = "vendor.model-v1:0"
+	modelARN := "arn:aws:widget:eu-west-1::foundation-widget/" + model
+	invoke := func(n int, data bool) map[string]any {
+		rec := widgetRecord("InvokeWidget", n, widgetRequestID(11), "2026-11-20T10:03:00Z", widgetCID, widgetCIARN)
+		rec["requestParameters"] = map[string]any{"modelId": model, "modelArn": modelARN}
+		if data {
+			rec["eventCategory"], rec["managementEvent"] = "Data", false
+		} else {
+			rec["eventCategory"], rec["managementEvent"] = "Management", true
+		}
+		return rec
+	}
+	for _, rec := range []map[string]any{invoke(11, false), invoke(12, true)} {
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", rec["eventName"].(string)+"-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	add(t, filepath.Join(capture, "operations.csv"), "InvokeWidget,yes,true,yes\n")
+	add(t, filepath.Join(capture, "raw", "calls.jsonl"), fmt.Sprintf(`{"op":"InvokeWidget","variant":"","who":"admin","outcome":"success","request_id":%q}`+"\n", widgetRequestID(11)))
+	add(t, filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"), fmt.Sprintf(widgetRequestID(11)+",InvokeWidget,admin,,yes,2,%s|%s\n", widgetEventID(11), widgetEventID(12)))
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", "", report, out); err == nil {
+		t.Fatal("the first pass wrote a spec with nothing reviewed")
+	}
+	raw, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	text := map[string]string{}
+	for _, v := range r.Text {
+		text[v] = "a widget of the test suite"
+	}
+	raw, _ = json.Marshal(APISpecReview{Literals: append(r.Literals, model), Text: text, Messages: r.Messages, Numbers: r.Numbers})
+	put(t, review, string(raw))
+	if err := cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(raw, []byte(`"arn:aws:widget:{region}::foundation-widget/`+model+`"`)) {
+		t.Fatalf("the model's ARN is not kept whole: %s", raw)
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range spec.Names {
+		if n.Type == "foundation-widget" || n.Key == "modelArn" {
+			t.Fatalf("a name was bound of the model's ARN: %+v", spec.Names)
+		}
+	}
+	call := spec.Calls[len(spec.Calls)-1]
+	if call.Op != "InvokeWidget" || call.Data || len(call.After) != 1 {
+		t.Fatalf("the invocation's management record: %+v", call)
+	}
+	if a := call.After[0]; a.Op != "InvokeWidget" || !a.Data || !reflect.DeepEqual(a.RequestID, apispec.Parts{apispec.Ref("call")}) {
+		t.Fatalf("the invocation's data record: %+v", a)
+	}
+	if spec.Calls[0].Data {
+		t.Fatalf("a management call: %+v", spec.Calls[0])
+	}
+}

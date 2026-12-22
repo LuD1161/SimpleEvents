@@ -1409,6 +1409,14 @@ func (b *apiSpecBuilder) collectNames(records []map[string]any) {
 					if !ok || (ty == "" && b.types[t]) || b.callerARNs[s] {
 						return
 					}
+					// A resource that is a public constant behind its type (a foundation-model id:
+					// foundation-model/amazon.nova-micro-v1:0, whose colons specARNTail would split into the
+					// fragment "0") names no bound name: it is the same literal the review approves.
+					if ps := strings.SplitN(s, ":", 6); len(ps) == 6 {
+						if behind := strings.TrimPrefix(ps[5], ty+"/"); behind != ps[5] && b.isLiteral(behind) {
+							return
+						}
+					}
 					v, typ = t, ty
 					if block == "resources" && seen[v] {
 						return // the record's resources add a name the request or the response did not; they do not re-read one
@@ -2916,6 +2924,13 @@ func (b *apiSpecBuilder) arn(v string) string {
 		// network-interface/eni-…) is the type and the id.
 		head, tail, slash := strings.Cut(rest, "/")
 		typed := slash && !strings.ContainsAny(head, "/:") && specTypeWord.MatchString(head)
+		if typed && b.isLiteral(tail) {
+			// A public constant behind its type (a foundation-model id: foundation-model/amazon.nova-micro-v1:0)
+			// is kept whole: its dots and colons would split it into words no single token places, and it is the
+			// same constant the review approves wherever else it stands, so it is never a bound name here.
+			parts[5] = head + "/" + tail
+			return strings.Join(parts, ":")
+		}
 		if typed {
 			if r, reviewed := b.review.Text[tail]; reviewed {
 				// A reviewed replacement wins over the shape of an id: the organization an account belongs to is one
