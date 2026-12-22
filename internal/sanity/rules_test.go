@@ -217,9 +217,13 @@ var cases = []ruleCase{
 	// AWS Organizations on a call it refuses a member account: the management account (a documentation example
 	// account in a run) hidden in resources[].accountId.
 	{rule: "aws.arn_account", source: awsK, pick: func(m map[string]any) bool { r, _ := m["resources"].([]any); return len(r) > 0 },
-		good: set("resources", []any{map[string]any{"ARN": "arn:aws:organizations::123456789012:account/o-exampleorgid/111111111111",
-			"accountId": "HIDDEN_DUE_TO_SECURITY_REASONS", "type": "AWS::Organizations::Account"}}),
+		good: both(set("eventSource", "organizations.amazonaws.com"), set("resources", []any{map[string]any{
+			"ARN": "arn:aws:organizations::123456789012:account/o-exampleorgid/111111111111", "accountId": "HIDDEN_DUE_TO_SECURITY_REASONS",
+			"type": "AWS::Organizations::Account"}})),
 		bad: []func(map[string]any){
+			// Another service's record gets neither exception.
+			both(set("eventSource", "iam.amazonaws.com"), set("resources", []any{map[string]any{"ARN": "arn:aws:iam::111111111111:role/x", "accountId": "HIDDEN_DUE_TO_SECURITY_REASONS"}})),
+			both(set("eventSource", "iam.amazonaws.com"), set("resources", []any{map[string]any{"ARN": "arn:aws:iam::123456789012:role/x", "accountId": "123456789012"}})),
 			set("resources", []any{map[string]any{"ARN": "arn:aws:organizations::123456789012:organization/o-exampleorgid", "accountId": "111111111111"}}),
 			set("resources", []any{map[string]any{"ARN": "arn:aws:organizations::333333333333:organization/o-exampleorgid", "accountId": "HIDDEN_DUE_TO_SECURITY_REASONS"}}),
 		}},

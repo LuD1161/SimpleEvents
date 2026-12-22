@@ -306,6 +306,8 @@ func eventFailure(source, eventType string) bool {
 // lands in its inventory. CloudWatch Logs logs its reads of log data that start or stop a query or a live tail
 // (StartQuery, StopQuery, StartLiveTail) readOnly true, as its coverage run shows. The Sign-In API logs every call readOnly true, its revocations and
 // token requests too (BatchRevokeSessions, CreateBearerToken, CreateOAuth2Token, RevokeOAuth2Token), as its coverage run shows.
+// AWS Organizations' AcceptHandshake, DeclineHandshake, MoveAccount and
+// ResendOneTimePasscode are writes as its coverage run logs them: the Accept, Decline, Move and Resend prefixes.
 func awsReadOnly(source, name string) (readOnly, ok bool) {
 	switch {
 	case source == "sts.amazonaws.com" && (name == "GetSessionToken" || name == "GetFederationToken"):
@@ -387,12 +389,13 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.arn_account", Source: Kind, Citation: citeRecord,
-			Description: "The account in every ARN is a configured account (or aws for managed policies, or one of the AWS documentation's example accounts, which an API run names for another account: the management account of AWS Organizations), and resources[].accountId equals the account in that resource's ARN unless the service hides it (HIDDEN_DUE_TO_SECURITY_REASONS: Organizations on a call it refuses).",
+			Description: "The account in every ARN is a configured account (or aws for managed policies), and resources[].accountId equals the account in that resource's ARN. AWS Organizations' records alone may name one of the AWS documentation's example accounts (an API run's management account) and hide resources[].accountId (HIDDEN_DUE_TO_SECURITY_REASONS, on a call it refuses a member account).",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				var out []string
+				orgs := sanity.Str(r.M, "eventSource") == "organizations.amazonaws.com"
 				for f, s := range awsARNs(r) {
 					a, err := sanity.ParseARN(s)
-					if err != nil || a.Account == "" || a.Account == "aws" || sanity.SyntheticAccount(a.Account) {
+					if err != nil || a.Account == "" || a.Account == "aws" || orgs && sanity.SyntheticAccount(a.Account) {
 						continue
 					}
 					if !awsAccountOK(x, a.Account) {
@@ -401,7 +404,7 @@ func AWSRules() []sanity.Rule {
 				}
 				for i, res := range sanity.Arr(r.M, "resources") {
 					a, err := sanity.ParseARN(sanity.Str(res, "ARN"))
-					if acct := sanity.Str(res, "accountId"); err == nil && a.Account != "" && acct != "" && acct != a.Account && acct != hiddenAccount {
+					if acct := sanity.Str(res, "accountId"); err == nil && a.Account != "" && acct != "" && acct != a.Account && (!orgs || acct != hiddenAccount) {
 						out = append(out, fmt.Sprintf("resources.%d: accountId %s but the ARN names %s", i, acct, a.Account))
 					}
 				}

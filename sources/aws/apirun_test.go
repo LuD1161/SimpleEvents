@@ -1291,16 +1291,17 @@ func TestAPIRunDeterministic(t *testing.T) {
 				t.Fatalf("%s: record %d differs: %s vs %s", service, i, ja, jb)
 			}
 		}
-		// A spec without names or ids (AWS Organizations': a member account names the organization's constant
-		// example ids alone) has nothing for the seed to move.
+		// AWS Organizations' spec has no names or ids (a member account names the organization's constant example
+		// ids alone), so the seed has nothing to move there.
+		varies := service != "organizations"
 		c1, c2 := sdktest.Ctx(3), sdktest.Ctx(4)
-		if n1, n2 := apiNames(c1, spec), apiNames(c2, spec); len(spec.Names) > 0 && reflect.DeepEqual(n1, n2) {
+		if n1, n2 := apiNames(c1, spec), apiNames(c2, spec); varies && reflect.DeepEqual(n1, n2) {
 			t.Errorf("%s: names do not depend on the seed", service)
 		}
 		if n1, n2 := apiNames(c1, spec), apiNames(sdktest.Ctx(3), spec); !reflect.DeepEqual(n1, n2) {
 			t.Errorf("%s: names differ between runs of a seed", service)
 		}
-		if i1, i2 := apiIDs(c1, spec), apiIDs(c1, spec); len(spec.IDs) > 0 && reflect.DeepEqual(i1, i2) { // a spec may bind no id (Sign-In's)
+		if i1, i2 := apiIDs(c1, spec), apiIDs(c1, spec); varies && len(spec.IDs) > 0 && reflect.DeepEqual(i1, i2) { // a spec may bind no id (Sign-In's)
 			t.Errorf("%s: ids repeat between runs", service)
 		}
 		drawn := apiNames(c1, spec)

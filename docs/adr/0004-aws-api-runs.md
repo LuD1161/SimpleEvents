@@ -275,9 +275,13 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   CloudTrail delivers each one to the management account too, and the run emits the member's copy alone. The
   12 calls that failed input validation (`InvalidInputException`) left no record and are not replayed; the 4
   operations that take an account out of the organization or close it were never called. The sanity rule
-  `aws.arn_account` accepts the documentation's example accounts in an ARN (as `cross.synthetic_values` does)
-  and a hidden `resources[].accountId`; `aws.global_service_region` holds Organizations to us-east-1;
-  `aws.read_only` writes `Accept`, `Decline`, `Move` and `Resend`.
+  `aws.arn_account` accepts, on Organizations' records alone, the documentation's example accounts in an ARN
+  (as `cross.synthetic_values` does) and a hidden `resources[].accountId`; every other service's records are
+  held to the configured accounts as before. `aws.global_service_region` holds Organizations to us-east-1;
+  `aws.read_only` writes `Accept`, `Decline`, `Move` and `Resend`. Organizations' run changes nothing (all 27
+  of its write calls fail), so the realism test counts a refused write as a write for Organizations' run alone,
+  and holds that run alone to its own 61 records: every other service's run keeps the floor of the shortest
+  other spec.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one

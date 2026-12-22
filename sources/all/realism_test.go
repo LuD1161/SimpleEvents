@@ -258,45 +258,72 @@ func TestWeeklyChangeCounts(t *testing.T) {
 	}
 	// The API coverage run is planned work of its own (a background sequence, outside the counts above): at both
 	// sizes a run is under way with its reads and its writes, and all of it is in the account that is not
-	// production. A run that only renewed its session would show as reads alone. A write counts when the run
-	// attempts it (readOnly false), refused or not: AWS Organizations refuses every write of a member account, so
-	// its run changes nothing and still attempts 27 writes of its 61 calls.
+	// production. A run that only renewed its session would show as reads alone. AWS Organizations' run is the
+	// exception on two counts, and only its run gets them: its spec is far shorter than any other (61 records), so
+	// its floor is its own length while every other run keeps the floor of the shortest other spec; and
+	// Organizations refuses every write of a member account, so its run changes nothing and still attempts 27
+	// writes of its 61 calls, which count as writes for it alone.
+	const orgs = "organizations.amazonaws.com"
 	staging := world.Default().AWSStaging
-	floor := shortestAPIRun(t) - 10 // less the session records, which are neither a read nor a write
+	lengths := apiRunLengths(t)
+	shortest := math.MaxInt
+	for src, n := range lengths {
+		if src != orgs {
+			shortest = min(shortest, n)
+		}
+	}
 	for _, c := range []struct {
 		name string
 		evs  []core.Ev
 	}{{"60000", bigEvs}, {"45000", smallEvs}} {
 		var reads, writes, elsewhere int
+		bySource := map[string]int{}
 		for _, e := range c.evs {
 			if !apiRun(e) {
 				continue
 			}
-			if rec(e)["recipientAccountId"] != staging {
+			r := rec(e)
+			if r["recipientAccountId"] != staging {
 				elsewhere++
 			}
-			if ro, _ := rec(e)["readOnly"].(bool); baselineWrite(e) || !ro && rec(e)["errorCode"] != nil {
+			src, _ := r["eventSource"].(string)
+			if _, ok := lengths[src]; ok {
+				bySource[src]++
+			}
+			ro, _ := r["readOnly"].(bool)
+			if baselineWrite(e) || src == orgs && !ro && r["errorCode"] != nil {
 				writes++
 			} else {
 				reads++
 			}
 		}
-		if reads+writes < floor || writes*5 < reads+writes || elsewhere != 0 {
-			t.Errorf("%s events: the API coverage run emitted %d reads and %d writes, %d of them outside the staging account",
-				c.name, reads, writes, elsewhere)
+		// The run replays one service: the one whose eventSource most of its records name.
+		run := ""
+		for src, n := range bySource {
+			if run == "" || n > bySource[run] || n == bySource[run] && src < run {
+				run = src
+			}
+		}
+		floor := shortest - 10 // less the session records, which are neither a read nor a write
+		if run == orgs {
+			floor = lengths[orgs] - 10
+		}
+		if run == "" || reads+writes < floor || writes*5 < reads+writes || elsewhere != 0 {
+			t.Errorf("%s events: the API coverage run of %q emitted %d reads and %d writes (floor %d), %d of them outside the staging account",
+				c.name, run, reads, writes, floor, elsewhere)
 		}
 	}
 }
 
-// shortestAPIRun is the number of records in the shortest captured API run, read from the embedded specs: a run
-// under way in a generated week has got at least that far.
-func shortestAPIRun(t *testing.T) int {
+// apiRunLengths is the number of records in each captured API run, by the spec's eventSource, read from the
+// embedded specs: a run under way in a generated week has got at least that far.
+func apiRunLengths(t *testing.T) map[string]int {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join("..", "aws", "apidata", "*.json"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no captured API run: %v", err)
 	}
-	shortest := math.MaxInt
+	out := map[string]int{}
 	for _, f := range files {
 		raw, err := os.ReadFile(f)
 		if err != nil {
@@ -312,9 +339,9 @@ func shortestAPIRun(t *testing.T) int {
 				records += min(max(a.Count, 1), apispec.MaxRepeats)
 			}
 		}
-		shortest = min(shortest, records)
+		out[spec.Source] = records
 	}
-	return shortest
+	return out
 }
 
 // Benign lookalikes of the planted attacks are present at their configured rates and carry no detections.
