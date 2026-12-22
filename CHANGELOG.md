@@ -29,6 +29,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 - **AWS: Amazon VPC's API coverage run.** 377 operations of the VPC part of EC2's API (VPCs, subnets, route tables, gateways, endpoints, peering, flow logs, IPAM, Transit Gateway, Verified Access, Client VPN), replayed from a captured run as `aws.events.api_run` traffic, with the records AWS writes after a call: VPC Flow Logs assuming the delivery role and creating the log stream under it, log delivery reading the bucket's ACL under its own identity, and EC2 Instance Connect's service-linked role making the endpoint's network interface. The spec is `vpc.json` beside `ec2.json` (same event source, separate run; 9 operation names are in both). Records of a run carry `lookalike: api_run`; without `api_run` the AWS output is unchanged.
 - **API run specs for a part of another service's API.** A session name may be constant text around one placeholder (`CreateCustomerENI-{i4}`, `vpc-flow-logging+{account}`); a caller's own step may name its spec's own event source as `api` for an operation of that API the spec does not list (the VPC run's caller reading EC2's subnets), and nowhere else; the VPC spec is built with `corpus-tools api-spec -service vpc -models ec2`. The builder's leak scan also refuses any address a network routes (IPv6 included) outside the private, documentation and benchmarking blocks. A service's own event may carry a requestID of its own (drawn), and a service-linked role calling over the public endpoint keeps `tlsDetails`. Every spec already on main rebuilds as before.
 
+### Fixed
+
+- **STS session credentials no longer expire as they are issued.** The STS run's AssumeRole, AssumeRoleWithSAML,
+  GetSessionToken, GetFederationToken and GetScopedCredentials responses carried `expiration` equal to the
+  record's `eventTime`. Each now expires the lifetime its request asked for after the record (`durationSeconds`,
+  15 minutes for most of the run), as the capture shows: the spec format gains `{time+N}`, N seconds after the
+  record, which the builder places for an `expiration` 15 minutes to 36 hours after its record, and a build whose
+  capture does not match the request's lifetime or the API's default fails. AWS Config's AssumeRole responses
+  (rebuilt with it) now carry the lifetimes its capture shows (an hour, once 15 minutes) instead of the engine's
+  fixed hour, which read a whole-number `durationSeconds` as absent. VPC's three (VPC Flow Logs and EC2 Instance
+  Connect assuming a role as themselves) now say their hour in the spec, `{time+3600}`, as the engine gave them.
+
 ### Changed
 
 - **The API-spec builder models data events and a sub-API's operations.** A record's `data` is carried through to the replay, and DynamoDB's `apiVersion` comes from its model's date as EventBridge's does; a service that folds a sub-API into its own event source (DynamoDB Streams under `dynamodb.amazonaws.com`) is keyed by the operation name; a step's `host` may name the account (DynamoDB's account endpoint, `{account}.ddb.{region}.amazonaws.com`). SSM's `CreateControlChannel` is now replayed as the data event its capture logs. A service-linked role's data-event background flood that no call of the run lists (DynamoDB global-table replication polling a replica's stream) is left out of the spec, so a run stays the size of its own records.

@@ -156,6 +156,7 @@ type Parts []any
 
 // Ref is a placeholder in a shape or a message: rN (a name), iN (an id), account or accountN, region, or
 // regionN for another Region of the run (also as an Availability Zone, a region followed by a letter), time,
+// time+N (N seconds after the record: when the credentials a call returned expire),
 // time-local (an ISO 8601 time with no zone, a DynamoDB stream label), time-ms, epoch-ms (a JSON number of milliseconds since the epoch), epoch-s (a JSON number of seconds since the
 // epoch: the window of a Logs Insights query), epoch-s-exp (a JSON number of seconds since the epoch with
 // milliseconds as its fraction, in exponent form, as EKS logs when an access entry was created), epoch (a string of seconds since the epoch: the Expires of a
@@ -167,7 +168,7 @@ type Parts []any
 type Ref string
 
 var (
-	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-local|time-ms|time-offset|time-text|epoch-ms|epoch-s-exp|epoch-s|epoch|date|caller|caller-id|caller-session|action|call)\}`)
+	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-local|time-ms|time-offset|time-text|epoch-ms|epoch-s-exp|epoch-s|epoch|date|caller|caller-id|caller-session|action|call)\}|\{time\+[1-9][0-9]*\}`)
 	regionRef   = regexp.MustCompile(`^\{region(?:[2-9][0-9]*)?\}$`)
 	validName   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]+$`) // an event name (Route 53 Domains logs some calls again under a lower-case first letter)
 	shapeID     = regexp.MustCompile(`^s[1-9][0-9]*$`)
@@ -665,14 +666,26 @@ func Refs(v any) []Ref {
 	return out
 }
 
-// RefKind is the kind of a placeholder: r, i, account, region, time, time-ms, epoch-ms, epoch-s, epoch-s-exp, epoch, date, caller,
+// RefKind is the kind of a placeholder: r, i, account, region, time (time+N too), time-ms, epoch-ms, epoch-s, epoch-s-exp, epoch, date, caller,
 // caller-id, caller-session, action or call.
 func RefKind(r Ref) string {
 	s := string(r)
+	if strings.HasPrefix(s, "time+") {
+		return "time"
+	}
 	if i := strings.IndexAny(s, "0123456789"); i > 0 && (s[0] == 'r' || s[0] == 'i' || strings.HasPrefix(s, "account") || strings.HasPrefix(s, "region")) {
 		return s[:i]
 	}
 	return s
+}
+
+// TimeOffset is N of time+N, the seconds after the record's own time (0 for any other placeholder).
+func TimeOffset(r Ref) int {
+	n, _ := strconv.Atoi(strings.TrimPrefix(string(r), "time+"))
+	if !strings.HasPrefix(string(r), "time+") {
+		return 0
+	}
+	return n
 }
 
 // AccountIndex is N of accountN (0 for account itself).

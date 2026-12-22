@@ -211,6 +211,17 @@ func TestKeyRefAndRegionIndex(t *testing.T) {
 			t.Errorf("KeyRef(%q) = %q, want no placeholder", k, r)
 		}
 	}
+	if r, ok := KeyRef("{time+900}"); !ok || r != "time+900" || RefKind(r) != "time" || TimeOffset(r) != 900 {
+		t.Errorf("{time+900}: %q %v, kind %s, offset %d", r, ok, RefKind(r), TimeOffset(r))
+	}
+	for _, r := range []Ref{"time", "time-ms", "r1"} {
+		if TimeOffset(r) != 0 {
+			t.Errorf("TimeOffset(%s) = %d, want 0", r, TimeOffset(r))
+		}
+	}
+	if _, ok := KeyRef("{time+0}"); ok {
+		t.Error("{time+0} is a placeholder")
+	}
 	for r, want := range map[Ref]int{"region": 0, "region2": 2, "region12": 12} {
 		if RegionIndex(r) != want {
 			t.Errorf("RegionIndex(%s) = %d, want %d", r, RegionIndex(r), want)

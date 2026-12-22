@@ -372,6 +372,9 @@ func (f *apiFill) ref(r apispec.Ref, c *sdk.Ctx, key string) string {
 		}
 		return f.callerSession
 	case "time":
+		if n := apispec.TimeOffset(r); n > 0 {
+			return sdk.ISO(f.ts+float64(n), false) // the credentials a call returned expire N seconds after it
+		}
 		lo, hi := f.ts, f.ts
 		switch {
 		case strings.Contains(key, "Till"), strings.Contains(key, "Restart"):
@@ -642,16 +645,6 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 		eksTimes.keep(k.Response)
 	}
 	k.Params = apiObject(st.Params, f, c)
-	if src == "sts.amazonaws.com" && st.Op == "AssumeRole" && k.Err == nil {
-		credentials := sub(k.Response, "credentials")
-		if _, logged := credentials["expiration"]; logged {
-			duration, _ := k.Params["durationSeconds"].(float64)
-			if duration == 0 {
-				duration = 3600
-			}
-			credentials["expiration"] = sdk.ISO(ts+duration, false)
-		}
-	}
 	if st.Resources != nil {
 		k.Resources, _ = apiValue(st.Resources, f, c, "resources").([]any)
 	}

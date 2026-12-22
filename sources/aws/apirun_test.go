@@ -3015,12 +3015,11 @@ func TestAPIRunConfigActsAsItselfAndThroughItsRoles(t *testing.T) {
 				}
 			}
 			if credentials := sub(response, "credentials"); credentials != nil {
-				duration, set := params["durationSeconds"].(float64)
-				if !set {
-					duration = 3600
-				}
-				if got, want := str(credentials, "expiration"), sdk.ISO(e.TS+duration, false); got != want {
-					t.Errorf("Config's credentials expire at %q, want %q", got, want)
+				// The lifetime the capture shows (the spec's {time+N}: an hour, once 15 minutes, as Config asked), never
+				// the moment of the call.
+				exp, err := time.Parse(time.RFC3339, str(credentials, "expiration"))
+				if life := exp.Sub(time.Unix(int64(e.TS), 0).UTC()); err != nil || life < 15*time.Minute || life > time.Hour {
+					t.Errorf("Config's credentials expire at %q, %s after the call", str(credentials, "expiration"), life)
 				}
 			}
 		case str(rec, "eventSource") == "cloudformation.amazonaws.com":
@@ -3128,5 +3127,92 @@ func TestAPIRunVPCServicesActingAfterACall(t *testing.T) {
 	}
 	if got["caller's AssumeRole"] != 1 {
 		t.Errorf("%d AssumeRole records of the caller, want the run's own alone", got["caller's AssumeRole"])
+	}
+}
+
+// apiSessionLifetime is how long the credentials of an STS session call last by the API's own default, when the
+// request names no durationSeconds: an hour for a role, twelve hours for a user's session or a federation token.
+var apiSessionLifetime = map[string]int{"AssumeRole": 3600, "AssumeRoleWithSAML": 3600, "AssumeRoleWithWebIdentity": 3600,
+	"GetSessionToken": 43200, "GetFederationToken": 43200}
+
+// apiWantLifetime is the lifetime a caller's STS session call asks for: durationSeconds, else the API's default
+// (GetScopedCredentials has none this test knows: its run always names one).
+func apiWantLifetime(op string, params any) (int, bool) {
+	p, _ := params.(map[string]any)
+	switch d := p["durationSeconds"].(type) {
+	case float64:
+		return int(d), true
+	case int:
+		return d, true
+	case int64:
+		return int(d), true
+	case json.Number:
+		n, err := d.Int64()
+		return int(n), err == nil
+	}
+	n, ok := apiSessionLifetime[op]
+	return n, ok
+}
+
+// Every STS session a caller asks for in a spec (AssumeRole, GetSessionToken, GetFederationToken and the other
+// session calls, the job's own and a service's own aside) returns credentials that expire the requested
+// lifetime after the record: {time+N}, N the request's durationSeconds or the API's default, never {time} (the
+// moment of the call: credentials that expired as they were issued).
+func TestAPISpecSTSSessionExpiration(t *testing.T) {
+	t.Parallel()
+	seen := 0
+	for _, service := range apiServices() {
+		spec := apiSpecSet()[service]
+		for _, st := range apiSteps(spec) {
+			if apiStepSource(spec, st) != "sts.amazonaws.com" || st.Identity == apispec.IdentityService || st.Error != "" {
+				continue
+			}
+			resp, _ := st.Response.(map[string]any)
+			creds, _ := resp["credentials"].(map[string]any)
+			if creds == nil {
+				continue
+			}
+			want, ok := apiWantLifetime(st.Op, st.Params)
+			if !ok {
+				t.Errorf("%s %s: no durationSeconds and no default lifetime known", service, st.Op)
+				continue
+			}
+			seen++
+			if got := creds["expiration"]; !reflect.DeepEqual(got, apispec.Parts{apispec.Ref(fmt.Sprintf("time+%d", want))}) {
+				t.Errorf("%s %s: expiration %v, want {time+%d}", service, st.Op, got, want)
+			}
+		}
+	}
+	if seen < 14 {
+		t.Errorf("%d STS session responses with credentials, want STS's 14 at least", seen)
+	}
+}
+
+// The STS run's session records: every response's expiration is after the record's eventTime, by the lifetime the
+// request asked for (its durationSeconds, else the API's default).
+func TestAPIRunSTSSessionExpiration(t *testing.T) {
+	t.Parallel()
+	w := sdktest.World()
+	n := 0
+	for _, e := range mustDrive(t, "sts", 11, 0, w.AWSStaging, w.AWSRegions[0]) {
+		r := rec(e)
+		creds := sub(sub(r, "responseElements"), "credentials")
+		if str(r, "eventSource") != "sts.amazonaws.com" || apiSessionRecord(r, "sts") || creds == nil {
+			continue
+		}
+		at, err1 := time.Parse(time.RFC3339, str(r, "eventTime"))
+		exp, err2 := time.Parse(time.RFC3339, str(creds, "expiration"))
+		want, ok := apiWantLifetime(str(r, "eventName"), r["requestParameters"])
+		if err1 != nil || err2 != nil || !ok {
+			t.Errorf("%s: eventTime %q, expiration %q, lifetime known %v", str(r, "eventName"), str(r, "eventTime"), str(creds, "expiration"), ok)
+			continue
+		}
+		n++
+		if !exp.After(at) || exp.Sub(at) != time.Duration(want)*time.Second {
+			t.Errorf("%s: expiration %s is %s after eventTime %s, want %ds", str(r, "eventName"), exp, exp.Sub(at), at, want)
+		}
+	}
+	if n < 14 {
+		t.Errorf("%d STS records with credentials, want 14", n)
 	}
 }

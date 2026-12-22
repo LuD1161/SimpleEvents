@@ -342,6 +342,7 @@ var (
 
 type apiSpecBuilder struct {
 	service, source, region, account string
+	now                              float64 // the eventTime of the record being shaped (Unix seconds), for a time it names relative to it
 	review                           APISpecReview
 	model                            *apiSpecModel
 	regions                          map[string]string // another region of the capture -> {regionN}
@@ -1851,6 +1852,8 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 				sc.Outcome = "denied"
 			}
 		}
+		b.now = e.at
+		b.checkSession(rec)
 		sc.Params, sc.Response, sc.Resources = b.shapeRef(rec["requestParameters"], sc.Op, "requestParameters"),
 			b.shapeRef(rec["responseElements"], sc.Op, "responseElements"), b.shapeRef(rec["resources"], sc.Op, "resources")
 		sc.Message = b.recordMessage(rec, true, sc.Op)
@@ -2065,6 +2068,8 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 	b.callRID = callID
 	defer func() { b.callRID = "" }()
 	a.Error = str(rec["errorCode"])
+	b.now = e.at
+	b.checkSession(rec)
 	a.Params, a.Response, a.Resources = b.shapeRef(rec["requestParameters"], a.Op, "requestParameters"),
 		b.shapeRef(rec["responseElements"], a.Op, "responseElements"), b.shapeRef(rec["resources"], a.Op, "resources")
 	a.Message = b.recordMessage(rec, false, a.Op)
@@ -2632,6 +2637,57 @@ func (b *apiSpecBuilder) mapKey(k, member string) string {
 	return b.bindName(k, apiSpecName{Key: member})
 }
 
+// Credentials last from 15 minutes (AssumeRole's least) to 36 hours (GetSessionToken's most): an expiration that
+// many whole seconds after its record is the record's time and the credentials' lifetime.
+const specMinLifetime, specMaxLifetime = 900, 36 * 3600
+
+// specSessionLifetime is how long an STS session's credentials last by the API's default, when the request names no
+// durationSeconds: an hour for a role, twelve hours for a user's session token or a federation token.
+var specSessionLifetime = map[string]int64{"AssumeRole": 3600, "AssumeRoleWithSAML": 3600, "AssumeRoleWithWebIdentity": 3600,
+	"GetSessionToken": 43200, "GetFederationToken": 43200}
+
+// checkSession holds an STS session a caller asked for to the lifetime it asked for: the credentials its response
+// returns expire durationSeconds after the record, else the API's default, and timeAt places that expiration as
+// {time+N}. A capture whose expiration is anything else would be placed as {time}, credentials that expired as they
+// were issued, so the build fails on it instead. A service's own AssumeRole (ECS Tasks' six hours, named nowhere in
+// the request) and a failed call are not held to it.
+func (b *apiSpecBuilder) checkSession(rec map[string]any) {
+	exp := str(sub(sub(rec, "responseElements"), "credentials")["expiration"])
+	if str(rec["eventSource"]) != "sts.amazonaws.com" || exp == "" || rec["errorCode"] != nil ||
+		str(sub(rec, "userIdentity")["type"]) == "AWSService" {
+		return
+	}
+	want, ok := specSessionLifetime[str(rec["eventName"])]
+	switch d := sub(rec, "requestParameters")["durationSeconds"].(type) {
+	case json.Number:
+		n, err := d.Int64()
+		want, ok = n, err == nil
+	case float64:
+		want, ok = int64(d), true
+	}
+	at, err1 := time.Parse(time.RFC3339, str(rec["eventTime"]))
+	end, err2 := time.Parse(time.RFC3339, exp)
+	if !ok || err1 != nil || err2 != nil || end.Sub(at) != time.Duration(want)*time.Second ||
+		want < specMinLifetime || want > specMaxLifetime {
+		b.fail(exp, "session expiration")
+	}
+}
+
+// timeAt places a time of the capture: {time}, a moment the run draws, or, for the expiration of credentials a
+// call returned, {time+N}, N seconds after the record (an AssumeRole's durationSeconds, or the lifetime the
+// service asked for without naming it: ECS Tasks' six hours).
+func (b *apiSpecBuilder) timeAt(key, v string) string {
+	at, err := time.Parse(time.RFC3339, v)
+	if key != "expiration" || err != nil || b.now == 0 {
+		return "{time}"
+	}
+	off := float64(at.UnixMilli())/1000 - b.now
+	if off < specMinLifetime || off > specMaxLifetime || off != math.Trunc(off) {
+		return "{time}"
+	}
+	return fmt.Sprintf("{time+%d}", int(off))
+}
+
 // shapeRef stores the shape of a request, response or resources block once and returns the id of the shape, or
 // nil for a block the record has as null. block is requestParameters or responseElements when the block follows
 // the operation's model shape.
@@ -2733,7 +2789,7 @@ func (b *apiSpecBuilder) string(key, v string) any {
 	case v == "":
 		return v
 	case specTS.MatchString(v):
-		return "{time}"
+		return b.timeAt(key, v)
 	case specTSLocal.MatchString(v):
 		return "{time-local}"
 	case specTSMilli.MatchString(v):

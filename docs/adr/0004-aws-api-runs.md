@@ -75,7 +75,11 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   of a MAC, a long base64url token such as EC2's encoded authorization failure message); a time the service
   logs as a JSON number of milliseconds is `{epoch-ms}` and one of seconds `{epoch-s}` (the window of a
   Logs Insights query), under a member that says when (`...Time`, `...Date`, `...At`, an export's `from` and
-  `to`). Every string and number of the capture is placed before
+  `to`), and the expiration of credentials a call returned, 15 minutes to 36 hours after its record, is
+  `{time+N}`, N seconds after the record's own time (an AssumeRole's `durationSeconds`). A caller's STS session
+  call (AssumeRole, GetSessionToken, GetFederationToken and the others) must return credentials that expire the
+  lifetime it asked for after its record (its `durationSeconds`, else the API's default: an hour for a role,
+  twelve hours for a session or federation token), or the build fails. Every string and number of the capture is placed before
   the file is written: names, ids,
   accounts, Regions and times become placeholders (`{r1}`, `{i2}`, `{account}`, `{region}`, `{time}`, ...),
   the free text of the capture becomes reviewed replacements, and only reviewed public constants stay

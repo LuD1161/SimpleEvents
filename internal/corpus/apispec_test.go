@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LuD1161/SimpleEvents/sdk/apispec"
 )
@@ -2725,6 +2726,58 @@ func TestAPISpecPlacesATasksRoles(t *testing.T) {
 	for i, a := range b.before {
 		if a.Service != want[i] {
 			t.Errorf("record %d stands under %q, want %q", i, a.Service, want[i])
+		}
+	}
+}
+
+// The credentials an AssumeRole returns expire a lifetime after the record: an expiration 900 seconds to 36 hours
+// after the record's own time, in whole seconds, is {time+N}; any other time, or a time under another member, is
+// a moment the run draws.
+func TestAPISpecCredentialsExpiration(t *testing.T) {
+	b := newAPISpecBuilder("ecs")
+	if got := b.shape("", "expiration", "2026-11-20T10:15:00Z"); got != "{time}" {
+		t.Errorf("an expiration with no record's time: %v", got)
+	}
+	at, _ := time.Parse(time.RFC3339, "2026-11-20T10:00:00Z")
+	b.now = float64(at.Unix())
+	for v, want := range map[string]string{
+		"2026-11-20T10:15:00Z": "{time+900}", "2026-11-20T16:00:00Z": "{time+21600}", "2026-11-20T10:00:00Z": "{time}",
+		"2026-11-20T10:10:00Z": "{time}", "2026-11-22T10:00:00Z": "{time}", "2026-11-20T10:15:00.5Z": "{time}",
+	} {
+		if got := b.shape("", "expiration", v); got != want {
+			t.Errorf("expiration %s: %v, want %s", v, got, want)
+		}
+	}
+	if got := b.shape("", "uploadDate", "2026-11-20T10:15:00Z"); got != "{time}" {
+		t.Errorf("another member: %v", got)
+	}
+}
+
+// An STS session a caller asked for must expire the lifetime it asked for after its record (durationSeconds, else
+// the API's default): otherwise the expiration would be placed as {time}, credentials that expired as they were
+// issued, and the build fails. A service's own AssumeRole and a failed call are not held to it.
+func TestAPISpecSTSSessionLifetime(t *testing.T) {
+	rec := func(op, exp string, params map[string]any, ident string) map[string]any {
+		return map[string]any{"eventSource": "sts.amazonaws.com", "eventName": op, "eventTime": "2026-11-20T10:00:00Z",
+			"userIdentity": map[string]any{"type": ident}, "requestParameters": params,
+			"responseElements": map[string]any{"credentials": map[string]any{"expiration": exp}}}
+	}
+	for _, c := range []struct {
+		r    map[string]any
+		fail bool
+	}{
+		{rec("AssumeRole", "2026-11-20T10:15:00Z", map[string]any{"durationSeconds": json.Number("900")}, "AssumedRole"), false},
+		{rec("AssumeRole", "2026-11-20T11:00:00Z", map[string]any{}, "AssumedRole"), false},
+		{rec("GetSessionToken", "2026-11-20T22:00:00Z", nil, "IAMUser"), false},
+		{rec("GetFederationToken", "2026-11-20T10:30:00Z", map[string]any{"durationSeconds": json.Number("1800")}, "IAMUser"), false},
+		{rec("AssumeRole", "2026-11-20T16:00:00Z", map[string]any{}, "AWSService"), false},
+		{rec("AssumeRole", "2026-11-20T10:00:00Z", map[string]any{"durationSeconds": json.Number("900")}, "AssumedRole"), true},
+		{rec("GetSessionToken", "2026-11-20T11:00:00Z", nil, "IAMUser"), true},
+	} {
+		b := newAPISpecBuilder("sts")
+		b.checkSession(c.r)
+		if failed := len(b.unresolved) > 0; failed != c.fail {
+			t.Errorf("%s expiring %v: failed %v, want %v", c.r["eventName"], c.r["responseElements"], failed, c.fail)
 		}
 	}
 }
