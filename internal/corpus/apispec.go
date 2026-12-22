@@ -109,7 +109,7 @@ type specCall struct {
 	RequestID  any         `json:"request_id,omitempty"` // the template of a requestID the service composed, when the record's is not a UUID
 	Pause      int         `json:"pause,omitempty"`      // seconds after the previous record: nothing under ten
 	Via        string      `json:"via,omitempty"`        // the record is logged as made by this AWS service (userIdentity.invokedBy, its host as source and user agent, no tlsDetails)
-	Api        string      `json:"api,omitempty"`        // the eventSource of the call's record when it is not the spec's own (S3 logs ListDirectoryBuckets as s3express)
+	Api        string      `json:"api,omitempty"`        // the eventSource of the call's record when it is not the spec's own (S3 logs ListDirectoryBuckets as s3express; IAM Identity Center's API is several: sso, identitystore and sso-oauth)
 	Agent      string      `json:"agent,omitempty"`      // the user agent of a client that is no AWS SDK or CLI (curl fetching a presigned URL), as captured
 	Host       string      `json:"host,omitempty"`       // the host tlsDetails names when it is not the eventSource's own regional endpoint: its global endpoint (sts.amazonaws.com), a streaming endpoint (Logs' live tail: stream-logs), S3's virtual-hosted bucket or the account's control endpoint, Sign-In's dual-stack and OAuth endpoints (signin.{region}.api.aws); the Region as {region}
 	Keys       int         `json:"keys"`                 // index into the spec's keysets: the record's top-level keys
@@ -229,6 +229,12 @@ var (
 	specB64Run   = regexp.MustCompile(`[A-Za-z0-9+/]{40,}={0,2}`)
 	specHexPairs = regexp.MustCompile(`^(?:[0-9a-f]{2}:){2,}[0-9a-f]{2}$`)
 	specOrgID    = regexp.MustCompile(`^o-[a-z0-9]{10,12}$`)
+	// specDirectoryID is a directory's id: d- and ten hex digits (an Identity Center identity store, d-9067640c3e
+	// in the documentation); specPrefixedUUID is a UUID behind a short type prefix (a trusted token issuer: tti-),
+	// which names no resource a person chose: its UUID is placed as an id wherever it stands, its prefix kept.
+	specDirectoryID  = regexp.MustCompile(`^d-[0-9a-f]{10}$`)
+	specCreatorKey   = regexp.MustCompile(`^(?:createdBy|updatedBy)$`)
+	specPrefixedUUID = regexp.MustCompile(`^[a-z]{1,12}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	// specEpochMS is a time as a JSON number of milliseconds since the epoch (2001 to 2286), and specEpochS one of
 	// seconds, under a member that says when (launchTime, createdAt, lastModifiedDate, the from and to of an
 	// export); specPrivateDNS is the name EC2 gives a private address: ip-a-b-c-d under a domain.
@@ -350,6 +356,7 @@ type apiSpecBuilder struct {
 	users                            map[string]specUser        // the IAM users among the callers, by caller
 	principals                       map[string]string          // session issuer of the capture's callers -> ci or restricted
 	callerARNs                       map[string]bool            // the assumed-role ARNs of the capture's callers: a record that names one (createdBy) names the caller
+	callerIDs                        map[string]bool            // the principalIds of the callers' sessions (<role id>:<session>): a record that names one names the caller
 	unresolved                       map[string]map[string]bool // value -> keys
 	bigNumbers                       map[string]bool
 	unlogged                         []string
@@ -371,7 +378,7 @@ func newAPISpecBuilder(service string) *apiSpecBuilder {
 		ids: map[string]string{}, idPat: map[string]apiSpecID{}, idKey: map[string]string{},
 		shapes: map[string]string{}, freeText: map[string]bool{}, messages: map[string]bool{},
 		keysets: map[string]int{}, services: map[string]specService{}, users: map[string]specUser{}, principals: map[string]string{},
-		callerARNs: map[string]bool{}, functions: map[string]specService{}, callerSessions: map[string]bool{},
+		callerARNs: map[string]bool{}, callerIDs: map[string]bool{}, functions: map[string]specService{}, callerSessions: map[string]bool{},
 		instanceRole: map[string]string{}, instanceIP: map[string]string{}, regional: map[string]bool{},
 		unresolved: map[string]map[string]bool{}, bigNumbers: map[string]bool{}, named: map[string]bool{},
 		textWords: map[string]bool{}, ignore: map[string]bool{},
@@ -383,12 +390,38 @@ func newAPISpecBuilder(service string) *apiSpecBuilder {
 }
 
 // BuildAPISpec derives the API run spec of service from capture, the folder of one coverage run, and botocore,
-// the botocore data directory. reviewFile holds the reviewed decisions (it may be missing on a first pass) and
-// reportFile receives what the builder saw. out is written only when every string and number of the capture is
-// placed and nothing identifying is left in the result.
+// the botocore data directory, the service's model being the botocore folder of its name and the spec's eventSource
+// the first record's. See BuildAPISpecFrom.
 func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile, out string) error {
+	return c.BuildAPISpecFrom(APISpecInput{Capture: capture, Botocore: botocore, Service: service, Review: reviewFile, Report: reportFile, Out: out})
+}
+
+// APISpecInput is what one build of an API run spec reads and writes.
+type APISpecInput struct {
+	Capture, Botocore, Service string
+	// Models are the botocore folders whose models the shapes rest on, when the service's API is several (IAM
+	// Identity Center: sso-admin, identitystore and sso-oidc); none means the folder of the service's name.
+	Models []string
+	// Source is the spec's own eventSource, when the capture's calls name several (sso.amazonaws.com); none means
+	// the first record's. A call whose record names another carries it as its api.
+	Source string
+	// Review holds the reviewed decisions (it may be missing on a first pass); Report receives what the builder
+	// saw; Out is written only when every string and number of the capture is placed and nothing identifying is
+	// left in the result.
+	Review, Report, Out string
+}
+
+// BuildAPISpecFrom derives the API run spec of in.Service from in.Capture, the folder of one coverage run, and
+// the botocore models of in.Models under in.Botocore.
+func (c *Config) BuildAPISpecFrom(in APISpecInput) error {
 	c.defaults()
+	capture, botocore, service, reviewFile, reportFile, out := in.Capture, in.Botocore, in.Service, in.Review, in.Report, in.Out
 	b := newAPISpecBuilder(service)
+	b.source = in.Source
+	models := in.Models
+	if len(models) == 0 {
+		models = []string{service}
+	}
 	if reviewFile != "" {
 		raw, err := os.ReadFile(reviewFile)
 		if err != nil {
@@ -415,7 +448,7 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 			b.textWords[w] = true
 		}
 	}
-	version, err := b.loadModel(botocore)
+	version, err := b.loadModels(botocore, models)
 	if err != nil {
 		return err
 	}
@@ -443,7 +476,7 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	// name the API, and the spec keeps the one it is built for.
 	// A run may also cover several services (SNS and SQS: a notification SNS publishes is delivered to a
 	// subscribed queue): the records another service logs on its own are that service's too.
-	calls, b.otherCalls, b.otherSources = specOwnCalls(calls, service)
+	calls, b.otherCalls, b.otherSources = specOwnCalls(calls, append([]string{service}, in.Models...))
 	if len(calls) == 0 {
 		return fmt.Errorf("%s: no calls of %s", capture, service)
 	}
@@ -484,6 +517,13 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 		}
 		if arn := str(sub(rec, "userIdentity")["arn"]); strings.Contains(arn, ":assumed-role/") {
 			b.callerARNs[arn] = true
+		}
+	}
+	// The principalIds of the callers' sessions, from their calls' own records: the role's id and the session's
+	// name, which a response may name (Identity Center's createdBy and updatedBy) as it names the caller.
+	for _, rec := range records[:len(calls)] {
+		if ident := sub(rec, "userIdentity"); strings.Contains(str(ident["arn"]), ":assumed-role/") {
+			b.callerIDs[str(ident["principalId"])] = true
 		}
 	}
 	b.collectNames(records)
@@ -530,7 +570,7 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 		users[k] = v
 	}
 	spec := apiSpec{
-		About: specAboutText, Service: service, Source: b.source, Model: service + "/" + version,
+		About: specAboutText, Service: service, Source: b.source, Model: version,
 		Operations: ops, Names: names, IDs: ids, Shapes: shapes, Before: b.before, Calls: specCalls,
 		Keysets: b.keysetList, Services: services, Users: users,
 	}
@@ -557,30 +597,28 @@ type apiSpecModel struct {
 		EndpointPrefix string `json:"endpointPrefix"`
 		SigningName    string `json:"signingName"`
 	} `json:"metadata"`
-	Operations map[string]struct {
-		Input struct {
-			Shape string `json:"shape"`
-		} `json:"input"`
-		Output struct {
-			Shape string `json:"shape"`
-		} `json:"output"`
-	} `json:"operations"`
-	Shapes map[string]apiSpecShape `json:"shapes"`
+	Operations map[string]apiSpecOperation `json:"operations"`
+	Shapes     map[string]apiSpecShape     `json:"shapes"`
+}
+
+// apiSpecOperation is one operation of the model: the shapes of its input and its output.
+type apiSpecOperation struct {
+	Input  apiSpecRef `json:"input"`
+	Output apiSpecRef `json:"output"`
+}
+
+// apiSpecRef names a shape of the model.
+type apiSpecRef struct {
+	Shape string `json:"shape"`
 }
 
 // apiSpecShape is one shape of the model.
 type apiSpecShape struct {
-	Type    string `json:"type"`
-	Enum    []any  `json:"enum"`
-	Members map[string]struct {
-		Shape string `json:"shape"`
-	} `json:"members"`
-	Key struct {
-		Shape string `json:"shape"`
-	} `json:"key"`
-	Value struct {
-		Shape string `json:"shape"`
-	} `json:"value"`
+	Type    string                `json:"type"`
+	Enum    []any                 `json:"enum"`
+	Members map[string]apiSpecRef `json:"members"`
+	Key     apiSpecRef            `json:"key"`
+	Value   apiSpecRef            `json:"value"`
 }
 
 // cursor is the shape a block of a record of op is logged after: requestParameters follows the operation's
@@ -644,12 +682,52 @@ func (m *apiSpecModel) shape(cur string) (apiSpecShape, bool) {
 	return s, ok
 }
 
-// loadModel reads the newest botocore model of the service: its version, its enum values and the names of its
-// endpoints.
-func (b *apiSpecBuilder) loadModel(dir string) (string, error) {
-	versions, err := os.ReadDir(filepath.Join(dir, b.service))
+// loadModels reads the newest botocore model of each of the service's models into one: the enum values, the
+// names of the endpoints and the shapes of every operation. It returns the spec's model: <folder>/<version> of
+// each, the folder being the service's own name when the model is (one model of the service's name), joined by
+// a space. Two models name their shapes alike (ValidationException, Name): with more than one, each shape is
+// qualified by its model's folder, so an operation's members are read in its own model.
+func (b *apiSpecBuilder) loadModels(dir string, folders []string) (string, error) {
+	merged := &apiSpecModel{Operations: map[string]apiSpecOperation{}, Shapes: map[string]apiSpecShape{}}
+	var versions []string
+	for _, folder := range folders {
+		model, latest, err := loadSpecModel(dir, folder)
+		if err != nil {
+			return "", err
+		}
+		if len(folders) > 1 {
+			model.qualify(folder)
+		}
+		versions = append(versions, folder+"/"+latest)
+		for name, op := range model.Operations {
+			if _, dup := merged.Operations[name]; dup {
+				return "", fmt.Errorf("botocore data: two models have the operation %s", name)
+			}
+			merged.Operations[name] = op
+		}
+		maps.Copy(merged.Shapes, model.Shapes)
+		for _, s := range model.Shapes {
+			for _, e := range s.Enum {
+				if v, ok := e.(string); ok && v != "" {
+					b.enum[v] = true
+				}
+			}
+		}
+		for _, n := range []string{model.Metadata.EndpointPrefix, model.Metadata.SigningName} {
+			if n != "" {
+				b.structural[n] = true
+			}
+		}
+	}
+	b.model = merged
+	return strings.Join(versions, " "), nil
+}
+
+// loadSpecModel reads the newest botocore model under dir/folder and its version.
+func loadSpecModel(dir, folder string) (*apiSpecModel, string, error) {
+	versions, err := os.ReadDir(filepath.Join(dir, folder))
 	if err != nil {
-		return "", fmt.Errorf("botocore data: %w", err)
+		return nil, "", fmt.Errorf("botocore data: %w", err)
 	}
 	var latest string
 	for _, v := range versions {
@@ -658,35 +736,47 @@ func (b *apiSpecBuilder) loadModel(dir string) (string, error) {
 		}
 	}
 	if latest == "" {
-		return "", fmt.Errorf("botocore data: no %s model under %s", b.service, dir)
+		return nil, "", fmt.Errorf("botocore data: no %s model under %s", folder, dir)
 	}
-	f, err := os.Open(filepath.Join(dir, b.service, latest, "service-2.json.gz"))
+	f, err := os.Open(filepath.Join(dir, folder, latest, "service-2.json.gz"))
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	defer func() { _ = f.Close() }()
 	zr, err := gzip.NewReader(f)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	var model apiSpecModel
 	if err := json.NewDecoder(zr).Decode(&model); err != nil {
-		return "", err
+		return nil, "", err
 	}
-	b.model = &model
-	for _, s := range model.Shapes {
-		for _, e := range s.Enum {
-			if v, ok := e.(string); ok && v != "" {
-				b.enum[v] = true
-			}
+	return &model, latest, nil
+}
+
+// qualify names every shape of the model <folder>#<shape>, and every reference to one so.
+func (m *apiSpecModel) qualify(folder string) {
+	q := func(name string) string {
+		if name == "" {
+			return ""
 		}
+		return folder + "#" + name
 	}
-	for _, n := range []string{model.Metadata.EndpointPrefix, model.Metadata.SigningName} {
-		if n != "" {
-			b.structural[n] = true
+	shapes := make(map[string]apiSpecShape, len(m.Shapes))
+	for name, s := range m.Shapes {
+		members := make(map[string]apiSpecRef, len(s.Members))
+		for k, mm := range s.Members {
+			members[k] = apiSpecRef{Shape: q(mm.Shape)}
 		}
+		s.Members = members
+		s.Key.Shape, s.Value.Shape = q(s.Key.Shape), q(s.Value.Shape)
+		shapes[q(name)] = s
 	}
-	return latest, nil
+	m.Shapes = shapes
+	for name, op := range m.Operations {
+		op.Input.Shape, op.Output.Shape = q(op.Input.Shape), q(op.Output.Shape)
+		m.Operations[name] = op
+	}
 }
 
 type specRawCall struct {
@@ -752,13 +842,15 @@ func readSpecMatch(path string) (map[string]specMatch, error) {
 // service's own (DynamoDB Streams' dynamodbstreams client logs under dynamodb.amazonaws.com).
 var specFoldedClients = map[string]string{"dynamodbstreams": "dynamodb"}
 
-// specOwnCalls keeps the calls of service when calls.jsonl names the service of each (a run that covers several),
+// specOwnCalls keeps the calls of the service when calls.jsonl names the API of each (a run that covers several),
 // and returns the requestIDs of the others and their services' eventSources: their records are not the service's.
-func specOwnCalls(calls []specRawCall, service string) ([]specRawCall, map[string]bool, map[string]bool) {
+// services are the service's name and the botocore models of its API (Identity Center's run names its clients
+// sso-admin, identitystore and sso-oidc).
+func specOwnCalls(calls []specRawCall, services []string) ([]specRawCall, map[string]bool, map[string]bool) {
 	other, sources := map[string]bool{}, map[string]bool{}
 	own := calls[:0:0]
 	for _, c := range calls {
-		if c.Service != "" && c.Service != service && specFoldedClients[c.Service] != service {
+		if c.Service != "" && !slices.Contains(services, c.Service) && !slices.Contains(services, specFoldedClients[c.Service]) {
 			if c.Request != "" {
 				other[c.Request] = true
 			}
@@ -976,6 +1068,7 @@ type specEvent struct {
 // loadRecords reads every record of the capture in time order. out[i] is the record of call i (nil where none);
 // events is every record in time order, so the ones between two calls are read after the first of them.
 func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[string]specMatch) ([]map[string]any, []specEvent, error) {
+	named := b.source != "" // the build named the spec's own eventSource (see APISpecInput.Source)
 	// The records are files named after the event: <eventName>-<eventID>.json.
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -1177,10 +1270,13 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 	}
 	// The capture's own service, Region and account are those of its first logged call's own record, when there is
 	// one: records of one second sort by event id, and the first of them may be a call the run made to another
-	// Region's endpoint (STS's us-west-2 endpoint, called in the same second as the run's own).
+	// Region's endpoint (STS's us-west-2 endpoint, called in the same second as the run's own). The build may name
+	// the service's own eventSource itself, when its API is several (IAM Identity Center).
 	for _, rec := range out {
 		if rec != nil {
-			b.source, _ = rec["eventSource"].(string)
+			if !named {
+				b.source, _ = rec["eventSource"].(string)
+			}
 			b.region, _ = rec["awsRegion"].(string)
 			b.account, _ = rec["recipientAccountId"].(string)
 			break
@@ -1205,6 +1301,9 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 		kept = append(kept, e)
 	}
 	events = kept
+	if !slices.ContainsFunc(events, func(e specEvent) bool { return e.call >= 0 && str(e.rec["eventSource"]) == b.source }) {
+		return nil, nil, fmt.Errorf("%s: no call's record names the eventSource %s", dir, b.source)
+	}
 	// Same second: a call's own record comes before the records its csv row lists, two calls keep the order of
 	// calls.jsonl, and a record no row lists (the service acting on its own meanwhile) goes by event id after
 	// the last call of the second: two builds of one capture give the same spec whatever order the records were
@@ -1640,7 +1739,8 @@ func (b *apiSpecBuilder) skipName(v string) bool {
 	}
 	_, text := b.review.Text[v]
 	_, az := b.az(v)
-	if v == "" || text || az || b.isLiteral(v) || v == b.account || v == b.region || specRegion.MatchString(v) || specTS.MatchString(v) || specDate.MatchString(v) {
+	if v == "" || text || az || b.isLiteral(v) || v == b.account || v == b.region || specRegion.MatchString(v) || specTS.MatchString(v) || specDate.MatchString(v) ||
+		specPrefixedUUID.MatchString(v) {
 		return true
 	}
 	_, isID := wholeID(v)
@@ -1710,7 +1810,7 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 		}
 		sc.Params, sc.Response, sc.Resources = b.shapeRef(rec["requestParameters"], sc.Op, "requestParameters"),
 			b.shapeRef(rec["responseElements"], sc.Op, "responseElements"), b.shapeRef(rec["resources"], sc.Op, "resources")
-		sc.Message = b.recordMessage(rec)
+		sc.Message = b.recordMessage(rec, true)
 		sc.Host = b.tlsHost(rec)
 		sc.Additional = b.shapeRef(rec["additionalEventData"], sc.Op, "additionalEventData")
 		sc.Host = b.tlsHost(rec) // after the blocks: a bucket's name is bound where the request names it (S3's bucket host, DynamoDB's account endpoint)
@@ -1846,12 +1946,19 @@ func (b *apiSpecBuilder) identityID(v, key string) string {
 
 // recordMessage is the template of the record's errorMessage, if it has one. The action a denial names is the
 // logged eventName, not the operation called: Sign-In denies CreateOAuth2TokenWithIAM as signin:CreateOAuth2Token.
-func (b *apiSpecBuilder) recordMessage(rec map[string]any) string {
+// A call's own record names its action by the API it went to (Identity Center's identitystore:CreateGroup); a
+// record after a call keeps the spec's own service as the action's, so a reviewed message of another API's call
+// (CloudFormation's caller reading an SSM parameter) keeps that action as its text.
+func (b *apiSpecBuilder) recordMessage(rec map[string]any, call bool) string {
 	msg := str(rec["errorMessage"])
 	if msg == "" {
 		return ""
 	}
-	return b.message(msg, str(sub(rec, "userIdentity")["arn"]), str(rec["eventName"]))
+	api := b.source
+	if call {
+		api = str(rec["eventSource"])
+	}
+	return b.message(msg, str(sub(rec, "userIdentity")["arn"]), strings.TrimSuffix(api, ".amazonaws.com")+":"+str(rec["eventName"]))
 }
 
 // after adds to list a record that follows call sc (nil: one logged before the first call): the caller's own
@@ -1901,7 +2008,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 	a.Error = str(rec["errorCode"])
 	a.Params, a.Response, a.Resources = b.shapeRef(rec["requestParameters"], a.Op, "requestParameters"),
 		b.shapeRef(rec["responseElements"], a.Op, "responseElements"), b.shapeRef(rec["resources"], a.Op, "resources")
-	a.Message = b.recordMessage(rec)
+	a.Message = b.recordMessage(rec, false)
 	a.Additional = b.shapeRef(rec["additionalEventData"], a.Op, "additionalEventData")
 	a.RequestID = b.requestID(rec, callID)
 	if _, own := b.ops[a.Op]; !own { // KMS's API that Secrets Manager went to, or the service's own event: no operation of the csv says it
@@ -2512,6 +2619,15 @@ func (b *apiSpecBuilder) string(key, v string) any {
 	if id, ok := b.names[v]; ok { // before the constants: an address (172.31.1.93) reads as a version number
 		return id
 	}
+	if specPrefixedUUID.MatchString(v) {
+		// A UUID behind a type prefix (a trusted token issuer's tti-): the UUID is an id and the prefix a constant
+		// for the review, so the review is asked about the prefix alone and never keeps the UUID as a literal.
+		i := strings.IndexByte(v, '-')
+		if !b.isLiteral(v[:i]) {
+			b.fail(v[:i], key)
+		}
+		return v[:i+1] + b.bindID(v[i+1:], apiSpecID{Kind: "uuid"}, key)
+	}
 	if b.isLiteral(v) {
 		return v
 	}
@@ -2523,6 +2639,11 @@ func (b *apiSpecBuilder) string(key, v string) any {
 	}
 	if b.callerARNs[v] {
 		return "{caller}" // a response names the caller itself (a launch template's createdBy is its creator's ARN)
+	}
+	if b.callerIDs[v] && specCreatorKey.MatchString(key) {
+		// or the principalId of its session, under a member that says who made the resource (who created a group of
+		// Identity Center's store); elsewhere (STS's GetCallerIdentity UserId) the principalId stays an id.
+		return "{caller-id}"
 	}
 	if strings.HasPrefix(v, "arn:") {
 		return b.arn(v)
@@ -2874,6 +2995,9 @@ func wholeID(v string) (apiSpecID, bool) {
 	if specOrgID.MatchString(v) {
 		return apiSpecID{Prefix: "o-", Kind: "lower", N: len(v) - 2}, true
 	}
+	if specDirectoryID.MatchString(v) {
+		return apiSpecID{Prefix: "d-", Kind: "hex", N: len(v) - 2}, true
+	}
 	if i := strings.LastIndexByte(v, '-'); i > 0 && i+1 < len(v) && specPrefix.MatchString(v[:i]) && !strings.Contains(v[:i], specMarker) {
 		if k, ok := idKind(v[i+1:]); ok {
 			return apiSpecID{Prefix: v[:i+1], Kind: k, N: len(v) - i - 1}, true
@@ -2906,11 +3030,16 @@ func longB64(v string) (int, bool) {
 // idKind is the alphabet of the random part of an id: hex, base32, digits, or lowercase letters mixed with digits.
 func idKind(run string) (string, bool) {
 	switch {
+	case specDigits.MatchString(run) && len(run) != 12 && len(run) <= 20 && run[0] != '0':
+		// Digits alone that read as a number (twelve are an account; twenty at most, a 64-bit integer): a revision,
+		// not hex. A run of zeros is a made-up id of the service's own alphabet (bgd-0000000000000000), and a longer
+		// run a digest that happens to hold no letter.
+		return "digits", true
 	case specHexRun.MatchString(run):
 		return "hex", true
 	case specBase32.MatchString(run):
 		return "base32", true
-	case specDigits.MatchString(run) && len(run) != 12: // twelve digits are an account
+	case specDigits.MatchString(run) && len(run) != 12:
 		return "digits", true
 	case specLower.MatchString(run) && lowerRun(run):
 		return "lower", true
@@ -3036,14 +3165,15 @@ func (b *apiSpecBuilder) arn(v string) string {
 	return strings.Join(parts, ":")
 }
 
-// message is the template of a captured errorMessage: the caller, the action, the account, ARNs, names and ids
-// become placeholders. The rest is the service's own text, and it must be in the reviewed messages.
-func (b *apiSpecBuilder) message(msg, caller, op string) string {
+// message is the template of a captured errorMessage: the caller, the action (<the record's API>:<operation>), the
+// account, ARNs, names and ids become placeholders. The rest is the service's own text, and it must be in the
+// reviewed messages.
+func (b *apiSpecBuilder) message(msg, caller, action string) string {
 	out := msg
 	if caller != "" {
 		out = replaceBound(out, caller, "\x00{caller}\x00")
 	}
-	out = replaceBound(out, strings.TrimSuffix(b.source, ".amazonaws.com")+":"+op, "\x00{action}\x00")
+	out = replaceBound(out, action, "\x00{action}\x00")
 	out = b.bindMessageNames(out)                                   // before the bound names: a name that holds another (a role named after the run) is one name
 	out = specARN.ReplaceAllStringFunc(out, func(a string) string { // and before them too: an ARN's resource is one name when only a message names it
 		// An ARN that ends a sentence is followed by its full stop, which is the message's, not the ARN's.

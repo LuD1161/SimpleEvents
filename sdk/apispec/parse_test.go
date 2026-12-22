@@ -481,3 +481,22 @@ func TestParseDataAccountHostAndLocalTime(t *testing.T) {
 		t.Errorf("a host on another account: Parse = %v", err)
 	}
 }
+
+// A service whose API is several (IAM Identity Center: sso, identitystore) has calls whose records go to another
+// eventSource than the spec's own (api on a call): the operation is the spec's own all the same, and is read-only
+// as the spec says. {caller-id} is the principalId of the caller's session, which a response may name.
+func TestParseACallToAnotherAPIOfTheService(t *testing.T) {
+	s, err := Parse([]byte(`{"about":"a","service":"suite","source":"svc.amazonaws.com","model":"svc/2026-01-01 store/2026-01-02",
+ "operations":{"Make":{"readOnly":false,"logged":"yes"},"ListThings":{"readOnly":true,"logged":"yes"}},"names":{},"ids":{},
+ "shapes":{"s1":{"createdBy":"{caller-id}","updatedBy":"{caller-id}"}},"keysets":[["eventID"]],"services":{},
+ "calls":[{"op":"Make","caller":"ci","keys":0},{"op":"ListThings","caller":"ci","api":"store.amazonaws.com","response":"s1","keys":0}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := s.Calls[1]
+	if c.Api != "store.amazonaws.com" || !c.ReadOnly || s.Calls[0].Api != "" ||
+		!reflect.DeepEqual(c.Response, map[string]any{"createdBy": Parts{Ref("caller-id")}, "updatedBy": Parts{Ref("caller-id")}}) ||
+		RefKind(Ref("caller-id")) != "caller-id" {
+		t.Fatalf("call: %+v", c)
+	}
+}

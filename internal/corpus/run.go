@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const usage = `usage: corpus-tools <command> [flags]
@@ -20,7 +21,7 @@ needs no network.
 commands:
   shapes       corpus/aws_cloudtrail_shapes.json from Stratus Red Team and Splunk attack_data (GH_TOKEN advised)
   api-params   corpus/api_input_members.json from the botocore service models
-  api-spec     sources/aws/apidata/<service>.json from one local coverage run and the botocore service model
+  api-spec     sources/aws/apidata/<service>.json from one local coverage run and the botocore service models
   flaws-stats  corpus/flaws_stats.json from the flaws.cloud CloudTrail tar (about 250 MB, streamed)
 
 Run "corpus-tools <command> -h" for flags.
@@ -50,6 +51,8 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string, cf
 		fs.StringVar(&api.capture, "capture", "", "run folder of one coverage run: raw/calls.jsonl, raw/calls-vs-cloudtrail.csv, operations.csv and cloudtrail/")
 		fs.StringVar(&api.botocore, "botocore", "", "botocore data directory (site-packages/botocore/data)")
 		fs.StringVar(&api.service, "service", "", "service: the botocore folder and the output file name")
+		fs.StringVar(&api.models, "models", "", "botocore folders of the service's API, comma-separated, when it is several or not the service's name (sso-admin,identitystore,sso-oidc); default: -service")
+		fs.StringVar(&api.source, "source", "", "the spec's own eventSource, when the calls' records name several (default: the first record's)")
 		fs.StringVar(&api.review, "review", "", "reviewed decisions JSON (literals, text, messages, numbers); kept local, never committed")
 		fs.StringVar(&api.report, "report", "", "where to write what the builder could not place")
 		fs.StringVar(&out, "out", "", "output file (default: sources/aws/apidata/<service>.json)")
@@ -93,7 +96,7 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string, cf
 }
 
 // captureArgs are the local inputs of api-spec.
-type captureArgs struct{ capture, botocore, service, review, report string }
+type captureArgs struct{ capture, botocore, service, models, source, review, report string }
 
 func execute(cmd, out, tarPath string, api captureArgs, cfg *Config) error {
 	var doc interface{}
@@ -105,7 +108,12 @@ func execute(cmd, out, tarPath string, api captureArgs, cfg *Config) error {
 	case "api-params":
 		doc, err = cfg.BuildAPIParams()
 	case "api-spec":
-		return cfg.BuildAPISpec(api.capture, api.botocore, api.service, api.review, api.report, out)
+		var models []string
+		if api.models != "" {
+			models = strings.Split(api.models, ",")
+		}
+		return cfg.BuildAPISpecFrom(APISpecInput{Capture: api.capture, Botocore: api.botocore, Service: api.service, Models: models,
+			Source: api.source, Review: api.review, Report: api.report, Out: out})
 	default:
 		indent = 2
 		if tarPath != "" {

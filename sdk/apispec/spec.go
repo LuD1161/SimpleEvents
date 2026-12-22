@@ -154,14 +154,15 @@ type Parts []any
 // regionN for another Region of the run (also as an Availability Zone, a region followed by a letter), time,
 // time-local (an ISO 8601 time with no zone, a DynamoDB stream label), time-ms, epoch-ms (a JSON number of milliseconds since the epoch), epoch-s (a JSON number of seconds since the
 // epoch: the window of a Logs Insights query), epoch (a string of seconds since the epoch: the Expires of a
-// presigned URL), date, caller (the caller's ARN),
+// presigned URL), date, caller (the caller's ARN), caller-id (the principalId of the caller's session, its role's
+// id and its name: Identity Center's createdBy),
 // caller-session (the name of the caller's session: SSM names a service role's session and a session's id after
 // it), action (<service>:<operation>) and call (the requestID of the call the record follows, in a request_id
 // alone).
 type Ref string
 
 var (
-	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-local|time-ms|time-offset|time-text|epoch-ms|epoch-s|epoch|date|caller|caller-session|action|call)\}`)
+	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-local|time-ms|time-offset|time-text|epoch-ms|epoch-s|epoch|date|caller|caller-id|caller-session|action|call)\}`)
 	regionRef   = regexp.MustCompile(`^\{region(?:[2-9][0-9]*)?\}$`)
 	shapeID     = regexp.MustCompile(`^s[1-9][0-9]*$`)
 	dnsName     = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
@@ -636,7 +637,8 @@ func Refs(v any) []Ref {
 	return out
 }
 
-// RefKind is the kind of a placeholder: r, i, account, region, time, time-ms, epoch-ms, epoch-s, epoch, date, caller, action or call.
+// RefKind is the kind of a placeholder: r, i, account, region, time, time-ms, epoch-ms, epoch-s, epoch, date, caller,
+// caller-id, caller-session, action or call.
 func RefKind(r Ref) string {
 	s := string(r)
 	if i := strings.IndexAny(s, "0123456789"); i > 0 && (s[0] == 'r' || s[0] == 'i' || strings.HasPrefix(s, "account") || strings.HasPrefix(s, "region")) {

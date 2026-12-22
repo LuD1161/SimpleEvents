@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -1062,7 +1063,7 @@ func TestAPISpecEmbeddedUUIDInMessage(t *testing.T) {
 	const template = "The integration [{i1}] could not be found in the current AWS Region."
 	id := "00000000-0000-0000-0000-" + widgetAccount
 	b.review.Messages = []string{template}
-	if got := b.message("The integration ["+id+"] could not be found in the current AWS Region.", "ci", "DescribeIntegrations"); got != template ||
+	if got := b.message("The integration ["+id+"] could not be found in the current AWS Region.", "ci", "rds:DescribeIntegrations"); got != template ||
 		b.idPat[id] != (apiSpecID{Kind: "uuid"}) {
 		t.Fatalf("got %q, id %v", got, b.idPat[id])
 	}
@@ -1101,7 +1102,7 @@ func TestAPISpecEncodedAuthorizationFailureIsAnID(t *testing.T) {
 	blob := strings.Repeat("Qk3_", 32)
 	const template = "You are not authorized to perform this operation. Encoded authorization failure message: {i1}"
 	b.review.Messages = []string{template}
-	if got := b.message("You are not authorized to perform this operation. Encoded authorization failure message: "+blob, "ci", "DeleteKeyPair"); got != template ||
+	if got := b.message("You are not authorized to perform this operation. Encoded authorization failure message: "+blob, "ci", "ec2:DeleteKeyPair"); got != template ||
 		b.idPat[blob] != (apiSpecID{Kind: "b64url", N: len(blob)}) {
 		t.Fatalf("got %q, id %v", got, b.idPat[blob])
 	}
@@ -2014,7 +2015,7 @@ func TestBuildAPISpecKeepsOneServiceOfTwo(t *testing.T) {
 	}
 	// A run that names no service keeps every call, and a label of a service is no caller without one.
 	calls := []specRawCall{{Op: "A"}, {Op: "B", Service: "widget"}}
-	if own, other, sources := specOwnCalls(calls[:1], "widget"); len(own) != 1 || len(other) != 0 || len(sources) != 0 {
+	if own, other, sources := specOwnCalls(calls[:1], []string{"widget"}); len(own) != 1 || len(other) != 0 || len(sources) != 0 {
 		t.Errorf("one service: %v %v %v", own, other, sources)
 	}
 	b := &apiSpecBuilder{service: "widget"}
@@ -2083,5 +2084,131 @@ func TestAPISpecDynamoDBForms(t *testing.T) {
 	}
 	if _, ok := got["GetRecords"]; !ok || len(got) != 2 {
 		t.Errorf("operations: %+v", got)
+	}
+}
+
+// Two models of one service name a shape alike (Labels: a structure in one, a map in the other): loaded together,
+// each operation reads its members in its own model, and an operation two models have is refused.
+func TestAPISpecModelsOfAServiceWhoseAPIIsSeveral(t *testing.T) {
+	botocore := t.TempDir()
+	gzput(t, filepath.Join(botocore, "widget", widgetModel, "service-2.json.gz"),
+		`{"metadata":{"endpointPrefix":"widget","signingName":"widget"},"operations":{"TagWidget":{"input":{"shape":"TagWidgetRequest"}}},`+
+			`"shapes":{"TagWidgetRequest":{"type":"structure","members":{"labels":{"shape":"Labels"}}},"Labels":{"type":"structure","members":{"team":{"shape":"Name"}}},"Name":{"type":"string","enum":["WIDGET_TEAM"]}}}`)
+	gzput(t, filepath.Join(botocore, "gadget", "2026-11-01", "service-2.json.gz"),
+		`{"metadata":{"endpointPrefix":"gadget","signingName":"gadget-auth"},"operations":{"TagGadget":{"input":{"shape":"TagGadgetRequest"}}},`+
+			`"shapes":{"TagGadgetRequest":{"type":"structure","members":{"labels":{"shape":"Labels"}}},"Labels":{"type":"map","key":{"shape":"Name"},"value":{"shape":"Name"}},"Name":{"type":"string"}}}`)
+	b := newAPISpecBuilder("widgetsuite")
+	model, err := b.loadModels(botocore, []string{"widget", "gadget"})
+	if err != nil || model != "widget/"+widgetModel+" gadget/2026-11-01" {
+		t.Fatalf("model %q, %v", model, err)
+	}
+	widget, _ := b.model.member(b.model.cursor("TagWidget", "requestParameters"), "labels")
+	gadget, _ := b.model.member(b.model.cursor("TagGadget", "requestParameters"), "labels")
+	if b.model.isMap(widget) || !b.model.isMap(gadget) || b.model.entry(gadget) != "gadget#Name" {
+		t.Fatalf("labels: widget %q (map %v), gadget %q (map %v)", widget, b.model.isMap(widget), gadget, b.model.isMap(gadget))
+	}
+	if !b.enum["WIDGET_TEAM"] || !b.structural["gadget"] || !b.structural["gadget-auth"] {
+		t.Fatalf("enum %v, structural %v", b.enum, b.structural)
+	}
+	if _, err := newAPISpecBuilder("widgetsuite").loadModels(botocore, []string{"widget", "widget"}); err == nil {
+		t.Fatal("two models with one operation loaded")
+	}
+	// One model of the service's own name keeps its shapes' names and is the model the spec names.
+	one := newAPISpecBuilder("widget")
+	if model, err := one.loadModels(botocore, []string{"widget"}); err != nil || model != "widget/"+widgetModel || one.model.cursor("TagWidget", "requestParameters") != "TagWidgetRequest" {
+		t.Fatalf("one model: %q, %v", model, err)
+	}
+}
+
+// A service whose API is several logs its calls under several eventSources (IAM Identity Center: sso,
+// identitystore): the build names the spec's own, and a call whose record names another carries it as its api,
+// its denial's {action} naming that API. A response that names the caller's principalId (who created a group) names
+// the caller ({caller-id}); a directory's id (d- and ten hex digits) and a revision of digits alone are ids, and
+// a UUID behind a type prefix (tti-) is no name: its UUID is an id, the prefix a reviewed constant.
+func TestBuildAPISpecOfAServiceWhoseAPIIsSeveral(t *testing.T) {
+	capture, botocore := widgetCapture(t)
+	gzput(t, filepath.Join(botocore, "gadget", "2026-11-01", "service-2.json.gz"), `{"metadata":{"endpointPrefix":"gadget","signingName":"gadget"},"shapes":{}}`)
+	add(t, filepath.Join(capture, "operations.csv"), "CreateGadget,yes,false,yes\n")
+	add(t, filepath.Join(capture, "raw", "calls.jsonl"), fmt.Sprintf(`{"op":"CreateGadget","variant":"valid","who":"admin","outcome":"success","request_id":%q}`+"\n"+
+		`{"op":"CreateGadget","variant":"denied","who":"denied","outcome":"denied","request_id":%q}`+"\n", widgetRequestID(31), widgetRequestID(32)))
+	add(t, filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"), fmt.Sprintf(widgetRequestID(31)+",CreateGadget,admin,,yes,1,%s\n"+
+		widgetRequestID(32)+",CreateGadget,denied,denied,yes,1,%s\n", widgetEventID(31), widgetEventID(32)))
+	const (
+		store   = "d-90670a1b2c"
+		issuer  = "tti-0428d478-00f0-703d-69f0-73ba14f7821f"
+		gadgetM = "User: " + widgetNoARN + " is not authorized to perform: gadget:CreateGadget"
+	)
+	create := widgetRecord("CreateGadget", 31, widgetRequestID(31), "2026-11-20T10:05:00Z", widgetCID, widgetCIARN)
+	create["eventSource"] = "gadget.amazonaws.com"
+	create["requestParameters"] = map[string]any{"storeId": store, "issuerId": issuer}
+	create["responseElements"] = map[string]any{"createdBy": widgetCID, "revision": "1763932800000"}
+	refuse := widgetRecord("CreateGadget", 32, widgetRequestID(32), "2026-11-20T10:06:00Z", "ROLEPRINCIPAL00002:coverage", widgetNoARN)
+	refuse["eventSource"], refuse["errorCode"], refuse["errorMessage"] = "gadget.amazonaws.com", "AccessDenied", gadgetM
+	for _, rec := range []map[string]any{create, refuse} {
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", rec["eventName"].(string)+"-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	dir := t.TempDir()
+	in := APISpecInput{Capture: capture, Botocore: botocore, Service: "widgetsuite", Models: []string{"widget", "gadget"}, Source: "widget.amazonaws.com",
+		Report: filepath.Join(dir, "report.json"), Out: filepath.Join(dir, "widgetsuite.json")}
+	cfg := &Config{Log: io.Discard}
+	if err := cfg.BuildAPISpecFrom(in); err == nil {
+		t.Fatal("the first pass wrote a spec with nothing reviewed")
+	}
+	raw, err := os.ReadFile(in.Report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	text := map[string]string{}
+	for _, v := range r.Text {
+		text[v] = "a widget of the test suite"
+	}
+	raw, _ = json.Marshal(APISpecReview{Literals: append(r.Literals, "tti"), Text: text, Messages: r.Messages, Numbers: r.Numbers})
+	in.Review = filepath.Join(dir, "review.json")
+	put(t, in.Review, string(raw))
+	if err := cfg.BuildAPISpecFrom(in); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err = os.ReadFile(in.Out); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{store, issuer, widgetCID, "1763932800000"} {
+		if strings.Contains(string(raw), s) {
+			t.Errorf("the spec keeps %q", s)
+		}
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.Service != "widgetsuite" || spec.Source != "widget.amazonaws.com" || spec.Model != "widget/"+widgetModel+" gadget/2026-11-01" || len(spec.Calls) != 5 {
+		t.Fatalf("spec: %+v", spec)
+	}
+	made, denied := spec.Calls[3], spec.Calls[4]
+	ids := map[string]apispec.ID{}
+	for _, ref := range apispec.Refs([]any{made.Params, made.Response}) {
+		if apispec.RefKind(ref) == "i" {
+			ids[string(ref)] = spec.IDs[string(ref)]
+		}
+	}
+	if made.Op != "CreateGadget" || made.Api != "gadget.amazonaws.com" || spec.Calls[0].Api != "" || !reflect.DeepEqual(made.Response.(map[string]any)["createdBy"], apispec.Parts{apispec.Ref("caller-id")}) ||
+		!reflect.DeepEqual(slices.SortedFunc(maps.Values(ids), func(x, y apispec.ID) int { return strings.Compare(x.Prefix+x.Kind, y.Prefix+y.Kind) }),
+			[]apispec.ID{{Prefix: "d-", Kind: "hex", N: 10}, {Kind: "digits", N: 13}, {Kind: "uuid"}}) || len(spec.Names) != 1 {
+		t.Fatalf("CreateGadget: %+v, ids %v", made, ids)
+	}
+	if denied.Api != "gadget.amazonaws.com" || !reflect.DeepEqual(denied.Message, apispec.Parts{"User: ", apispec.Ref("caller"), " is not authorized to perform: ", apispec.Ref("action")}) {
+		t.Fatalf("the denial: %+v", denied)
+	}
+	// A source no call's record names is refused.
+	in.Source = "nothing.amazonaws.com"
+	if err := cfg.BuildAPISpecFrom(in); err == nil || !strings.Contains(err.Error(), "nothing.amazonaws.com") {
+		t.Fatalf("a source no call names: %v", err)
 	}
 }
