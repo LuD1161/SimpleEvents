@@ -83,6 +83,8 @@ const (
 	apiNameMax        = 63
 	apiSuffixChars    = 6
 	apiSweepGapSec    = 12
+	// apiPresignSeconds is how long a presigned URL is valid by the AWS SDKs' default (ExpiresIn 3600).
+	apiPresignSeconds = 3600
 )
 
 // apiDeniedRole is the role without permissions of a service's run: the CI job assumes it to record what a
@@ -228,7 +230,7 @@ func apiIDs(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 				raw[i] = byte(c.RNG.IntN(256))
 			}
 			s = base64.StdEncoding.EncodeToString(raw)
-		case "b64url":
+		case "b64url", "token": // a token S3 issues (an upload's or a version's id) is drawn from the same URL-safe alphabet
 			for len(s) < id.N {
 				s += string(apiB64URL[c.RNG.IntN(len(apiB64URL))])
 			}
@@ -366,6 +368,14 @@ func (f *apiFill) ref(r apispec.Ref, c *sdk.Ctx, key string) string {
 		return strconv.FormatInt(f.epochMS(), 10) // inside a longer string; the builder writes it alone
 	case "epoch-s":
 		return strconv.FormatInt(f.epochS(), 10)
+	case "epoch":
+		// Seconds since the epoch, as a string: the Expires of a presigned URL is when the URL stops working, an
+		// hour after it was signed by the SDK's default (the capture's was signed just before the request).
+		at := f.ts
+		if strings.Contains(key, "Expires") {
+			at += apiPresignSeconds
+		}
+		return strconv.FormatInt(int64(at), 10)
 	case "date":
 		return sdk.FromEpoch(f.ts).Format("2006-01-02")
 	}
@@ -396,6 +406,12 @@ func apiValue(v any, f *apiFill, c *sdk.Ctx, key string) any {
 		for _, k := range keys {
 			out[f.mapKey(k, c)] = apiValue(t[k], f, c, k)
 		}
+		if start, ok := out["startTime"].(int64); ok && start == out["endTime"] && apiEpochMSRef(t["startTime"]) {
+			// A request's own span (S3's additionalEventData, in milliseconds): it starts before it ends, by a
+			// request's duration, as the baseline's S3 records (s3EventData) draw it. A window in seconds (a Logs
+			// Insights query's) stays the record's own moment.
+			out["startTime"] = start - int64(c.Range(1, 250))
+		}
 		return out
 	case []any:
 		out := make([]any, len(t))
@@ -415,6 +431,16 @@ func apiValue(v any, f *apiFill, c *sdk.Ctx, key string) any {
 		return f.render(t, c, key)
 	}
 	return v
+}
+
+// apiEpochMSRef says whether a compiled value is a lone {epoch-ms}: a JSON number of milliseconds.
+func apiEpochMSRef(v any) bool {
+	p, ok := v.(apispec.Parts)
+	if !ok || len(p) != 1 {
+		return false
+	}
+	r, ok := p[0].(apispec.Ref)
+	return ok && apispec.RefKind(r) == "epoch-ms"
 }
 
 // otherRegion is the Region {regionN} becomes, N from 2 on: the N-1th Region of the world after the run's own
@@ -461,12 +487,16 @@ func apiMessage(v any, f *apiFill, c *sdk.Ctx) string {
 // the spec's own (a service-linked role calls this service). callID is the requestID the run drew for the call
 // this record follows, which its children carry ({call}); it is the call's own when the record is the call's.
 // callerSession is the name of the caller's session, which {caller-session} becomes; account is the run's, for a
-// record whose userIdentity names none (the service acting as itself).
+// record whose userIdentity names none or names the AWSAccount anonymous (S3's request with no credentials).
 func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor, account, region string, began float64, names, ids map[string]string, callID, callerSession string) sdk.Ev {
 	src := apiStepSource(spec, st)
-	// The service acting as itself names no account in userIdentity, nor does a SAML user: the record is the
-	// run's account's (the actor's own when it carries one).
-	f := &apiFill{account: firstNonEmpty(str(a.Identity, "accountId"), firstNonEmpty(a.account, account)), region: callRegion(src, region), caller: str(a.Identity, "arn"),
+	// The service acting as itself names no account in userIdentity, nor does a SAML user, and an anonymous request
+	// names anonymous: the record is the run's account's (the actor's own when it carries one).
+	identityAccount := str(a.Identity, "accountId")
+	if identityAccount == apispec.Anonymous {
+		identityAccount = ""
+	}
+	f := &apiFill{account: firstNonEmpty(identityAccount, firstNonEmpty(a.account, account)), region: callRegion(src, region), caller: str(a.Identity, "arn"),
 		action: hostPrefix(src) + ":" + st.Op, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids}
 	if st.Identity == "scope" {
 		a = apiScoped(a, src) // the scope alone as userIdentity, the user agent naming the service, no tlsDetails
@@ -483,8 +513,14 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 		// does, so the replica's awsRegion and the key ARN in its body name the same Region.
 		recRegion = f.ref(r, c, "awsRegion")
 	}
+	if st.Agent != "" { // a client that is no AWS SDK (curl fetching an object): its own user agent, as captured
+		b := *a
+		b.UA = st.Agent
+		a = &b
+	}
 	k := Call{Source: src, Name: st.Op, Region: recRegion, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
-		Endpoint: st.Endpoint, Host: apiMessage(st.Host, f, c)} // the host the capture's tlsDetails named, when not the service's own
+		Endpoint: st.Endpoint, Host: apiMessage(st.Host, f, c), // the host the capture's tlsDetails named, when not the service's own
+		Data: st.Data}
 	if src == spec.Source { // the API version a record of the service's own API logs: its model's date without hyphens
 		if _, date, ok := strings.Cut(spec.Model, "/"); ok {
 			k.APIVersion = strings.ReplaceAll(date, "-", "")
@@ -595,6 +631,9 @@ func apiSteps(spec *apispec.Spec) []apiStep {
 			}
 			if parts, ok := a.RequestID.(apispec.Parts); ok && slices.Contains(parts, any(apispec.Ref("call"))) {
 				own.asked = true
+			}
+			if slices.Contains(apispec.Refs(a.Additional), apispec.Ref("call")) {
+				own.asked = true // an S3 batch delete's keys name the call as their parentRequestID
 			}
 			after = append(after, apiRepeated(a)...)
 		}
@@ -722,6 +761,14 @@ func apiVia(caller *Actor, via string) *Actor {
 	return &a
 }
 
+// apiAnonymous is a request the job sends with no credentials (curl fetching an object of a bucket that is not
+// public): S3 logs it under the AWSAccount anonymous, with no principal, from the job's address. The ground truth
+// stays the job's.
+func apiAnonymous(ci *Actor) *Actor {
+	return &Actor{Kind: "ci", IP: ci.IP, UA: ci.UA, ExecEnv: ci.ExecEnv, Attribution: ci.Attribution,
+		Identity: map[string]any{"type": "AWSAccount", "principalId": "", "accountId": apispec.Anonymous}}
+}
+
 // apiUser is a caller of a run other than the job's session and the role without permissions, calling from the
 // job's address with the job's user agent and attributed as the job is, with the names and ids the run drew for
 // the placeholders the spec gives it, so its records name what the run's own responses returned:
@@ -809,16 +856,25 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 		st := steps[pos]
 		a, caller := ci, ci // caller: whose call's records these are, for {caller-session}
 		if st.call && st.asked {
-			callID = c.UUID() // the call's own requestID, which the records after it carry
+			callID = requestID(c, apiStepSource(spec, st)) // the call's own requestID, which the records after it carry: S3's own form for S3
 		}
 		switch {
 		case st.Caller == "restricted" && denied != nil:
 			caller = denied
 		case st.Caller != "" && st.Caller != "ci" && users[st.Caller] != nil:
 			caller = users[st.Caller]
+		case st.Caller == apispec.Anonymous:
+			caller = apiAnonymous(ci)
 		}
 		callerSession := apiSessionName(caller)
 		switch {
+		case st.Event != "" && st.Service == "":
+			a = caller // the service's own action logged in the caller's session (an S3 batch delete's keys)
+			if st.Caller == "restricted" && denied == nil {
+				e, d := assumeRole(c, ts, ci, account, apiDeniedRole(service), "APICoverage", ci.Attribution, scn{})
+				denied = d
+				return e, 0, false
+			}
 		case st.Event != "":
 			a = apiInternal(account, st.Service, st.Via)
 		case st.Identity == apispec.IdentityService: // the service acting as itself: no principal, its name as source
@@ -831,6 +887,8 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 		case st.Service != "":
 			svc := spec.Services[st.Service]
 			a = apiService(c, account, st.Service, svc.Path, svc.Role, apiRef(firstNonEmpty(st.Session, svc.Session), names, ids, callerSession))
+		case st.Caller == apispec.Anonymous:
+			a = caller
 		case st.Caller == "restricted":
 			if denied == nil {
 				e, d := assumeRole(c, ts, ci, account, apiDeniedRole(service), "APICoverage", ci.Attribution, scn{})
@@ -867,6 +925,7 @@ var apiServiceNames = map[string]string{
 	"ec2":            "Amazon EC2",
 	"ecr":            "Amazon ECR",
 	"rds":            "Amazon RDS",
+	"s3":             "Amazon S3",
 	"secretsmanager": "AWS Secrets Manager",
 	"ssm":            "AWS Systems Manager",
 	"sts":            "AWS STS",

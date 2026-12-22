@@ -11,6 +11,9 @@ import (
 func TestShapeValues(t *testing.T) {
 	seen := map[string]int{}
 	for _, e := range run(t, 8000, 1, 1) {
+		if e.Label.Lookalike == "api_run" {
+			continue // an API run keeps the values its capture logged (presigned and anonymous S3 calls): apirun_test checks them
+		}
 		r := rec(e)
 		src, name := r["eventSource"], r["eventName"].(string)
 		ad, _ := r["additionalEventData"].(map[string]any)

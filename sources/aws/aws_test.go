@@ -579,6 +579,7 @@ func TestLookupUsername(t *testing.T) {
 		{map[string]any{"arn": "arn:aws:sts::1:assumed-role/r/arjun.mehta@example.com"}, "arjun.mehta@example.com"},
 		{map[string]any{"arn": "arn:aws:iam::1:root"}, "arn:aws:iam::1:root"},
 		{map[string]any{"invokedBy": "config.amazonaws.com"}, "config.amazonaws.com"},
+		{map[string]any{"type": "AWSAccount", "principalId": "", "accountId": "anonymous"}, "anonymous"},
 	}
 	for _, c := range cases {
 		got := lookupItem(map[string]any{"userIdentity": c.ident, "readOnly": true})["Username"]

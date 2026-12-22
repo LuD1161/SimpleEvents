@@ -99,6 +99,9 @@ func lookupItem(r map[string]any) map[string]any {
 	if user == "" { // another account (type AWSAccount): its principal id is all the record names
 		user = str(ident, "principalId")
 	}
+	if user == "" { // S3's anonymous requester: no principal, the account "anonymous" alone
+		user = str(ident, "accountId")
+	}
 	res := []any{}
 	rs, _ := r["resources"].([]any)
 	for _, x := range rs {

@@ -37,6 +37,7 @@ type Call struct {
 	Endpoint                      string   // the vpcEndpointId and vpcEndpointAccountId a record of an API run logs, when the capture's are not the service it came through (AWS Internal)
 	APIVersion                    string   // the apiVersion a record of an API run logs when its keyset has one (CloudWatch Logs: 20140328)
 	Host                          string   // the clientProvidedHostHeader of a record of an API run when the capture's is not the eventSource's own endpoint (an instance's agent on SSM's message gateway); empty, the service's own
+	Data                          bool     // a data event (eventCategory Data, managementEvent false): an S3 object read or write, as an API run's spec says
 	Scenario, Incident            string
 	Story, Person                 string // story events: the story id and the email linking the person across sources
 	Detections                    []string
@@ -76,6 +77,9 @@ func record(c *sdk.Ctx, ts float64, a *Actor, k *Call) map[string]any {
 		"requestParameters": nilMap(k.Params), "responseElements": nilMap(k.Response),
 		"requestID": requestID(c, k.Source), "eventID": c.UUID(), "readOnly": k.ReadOnly,
 		"eventType": eventType, "managementEvent": true, "recipientAccountId": k.Account, "eventCategory": "Management",
+	}
+	if k.Data {
+		rec["managementEvent"], rec["eventCategory"] = false, "Data"
 	}
 	if k.Err != nil {
 		if k.Err.Code != "" {

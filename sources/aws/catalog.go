@@ -359,24 +359,30 @@ func apiRunRows() []sdk.EventRow {
 		instance bool     // an EC2 instance's agent under the instance profile, not a function the service invoked
 		issuer   bool     // a registration whose session issuer is the pseudo-role EC2 names (aws:ec2-instance), not the profile
 		scoped   bool     // a record in the scope alone (userIdentity is the type, the account and an empty inScopeOf, with no session)
+		session  string   // the constant session a role another service assumes acts in (S3's replication: s3-replication)
 	}
 	type seen struct {
-		services []string // the services whose run makes the call or logs it after one
-		called   bool     // by the run itself; else only AWS logs it, after a call
-		denied   []string // the services whose run also makes the call from a role without permissions
-		denials  []string // what each of them logs for it: IAM's AccessDenied with no request parameters, or EC2's Client.UnauthorizedOperation with them
-		users    []string // or as another caller of the run: what each is (apiCallerKind)
-		after    []string // records logged after the call, by the caller or an AWS service
-		own      way      // the run's own caller makes it again (in another Region, or through the service)
-		ownHows  []string // how, in order of first appearance: plainly, in another Region, under a name (AWS Internal, a service of the same service)
-		ownByHow map[string][]string
-		child    way  // a batch call's children: with the call's requestID
-		event    way  // the service's own event (eventType AwsServiceEvent)
-		role     way  // through the service's service-linked role
-		function way  // through a function the service invoked, with its execution role
-		api      way  // in the caller's own session, to another service's API
-		self     way  // the service acting as itself: userIdentity is the type AWSService and invokedBy alone
-		host     bool // the call's own record names another of the service's endpoints in tlsDetails (Logs' live tail)
+		services  []string // the services whose run makes the call or logs it after one
+		called    bool     // by the run itself; else only AWS logs it, after a call
+		denied    []string // the services whose run also makes the call from a role without permissions
+		denials   []string // what each of them logs for it: IAM's AccessDenied with no request parameters, or EC2's Client.UnauthorizedOperation with them
+		users     []string // or as another caller of the run: what each is (apiCallerKind)
+		after     []string // records logged after the call, by the caller or an AWS service
+		own       way      // the run's own caller makes it again (in another Region, or through the service)
+		ownHows   []string // how, in order of first appearance: plainly, in another Region, under a name (AWS Internal, a service of the same service)
+		ownByHow  map[string][]string
+		child     way      // a batch call's children: with the call's requestID
+		event     way      // the service's own event (eventType AwsServiceEvent)
+		role      way      // through the service's service-linked role
+		function  way      // through a function the service invoked, with its execution role
+		api       way      // in the caller's own session, to another service's API
+		self      way      // the service acting as itself: userIdentity is the type AWSService and invokedBy alone
+		keyed     way      // the service's own event in the caller's session, one per key of a batch call (S3's DeleteObjects)
+		hosts     []string // the hosts the call's own record names in tlsDetails when not the service's own endpoint (STS's global one, ECR's api.ecr, Logs' live tail, S3's bucket and control hosts)
+		data      bool     // logged as a data event (eventCategory Data)
+		anonymous bool     // the run also makes the call with no credentials (S3's AWSAccount anonymous)
+		agents    []string // the clients that are no AWS SDK the run makes the call with (curl), as captured
+		apiOf     string   // the eventSource the call's own record names when it is not the service's (S3's ListDirectoryBuckets: s3express)
 	}
 	// logged notes that w's records follow call, in the run of svc.
 	logged := func(w *way, svc, call string) {
@@ -426,9 +432,12 @@ func apiRunRows() []sdk.EventRow {
 			child := carriesCall(a)
 			x := seenOp(svc, a.Op)
 			var w *way
+			x.data = x.data || a.Data
 			switch {
 			case a.Identity == apispec.IdentityService:
 				w = &x.self
+			case a.Event != "" && a.Service == "":
+				w = &x.keyed
 			case a.Event != "":
 				w = &x.event
 				w.rid = w.rid || a.RequestID != nil
@@ -442,6 +451,9 @@ func apiRunRows() []sdk.EventRow {
 			case a.Service != "" && spec.Services[a.Service].AssumedBy != "":
 				w = &x.function
 				w.name = firstNonEmpty(w.name, spec.Services[a.Service].AssumedBy)
+				if sess := spec.Services[a.Service].Session; !strings.Contains(sess, "{") {
+					w.session = firstNonEmpty(w.session, sess)
+				}
 				w.instance = w.instance || spec.Services[a.Service].InScopeOf != ""
 				w.issuer = w.issuer || a.Issuer != nil
 				w.scoped = w.scoped || a.Identity != ""
@@ -481,12 +493,20 @@ func apiRunRows() []sdk.EventRow {
 					s.denials = append(s.denials, d)
 				}
 			}
-			if call.Caller != "" && call.Caller != "ci" && call.Caller != "restricted" {
+			if call.Caller != "" && call.Caller != "ci" && call.Caller != "restricted" && call.Caller != apispec.Anonymous {
 				if k := apiCallerKind(svc, spec.Users[call.Caller].Kind); !slices.Contains(s.users, k) {
 					s.users = append(s.users, k)
 				}
 			}
-			s.host = s.host || call.Host != nil
+			if h := apiHostDoc(call.Host); h != "" && !slices.Contains(s.hosts, h) {
+				s.hosts = append(s.hosts, h)
+			}
+			s.anonymous = s.anonymous || call.Caller == apispec.Anonymous
+			s.data = s.data || call.Data
+			if call.Agent != "" && !slices.Contains(s.agents, call.Agent) {
+				s.agents = append(s.agents, call.Agent)
+			}
+			s.apiOf = firstNonEmpty(s.apiOf, call.Api)
 			for _, a := range call.After {
 				// how says what else the capture shows of the record: the API it went to, the service it went
 				// through, the Region it landed in, the network it came from.
@@ -516,6 +536,8 @@ func apiRunRows() []sdk.EventRow {
 				assumedBy := spec.Services[a.Service].AssumedBy
 				what := a.Op
 				switch {
+				case a.Event != "" && a.Service == "":
+					what += " for each key, as its own event in the caller's session"
 				case a.Event != "":
 					what += " as its own event"
 				case a.Api != "":
@@ -588,6 +610,12 @@ func apiRunRows() []sdk.EventRow {
 			if w.via {
 				how = "`userIdentity.invokedBy` names " + w.viaName + ", as the call went through that service"
 			}
+			if w.name == apiSpecSet()[w.by].Source {
+				// The service acts under a role of the account it assumes itself: S3 replicating an object under the
+				// bucket's replication role.
+				return fmt.Sprintf("%s, %s makes `%s` under a role of the account it assumes itself (userIdentity is AssumedRole under the role in the session `%s`, and %s)%s, as the capture showed",
+					apiLead(w), apiServiceTitle(w.by), op, w.session, how, apiRegion(w.region))
+			}
 			return fmt.Sprintf("%s, the function %s invoked makes `%s` under its execution role, a role of the account that %s assumes for it (userIdentity is AssumedRole under the role, the session is the function's name and %s)%s, as the capture showed",
 				apiLead(w), apiServiceTitle(w.by), op, w.name, how, apiRegion(w.region))
 		}
@@ -615,6 +643,8 @@ func apiRunRows() []sdk.EventRow {
 		case !s.called && has(s.self):
 			row.Doc.UI, row.Doc.Transitive = "None: AWS does it.", "None."
 			row.Doc.When = self(s.self) + " (`aws.events.api_run`)."
+		case !s.called && has(s.keyed) && !has(s.event) && !has(s.function) && !has(s.api) && !has(s.role) && !has(s.own):
+			row.ID = "" // only the keys of a batch call: their own row below
 		case !s.called && has(s.event):
 			row.ID, row.Doc.UI, row.Doc.Transitive = "AwsServiceEvent/"+op, "None: AWS does it.", "None."
 			row.Doc.When = event(s.event) + " (`aws.events.api_run`)."
@@ -644,6 +674,21 @@ func apiRunRows() []sdk.EventRow {
 			if again := apiOwnAgain(s.ownHows, s.ownByHow, false); again != "" {
 				row.Doc.When += " The capture also logs it " + again + ", as the run does."
 			}
+			if s.apiOf != "" {
+				row.Doc.When += fmt.Sprintf(" The call's own record names %s as its eventSource, as the capture showed.", s.apiOf)
+			}
+			if s.data {
+				row.Doc.When += " It is logged as a data event (`eventCategory` Data, `managementEvent` false), as the capture showed."
+			}
+			if s.anonymous {
+				row.Doc.When += " The run also makes the call with no credentials, which S3 logs under the AWSAccount `anonymous` (an empty principalId)."
+			}
+			if len(s.agents) > 0 {
+				row.Doc.When += " Some of its calls are made with a client that is no AWS SDK (" + apiJoin(s.agents) + ", fetching a presigned URL or anonymously), whose user agent the record carries."
+			}
+			if has(s.keyed) {
+				row.Doc.When += " " + apiServiceTitle(s.keyed.by) + " also logs it as its own event for each key of a batch call (row `AwsServiceEvent/" + op + "`)."
+			}
 			if has(s.child) {
 				what := "" // Secrets Manager reads each secret a batch call asked for; KMS logs the replica key a ReplicateKey call made
 				if s.child.by == "secretsmanager" {
@@ -667,14 +712,27 @@ func apiRunRows() []sdk.EventRow {
 			if has(s.self) {
 				row.Doc.When += " " + self(s.self) + "."
 			}
-			if s.host {
-				row.Doc.When += " The call's record names the service's streaming endpoint in `tlsDetails` rather than its own, as the capture showed."
+			if len(s.hosts) > 0 {
+				hosts := make([]string, len(s.hosts))
+				for i, h := range s.hosts {
+					hosts[i] = "`" + h + "`"
+				}
+				row.Doc.When += " The call's record names " + apiJoin(hosts) + " in `tlsDetails` rather than the service's own endpoint, as the capture showed."
 			}
 			if len(s.after) > 0 {
 				row.Doc.Transitive = "The run logs " + strings.Join(s.after, ", ") + " after it, as the capture did."
 			}
 		}
-		rows = append(rows, row)
+		if row.ID != "" {
+			rows = append(rows, row)
+		}
+		if has(s.keyed) {
+			// The keys of a batch call (S3's DeleteObjects): the service's own event, logged in the caller's session.
+			rows = append(rows, sdk.EventRow{ID: "AwsServiceEvent/" + op, Doc: sdk.EventDoc{
+				When: fmt.Sprintf("%s, %s logs `%s` once for each key that call named, as its own event in the caller's session (eventType AwsServiceEvent with the caller's userIdentity, no requestID and no request parameters, the key in `resources`, the call's requestID as `additionalEventData.parentRequestID` and the key's own error, a data event), as the capture showed (`aws.events.api_run`).",
+					apiLead(s.keyed), apiServiceTitle(s.keyed.by), op),
+				UI: "None: AWS logs it for the batch call.", Transitive: "None."}})
+		}
 	}
 	return rows
 }
@@ -819,6 +877,33 @@ func firstNonEmpty(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// apiHostDoc is the host a call's record names in tlsDetails (a step's host), as docs/events.md shows it: the
+// Region, the account and a name of the run as <region>, <account> and <name>; empty when the step names none.
+func apiHostDoc(h any) string {
+	parts, ok := h.(apispec.Parts)
+	if !ok {
+		s, _ := h.(string)
+		return s
+	}
+	var b strings.Builder
+	for _, p := range parts {
+		switch v := p.(type) {
+		case string:
+			b.WriteString(v)
+		case apispec.Ref:
+			switch apispec.RefKind(v) {
+			case "region":
+				b.WriteString("<region>")
+			case "account":
+				b.WriteString("<account>")
+			default:
+				b.WriteString("<name>")
+			}
+		}
+	}
+	return b.String()
 }
 
 // apiJoin is a list in prose: a, a and b, or a, b and c.

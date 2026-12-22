@@ -204,6 +204,26 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   specs' leak test allows the three RFC 5737 ranges and no other address. Logs refuses an Insights query
   (`StartQuery`) in its own words, naming the account and the log groups rather than the caller's ARN. The sanity rule
   `aws.read_only` reads Logs' `StartQuery`, `StopQuery` and `StartLiveTail`, as Logs logs them.
+- S3's run is the first with data events and the later harness's capture layout (`runlog.jsonl` and
+  `.matches.json` in place of `raw/calls.jsonl`; the builder reads either). Its operations are keyed by the
+  eventName CloudTrail logs (the SDK's `ListObjectsV2` and `ListObjects` are one `ListObjects`;
+  `PutBucketLifecycleConfiguration` is `PutBucketLifecycle`; the account's Block Public Access calls go to the
+  `s3control` client and log as `s3.amazonaws.com`). The spec gains what S3 logs and the earlier captures never
+  showed: a data event (`data`, the shared field); a request with no credentials (caller `anonymous`, logged
+  under the AWSAccount `anonymous` with an empty principalId); a client that is no AWS SDK (`agent`: curl,
+  for a presigned URL and the anonymous request); a host that names a name of the run or the account (the
+  bucket's virtual host, the account's `s3-control` endpoint); the expiry of a presigned URL (`{epoch}`, an
+  hour after the record by the SDKs' default); S3's upload and version ids (`token`); S3's own event in the
+  caller's session, one per key of a `DeleteObjects` call, naming the call's requestID as its
+  `parentRequestID` (`{call}` in `additionalEventData`); a record carried over an AWS host (`transport.amazonaws.com`
+  as the endpoint of the replication S3 makes under the bucket's replication role). Simplifications, stated:
+  S3's requestIDs are drawn in the baseline's form (16 hexadecimal characters; the capture's use the whole
+  alphabet); `tlsDetails.keyExchange` is dropped, as for KMS; a request's span (`startTime` before `endTime`)
+  is drawn as the baseline draws it; the replication records and the copy's read of its source attach to the
+  call before them in time; the bucket `test` of another account is kept as the literal name it is, so the
+  replay asks for the same taken name; the two `HeadBucket` calls and the harness's teardown of its trail
+  bucket, which CloudTrail did not log, are not replayed. The sanity rules accept S3's anonymous requester and
+  its `NotImplemented` refusal with the response header it sent.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one

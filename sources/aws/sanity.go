@@ -11,12 +11,15 @@ import (
 )
 
 const (
-	citeARN        = "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference-arns.html"
-	citeUserID     = "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html"
-	citeRecord     = "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html"
-	citeUniqueIDs  = "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html#identifiers-unique-ids"
-	citeGlobal     = "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-concepts.html#cloudtrail-concepts-global-service-events"
-	citeS3Entries  = "https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-understanding-s3-entries.html"
+	citeARN       = "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference-arns.html"
+	citeUserID    = "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-user-identity.html"
+	citeRecord    = "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html"
+	citeUniqueIDs = "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html#identifiers-unique-ids"
+	citeGlobal    = "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-concepts.html#cloudtrail-concepts-global-service-events"
+	citeS3Entries = "https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-understanding-s3-entries.html"
+	// citeS3Info: S3 logs a request with no credentials under userIdentity type AWSAccount with the account
+	// "anonymous" (the bucket owner receives the record).
+	citeS3Info     = "https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html"
 	citeRegions    = "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html"
 	citeKMSLogging = "https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html"
 	// citeGoUA: aws-sdk-go-v2's user agent middleware (os, lang, md, then exec-env when AWS_EXECUTION_ENV is set)
@@ -266,9 +269,12 @@ const codeAlone = "CredentialReportNotReadyException"
 // Secrets Manager coverage captures show such a record: the service names what it was asked about in
 // responseElements (KMS CreateAlias: AlreadyExistsException; Secrets Manager CreateSecret:
 // ResourceExistsException, PutSecretValue: ResourceNotFoundException). An AccessDenied is IAM's: it always
-// carries IAM's text and a null response.
+// carries IAM's text and a null response. S3 refuses an operation a general purpose bucket does not serve
+// (RenameObject, logged as PutObject) with NotImplemented and the Cache-Control header it sent as
+// responseElements, as its coverage capture shows.
 func ownFailure(source, code string) bool {
-	return code != "AccessDenied" && (source == "kms.amazonaws.com" || source == "secretsmanager.amazonaws.com")
+	return code != "AccessDenied" && (source == "kms.amazonaws.com" || source == "secretsmanager.amazonaws.com") ||
+		source == "s3.amazonaws.com" && code == "NotImplemented"
 }
 
 // codeAloneService is a failure the service logs with the code alone: KMS's own exceptions
@@ -391,7 +397,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.identity_account", Source: Kind, Citation: citeRecord,
-			Description: "userIdentity.accountId equals the account in userIdentity.arn; recipientAccountId and userIdentity.accountId are configured accounts. They may differ (documented cross-account access).",
+			Description: "userIdentity.accountId equals the account in userIdentity.arn; recipientAccountId and userIdentity.accountId are configured accounts, except S3's anonymous requester (accountId anonymous). They may differ (documented cross-account access).",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				var out []string
 				rcpt := sanity.Str(r.M, "recipientAccountId")
@@ -399,7 +405,7 @@ func AWSRules() []sanity.Rule {
 					out = append(out, fmt.Sprintf("recipientAccountId %q is not a configured AWS account", rcpt))
 				}
 				acct := sanity.Str(r.M, "userIdentity.accountId")
-				if acct != "" && !awsAccountOK(x, acct) {
+				if acct != "" && acct != s3Anonymous && !awsAccountOK(x, acct) {
 					out = append(out, fmt.Sprintf("userIdentity.accountId %q is not a configured AWS account", acct))
 				}
 				if a, err := sanity.ParseARN(sanity.Str(r.M, "userIdentity.arn")); err == nil && acct != "" && a.Account != acct {
@@ -473,7 +479,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.user_identity_type", Source: Kind, Citation: citeUserID,
-			Description: "userIdentity fields agree with its type: AssumedRole has an sts assumed-role ARN, a sessionIssuer of type Role naming the same role and principalId <issuer principalId>:<session>; Root has an arn ending :root and no userName; IAMUser has an iam :user/ ARN whose name is userName; FederatedUser has an sts federated-user ARN and an IAMUser issuer; AWSService has invokedBy and no ARN; AWSAccount has principalId and accountId and no ARN; no type only on AwsServiceEvent records with invokedBy; an AssumedRole with no ARN is the scope alone (type, accountId and an empty inScopeOf), as SSM logs an instance agent's OpenDataChannel.",
+			Description: "userIdentity fields agree with its type: AssumedRole has an sts assumed-role ARN, a sessionIssuer of type Role naming the same role and principalId <issuer principalId>:<session>; Root has an arn ending :root and no userName; IAMUser has an iam :user/ ARN whose name is userName; FederatedUser has an sts federated-user ARN and an IAMUser issuer; AWSService has invokedBy and no ARN; AWSAccount has principalId and accountId and no ARN, except S3's anonymous requester (an empty principalId, the account anonymous); no type only on AwsServiceEvent records with invokedBy; an AssumedRole with no ARN is the scope alone (type, accountId and an empty inScopeOf), as SSM logs an instance agent's OpenDataChannel.",
 			Event:       awsIdentity,
 		},
 		{
@@ -531,7 +537,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.error_fields", Source: Kind, Citation: citeRecord,
-			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null. IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone; KMS logs its own exceptions with the code alone, and some name the key in responseElements; Secrets Manager's own exceptions name the secret in responseElements, and its RotationFailed service event has the message alone; SSM logs some failures with the code alone (ParameterNotFound, InvalidInstanceId, ...). EC2's codes are Client.* with the message, a null response and the request's parameters kept. An AccessDenied (EC2's Client.UnauthorizedOperation is one) always has IAM's text and no response.",
+			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null. IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone; KMS logs its own exceptions with the code alone, and some name the key in responseElements; Secrets Manager's own exceptions name the secret in responseElements, and its RotationFailed service event has the message alone; SSM logs some failures with the code alone (ParameterNotFound, InvalidInstanceId, ...); S3 logs a NotImplemented refusal with the response header it sent (Cache-Control). EC2's codes are Client.* with the message, a null response and the request's parameters kept. An AccessDenied (EC2's Client.UnauthorizedOperation is one) always has IAM's text and no response.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				code, msg, source := sanity.Str(r.M, "errorCode"), sanity.Str(r.M, "errorMessage"), sanity.Str(r.M, "eventSource")
 				var out []string
@@ -680,6 +686,9 @@ func AWSRules() []sanity.Rule {
 	}...)
 }
 
+// s3Anonymous is the account S3 logs a request with no credentials under (citeS3Info).
+const s3Anonymous = "anonymous"
+
 func awsIdentity(x *sanity.Env, r *sanity.Rec) []string {
 	u := sanity.Obj(r.M, "userIdentity")
 	if u == nil {
@@ -762,6 +771,13 @@ func awsIdentity(x *sanity.Env, r *sanity.Rec) []string {
 			return []string{typ + " without userName or identityProvider"}
 		}
 	case "AWSAccount":
+		if sanity.Str(u, "accountId") == s3Anonymous && sanity.Str(r.M, "eventSource") == "s3.amazonaws.com" {
+			// S3's anonymous requester: no principal, the account "anonymous" (citeS3Info).
+			if arn != "" || sanity.Str(u, "principalId") != "" || sanity.Has(u, "accessKeyId") {
+				return []string{"S3's anonymous AWSAccount has an empty principalId and no arn or key"}
+			}
+			return nil
+		}
 		if arn != "" || sanity.Str(u, "principalId") == "" || sanity.Str(u, "accountId") == "" {
 			return []string{"AWSAccount identity needs principalId and accountId and has no arn"}
 		}

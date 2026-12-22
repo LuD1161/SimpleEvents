@@ -313,15 +313,29 @@ func apiIDShape(id apispec.ID, s string) bool {
 	return len(s) == id.N || id.N == 0
 }
 
-// apiWantHost is the clientProvidedHostHeader of a step's record: the host the spec names (Step.Host, the Region
-// filled), else the eventSource's own endpoint.
-func apiWantHost(st apiStep, source, region, runRegion string) string {
+// apiHostError says how the clientProvidedHostHeader of a step's record differs from the host the spec names
+// (Step.Host: a template that may name the Region, the account or a name of the run, S3's virtual-hosted bucket),
+// else from the eventSource's own endpoint.
+func apiHostError(st apiStep, host, source, region, where string) string {
 	if st.Host != nil {
-		// The engine fills a host's {regionN} from the run's own Region, as it does the body's: a call logged in
-		// another Region (ECR's in the replication Region) names that Region's endpoint.
-		return apiMessage(st.Host, &apiFill{region: runRegion}, sdktest.Ctx(11))
+		return apiShapeError(st.Host, host, where)
 	}
-	return apiHost(source, region)
+	if want := apiHost(source, region); host != want {
+		return fmt.Sprintf("%s: %s, want %s", where, host, want)
+	}
+	return ""
+}
+
+// s3RequestID is the requestID S3 returns (x-amz-request-id): 16 uppercase hexadecimal characters.
+var s3RequestID = regexp.MustCompile(`^[0-9A-F]{16}$`)
+
+// apiOwnRequestID says whether rid is a requestID the service draws for a record of its own: S3's form for S3, a
+// UUID for every other service.
+func apiOwnRequestID(rid, source string) bool {
+	if source == "s3.amazonaws.com" {
+		return s3RequestID.MatchString(rid)
+	}
+	return uuidRe.MatchString(rid)
 }
 
 // apiRunRecords checks each record of a run against the step of the spec it replays: the top-level keys, the
@@ -344,7 +358,6 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 	if len(evs) == 0 || str0(rec(evs[0]), "eventName") != "AssumeRoleWithWebIdentity" {
 		t.Fatalf("%s: the run does not start with the OIDC session", service)
 	}
-	runRegion := str(rec(evs[0]), "awsRegion") // the job's session signs in in the run's own Region
 	k := 0
 	for i := 1; i < len(evs); i++ {
 		rec := rec(evs[i])
@@ -405,7 +418,15 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 				}
 			}
 		}
-		if st.Event != "" { // a service event: the account alone as principal, under the name the spec says, no tlsDetails, and a requestID only when the service composed one
+		if st.Event != "" && st.Service == "" {
+			// The service's own event in the caller's session (the key of an S3 batch delete): the caller as
+			// principal, with tlsDetails, no requestID of its own, and the call's as its parentRequestID.
+			ident := sub(rec, "userIdentity")
+			if str(rec, "eventType") != st.Event || rec["requestID"] != nil || rec["tlsDetails"] == nil || str(ident, "type") != "AssumedRole" ||
+				str(ident, "invokedBy") != "" || str(sub(rec, "additionalEventData"), "parentRequestID") != lastCallID {
+				t.Errorf("%s: a service event in the caller's session %v", where, rec)
+			}
+		} else if st.Event != "" { // a service event: the account alone as principal, under the name the spec says, no tlsDetails, and a requestID only when the service composed one
 			ident := sub(rec, "userIdentity")
 			via := st.Via
 			if via == "" {
@@ -430,7 +451,7 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 			if lastCallID == "" || rid != lastCallID && !strings.HasPrefix(rid, lastCallID+":") {
 				t.Errorf("%s: requestID %q does not carry the call's %q", where, rid, lastCallID)
 			}
-		} else if st.Event == "" && st.RequestID == nil && (rec["requestID"] == nil || !uuidRe.MatchString(rid) || rid == lastCallID) {
+		} else if st.Event == "" && st.RequestID == nil && (rec["requestID"] == nil || !apiOwnRequestID(rid, str(rec, "eventSource")) || rid == lastCallID) {
 			t.Errorf("%s: requestID %q is not a UUID of its own", where, rid)
 		}
 		if st.call {
@@ -470,8 +491,10 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		if st.Source != "" && (str(rec, "sourceIPAddress") != st.Source || str(rec, "userAgent") != st.Source) {
 			t.Errorf("%s: not made from %s: source %q, agent %q", where, st.Source, str(rec, "sourceIPAddress"), str(rec, "userAgent"))
 		}
-		if host := str(sub(rec, "tlsDetails"), "clientProvidedHostHeader"); host != "" && host != apiWantHost(st, str(rec, "eventSource"), str(rec, "awsRegion"), runRegion) {
-			t.Errorf("%s: tlsDetails names %s", where, host)
+		if host := str(sub(rec, "tlsDetails"), "clientProvidedHostHeader"); host != "" {
+			if e := apiHostError(st, host, str(rec, "eventSource"), str(rec, "awsRegion"), where+".tlsDetails"); e != "" {
+				t.Errorf("%s: %s", service, e)
+			}
 		}
 		if st.Issuer != nil { // the issuer the spec names, and the session under it
 			ident := sub(rec, "userIdentity")
@@ -551,7 +574,7 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				sessions[st.Service][st.Session] = true
 			}
 		}
-		ci, denied, user, scoped, issued := 0, 0, 0, 0, 0
+		ci, denied, user, scoped, issued, anonymous := 0, 0, 0, 0, 0, 0
 		for _, e := range evs[1:] {
 			rec := rec(e)
 			if str(rec, "eventSource") != spec.Source || apiSessionRecord(rec, service) {
@@ -564,6 +587,11 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				ci++
 			case str(issuer, "userName") == apiDeniedRole(service):
 				denied++
+			case str(ident, "type") == "AWSAccount" && str(ident, "accountId") == apispec.Anonymous:
+				anonymous++ // a request with no credentials, as S3 logs it: no principal
+				if len(ident) != 3 || str(ident, "principalId") != "" {
+					t.Errorf("%s: the anonymous requester %v", service, ident)
+				}
 			case apiSpecUser(spec, names, ident) != "":
 				user++ // a caller of the spec's users (an IAM user, a role's session the run assumed, a SAML user)
 			case str(rec, "eventType") == "AwsServiceEvent":
@@ -642,6 +670,9 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 		if denied != countCaller(spec, "restricted") || ci != countCaller(spec, "ci") || user != wantUser {
 			t.Errorf("%s: %d records from the denied role, %d from the CI role and %d from the other callers, want %d, %d and %d", service, denied, ci, user,
 				countCaller(spec, "restricted"), countCaller(spec, "ci"), wantUser)
+		}
+		if anonymous != countCaller(spec, apispec.Anonymous) {
+			t.Errorf("%s: %d anonymous records, want %d", service, anonymous, countCaller(spec, apispec.Anonymous))
 		}
 		wantScoped := 0
 		for _, st := range apiSteps(spec) {
@@ -949,6 +980,18 @@ func TestAPIRunDenials(t *testing.T) {
 				continue
 			}
 			head := "User: arn:aws:sts::100000000001:assumed-role/" + apiDeniedRole(service) + "/APICoverage is not authorized to perform: "
+			if service == "s3" {
+				// S3 names its own permission, which is not always the operation (s3:ListAllMyBuckets for
+				// ListBuckets, s3:ListBucket for ListObjects, s3:GetObject for HeadObject and a copy's source), and a
+				// denied call keeps its request parameters, as the capture shows.
+				if !strings.HasPrefix(msg, head+"s3:") || !strings.Contains(msg, " because no identity-based policy allows the s3:") {
+					t.Errorf("s3 %s: message %q", op, msg)
+				}
+				if rec["requestParameters"] == nil && str(rec, "eventType") == "AwsApiCall" { // a batch delete's key logs none of its own
+					t.Errorf("s3 %s: an S3 denial keeps the request parameters, and logs none", op)
+				}
+				continue
+			}
 			refused := action
 			if strings.HasPrefix(msg, head+"iam:PassRole ") {
 				refused = "iam:PassRole"
@@ -1364,12 +1407,12 @@ func TestAPIRecordKeepsAResponseWithError(t *testing.T) {
 		Attribution: sdk.Attribution{Kind: "repo", Value: "example/widgets@refs/heads/main", Confidence: "high"},
 		Identity:    map[string]any{"type": "AssumedRole", "accountId": "100000000001", "arn": "arn:aws:sts::100000000001:assumed-role/ci/api-coverage"}}
 	names, ids := apiNames(c, spec), apiIDs(c, spec)
-	failed := rec(apiRecord(c, apiSweepStart+60, spec, apiStep{Step: spec.Calls[0].Step, call: true}, a, "", "us-east-1", apiSweepStart, names, ids, "", ""))
+	failed := rec(apiRecord(c, apiSweepStart+60, spec, apiStep{Step: spec.Calls[0].Step, call: true}, a, str(a.Identity, "accountId"), "us-east-1", apiSweepStart, names, ids, "", ""))
 	if resp, _ := failed["responseElements"].(map[string]any); failed["errorCode"] != "AlreadyExistsException" ||
 		resp["keyId"] != "arn:aws:kms:us-east-1:100000000001:key/"+ids["i1"] || failed["readOnly"] != false {
 		t.Fatalf("failed call: %v", failed)
 	}
-	null := rec(apiRecord(c, apiSweepStart+70, spec, apiStep{Step: spec.Calls[1].Step, call: true}, a, "", "us-east-1", apiSweepStart, names, ids, "", ""))
+	null := rec(apiRecord(c, apiSweepStart+70, spec, apiStep{Step: spec.Calls[1].Step, call: true}, a, str(a.Identity, "accountId"), "us-east-1", apiSweepStart, names, ids, "", ""))
 	if response, set := null["responseElements"]; !set || response != nil || null["errorCode"] != "NotFoundException" {
 		t.Fatalf("a failed call the capture shows with no response: %v", null)
 	}
@@ -1826,5 +1869,76 @@ func TestAPIRunLogs(t *testing.T) {
 		if got[k] == 0 {
 			t.Errorf("the run has no record of the %s (%v)", k, got)
 		}
+	}
+}
+
+// S3's run logs what its capture shows and the earlier services never did: object reads and writes as data
+// events, the keys of a batch delete as S3's own events in the caller's session naming the call as their parent,
+// a presigned URL and an anonymous request fetched with curl, the copy's read of its source under AWS Internal,
+// the replication role S3 assumes itself, ListDirectoryBuckets under s3express, and S3's own requestIDs.
+func TestAPIRunS3Forms(t *testing.T) {
+	t.Parallel()
+	const account = "100000000001"
+	apiSpecSet()
+	evs := mustDrive(t, "s3", 11, 0, account, "us-east-1")
+	var data, keys, presigned, anonymous, internal, replicated, express int
+	parents := map[string]bool{} // the requestIDs of the DeleteObjects calls
+	for _, e := range evs {
+		r := rec(e)
+		src, name, ident := str(r, "eventSource"), str(r, "eventName"), sub(r, "userIdentity")
+		ad := sub(r, "additionalEventData")
+		if src == "s3express.amazonaws.com" {
+			express++
+			continue
+		}
+		if src != "s3.amazonaws.com" {
+			continue
+		}
+		if r["eventCategory"] == "Data" {
+			data++
+			if r["managementEvent"] != false {
+				t.Errorf("%s: a data event with managementEvent %v", name, r["managementEvent"])
+			}
+		}
+		if rid := str(r, "requestID"); r["requestID"] != nil && !s3RequestID.MatchString(rid) {
+			t.Errorf("%s: requestID %q is not S3's form", name, rid)
+		}
+		switch {
+		case name == "DeleteObjects":
+			parents[str(r, "requestID")] = true
+		case str(r, "eventType") == "AwsServiceEvent" && name == "DeleteObject":
+			keys++
+			if r["requestID"] != nil || r["requestParameters"] != nil || !parents[str(ad, "parentRequestID")] || r["eventCategory"] != "Data" {
+				t.Errorf("a batch delete's key: %v", r)
+			}
+		case str(ident, "type") == "AWSAccount":
+			anonymous++
+			if str(ident, "accountId") != "anonymous" || str(ident, "principalId") != "" || str(r, "userAgent") != "[curl/7.88.1]" || r["recipientAccountId"] != account {
+				t.Errorf("the anonymous request: %v", r)
+			}
+		case str(ad, "AuthenticationMethod") == "QueryString":
+			presigned++
+			p := sub(r, "requestParameters")
+			at, _ := time.Parse(time.RFC3339, str(r, "eventTime"))
+			if exp, err := strconv.ParseInt(str(p, "Expires"), 10, 64); err != nil || exp != at.Unix()+apiPresignSeconds || str(r, "userAgent") != "[curl/7.88.1]" {
+				t.Errorf("the presigned request: Expires %v at %s, agent %q", p["Expires"], str(r, "eventTime"), str(r, "userAgent"))
+			}
+		case str(ident, "invokedBy") == internalCaller:
+			internal++ // the source a copy reads
+			if name != "GetObject" || str(r, "sourceIPAddress") != internalCaller || r["tlsDetails"] != nil {
+				t.Errorf("a copy's read of its source: %v", r)
+			}
+		case str(ident, "invokedBy") == "s3.amazonaws.com":
+			replicated++
+			if !strings.HasSuffix(str(ident, "arn"), "/s3-replication") || str(r, "vpcEndpointId") != "transport.amazonaws.com" {
+				t.Errorf("a replicated object: %v", r)
+			}
+		}
+		if s, e := ad["startTime"], ad["endTime"]; s != nil && e != nil && s.(int64) >= e.(int64) {
+			t.Errorf("%s: startTime %v not before endTime %v", name, s, e)
+		}
+	}
+	if data == 0 || keys == 0 || presigned == 0 || anonymous == 0 || internal == 0 || replicated != 3 || express != 1 {
+		t.Errorf("data %d, keys %d, presigned %d, anonymous %d, copy reads %d, replicated %d, s3express %d", data, keys, presigned, anonymous, internal, replicated, express)
 	}
 }
