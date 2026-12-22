@@ -127,6 +127,7 @@ type specCall struct {
 // function's execution role, an instance's profile); a multi-region key's replica is logged in another Region.
 type specAfter struct {
 	Op         string  `json:"op"`
+	Name       string  `json:"name,omitempty"`       // the eventName, when it is not the operation's: Route 53 Domains logs some calls a second time under another name (pushDomain, resendFoaEmail)
 	Caller     string  `json:"caller,omitempty"`     // when it is not the call's own caller: another caller of the run
 	Service    string  `json:"service,omitempty"`    // the DNS name of the AWS service that made it: a key of the spec's services, or the service a service event names
 	Api        string  `json:"api,omitempty"`        // another service's API, used as the record's eventSource
@@ -264,7 +265,8 @@ var (
 	specAny12        = regexp.MustCompile(`[0-9]{12}`)
 	specHexRun       = regexp.MustCompile(`^[0-9a-f]{12,}$`)
 	specBase32       = regexp.MustCompile(`^[A-Z2-7]{16,}$`)
-	specHexUpper     = regexp.MustCompile(`^[0-9A-F]{32}$`) // an id of 128 bits in upper-case hex: the OIDC id of an EKS cluster, in its endpoint's DNS name and its issuer URL
+	specHexUpper     = regexp.MustCompile(`^[0-9A-F]{32}$`)    // an id of 128 bits in upper-case hex: the OIDC id of an EKS cluster, in its endpoint's DNS name and its issuer URL
+	specUpper        = regexp.MustCompile(`^[0-9A-Z]{14,32}$`) // Route 53's ids: a hosted zone (Z...), a change (C...), a delegation set (N...)
 	specUpper4       = regexp.MustCompile(`^[A-Z]{4}$`)
 	specLower        = regexp.MustCompile(`^[a-z0-9]{12,}$`)
 	specDigits       = regexp.MustCompile(`^[0-9]{10,}$`)
@@ -1758,7 +1760,7 @@ func (b *apiSpecBuilder) skipName(v string) bool {
 		specPrefixedUUID.MatchString(v) {
 		return true
 	}
-	_, isID := wholeID(v)
+	_, isID := b.wholeID(v)
 	return isID
 }
 
@@ -1825,7 +1827,7 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 		}
 		sc.Params, sc.Response, sc.Resources = b.shapeRef(rec["requestParameters"], sc.Op, "requestParameters"),
 			b.shapeRef(rec["responseElements"], sc.Op, "responseElements"), b.shapeRef(rec["resources"], sc.Op, "resources")
-		sc.Message = b.recordMessage(rec, true)
+		sc.Message = b.recordMessage(rec, true, sc.Op)
 		sc.Host = b.tlsHost(rec)
 		sc.Additional = b.shapeRef(rec["additionalEventData"], sc.Op, "additionalEventData")
 		sc.Host = b.tlsHost(rec) // after the blocks: a bucket's name is bound where the request names it (S3's bucket host, DynamoDB's account endpoint)
@@ -1952,7 +1954,7 @@ func (b *apiSpecBuilder) placeSAMLUser(ident map[string]any) specUser {
 
 // identityID is the placeholder of an id of a caller's identity, which must look the way AWS builds one.
 func (b *apiSpecBuilder) identityID(v, key string) string {
-	if p, ok := wholeID(v); ok {
+	if p, ok := b.wholeID(v); ok {
 		return b.bindID(v, p, key)
 	}
 	b.fail(v, key)
@@ -1963,8 +1965,10 @@ func (b *apiSpecBuilder) identityID(v, key string) string {
 // logged eventName, not the operation called: Sign-In denies CreateOAuth2TokenWithIAM as signin:CreateOAuth2Token.
 // A call's own record names its action by the API it went to (Identity Center's identitystore:CreateGroup); a
 // record after a call keeps the spec's own service as the action's, so a reviewed message of another API's call
-// (CloudFormation's caller reading an SSM parameter) keeps that action as its text.
-func (b *apiSpecBuilder) recordMessage(rec map[string]any, call bool) string {
+// (CloudFormation's caller reading an SSM parameter) keeps that action as its text. A record logged again under
+// another name names the operation's own action: Route 53 Domains logs a denied DeleteDomain a second time as
+// deleteDomain, and its message names route53domains:DeleteDomain.
+func (b *apiSpecBuilder) recordMessage(rec map[string]any, call bool, op string) string {
 	msg := str(rec["errorMessage"])
 	if msg == "" {
 		return ""
@@ -1973,7 +1977,12 @@ func (b *apiSpecBuilder) recordMessage(rec map[string]any, call bool) string {
 	if call {
 		api = str(rec["eventSource"])
 	}
-	return b.message(msg, str(sub(rec, "userIdentity")["arn"]), strings.TrimSuffix(api, ".amazonaws.com")+":"+str(rec["eventName"]))
+	prefix := strings.TrimSuffix(api, ".amazonaws.com") + ":"
+	action := prefix + str(rec["eventName"])
+	if op != "" && !strings.Contains(msg, action) && strings.Contains(msg, prefix+op) {
+		action = prefix + op
+	}
+	return b.message(msg, str(sub(rec, "userIdentity")["arn"]), action)
 }
 
 // after adds to list a record that follows call sc (nil: one logged before the first call): the caller's own
@@ -2017,6 +2026,12 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 	var callID, caller, after string
 	if sc != nil {
 		callID, caller, after = sc.requestID, sc.Caller, " after "+sc.Op
+		// The call's own request logged a second time by the service under another event name (Route 53 Domains:
+		// PushDomain again as pushDomain, ResendOperationAuthorization as resendFoaEmail) is the call's operation.
+		if _, own := b.ops[a.Op]; !own && callID != "" && str(rec["requestID"]) == callID && str(rec["eventSource"]) == b.source &&
+			str(rec["eventType"]) == "AwsApiCall" && str(ident["invokedBy"]) == "" { // not the service's own event (EC2 deleting an interface)
+			a.Op, a.Name = sc.Op, a.Op
+		}
 	}
 	// A record of a call's own making may name the call's requestID inside its body (the child of an S3 batch delete
 	// names it as additionalEventData.parentRequestID): {call}, as in a composed requestID.
@@ -2025,7 +2040,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 	a.Error = str(rec["errorCode"])
 	a.Params, a.Response, a.Resources = b.shapeRef(rec["requestParameters"], a.Op, "requestParameters"),
 		b.shapeRef(rec["responseElements"], a.Op, "responseElements"), b.shapeRef(rec["resources"], a.Op, "resources")
-	a.Message = b.recordMessage(rec, false)
+	a.Message = b.recordMessage(rec, false, a.Op)
 	a.Additional = b.shapeRef(rec["additionalEventData"], a.Op, "additionalEventData")
 	a.RequestID = b.requestID(rec, callID)
 	if _, own := b.ops[a.Op]; !own { // KMS's API that Secrets Manager went to, or the service's own event: no operation of the csv says it
@@ -2088,7 +2103,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 // newRead says whether a is another record than p (another operation, caller, parameters or result); a waiter
 // polling repeats the same one.
 func (b *apiSpecBuilder) newRead(p, a specAfter) bool {
-	return p.Op != a.Op || p.Service != a.Service || p.Api != a.Api || p.Via != a.Via || p.Endpoint != a.Endpoint || p.Error != a.Error || p.Message != a.Message ||
+	return p.Op != a.Op || p.Name != a.Name || p.Service != a.Service || p.Api != a.Api || p.Via != a.Via || p.Endpoint != a.Endpoint || p.Error != a.Error || p.Message != a.Message ||
 		p.Data != a.Data || p.Agent != a.Agent || p.Event != a.Event || p.Caller != a.Caller ||
 		fmt.Sprint(p.RequestID) != fmt.Sprint(a.RequestID) || fmt.Sprint(p.Issuer) != fmt.Sprint(a.Issuer) ||
 		p.Identity != a.Identity || p.Data != a.Data || p.Source != a.Source || p.Host != a.Host || p.session != a.session || p.role != a.role ||
@@ -2303,7 +2318,7 @@ func (b *apiSpecBuilder) placeService(rec map[string]any, svc string) (key, sess
 	if placed && (old.Role != s.Role || old.Path != s.Path) {
 		b.fail(str(ident["arn"]), "two roles behind "+svc)
 	}
-	idLike, isID := wholeID(captured)
+	idLike, isID := b.wholeID(captured)
 	switch {
 	case isID && !specUUID.MatchString(captured) && !b.callerSessions[captured] && !b.literals[captured]:
 		// A session an SDK names with a random number (ECR's pull-through cache: aws-go-sdk-<digits>) is drawn as an
@@ -2389,7 +2404,7 @@ func (b *apiSpecBuilder) placeFunction(rec map[string]any, a *specAfter) string 
 		} else {
 			b.fail(issuerPID, "issuer")
 		}
-		if p, isID := wholeID(session); isID {
+		if p, isID := b.wholeID(session); isID {
 			a.session = b.bindID(session, p, "session")
 		} else {
 			b.fail(session, "instance")
@@ -2414,7 +2429,7 @@ func (b *apiSpecBuilder) placeFunction(rec map[string]any, a *specAfter) string 
 	case b.literals[session]:
 		s.Session = session
 	default:
-		if p, isID := wholeID(session); isID {
+		if p, isID := b.wholeID(session); isID {
 			s.Session = b.bindID(session, p, "session") // an EC2 instance's session is the instance
 		} else {
 			b.fail(session, "function session")
@@ -2728,7 +2743,7 @@ func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 		if specAcct.MatchString(v) {
 			return b.accountRef(v), true
 		}
-		if p, ok := wholeID(v); ok {
+		if p, ok := b.wholeID(v); ok {
 			return b.bindID(v, p, key), true
 		}
 		if specB64URLWhole.MatchString(v) && strings.ContainsAny(v, "-_") && mixedToken(v) {
@@ -2762,7 +2777,7 @@ func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 		if specRegion.MatchString(w) {
 			return "\x00" + b.regionRef(w) + "\x00"
 		}
-		if p, isID := wholeID(w); isID {
+		if p, isID := b.wholeID(w); isID {
 			return "\x00" + b.bindID(w, p, key) + "\x00"
 		}
 		if specNumber.MatchString(w) { // a version, a port, a year
@@ -2915,7 +2930,7 @@ func (b *apiSpecBuilder) replaceCallerSessions(s, key string) string {
 		re := regexp.MustCompile(`(^|[^A-Za-z0-9_])` + regexp.QuoteMeta(name) + `(-[0-9A-Za-z]{12,})([^A-Za-z0-9_]|$)`)
 		s = re.ReplaceAllStringFunc(s, func(m string) string {
 			g := re.FindStringSubmatch(m)
-			if p, isID := wholeID(g[2][1:]); isID && !strings.Contains(g[2], specMarker) {
+			if p, isID := b.wholeID(g[2][1:]); isID && !strings.Contains(g[2], specMarker) {
 				return g[1] + "\x00{caller-session}\x00-\x00" + b.bindID(g[2][1:], p, key) + "\x00" + g[3]
 			}
 			return m
@@ -2963,7 +2978,7 @@ func (b *apiSpecBuilder) replacePrefixedIDs(s, key string) string {
 		if (loc[0] > 0 && isAlnum(s[loc[0]-1])) || (loc[1] < len(s) && isAlnum(s[loc[1]])) || !specPrefix.MatchString(m[:hy]) {
 			continue
 		}
-		kind, ok := idKind(m[hy+1:])
+		kind, ok := idKindOf(m[hy+1:], b.upperIDs())
 		if !ok || strings.Contains(m[:hy], specMarker) {
 			continue
 		}
@@ -2987,11 +3002,19 @@ func isAlnum(c byte) bool {
 }
 
 // wholeID says whether v is an opaque id AWS generates, and how to rebuild one like it.
-func wholeID(v string) (apiSpecID, bool) {
+func wholeID(v string) (apiSpecID, bool) { return wholeIDOf(v, true) }
+
+// wholeID is wholeID for the builder's own service (see idKindOf).
+func (b *apiSpecBuilder) wholeID(v string) (apiSpecID, bool) { return wholeIDOf(v, b.upperIDs()) }
+
+// upperIDs says whether the service's ids may be capitals and digits mixed (Route 53's).
+func (b *apiSpecBuilder) upperIDs() bool { return b.service == "route53" }
+
+func wholeIDOf(v string, upper bool) (apiSpecID, bool) {
 	if specUUID.MatchString(v) {
 		return apiSpecID{Kind: "uuid"}, true
 	}
-	if k, ok := idKind(v); ok {
+	if k, ok := idKindOf(v, upper); ok {
 		p := apiSpecID{Kind: k, N: len(v)}
 		if k == "base32" && specUpper4.MatchString(v[:4]) {
 			// ANPA, AROA, AKIA, AGPA: the type of an IAM id is its first four letters.
@@ -3020,7 +3043,7 @@ func wholeID(v string) (apiSpecID, bool) {
 		return apiSpecID{Prefix: "d-", Kind: "hex", N: len(v) - 2}, true
 	}
 	if i := strings.LastIndexByte(v, '-'); i > 0 && i+1 < len(v) && specPrefix.MatchString(v[:i]) && !strings.Contains(v[:i], specMarker) {
-		if k, ok := idKind(v[i+1:]); ok {
+		if k, ok := idKindOf(v[i+1:], upper); ok {
 			return apiSpecID{Prefix: v[:i+1], Kind: k, N: len(v) - i - 1}, true
 		}
 	}
@@ -3037,7 +3060,7 @@ func longB64(v string) (int, bool) {
 	if n < 0 {
 		n = len(v)
 	}
-	if _, classified := idKind(v[:n]); classified {
+	if _, classified := idKindOf(v[:n], false); classified { // a long token is never an upper id
 		return 0, false
 	}
 	// A token of forty characters or more has a capital letter and a digit; a path of lowercase words joined by
@@ -3049,7 +3072,11 @@ func longB64(v string) (int, bool) {
 }
 
 // idKind is the alphabet of the random part of an id: hex, base32, digits, or lowercase letters mixed with digits.
-func idKind(run string) (string, bool) {
+func idKind(run string) (string, bool) { return idKindOf(run, true) }
+
+// idKindOf is idKind for one service's builder: upper-case ids (capitals and digits mixed) are Route 53's alone.
+// Another service's run of capitals and digits (a request id in a message) stays as the reviewed text has it.
+func idKindOf(run string, upper bool) (string, bool) {
 	switch {
 	case specDigits.MatchString(run) && len(run) != 12 && len(run) <= 20 && run[0] != '0':
 		// Digits alone that read as a number (twelve are an account; twenty at most, a 64-bit integer): a revision,
@@ -3062,12 +3089,26 @@ func idKind(run string) (string, bool) {
 		return "base32", true
 	case specHexUpper.MatchString(run):
 		return "HEX", true
+	case upper && specUpper.MatchString(run) && upperRun(run):
+		return "upper", true
 	case specDigits.MatchString(run) && len(run) != 12: // twelve digits are an account
 		return "digits", true
 	case specLower.MatchString(run) && lowerRun(run):
 		return "lower", true
 	}
 	return "", false
+}
+
+// upperRun says whether an upper-case run mixes letters and digits, three of each at least, as Route 53's ids
+// do: a word in capitals (an enum value) is no id.
+func upperRun(s string) bool {
+	digits := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] >= '0' && s[i] <= '9' {
+			digits++
+		}
+	}
+	return digits >= 3 && len(s)-digits >= 3
 }
 
 func lowerRun(s string) bool {
@@ -3093,6 +3134,10 @@ func (b *apiSpecBuilder) az(v string) (string, bool) {
 func (b *apiSpecBuilder) bindID(v string, p apiSpecID, key string) string {
 	if id, ok := b.ids[v]; ok {
 		return id
+	}
+	// Preserve the type prefix of Route 53 change, delegation set, and hosted zone IDs.
+	if b.service == "route53" && p.Kind == "upper" && p.Prefix == "" && strings.ContainsRune("CNZ", rune(v[0])) {
+		p.Prefix, p.N = v[:1], p.N-1
 	}
 	id := fmt.Sprintf("{i%d}", len(b.ids)+1)
 	b.ids[v] = id
@@ -3155,7 +3200,7 @@ func (b *apiSpecBuilder) arn(v string) string {
 				parts[5] = head + "/" + strings.ReplaceAll(b.placement(r), "\x00", "")
 				return strings.Join(parts, ":")
 			}
-			if p, isID := wholeID(tail); isID {
+			if p, isID := b.wholeID(tail); isID {
 				parts[5] = head + "/" + b.bindID(tail, p, "arn resource")
 				return strings.Join(parts, ":")
 			}
@@ -3218,13 +3263,13 @@ func (b *apiSpecBuilder) message(msg, caller, action string) string {
 	out = b.replaceRegions(out)
 	out = b.replacePrefixedIDs(out, "errorMessage")
 	out = specWord.ReplaceAllStringFunc(out, func(w string) string {
-		if w[0] == 0 {
+		if w[0] == 0 || b.isLiteral(w) { // a reviewed constant shaped like an id stays (route53resolver, the service in an ARN)
 			return w
 		}
 		if specAcct.MatchString(w) {
 			return "\x00" + b.accountRef(w) + "\x00"
 		}
-		if p, ok := wholeID(w); ok {
+		if p, ok := b.wholeID(w); ok {
 			return "\x00" + b.bindID(w, p, "errorMessage") + "\x00"
 		}
 		return w

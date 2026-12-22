@@ -50,8 +50,8 @@ type User struct {
 }
 
 // ID is how an opaque id AWS generates is rebuilt: the text before the random part, the alphabet of that part
-// (hex, base32, lower, digits, uuid, b64, b64url, token: S3's upload and version ids, letters, digits and _ -, or
-// hexpairs: colon-separated hex pairs) and its length. A b64 id
+// (hex, base32, upper: Route 53's capitals and digits, lower, digits, uuid, b64, b64url, token: S3's upload and
+// version ids, letters, digits and _ -, or hexpairs: colon-separated hex pairs) and its length. A b64 id
 // is N base64 characters padded to a multiple of four: a SHA-256 fingerprint of a key pair, a session stream's
 // token (180) or the public key an instance registers (hundreds).
 type ID struct {
@@ -78,7 +78,7 @@ type Service struct {
 // Step is one record of the run.
 type Step struct {
 	Op         string `json:"op"`
-	Name       string `json:"name,omitempty"`       // the eventName the service logs, when it is not the operation's own (Sign-In logs CreateOAuth2TokenWithIAM as CreateOAuth2Token)
+	Name       string `json:"name,omitempty"`       // the eventName the service logs, when it is not the operation's own (Sign-In logs CreateOAuth2TokenWithIAM as CreateOAuth2Token; Route 53 Domains logs PushDomain a second time as pushDomain)
 	Caller     string `json:"caller,omitempty"`     // ci, restricted, or a key of Users; the call's own caller when empty
 	Service    string `json:"service,omitempty"`    // the DNS name of the AWS service that made it, and the record's eventSource: a key of Services (its role), or the service a service event names
 	Api        string `json:"api,omitempty"`        // another service's API, used as the record's eventSource: in a caller's own session through this one (Via: Secrets Manager has KMS generate a data key for the caller) or by the caller itself, by the service as itself, or by a service's role (AWS Config's conformance packs creating stacks)
@@ -169,6 +169,7 @@ type Ref string
 var (
 	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-local|time-ms|time-offset|time-text|epoch-ms|epoch-s-exp|epoch-s|epoch|date|caller|caller-id|caller-session|action|call)\}`)
 	regionRef   = regexp.MustCompile(`^\{region(?:[2-9][0-9]*)?\}$`)
+	validName   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]+$`) // an event name (Route 53 Domains logs some calls again under a lower-case first letter)
 	shapeID     = regexp.MustCompile(`^s[1-9][0-9]*$`)
 	dnsName     = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 	// sessionRef is a session of a service's role on a step: a constant, the caller's session, or a placeholder.
@@ -285,7 +286,7 @@ func Parse(data []byte) (*Spec, error) {
 	for ph, id := range s.IDs {
 		switch id.Kind {
 		case "uuid":
-		case "hex", "HEX", "base32", "lower", "digits", "hexpairs":
+		case "hex", "HEX", "base32", "upper", "lower", "digits", "hexpairs":
 			if id.N <= 0 || id.N > 128 {
 				errs = append(errs, fmt.Sprintf("%s: id of %d characters", ph, id.N))
 			}
@@ -353,6 +354,9 @@ func Parse(data []byte) (*Spec, error) {
 		if fs.Issuer != "" {
 			st.Issuer = compileString(fs.Issuer)
 			refs(where+".issuer", st.Issuer, false)
+		}
+		if st.Name != "" && !validName.MatchString(st.Name) {
+			errs = append(errs, fmt.Sprintf("%s: name %q is no event name", where, st.Name))
 		}
 		if op, own := s.Operations[st.Op]; own {
 			if fs.ReadOnly {

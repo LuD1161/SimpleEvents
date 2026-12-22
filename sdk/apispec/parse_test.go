@@ -566,3 +566,23 @@ func TestParseUpperHexAndEpochSeconds(t *testing.T) {
 		t.Errorf("createdAt = %#v, want compiled epoch-s-exp placeholder", got)
 	}
 }
+
+// Route 53's ids, capitals and digits mixed, are the id kind upper; a step may name the event a call is logged
+// under again (Route 53 Domains' pushDomain), whose first letter may be lower case.
+func TestParseUpperIDAndLowerCaseEventName(t *testing.T) {
+	ok := strings.Replace(full, `"{i1}":{"kind":"hex","n":12}`, `"{i1}":{"kind":"upper","n":20}`, 1)
+	ok = strings.Replace(ok, `{"op":"Read","caller":"user",`, `{"op":"Read","name":"read","caller":"user",`, 1)
+	s, err := Parse([]byte(ok))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.IDs["i1"] != (ID{Kind: "upper", N: 20}) || s.Calls[1].Name != "read" {
+		t.Errorf("ids %+v, name %q", s.IDs["i1"], s.Calls[1].Name)
+	}
+	if _, err := Parse([]byte(strings.Replace(ok, `"name":"read"`, `"name":"Read"`, 1))); err == nil || !strings.Contains(err.Error(), `name "Read" is the operation's own`) {
+		t.Errorf("a name that is the operation's: %v", err)
+	}
+	if _, err := Parse([]byte(strings.Replace(ok, `"name":"read"`, `"name":"read-x"`, 1))); err == nil || !strings.Contains(err.Error(), `name "read-x" is no event name`) {
+		t.Errorf("a name that is no event name: %v", err)
+	}
+}

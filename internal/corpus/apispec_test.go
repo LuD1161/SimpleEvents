@@ -2357,3 +2357,59 @@ func TestAPISpecPublicAddress(t *testing.T) {
 		t.Error("leak diagnostic includes the rejected address")
 	}
 }
+
+// Route 53's ids (a hosted zone's, a change's, a delegation set's) are capitals and digits mixed: id kind upper;
+// a word of capitals alone, or digits alone, is no such id.
+func TestAPISpecUpperID(t *testing.T) {
+	b := newAPISpecBuilder("route53")
+	for _, prefix := range []string{"Z", "C", "N"} {
+		id := prefix + "0123456789ABCDEFGHJ"
+		if _, ok := b.template("id", "/"+id); !ok {
+			t.Fatalf("could not bind %s", id)
+		}
+		if got, want := b.idPat[id], (apiSpecID{Prefix: prefix, Kind: "upper", N: len(id) - 1}); got != want {
+			t.Errorf("%s: %+v, want %+v", id, got, want)
+		}
+	}
+	for _, v := range []string{"ABCDEFGHJKLMNOPQRS", "ABCDEFGHJKLMNO12"} {
+		if got, ok := idKind(v); ok && got == "upper" {
+			t.Errorf("%s is an upper id", v)
+		}
+	}
+}
+
+// A call Route 53 Domains logs a second time under another event name (pushDomain after PushDomain, with the same
+// requestID) is the call's own operation in an after step, with the logged name kept.
+func TestBuildAPISpecPlacesALowerCaseEventName(t *testing.T) {
+	capture, botocore := widgetCaptureWide(t)
+	files, _ := filepath.Glob(filepath.Join(capture, "cloudtrail", "ReplicateWidget-*.json"))
+	if len(files) != 1 {
+		t.Fatalf("replicate records: %q", files)
+	}
+	raw, _ := os.ReadFile(files[0])
+	var again map[string]any
+	if err := json.Unmarshal(raw, &again); err != nil {
+		t.Fatal(err)
+	}
+	again["eventName"], again["eventID"], again["eventTime"] = "replicateWidget", widgetEventID(8), "2026-11-20T10:01:01Z"
+	raw, _ = json.Marshal(again)
+	put(t, filepath.Join(capture, "cloudtrail", "replicateWidget-"+widgetEventID(8)+".json"), string(raw))
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	raw, _ = json.Marshal(APISpecReview{Literals: []string{widgetSLR, "ON_DEMAND", "on"}, Names: map[string]string{widgetLabel: "context", "re": "context"}})
+	put(t, review, string(raw))
+	if err := (&Config{Log: io.Discard}).BuildAPISpec(capture, botocore, "widget", review, report, out); err != nil {
+		t.Fatalf("%v", err)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := spec.Calls[1]; c.Op != "ReplicateWidget" || len(c.After) != 1 || c.After[0].Op != "ReplicateWidget" || c.After[0].Name != "replicateWidget" {
+		t.Errorf("the replicate call: %+v", c)
+	}
+}
