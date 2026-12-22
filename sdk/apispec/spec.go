@@ -67,7 +67,7 @@ type ID struct {
 // the RotateSecret call; the instance profile of an EC2 instance, whose agent reads SSM).
 type Service struct {
 	Role         string `json:"role"`                    // the role's name: under aws-service-role/<Path>/, or the account's own under role/ when AssumedBy is set
-	Session      string `json:"session"`                 // its session name: a constant, {caller-session}, or the placeholder of the id or the name the run draws for it (a function's session carries its name; an EC2 instance's is the instance); the first met when a step names its own
+	Session      string `json:"session"`                 // its session name: a constant, {caller-session}, or the placeholder of the id or the name the run draws for it (a function's session carries its name; an EC2 instance's is the instance), alone or after and before constant text ({account} too: vpc-flow-logging+{account}); the first met when a step names its own
 	Path         string `json:"path,omitempty"`          // when the role is not under aws-service-role/<service>: the service's part that acts
 	AssumedBy    string `json:"assumed_by,omitempty"`    // the service that assumes the role to run code of the account's (lambda.amazonaws.com): its records are the function's own calls, from the function's address, with tlsDetails and no invokedBy, or made through the service (Via) on the function's behalf
 	Source       string `json:"source,omitempty"`        // the spec's own eventSource, when the key is not it: a role that stands under a second service (an EC2 instance's profile, keyed by EC2, whose agent reads SSM)
@@ -81,10 +81,10 @@ type Step struct {
 	Name       string `json:"name,omitempty"`       // the eventName the service logs, when it is not the operation's own (Sign-In logs CreateOAuth2TokenWithIAM as CreateOAuth2Token; Route 53 Domains logs PushDomain a second time as pushDomain)
 	Caller     string `json:"caller,omitempty"`     // ci, restricted, or a key of Users; the call's own caller when empty
 	Service    string `json:"service,omitempty"`    // the DNS name of the AWS service that made it, and the record's eventSource: a key of Services (its role), or the service a service event names
-	Api        string `json:"api,omitempty"`        // another service's API, used as the record's eventSource: in a caller's own session through this one (Via: Secrets Manager has KMS generate a data key for the caller) or by the caller itself, by the service as itself, or by a service's role (AWS Config's conformance packs creating stacks)
-	Session    string `json:"session,omitempty"`    // the session name of the service's role for this record, when the service has several: a constant, {caller-session} (the caller's own), or the placeholder of a name or an id
-	Identity   string `json:"identity,omitempty"`   // scope: userIdentity is the type, the account and an empty inScopeOf alone, without the session (the agent's OpenDataChannel on a session's data channel); service: the type AWSService and invokedBy (Via) alone, a service acting as itself (SNS delivering a message to a subscribed SQS queue)
-	Source     string `json:"source,omitempty"`     // AWS Internal: sourceIPAddress and userAgent, when AWS's network made the call for a service's role (the agent's CreateControlChannel)
+	Api        string `json:"api,omitempty"`        // another service's API, used as the record's eventSource: in a caller's own session through this one (Via: Secrets Manager has KMS generate a data key for the caller) or by the caller itself, by the service as itself (VPC Flow Logs assuming its delivery role), or by a service's role (AWS Config's conformance packs creating stacks); the spec's own event source only for an operation of its API it does not list (VPC's run reading EC2's subnets)
+	Session    string `json:"session,omitempty"`    // the session name of the service's role for this record, when the service has several: a constant, {caller-session} (the caller's own), or the placeholder of a name or an id, alone or within constant text
+	Identity   string `json:"identity,omitempty"`   // scope: userIdentity is the type, the account and an empty inScopeOf alone, without the session (the agent's OpenDataChannel on a session's data channel); service: the type AWSService and invokedBy (Via) alone, a service acting as itself (SNS delivering a message to a subscribed SQS queue; Logs creating the log stream that validates a delivery)
+	Source     string `json:"source,omitempty"`     // AWS Internal: sourceIPAddress and userAgent, when AWS's network made the call for a service's role (the agent's CreateControlChannel; a service-linked role's own code, without invokedBy)
 	Host       any    `json:"host,omitempty"`       // the clientProvidedHostHeader of tlsDetails as a template when it is not the eventSource's own endpoint: an instance's agent opens its channels on SSM's message gateway (ssmmessages), whose records SSM logs as ssm
 	Issuer     any    `json:"issuer,omitempty"`     // the template of the session issuer's principalId, when it is not the role's id ({account}:aws:ec2-instance: the instance's RegisterManagedInstance)
 	ReadOnly   bool   `json:"read_only,omitempty"`  // read only as the service logs it: an operation of another service's API (api) or a service event's own action, else the operation's
@@ -172,8 +172,12 @@ var (
 	validName   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]+$`) // an event name (Route 53 Domains logs some calls again under a lower-case first letter)
 	shapeID     = regexp.MustCompile(`^s[1-9][0-9]*$`)
 	dnsName     = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
-	// sessionRef is a session of a service's role on a step: a constant, the caller's session, or a placeholder.
-	sessionRef = regexp.MustCompile(`^(?:[^{]+|\{(?:caller-session|r[1-9][0-9]*|i[1-9][0-9]*)\})$`)
+	// sessionRef is a session of a service's role: a constant, or the caller's session, the account or a name or
+	// an id placeholder, alone or within constant text (CreateCustomerENI-{i3}, vpc-flow-logging+{account});
+	// SessionRefs finds the placeholder.
+	sessionRef = regexp.MustCompile(`^[^{}]*(?:\{(?:caller-session|account|r[1-9][0-9]*|i[1-9][0-9]*)\}[^{}]*)?$`)
+	// SessionRefs is the placeholder in a session of a service's role.
+	SessionRefs = regexp.MustCompile(`\{(?:caller-session|account|r[1-9][0-9]*|i[1-9][0-9]*)\}`)
 	// hostRef is the host a step's tlsDetails names when it is not the eventSource's own endpoint: labels, the Region's
 	// placeholder, amazonaws.com; a service's global endpoint, a label and amazonaws.com (sts.amazonaws.com); a label
 	// may be a name of the run or the account (S3's virtual-hosted bucket, <bucket>.s3.amazonaws.com, and its control
@@ -384,7 +388,11 @@ func Parse(data []byte) (*Spec, error) {
 		if st.Details != nil && st.Event == "" {
 			errs = append(errs, fmt.Sprintf("%s: serviceEventDetails only with eventType AwsServiceEvent", where))
 		}
-		if st.Api != "" && (!dnsName.MatchString(st.Api) || st.Api == s.Source) {
+		// The spec's own event source only for a caller's own call to an operation of its API the spec does not list
+		// (VPC's run reads EC2's subnets): never through a service, by a service or on an operation of the spec.
+		_, own := s.Operations[st.Op]
+		callersOwn := st.Service == "" && st.Via == "" && st.Identity == "" && st.Event == ""
+		if st.Api != "" && (!dnsName.MatchString(st.Api) || st.Api == s.Source && (own || !callersOwn)) {
 			errs = append(errs, fmt.Sprintf("%s: api %q is another service's DNS name", where, st.Api))
 		}
 		switch {
@@ -427,17 +435,17 @@ func Parse(data []byte) (*Spec, error) {
 		// The session, the scope alone as identity, AWS's network as source and the issuer's principalId are for a
 		// record of a service's role.
 		if st.Service == "" || st.Event != "" {
-			for what, set := range map[string]bool{"session": st.Session != "", "identity": st.Identity != "" && st.Identity != IdentityService, "source": st.Source != "", "issuer": st.Issuer != nil} {
+			for what, set := range map[string]bool{"session": st.Session != "", "identity": st.Identity == "scope", "source": st.Source != "", "issuer": st.Issuer != nil} {
 				if set {
 					errs = append(errs, fmt.Sprintf("%s: %s is for a record of a service's role", where, what))
 				}
 			}
 		}
 		if st.Session != "" && !sessionRef.MatchString(st.Session) {
-			errs = append(errs, fmt.Sprintf("%s: session %q is a constant, {caller-session} or a name or an id placeholder", where, st.Session))
+			errs = append(errs, fmt.Sprintf("%s: session %q is a constant, or {caller-session}, {account} or a name or an id placeholder within constant text", where, st.Session))
 		}
-		if strings.HasPrefix(st.Session, "{") && st.Session != "{caller-session}" {
-			refs(where+".session", Ref(strings.Trim(st.Session, "{}")), false)
+		for _, r := range SessionRefs.FindAllString(st.Session, -1) {
+			refs(where+".session", Ref(strings.Trim(r, "{}")), false)
 		}
 		if st.Identity != "" && st.Identity != IdentityScope && st.Identity != IdentityService {
 			errs = append(errs, fmt.Sprintf("%s: identity %q", where, st.Identity))
@@ -518,8 +526,13 @@ func Parse(data []byte) (*Spec, error) {
 		placeholderOf := func(what, v string) {
 			switch {
 			case !strings.Contains(v, "{"): // a constant
-			case what == "session" && v == "{caller-session}":
-			case strings.HasPrefix(v, "{r"), strings.HasPrefix(v, "{i"):
+			case what == "session" && sessionRef.MatchString(v): // a placeholder alone or within constant text
+				for _, r := range SessionRefs.FindAllString(v, -1) {
+					if r != "{caller-session}" && r != "{account}" {
+						refs("service "+name+" "+what, Ref(strings.Trim(r, "{}")), false)
+					}
+				}
+			case (strings.HasPrefix(v, "{r") || strings.HasPrefix(v, "{i")) && strings.Count(v, "{") == 1 && strings.HasSuffix(v, "}"):
 				refs("service "+name+" "+what, Ref(strings.Trim(v, "{}")), false)
 			default:
 				errs = append(errs, fmt.Sprintf("service %s: %s %q is a name or an id placeholder", name, what, v))

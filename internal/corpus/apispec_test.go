@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -2445,5 +2446,177 @@ func TestAPISpecURLEncodedARN(t *testing.T) {
 	}
 	if other := b.string("WidgetArn", "arn%3Aaws%3Awidget%2Fw1"); other != "arn%3Aaws%3Awidget%2Fw1" || len(b.unresolved) == 0 {
 		t.Errorf("a string with another escape was placed: %v, %v", other, b.unresolved)
+	}
+}
+
+// What a VPC capture shows of AWS acting after a call, placed for the run: an AWS service under its own identity
+// (userIdentity.type AWSService: invokedBy alone) calling S3 with S3's own form of request id, which the run draws;
+// a service-linked role's own code calling without invokedBy from an address of AWS's, in a session named after an
+// id (the run writes AWS Internal as its source); a delivery role of the account another service assumes, in a
+// session named after the account; and the harness's AssumeRole into the role without permissions, which the run
+// makes itself and the spec leaves out. The spec is of a service whose operations are another API's (Models):
+// its model is that API's.
+func TestBuildAPISpecPlacesAnAWSServiceADirectServiceRoleAndADeliveryRole(t *testing.T) {
+	capture, botocore := widgetCapture(t)
+	const (
+		via      = "delivery.widget.amazonaws.com"
+		slr      = "AWSServiceRoleForWidgetConnect"
+		slrPath  = "widget-connect.amazonaws.com"
+		delivery = "widget-delivery"
+		object   = "arn:aws:s3:::" + widgetName + "/results" // an S3 object's ARN would read bucket/key as type/name
+	)
+	service := widgetRecord("GetBucketAcl", 21, "ABCDEF0123456789", "2026-11-20T10:00:02Z", "", "")
+	service["eventSource"], service["userIdentity"] = "s3.amazonaws.com", map[string]any{"type": "AWSService", "invokedBy": via}
+	service["sourceIPAddress"], service["userAgent"], service["requestParameters"] = via, via, map[string]any{"acl": "", "bucketName": widgetName}
+	service["tlsDetails"] = map[string]any{"tlsVersion": "TLSv1.3", "cipherSuite": "TLS_AES_128_GCM_SHA256", "clientProvidedHostHeader": widgetName + ".s3.amazonaws.com"}
+	direct := widgetRecord("DescribeWidgets", 22, widgetRequestID(22), "2026-11-20T10:00:03Z", "AROAEXAMPLE4444444444:ConnectWidgetENI-wid-0123456789abcdef0",
+		"arn:aws:sts::"+widgetAccount+":assumed-role/"+slr+"/ConnectWidgetENI-wid-0123456789abcdef0")
+	direct["userIdentity"].(map[string]any)["sessionContext"] = map[string]any{"sessionIssuer": map[string]any{"type": "Role", "principalId": "AROAEXAMPLE4444444444",
+		"arn": "arn:aws:iam::" + widgetAccount + ":role/aws-service-role/" + slrPath + "/" + slr, "accountId": widgetAccount, "userName": slr}}
+	direct["sourceIPAddress"], direct["userAgent"], direct["requestParameters"] = "192.0.2.99", "aws-sdk-java/2.0", map[string]any{"widgetName": widgetName, "results": object}
+	session := "flow-logging+" + widgetAccount
+	logs := widgetRecord("CreateLogStream", 23, widgetRequestID(23), "2026-11-20T10:00:04Z", "AROAEXAMPLE3333333333:"+session,
+		"arn:aws:sts::"+widgetAccount+":assumed-role/"+delivery+"/"+session)
+	logs["eventSource"] = "logs.amazonaws.com"
+	logs["userIdentity"].(map[string]any)["invokedBy"] = via
+	logs["userIdentity"].(map[string]any)["sessionContext"] = map[string]any{"sessionIssuer": map[string]any{"type": "Role", "principalId": "AROAEXAMPLE3333333333",
+		"arn": "arn:aws:iam::" + widgetAccount + ":role/" + delivery, "accountId": widgetAccount, "userName": delivery}}
+	logs["sourceIPAddress"], logs["userAgent"] = via, via
+	logs["requestParameters"] = map[string]any{"tags": map[string]any{widgetName: widgetName}} // another API's map: its key is a name
+	assume := widgetRecord("AssumeRole", 24, widgetRequestID(24), "2026-11-20T10:01:30Z", widgetCID, widgetCIARN)
+	assume["eventSource"] = "sts.amazonaws.com"
+	assume["requestParameters"] = map[string]any{"roleArn": "arn:aws:iam::" + widgetAccount + ":role/widget-smoke-denied", "roleSessionName": "widget-denied-session"}
+	// The harness's setup in another service before the first call: the spec's source is still the calls' own.
+	setup := widgetRecord("ListRoles", 25, widgetRequestID(25), "2026-11-20T09:59:58Z", widgetCID, widgetCIARN)
+	setup["eventSource"], setup["requestParameters"] = "iam.amazonaws.com", map[string]any{"maxItems": 1}
+	// The caller reads an operation of the same API that the spec's list does not hold.
+	unlisted := widgetRecord("DescribeGadgets", 26, widgetRequestID(26), "2026-11-20T10:00:06Z", widgetCID, widgetCIARN)
+	unlisted["readOnly"] = true
+	for _, rec := range []map[string]any{service, direct, logs, assume, setup, unlisted} {
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", rec["eventName"].(string)+"-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widgetnet.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	cfg := &Config{Log: io.Discard}
+	in := APISpecInput{Capture: capture, Botocore: botocore, Service: "widgetnet", Models: []string{"widget"}, Report: report, Out: out}
+	if err := cfg.BuildAPISpecFrom(in); err == nil {
+		t.Fatal("the first pass wrote a spec with nothing reviewed")
+	}
+	raw, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r APISpecReport
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	text := map[string]string{}
+	for _, v := range r.Text {
+		text[v] = "a widget of the test suite"
+	}
+	text[object] = object                                                                                                // reviewed as it is: the widget's name in it is placed
+	delete(text, delivery)                                                                                               // the delivery role is a name of the account's, bound as one
+	r.Literals = slices.DeleteFunc(r.Literals, func(v string) bool { return strings.HasPrefix(v, "ConnectWidgetENI-") }) // an id inside: drawn, not kept
+	raw, _ = json.Marshal(APISpecReview{Literals: append(r.Literals, slr, "ConnectWidgetENI", "flow", "logging"), Text: text, Messages: r.Messages, Numbers: r.Numbers,
+		Names: map[string]string{delivery: "delivery role"}, Roles: map[string]string{delivery: via}})
+	put(t, review, string(raw))
+	in.Review = review
+	if err := cfg.BuildAPISpecFrom(in); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err = os.ReadFile(out); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.Service != "widgetnet" || spec.Model != "widget/"+widgetModel || spec.Source != "widget.amazonaws.com" {
+		t.Fatalf("service %q, model %q, source %q", spec.Service, spec.Model, spec.Source)
+	}
+	steps := map[string]apispec.Step{} // by operation, and the service-linked role's by its service
+	for _, c := range spec.Calls {
+		for _, a := range c.After {
+			if a.Service == slrPath {
+				steps[slrPath] = a
+			} else {
+				steps[a.Op] = a
+			}
+		}
+	}
+	if len(spec.Before) == 0 || spec.Before[0].Op != "ListRoles" || spec.Before[0].Api != "iam.amazonaws.com" {
+		t.Errorf("the harness's setup before the first call: %+v", spec.Before)
+	}
+	if a := steps["DescribeGadgets"]; a.Api != "widget.amazonaws.com" || !a.ReadOnly {
+		t.Errorf("the caller's read of an operation the spec does not list: %+v", a)
+	}
+	if _, kept := steps["AssumeRole"]; kept {
+		t.Error("the harness's AssumeRole into the role without permissions is in the spec")
+	}
+	if !regexp.MustCompile(`"arn:aws:s3:::\{r[0-9]+\}/results"`).Match(raw) || strings.Contains(string(raw), widgetName) {
+		t.Error("the reviewed S3 object ARN, or a map key of another API's record, is not placed with the widget's name in it")
+	}
+	if a := steps["GetBucketAcl"]; a.Identity != "service" || a.Via != via || a.Api != "s3.amazonaws.com" || a.Service != "" || a.RequestID != nil || a.Host != nil {
+		t.Errorf("an AWS service under its own identity: %+v", a)
+	}
+	a := steps[slrPath]
+	if a.Op != "DescribeWidgets" || a.Service != slrPath || a.Source != apispec.AWSInternal || a.Via != "" {
+		t.Errorf("a service-linked role's own code: %+v", a)
+	}
+	if s := spec.Services[slrPath]; s.Role != slr || !regexp.MustCompile(`^ConnectWidgetENI-\{i[0-9]+\}$`).MatchString(s.Session) || s.AssumedBy != "" {
+		t.Errorf("the service-linked role: %+v", s)
+	}
+	if a := steps["CreateLogStream"]; a.Service != "logs.amazonaws.com" || a.Via != via {
+		t.Errorf("the delivery role's record: %+v", a)
+	}
+	if s := spec.Services["logs.amazonaws.com"]; s.AssumedBy != via || s.Session != "flow-logging+{account}" {
+		t.Errorf("the delivery role: %+v", s)
+	}
+}
+
+// A caller's session names the caller where a response names it (a launch template's createdBy), unless an
+// AssumeRole of the run returned it as a service-linked role's session: that response names the session the
+// AssumeRole made (EC2 Instance Connect's CreateCustomerENI-<endpoint>).
+func TestAPISpecAnAssumedSessionIsNoCaller(t *testing.T) {
+	arn := "arn:aws:sts::" + widgetAccount + ":assumed-role/AWSServiceRoleForWidgetConnect/ConnectWidgetENI"
+	b := newAPISpecBuilder("widget")
+	b.callerARNs[arn] = true
+	if v := b.string("arn", arn); v != "{caller}" {
+		t.Errorf("a caller's session: %v", v)
+	}
+	b.assumed[arn] = true
+	if v := b.string("arn", arn); v == "{caller}" {
+		t.Error("the session an AssumeRole returned is placed as the caller")
+	}
+	// The principalId of a caller's session names the caller where a member says who requested a resource (an
+	// EC2 Instance Connect Endpoint's network interface in VPC's run: requesterId).
+	const id = "AROAEXAMPLE:widget-session"
+	b.callerIDs[id] = true
+	if v := b.string("requesterId", id); v != "{caller-id}" {
+		t.Errorf("a network interface's requester: %v", v)
+	}
+}
+
+// The harness of the later captures labels its role without permissions noperm; the leak check refuses an address
+// of the internet and keeps a private, unspecified or documentation one.
+func TestAPISpecNopermCallerAndRoutableAddresses(t *testing.T) {
+	if specCaller("noperm") != "restricted" || specCaller("denied") != "restricted" {
+		t.Error("the role without permissions")
+	}
+	b := newAPISpecBuilder("widget")
+	if err := b.leak(`{"publicIp":"203.0.113.10","cidr":"10.250.0.0/16","any":"0.0.0.0/0","v6":"2001:db8:1234:1a00::/56"}`); err != nil {
+		t.Errorf("an address no network routes: %v", err)
+	}
+	for _, s := range []string{`{"publicIp":"9.9.9.9"}`, `{"ipv6CidrBlock":"2600:1f18:aaaa:bb00::/56"}`} {
+		if err := b.leak(s); err == nil || !strings.Contains(err.Error(), "address") { // a public IPv4 one, or another a network routes
+			t.Errorf("leak(%s) = %v", s, err)
+		}
+	}
+	if arnPartition("not an arn") != "" || arnPartition("arn:aws-cn:iam::1:role/x") != "arn:aws-cn" {
+		t.Error("arnPartition")
 	}
 }

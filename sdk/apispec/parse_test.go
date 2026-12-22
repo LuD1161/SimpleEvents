@@ -266,7 +266,9 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"role without session", replace(`"role":"Role","session":"{i2}"`, `"role":"Role"`), "service svc.amazonaws.com: no role or session"},
 		{"a role placeholder no service assumes", replace(`"session":"{r1}","assumed_by":"lambda.amazonaws.com"`, `"session":"{r1}"`),
 			`service rot.amazonaws.com: role "{r1}" is a name placeholder: only a role another service assumes (assumed_by) is the account's own`},
-		{"session a placeholder inside a string", replace(`"session":"{i2}"`, `"session":"sess-{i2}"`), `session "sess-{i2}" is a name or an id placeholder`},
+		{"session a time inside a string", replace(`"session":"{i2}"`, `"session":"sess-{time}"`), `session "sess-{time}" is a name or an id placeholder`},
+		{"session with two placeholders", replace(`"session":"{i2}"`, `"session":"{i2}-{i2}"`), `session "{i2}-{i2}" is a name or an id placeholder`},
+		{"session template naming no id", replace(`"session":"{i2}"`, `"session":"sess-{i9}"`), "service svc.amazonaws.com session: i9 names no bound id"},
 		{"session no bound id", replace(`"session":"{i2}"`, `"session":"{i9}"`), "service svc.amazonaws.com session: i9 names no bound id"},
 		{"session name no bound", replace(`"role":"{r1}","session":"{r1}","assumed_by"`, `"role":"{r1}","session":"{r7}","assumed_by"`), "service rot.amazonaws.com session: r7 names no bound name"},
 		{"call in a message", replace(`at {time} {account2}`, `at {time} {call}`), "{call} is only for a request_id"},
@@ -275,14 +277,16 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"a name extending one that is not bound", replace(`"of":"{r1}"`, `"of":"{r7}"`), "name {r2}: of {r7} names no bound name"},
 		{"a name extending itself", replace(`"of":"{r1}"`, `"of":"{r2}"`), "name {r2}: extends {r2}, itself or a name that extends it"},
 		{"two names extending each other", replace(`"what":"team","domain"`, `"of":"{r2}","what":"team","domain"`), "name {r1}: extends {r1}, itself or a name that extends it"},
-		{"the API of this spec's own service", replace(`"api":"kms.amazonaws.com","via"`, `"api":"svc.amazonaws.com","via"`), `api "svc.amazonaws.com" is another service's DNS name`},
+		{"the API of this spec's own service for an operation it lists", replace(`"op":"GenerateKey","api":"kms.amazonaws.com","via"`, `"op":"Read","api":"svc.amazonaws.com","via"`),
+			`api "svc.amazonaws.com" is another service's DNS name`},
 		{"an API that is no DNS name", replace(`"api":"kms.amazonaws.com","via"`, `"api":"KMS","via"`), `api "KMS" is another service's DNS name`},
 		{"an endpoint on the caller's own call to another API", replace(`"op":"CreateKey","api"`, `"op":"CreateKey","endpoint":"AWS Internal","api"`), "endpoint is for a record logged through a service"},
 		{"read_only on the spec's own operation", replace(`"op":"Rotate","service"`, `"op":"Rotate","read_only":true,"service"`), "read_only is for a record of another service's API or a service event; Rotate is the spec's own operation"},
 		{"a session on a caller's record", replace(`"caller":"user","host"`, `"caller":"user","session":"x","host"`), "session is for a record of a service's role"},
 		{"a session on a service event", replace(`"event":"AwsServiceEvent","via":"AWS Internal",`, `"event":"AwsServiceEvent","session":"x","via":"AWS Internal",`), "session is for a record of a service's role"},
 		{"a session on another service's API", replace(`"op":"CreateKey","api"`, `"op":"CreateKey","session":"x","api"`), "session is for a record of a service's role"},
-		{"a session inside a string", replace(`"session":"StateManagerService"`, `"session":"sess-{i2}"`), `session "sess-{i2}" is a constant, {caller-session} or a name or an id placeholder`},
+		{"a session with a time inside", replace(`"session":"StateManagerService"`, `"session":"sess-{time}"`), `session "sess-{time}" is a constant, or {caller-session}, {account} or a name or an id placeholder within constant text`},
+		{"a session template naming no id", replace(`"session":"StateManagerService"`, `"session":"sess-{i9}"`), "i9 names no bound id"},
 		{"a session naming no id", replace(`"session":"{caller-session}"`, `"session":"{i9}"`), "i9 names no bound id"},
 		{"an identity that is not the scope", replace(`"identity":"scope"`, `"identity":"account"`), `identity "account"`},
 		{"the service as itself under no service's name", replace(`"identity":"service","via":"svc.amazonaws.com"`, `"identity":"service","via":"Some Service"`),
@@ -290,6 +294,11 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"the service as itself with a host", replace(`"identity":"service","via":"svc.amazonaws.com"`, `"identity":"service","via":"svc.amazonaws.com","host":"stream-svc.{region}.amazonaws.com"`),
 			"host is for a record with tlsDetails"},
 		{"a call's host that is not a name under amazonaws.com", replace(`"host":"stream-svc.{region}.amazonaws.com"`, `"host":"stream.example.org"`), `host "stream.example.org" is a name under amazonaws.com`},
+		{"an AWS service's identity without the service", replace(`"op":"CreateKey","api"`, `"op":"CreateKey","identity":"service","api"`), "logged under a service's name"},
+		{"an AWS service's identity with a role", replace(`"op":"Open","service":"ec2.amazonaws.com","identity":"scope"`, `"op":"Open","service":"ec2.amazonaws.com","via":"x.amazonaws.com","identity":"service"`),
+			"names no role or service event"},
+		{"an AWS service's identity to this spec's own API", replace(`"op":"CreateKey","api":"kms.amazonaws.com"`, `"op":"Read","api":"svc.amazonaws.com","identity":"service","via":"x.amazonaws.com"`),
+			`api "svc.amazonaws.com" is another service's DNS name`},
 		{"an identity on a caller's record", replace(`"caller":"user","host"`, `"caller":"user","identity":"scope","host"`), "identity is for a record of a service's role"},
 		{"a source that is not AWS Internal", replace(`"source":"AWS Internal"`, `"source":"AWS Anything"`), `source "AWS Anything" is not AWS Internal`},
 		{"a source with a via", replace(`"source":"AWS Internal","host"`, `"source":"AWS Internal","via":"svc.amazonaws.com","host"`), "source and via both say where the call came from"},
@@ -584,5 +593,61 @@ func TestParseUpperIDAndLowerCaseEventName(t *testing.T) {
 	}
 	if _, err := Parse([]byte(strings.Replace(ok, `"name":"read"`, `"name":"read-x"`, 1))); err == nil || !strings.Contains(err.Error(), `name "read-x" is no event name`) {
 		t.Errorf("a name that is no event name: %v", err)
+	}
+}
+
+// A role's session may be a placeholder within constant text (EC2 Instance Connect's CreateCustomerENI-<endpoint>,
+// VPC Flow Logs' vpc-flow-logging+<account>), on the service and on a step; a record may be an AWS service's own,
+// under its own identity (identity service: the type AWSService and invokedBy alone), to another service's API.
+func TestParseSessionTemplatesAndAnAWSServiceIdentity(t *testing.T) {
+	text := strings.Replace(full, `"role":"Role","session":"{i2}"`, `"role":"Role","session":"Connect-{i2}"`, 1)
+	text = strings.Replace(text, `"session":"StateManagerService"`, `"session":"flow+{account}"`, 1)
+	text = strings.Replace(text, `{"op":"CreateKey","api":"kms.amazonaws.com","params":"s1"`,
+		`{"op":"CreateKey","api":"kms.amazonaws.com","identity":"service","via":"delivery.svc.amazonaws.com","params":"s1"`, 1)
+	s, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Services["svc.amazonaws.com"].Session; got != "Connect-{i2}" {
+		t.Errorf("service session %q", got)
+	}
+	a := s.Calls[0].After
+	if a[9].Session != "flow+{account}" {
+		t.Errorf("step session %q", a[9].Session)
+	}
+	if k := a[5]; k.Identity != "service" || k.Via != "delivery.svc.amazonaws.com" || k.Api != "kms.amazonaws.com" || k.Service != "" {
+		t.Errorf("an AWS service's own identity: %+v", k)
+	}
+	for v, want := range map[string]string{"Connect-{i2}": "{i2}", "flow+{account}": "{account}", "{caller-session}": "{caller-session}", "Const": ""} {
+		if got := SessionRefs.FindString(v); got != want {
+			t.Errorf("SessionRefs(%q) = %q, want %q", v, got, want)
+		}
+	}
+}
+
+// A spec of a part of an API (VPC's operations are EC2's) names its own event source as the api of a caller's own
+// step whose operation it does not list: the caller reading EC2's subnets in VPC's run. Through a service, or on
+// an operation the spec lists, the api is another service's.
+func TestParseOwnSourceForAnOperationNotListed(t *testing.T) {
+	const own = `{"op":"CreateKey","api":"kms.amazonaws.com","params":"s1","pause":1,"keys":1}`
+	const read = `{"op":"DescribeThings","api":"svc.amazonaws.com","params":"s1","pause":1,"keys":1}`
+	if strings.Count(full, own) != 1 {
+		t.Fatal("the full spec changed")
+	}
+	s, err := Parse([]byte(strings.Replace(full, own, read, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, listed := s.Operations["DescribeThings"]; listed || s.Calls[0].After[5].Api != "svc.amazonaws.com" {
+		t.Fatalf("the caller's read: %+v", s.Calls[0].After[5])
+	}
+	for name, step := range map[string]string{
+		"an operation the spec lists": strings.Replace(read, "DescribeThings", "Read", 1),
+		"through a service":           strings.Replace(read, `"params"`, `"via":"x.amazonaws.com","params"`, 1),
+		"by a service as itself":      strings.Replace(read, `"params"`, `"identity":"service","via":"x.amazonaws.com","params"`, 1),
+	} {
+		if _, err := Parse([]byte(strings.Replace(full, own, step, 1))); err == nil || !strings.Contains(err.Error(), "is another service's DNS name") {
+			t.Errorf("%s: Parse = %v", name, err)
+		}
 	}
 }
