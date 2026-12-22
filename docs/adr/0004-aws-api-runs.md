@@ -45,8 +45,8 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   the host a record's `tlsDetails` names when it is not its service's own endpoint (an instance agent's
   channels open on SSM's message gateway, `host`; a call's too, under `amazonaws.com`, `api.aws` or `signin.aws`:
   the Sign-In API's dual-stack and OAuth endpoints), the eventName a call is logged under when it is not its
-  operation's (`name`: Sign-In logs `CreateOAuth2TokenWithIAM` as `CreateOAuth2Token`, and a denial's `{action}`
-  names the logged one), the service that assumes a role for a record of another
+  operation's (`name`, when the capture's operations table does not already key the operation by its logged name, as
+  Sign-In's does for `CreateOAuth2TokenWithIAM`, logged as `CreateOAuth2Token`; a denial's `{action}` names the logged one), the service that assumes a role for a record of another
   service (an EC2 instance profile, `assumed_by`, with the instance's `inScopeOf` and `ec2RoleDelivery` in
   the identity, the source a record comes from, and the issuer the agent registers the instance under before
   the profile's credentials reach it), the records logged before the run's first call (`before`: the
@@ -272,7 +272,7 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
 - The console sign-in capture (`signin`) is mostly not API calls: its `ConsoleLogin`, `CheckMfa`, `SwitchRole`,
   `ExitRole` and `GetSigninToken` records (eventType AwsConsoleSignIn) are a person at a browser, and a CI job
   that signs in to the console with a wrong password every week is not a lookalike anyone runs. The `signin`
-  spec holds the capture's Sign-In API calls alone (13 operations, 21 records); the console records stay with the
+  spec holds the capture's Sign-In API calls alone (12 operations by their logged names, 21 records); the console records stay with the
   everyday traffic, which emits `ConsoleLogin` already, and the shapes the capture shows there (a Region chosen
   by the sign-in endpoint, us-east-2 for an IAM user's account sign-in URL; a failure with `errorMessage` and no
   `errorCode`; `HIDDEN_DUE_TO_SECURITY_REASONS` for an unknown user; `CheckMfa` before an MFA sign-in;

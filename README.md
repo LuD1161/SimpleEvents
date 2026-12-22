@@ -236,7 +236,7 @@ Besides the everyday traffic and the planted attacks, the `aws` source can repla
 | Amazon ECR | `ecr.amazonaws.com` | 62 | 196 |
 | CloudWatch Logs | `logs.amazonaws.com` | 118 | 270 |
 | Amazon S3 | `s3.amazonaws.com` | 112 | 234 |
-| AWS Sign-In | `signin.amazonaws.com` | 13 | 21 |
+| AWS Sign-In | `signin.amazonaws.com` | 12 | 21 |
 | Amazon EventBridge | `events.amazonaws.com` | 57 | 119 |
 | Amazon CloudWatch | `monitoring.amazonaws.com` | 59 | 151 |
 
