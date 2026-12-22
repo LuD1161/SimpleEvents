@@ -306,11 +306,13 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"an issuer on a caller's record", replace(`"caller":"user","host"`, `"caller":"user","issuer":"{account}","host"`), "issuer is for a record of a service's role"},
 		{"an issuer naming no id", replace(`"issuer":"{account}:aws:ec2-instance"`, `"issuer":"{i9}:aws:ec2-instance"`), "issuer: i9 names no bound id"},
 		{"a service source no service assumes the role", replace(`"assumed_by":"ec2.amazonaws.com","source":"svc.amazonaws.com","in_scope_of":"s6"`, `"source":"svc.amazonaws.com","in_scope_of":"s6"`),
-			`service ec2.amazonaws.com: source "svc.amazonaws.com" is the spec's own eventSource, for a role another service assumes`},
+			`service ec2.amazonaws.com: source "svc.amazonaws.com" is the eventSource of the role's records, for a role another service assumes`},
 		{"a service source that is the service itself", replace(`"source":"svc.amazonaws.com","in_scope_of"`, `"source":"ec2.amazonaws.com","in_scope_of"`),
-			`service ec2.amazonaws.com: source "ec2.amazonaws.com" is the spec's own eventSource, for a role another service assumes`},
-		{"a service source that is not the spec's eventSource", replace(`"source":"svc.amazonaws.com","in_scope_of"`, `"source":"other.amazonaws.com","in_scope_of"`),
-			`service ec2.amazonaws.com: source "other.amazonaws.com" is the spec's own eventSource, for a role another service assumes`},
+			`service ec2.amazonaws.com: source "ec2.amazonaws.com" is the eventSource of the role's records, for a role another service assumes`},
+		{"a service source that is no DNS name", replace(`"source":"svc.amazonaws.com","in_scope_of"`, `"source":"Other","in_scope_of"`),
+			`service ec2.amazonaws.com: source "Other" is the eventSource of the role's records, for a role another service assumes`},
+		{"the service as itself under a name that is no service's", replace(`"identity":"service","via":"svc.amazonaws.com","params"`, `"identity":"service","via":"AWS Other","params"`),
+			`a record of a service acting as itself is logged under a service's name (via "AWS Other")`},
 		{"in_scope_of without the service that assumes the role", replace(`"assumed_by":"ec2.amazonaws.com","source":"svc.amazonaws.com","in_scope_of":"s6"`, `"source":"svc.amazonaws.com","in_scope_of":"s6"`),
 			"service ec2.amazonaws.com: in_scope_of is for a role another service assumes (an EC2 instance profile)"},
 		{"in_scope_of naming no shape", replace(`"in_scope_of":"s6"`, `"in_scope_of":"s9"`), "service ec2.amazonaws.com: no shape s9"},
@@ -327,6 +329,28 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 	broken := strings.Replace(full, `"response":"s2"`, `"response":"s9"`, 1)
 	if _, err := Parse([]byte(broken)); err == nil || !strings.Contains(err.Error(), "no shape s9") {
 		t.Errorf("missing shape accepted: %v", err)
+	}
+}
+
+// The roles ECS assumes for a task: each keyed by the service and the role's what (the review tells them apart),
+// its records another service's (source), the task as its scope; ECS assuming a role in STS as itself, once from
+// AWS Internal.
+func TestParseTaskRoles(t *testing.T) {
+	text := strings.Replace(full, `"s6":{`, `"s9":{"issuerType":"AWS::ECS::Task","credentialsIssuedTo":"arn:aws:ecs:{region}:{account}:task/{r1}/{i1}"},"s6":{`, 1)
+	text = strings.Replace(text, `"services":{`, `"services":{"task.amazonaws.com/task-role":{"role":"{r1}","session":"{i1}","assumed_by":"task.amazonaws.com","source":"other.amazonaws.com","in_scope_of":"s9"},`, 1)
+	text = strings.Replace(text, `{"op":"APICall","identity":"service","via":"svc.amazonaws.com","params":"s1","pause":1,"keys":0}]}`,
+		`{"op":"APICall","identity":"service","via":"svc.amazonaws.com","params":"s1","pause":1,"keys":0},
+            {"op":"AssumeRole","api":"sts.amazonaws.com","identity":"service","via":"AWS Internal","pause":1,"keys":0},
+            {"op":"GetParameters","service":"task.amazonaws.com/task-role","pause":1,"keys":0}]}`, 1)
+	s, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := s.Calls[0].After
+	internal, task := after[len(after)-2], after[len(after)-1]
+	if internal.Via != AWSInternal || internal.Identity != IdentityService || internal.Api != "sts.amazonaws.com" || task.Service != "task.amazonaws.com/task-role" ||
+		s.Services["task.amazonaws.com/task-role"] != (Service{Role: "{r1}", Session: "{i1}", AssumedBy: "task.amazonaws.com", Source: "other.amazonaws.com", InScopeOf: "s9"}) {
+		t.Errorf("AWS Internal as itself, a task's role: %+v %+v %+v", internal, task, s.Services["task.amazonaws.com/task-role"])
 	}
 }
 

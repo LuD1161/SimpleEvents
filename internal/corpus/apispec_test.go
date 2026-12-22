@@ -2620,3 +2620,111 @@ func TestAPISpecNopermCallerAndRoutableAddresses(t *testing.T) {
 		t.Error("arnPartition")
 	}
 }
+
+// An ARN whose resource ends in a revision (a task definition's family:2) or a counter (/0) names the resource
+// before it: the number is no name.
+func TestAPISpecARNRevisionIsNoName(t *testing.T) {
+	for arn, want := range map[string][2]string{
+		"arn:aws:ecs:eu-west-1:" + widgetAccount + ":task-definition/widget-family:2":                  {"widget-family", "task-definition"},
+		"arn:aws:ecs:eu-west-1:" + widgetAccount + ":daemon-deployment/widget-cluster/widget-daemon/0": {"widget-daemon", "daemon-deployment"},
+		"arn:aws:ecs:eu-west-1:" + widgetAccount + ":cluster/widget-cluster":                           {"widget-cluster", "cluster"},
+	} {
+		if tail, typ, ok := specARNTail(arn); !ok || tail != want[0] || typ != want[1] {
+			t.Errorf("%s: %q %q %v", arn, tail, typ, ok)
+		}
+	}
+}
+
+// A long base64 run percent-encoded in a URL's query (the cell number of the data channel ECS opens for a task)
+// is the same id as the run it decodes to, and is placed as plain base64.
+func TestAPISpecPercentEncodedB64Run(t *testing.T) {
+	b := newAPISpecBuilder("widget")
+	const run = "AAEAAVSkDOVviXUdqzIzA8kapFBNB8D7JurspAKnWrxv5YZK/ey/tO/NSehIcHDt2OC8"
+	enc := strings.ReplaceAll(run, "/", "%2F")
+	plain := b.replaceB64Runs("wss://x/v1?cell-number="+run+"&role=p", "streamUrl")
+	encoded := b.replaceB64Runs("wss://x/v1?cell-number="+enc+"&role=p", "streamUrl")
+	if plain != "wss://x/v1?cell-number=\x00{i1}\x00&role=p" || encoded != plain || b.idPat[run] != (apiSpecID{Kind: "b64", N: len(run)}) {
+		t.Errorf("plain %q, encoded %q, %+v", plain, encoded, b.idPat)
+	}
+}
+
+// A reviewed text kept as captured has its long hex and digit ids drawn (ECS's events naming a deployment's
+// number and a task's id), and they are no tokens elsewhere; a word of twelve characters stays text.
+func TestAPISpecKeptTextIDs(t *testing.T) {
+	const task, deployment = "d365eac0d2fb40d2abd5eeb9d625b4d6", "1111111111118591676"
+	text := "(deployment ecs-svc/" + deployment + ") has started (task " + task + ") aaaaaaaaaaaa."
+	b := newAPISpecBuilder("widget")
+	b.review.Text = map[string]string{text: text, "captured": "made up 0123456789abcdef0123456789abcdef"}
+	for captured, r := range b.review.Text {
+		for _, w := range specWord.FindAllString(r, -1) {
+			if _, isID := b.keptTextID(captured, r, w); !isID {
+				b.textWords[w] = true
+			}
+		}
+	}
+	got := strings.ReplaceAll(b.placement(text), "\x00", "")
+	if got != "(deployment ecs-svc/{i1}) has started (task {i2}) aaaaaaaaaaaa." || b.textWords[task] || b.textWords[deployment] ||
+		!b.textWords["aaaaaaaaaaaa"] || b.idPat[deployment] != (apiSpecID{Kind: "digits", N: 19}) {
+		t.Errorf("placement %q, tokens %v", got, b.textWords)
+	}
+	if got := b.placement("made up 0123456789abcdef0123456789abcdef"); got != "made up 0123456789abcdef0123456789abcdef" { // the reviewer's own text
+		t.Errorf("a replacement that is not the captured text: %q", got)
+	}
+}
+
+// The session of ECS's check of a task's role is a UUID behind the text that names it: the UUID is drawn, the
+// prefix a literal of the review.
+func TestAPISpecRoleCheckerSession(t *testing.T) {
+	b := newAPISpecBuilder("widget")
+	b.literals["ECSIAMRoleChecker"] = true
+	if got := b.string("roleSessionName", "ECSIAMRoleChecker-1a309f74-27e5-4bb2-a465-72c0adaba3c9"); got != "ECSIAMRoleChecker-{i1}" || len(b.unresolved) != 0 {
+		t.Errorf("got %v, unresolved %v", got, b.unresolved)
+	}
+}
+
+// The two roles ECS assumes for a task both read SSM: each stands under the key the review gives it (the service
+// and the role's what) with SSM as its source, the task as its scope and its session; the execution role on a
+// second task is the same role in another session, and a record over the task's data channel (the scope alone)
+// stands under the role the task's address names.
+func TestAPISpecPlacesATasksRoles(t *testing.T) {
+	b := newAPISpecBuilder("ecs")
+	b.account, b.region, b.source = widgetAccount, "eu-west-1", "ecs.amazonaws.com"
+	b.review.Roles = map[string]string{"widget-exec": "ecs.amazonaws.com/task-execution-role", "widget-task": "ecs.amazonaws.com/task-role"}
+	rec := func(role, taskID, ip string) map[string]any {
+		rid := "AROAEXAMPLE" + strings.ToUpper(role[7:]) + "00001"
+		return map[string]any{"eventSource": "ssm.amazonaws.com", "eventName": "GetParameters", "sourceIPAddress": ip, "userAgent": "aws-sdk-js",
+			"userIdentity": map[string]any{"type": "AssumedRole", "principalId": rid + ":" + taskID,
+				"arn": "arn:aws:sts::" + widgetAccount + ":assumed-role/" + role + "/" + taskID,
+				"sessionContext": map[string]any{"sessionIssuer": map[string]any{"type": "Role", "principalId": rid, "userName": role,
+					"arn": "arn:aws:iam::" + widgetAccount + ":role/" + role}},
+				"inScopeOf": map[string]any{"issuerType": "AWS::ECS::Task",
+					"credentialsIssuedTo": "arn:aws:ecs:eu-west-1:" + widgetAccount + ":task/widget-cluster/" + taskID}}}
+	}
+	const task1, task2 = "d365eac0d2fb40d2abd5eeb9d625b4d6", "0b40e851da7d4bc6879d98b23d8583c6"
+	for _, w := range []string{"AWS::ECS::Task", "task", "widget", "cluster"} {
+		b.literals[w] = true
+	}
+	for i, r := range []map[string]any{rec("widget-exec", task1, "10.0.0.1"), rec("widget-task", task1, "10.0.0.1"), rec("widget-exec", task2, "10.0.0.2")} {
+		a := specAfter{Op: "GetParameters"}
+		a.Service = b.placeFunction(r, &a)
+		if i == 2 && a.session == b.functions["ecs.amazonaws.com/task-execution-role"].Session {
+			t.Errorf("the second task's record keeps the first task's session %q", a.session)
+		}
+		b.before = append(b.before, a)
+	}
+	scope := specAfter{Op: "OpenDataChannel"}
+	b.placeScope(map[string]any{"eventSource": "ssm.amazonaws.com", "sourceIPAddress": "10.0.0.1", "userAgent": "ssm.amazonaws.com"}, &scope)
+	b.before = append(b.before, scope)
+	b.placeServices(nil)
+	exec, role := b.services["ecs.amazonaws.com/task-execution-role"], b.services["ecs.amazonaws.com/task-role"]
+	if len(b.unresolved) != 0 || exec.AssumedBy != "ecs.amazonaws.com" || exec.Source != "ssm.amazonaws.com" || exec.InScopeOf == "" ||
+		role.Source != "ssm.amazonaws.com" || role.InScopeOf != exec.InScopeOf || exec.Role == role.Role {
+		t.Fatalf("unresolved %v, services %+v", b.unresolved, b.services)
+	}
+	want := []string{"ecs.amazonaws.com/task-execution-role", "ecs.amazonaws.com/task-role", "ecs.amazonaws.com/task-execution-role", "ecs.amazonaws.com/task-role"}
+	for i, a := range b.before {
+		if a.Service != want[i] {
+			t.Errorf("record %d stands under %q, want %q", i, a.Service, want[i])
+		}
+	}
+}

@@ -70,7 +70,7 @@ type Service struct {
 	Session      string `json:"session"`                 // its session name: a constant, {caller-session}, or the placeholder of the id or the name the run draws for it (a function's session carries its name; an EC2 instance's is the instance), alone or after and before constant text ({account} too: vpc-flow-logging+{account}); the first met when a step names its own
 	Path         string `json:"path,omitempty"`          // when the role is not under aws-service-role/<service>: the service's part that acts
 	AssumedBy    string `json:"assumed_by,omitempty"`    // the service that assumes the role to run code of the account's (lambda.amazonaws.com): its records are the function's own calls, from the function's address, with tlsDetails and no invokedBy, or made through the service (Via) on the function's behalf
-	Source       string `json:"source,omitempty"`        // the spec's own eventSource, when the key is not it: a role that stands under a second service (an EC2 instance's profile, keyed by EC2, whose agent reads SSM)
+	Source       string `json:"source,omitempty"`        // the eventSource of the role's records, when the key is not it: a role that stands under another service (an EC2 instance's profile, keyed by EC2, whose agent reads SSM; a task's roles, keyed by ECS and the role's what)
 	InScopeOf    string `json:"in_scope_of,omitempty"`   // the shape of inScopeOf, the instance the role's credentials were issued to: an EC2 instance profile (AssumedBy ec2.amazonaws.com)
 	RoleDelivery string `json:"role_delivery,omitempty"` // sessionContext.ec2RoleDelivery, how the credentials reached the instance (2.0)
 }
@@ -414,8 +414,8 @@ func Parse(data []byte) (*Spec, error) {
 			if _, ok := s.Services[st.Service]; !ok {
 				errs = append(errs, fmt.Sprintf("%s: unknown service %q", where, st.Service))
 			}
-		case st.Identity == IdentityService: // a service acting as itself: this one, or another delivering to it (SNS to SQS)
-			if st.Via != s.Source && (!dnsName.MatchString(st.Via) || !strings.HasSuffix(st.Via, ".amazonaws.com")) {
+		case st.Identity == IdentityService: // a service acting as itself: this one, or another delivering to it (SNS to SQS), or AWS Internal (ECS assuming a role)
+			if st.Via != s.Source && st.Via != AWSInternal && (!dnsName.MatchString(st.Via) || !strings.HasSuffix(st.Via, ".amazonaws.com")) {
 				errs = append(errs, fmt.Sprintf("%s: a record of a service acting as itself is logged under a service's name (via %q)", where, st.Via))
 			}
 		case st.Api != "": // a call to another service's API (checked above): through this one (via), or the caller's own
@@ -509,8 +509,8 @@ func Parse(data []byte) (*Spec, error) {
 		if svc.Role == "" || svc.Session == "" {
 			errs = append(errs, "service "+name+": no role or session")
 		}
-		if svc.Source != "" && (svc.AssumedBy == "" || svc.Source == name || svc.Source != s.Source) {
-			errs = append(errs, fmt.Sprintf("service %s: source %q is the spec's own eventSource, for a role another service assumes", name, svc.Source))
+		if svc.Source != "" && (svc.AssumedBy == "" || svc.Source == name || !dnsName.MatchString(svc.Source)) {
+			errs = append(errs, fmt.Sprintf("service %s: source %q is the eventSource of the role's records, for a role another service assumes", name, svc.Source))
 		}
 		if svc.InScopeOf != "" {
 			if _, ok := s.Shapes[svc.InScopeOf]; !ok {
