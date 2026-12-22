@@ -18,7 +18,7 @@ func TestCoverageTable(t *testing.T) {
 	}
 	for _, want := range []string{
 		"| Source | `--sources` | Everyday traffic | Planted scenarios | Event names | Scenarios |",
-		"API coverage replays: `cloudformation`, `config`, `dynamodb`, `ec2`, `ec2-instance-connect`, `ecr`, `eks`, `firehose`, `iam`, `identitystore`, `kms`, `logs`, `monitoring`, `rds`, `route53`, `route53domains`, `securityhub`, `sns`, `sqs`, `ssm`, `sso`, `sso-oauth`, `sts`",
+		"API coverage replays: `aoss`, `cloudformation`, `cloudtrail`, `config`, `iam`, `kms`, `lambda`, `logs`, `organizations`, `route53domains`, `secretsmanager`, `signin`, `ssm`, `sts`",
 		"Audit log streams: Admin Activity, Data Access, System Event, Policy Denied",
 		"`container.googleapis.com`", "`run.googleapis.com`", "`cloudfunctions.googleapis.com`", "`sts.googleapis.com`",
 		"`okta`", "`github`", "`workspace`", "cross-source stor",

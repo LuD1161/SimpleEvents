@@ -1703,6 +1703,7 @@ aws:
       - {service: ec2, api: ec2, version: 1.182.0}
       - {service: ec2-instance-connect, api: ec2instanceconnect, version: 1.27.2}
       - {service: ecr, api: ecr, version: 1.36.2}
+      - {service: ecs, api: ecs, version: 1.47.3}
       - {service: eks, api: eks, version: 1.50.2}
       - {service: events, api: eventbridge, version: 1.35.2}
       - {service: firehose, api: firehose, version: 1.34.2}

@@ -350,13 +350,15 @@ func apiRunRows() []sdk.EventRow {
 		via      bool     // logged as made through the service (userIdentity.invokedBy)
 		viaName  string   // that service's DNS name
 		region   bool     // logged in another Region of the run
-		name     string   // the service-linked role's name, the service that assumes a function's role, or another service's API
+		name     string   // the service-linked role's name, the service that assumes a function's or a task's role, the service that logs an event, or another service's API
+		api      string   // the service whose API a service's role went to, when it is not the logging service's own (ECS's role and its task's roles read EC2 and SSM)
+		scope    string   // a task role's inScopeOf.issuerType (AWS::ECS::Task): the task is the scope and the session
 		rid      bool     // a service event whose requestID the service composed (Secrets Manager names the secret)
 		call     bool     // a record carrying the call's own requestID (a batch call's children, the KMS read EC2 makes for the caller, the interface EC2 deletes)
 		extra    bool     // a service event with additionalEventData rather than serviceEventDetails
-		ownRID   bool     // a service event with a requestID of its own, neither the call's nor composed (EC2's CreateVpcResourceCreation)
+		ownRID   bool     // a service event with a requestID of its own, neither the call's nor composed (EC2's CreateVpcResourceCreation, EC2's events of the ECS capture)
 		endpoint bool     // a call to another service's API whose vpcEndpointId is AWS Internal rather than the service it came through
-		before   bool     // logged before the run's first call, by AWS rather than by a call of the run (an instance's agent registering itself)
+		before   bool     // logged before the run's first call, by AWS rather than by a call of the run (an instance's agent registering itself, the network the harness set up)
 		instance bool     // an EC2 instance's agent under the instance profile, not a function the service invoked
 		issuer   bool     // a registration whose session issuer is the pseudo-role EC2 names (aws:ec2-instance), not the profile
 		scoped   bool     // a record in the scope alone (userIdentity is the type, the account and an empty inScopeOf, with no session)
@@ -383,7 +385,8 @@ func apiRunRows() []sdk.EventRow {
 		child     way      // a batch call's children: with the call's requestID
 		event     way      // the service's own event (eventType AwsServiceEvent)
 		role      way      // through the service's service-linked role
-		function  way      // through a function the service invoked, with its execution role
+		function  way      // through a function the service invoked, with its execution role, or an EC2 instance's agent under the instance profile
+		task      way      // through a role the service assumes for a unit of its work (an ECS task), the unit the scope and the session
 		api       way      // in the caller's own session, to another service's API
 		self      way      // the service acting as itself: userIdentity is the type AWSService and invokedBy alone, to its own API or another's (name)
 		keyed     way      // the service's own event in the caller's session, one per key of a batch call (S3's DeleteObjects)
@@ -444,6 +447,7 @@ func apiRunRows() []sdk.EventRow {
 			x := seenOp(svc, firstNonEmpty(a.Name, a.Op))
 			x.dataCopy = x.dataCopy || a.Data // a record after a call: the data copy of a management call (Bedrock's Converse) or a record of its own
 			var w *way
+			entry, scoped := spec.Services[a.Service], apiScopeType(spec, spec.Services[a.Service])
 			switch {
 			case a.Identity == apispec.IdentityService:
 				w = &x.self
@@ -453,6 +457,7 @@ func apiRunRows() []sdk.EventRow {
 				w = &x.keyed
 			case a.Event != "":
 				w = &x.event
+				w.name = firstNonEmpty(w.name, a.Service) // the service that logs the event: the run's own, or another's a capture begins with (EC2's, in the ECS capture)
 				w.rid = w.rid || a.RequestID != nil
 				w.call = w.call || child
 				w.extra = w.extra || a.Additional != nil
@@ -462,18 +467,25 @@ func apiRunRows() []sdk.EventRow {
 				w.name = firstNonEmpty(w.name, a.Api)
 				w.call = w.call || child
 				w.endpoint = w.endpoint || a.Endpoint != ""
-			case a.Service != "" && spec.Services[a.Service].AssumedBy != "":
+			case a.Service != "" && entry.AssumedBy != "" && scoped != "" && scoped != "AWS::EC2::Instance":
+				// A role the service assumes for a unit of its work (an ECS task): the unit is the scope and the
+				// session, and the record is logged by the API the role called (SSM's).
+				w = &x.task
+				w.name = firstNonEmpty(w.name, entry.AssumedBy)
+				w.scope = firstNonEmpty(w.scope, scoped)
+				w.scoped = w.scoped || a.Identity != ""
+			case a.Service != "" && entry.AssumedBy != "":
 				w = &x.function
-				w.name = firstNonEmpty(w.name, spec.Services[a.Service].AssumedBy)
-				if sess := spec.Services[a.Service].Session; !strings.Contains(sess, "{") {
+				w.name = firstNonEmpty(w.name, entry.AssumedBy)
+				if sess := entry.Session; !strings.Contains(sess, "{") {
 					w.session = firstNonEmpty(w.session, sess)
 				}
-				w.instance = w.instance || spec.Services[a.Service].InScopeOf != ""
+				w.instance = w.instance || entry.InScopeOf != ""
 				w.issuer = w.issuer || a.Issuer != nil
 				w.scoped = w.scoped || a.Identity == apispec.IdentityScope
 			case a.Service != "":
 				w = &x.role
-				w.name = firstNonEmpty(w.name, spec.Services[a.Service].Role)
+				w.name = firstNonEmpty(w.name, entry.Role)
 				w.direct = w.direct || a.Source != ""
 			case child:
 				w = &x.child
@@ -489,6 +501,9 @@ func apiRunRows() []sdk.EventRow {
 				if !slices.Contains(x.ownByHow[again], call) {
 					x.ownByHow[again] = append(x.ownByHow[again], call)
 				}
+			}
+			if a.Service != "" {
+				w.api = firstNonEmpty(w.api, anotherAPI(spec, entry, a))
 			}
 			if call != "" {
 				logged(w, svc, call)
@@ -553,9 +568,10 @@ func apiRunRows() []sdk.EventRow {
 			for _, a := range call.After {
 				// how says what else the capture shows of the record: the API it went to, the service it went
 				// through, the Region it landed in, the network it came from.
+				entry, scoped := spec.Services[a.Service], apiScopeType(spec, spec.Services[a.Service])
 				var how []string
-				if a.Api != "" && a.Event == "" {
-					how = append(how, "to "+a.Api)
+				if to := anotherAPI(spec, entry, a); a.Event == "" && to != "" {
+					how = append(how, "to "+to)
 				}
 				if a.Via != "" && a.Event == "" && a.Identity != apispec.IdentityService {
 					how = append(how, apiUnder(a.Via))
@@ -576,7 +592,6 @@ func apiRunRows() []sdk.EventRow {
 				if a.Host != nil {
 					how = append(how, "tlsDetails naming another of the service's endpoints")
 				}
-				assumedBy := spec.Services[a.Service].AssumedBy
 				what := firstNonEmpty(a.Name, a.Op)
 				switch {
 				case a.Identity == apispec.IdentityService:
@@ -587,12 +602,14 @@ func apiRunRows() []sdk.EventRow {
 					what += " as its own event"
 				case a.Api != "" && a.Service == "":
 					what += " for the caller"
-				case a.Service != "" && assumedBy != "" && spec.Services[a.Service].InScopeOf != "":
+				case a.Service != "" && entry.AssumedBy != "" && scoped == "AWS::EC2::Instance":
 					what += " by the agent of an EC2 instance"
-				case a.Service != "" && assumedBy != "" && assumedBy != lambdaService && assumedBy != spec.Source:
+				case a.Service != "" && entry.AssumedBy != "" && scoped != "":
+					what += " by a role " + apiServiceTitle(entry.AssumedBy) + " assumes for the " + apiScopeUnit(scoped)
+				case a.Service != "" && entry.AssumedBy != "" && entry.AssumedBy != lambdaService && entry.AssumedBy != spec.Source:
 					// a role of the account another service assumes to deliver for it (VPC Flow Logs' delivery role)
-					what += " by the role of the account " + assumedBy + " assumes"
-				case a.Service != "" && assumedBy != "":
+					what += " by the role of the account " + entry.AssumedBy + " assumes"
+				case a.Service != "" && entry.AssumedBy != "":
 					what += " by the function it invoked"
 				case a.Service != "":
 					what += " by " + a.Service
@@ -639,7 +656,7 @@ func apiRunRows() []sdk.EventRow {
 				details = "additionalEventData"
 			}
 			return fmt.Sprintf("%s, %s logs `%s` as its own event (eventType AwsServiceEvent: no principal makes it, `userIdentity.invokedBy` names %s, %s, and %s stands in for the parameters), as the capture showed",
-				apiLead(w), apiServiceTitle(w.by), op, w.viaName, apiRequestID(w.call, w.rid, w.ownRID), details)
+				apiLead(w), apiServiceTitle(firstNonEmpty(w.name, w.by)), op, w.viaName, apiRequestID(w.call, w.rid, w.ownRID), details)
 		}
 		function := func(w way) string {
 			if w.instance {
@@ -673,8 +690,19 @@ func apiRunRows() []sdk.EventRow {
 				return fmt.Sprintf("%s, %s makes `%s` with a role of the account it assumes to work for the account (userIdentity is AssumedRole under the role and %s)%s, as the capture showed",
 					apiLead(w), apiServiceTitle(w.name), op, how, apiRegion(w.region))
 			}
-			return fmt.Sprintf("%s, the function %s invoked makes `%s` under its execution role, a role of the account that %s assumes for it (userIdentity is AssumedRole under the role, the session is the function's name and %s)%s, as the capture showed",
-				apiLead(w), apiServiceTitle(w.by), op, w.name, how, apiRegion(w.region))
+			return fmt.Sprintf("%s, the function %s invoked makes `%s`%s under its execution role, a role of the account that %s assumes for it (userIdentity is AssumedRole under the role, the session is the function's name and %s)%s, as the capture showed",
+				apiLead(w), apiServiceTitle(w.by), op, apiToAnother(w.api), w.name, how, apiRegion(w.region))
+		}
+		// A role the service assumes for a unit of its work (an ECS task) makes the call from the unit's own
+		// address: the records carry inScopeOf, which names the unit, and no invokedBy; the session is the unit's id.
+		// On a session's data channel the identity is the scope alone.
+		task := func(w way) string {
+			unit, scoped := apiScopeUnit(w.scope), ""
+			if w.scoped {
+				scoped = "; on a session's data channel the identity is the scope alone (the type, the account and an empty `inScopeOf`, no session)"
+			}
+			return fmt.Sprintf("%s, a role %s assumes for the %s makes `%s`%s: userIdentity is AssumedRole under the role, with `inScopeOf` naming the %s (issuerType `%s`), the session is the %s's id and there is no `invokedBy`%s%s, as the capture showed",
+				apiLead(w), apiServiceTitle(w.name), unit, op, apiToAnother(w.api), unit, w.scope, unit, scoped, apiRegion(w.region))
 		}
 		api := func(w way) string {
 			rid, endpoint := "", ""
@@ -708,29 +736,50 @@ func apiRunRows() []sdk.EventRow {
 			if w.direct {
 				how = "userIdentity is the role in a session, and the service's own code makes the call from AWS's network, with no `invokedBy`"
 			}
-			return fmt.Sprintf("%s, %s makes `%s` through its service-linked role `%s`: %s%s",
-				apiLead(w), apiServiceTitle(w.by), op, w.name, how, apiRegion(w.region))
+			return fmt.Sprintf("%s, %s makes `%s` through its service-linked role `%s`%s: %s%s, as the capture showed",
+				apiLead(w), apiServiceTitle(w.by), op, w.name, apiToAnother(w.api), how, apiRegion(w.region))
 		}
+		own := func(s *seen) string {
+			return fmt.Sprintf("%s, the run's own caller makes `%s` again%s, as the capture showed", apiLead(s.own), op, apiOwnAgain(s.ownHows, s.ownByHow, true))
+		}
+		// said is how the run logs the operation without calling it itself, in the order the row names them.
+		said := []struct {
+			w   way
+			say func(way) string
+		}{{s.self, self}, {s.event, event}, {s.function, function}, {s.task, task}, {s.api, api}, {s.role, role}}
 		switch {
-		case !s.called && has(s.self):
-			row.Doc.UI, row.Doc.Transitive = "None: AWS does it.", "None."
-			row.Doc.When = self(s.self) + " (`aws.events.api_run`)."
-		case !s.called && has(s.keyed) && !has(s.event) && !has(s.function) && !has(s.api) && !has(s.role) && !has(s.own):
+		case !s.called && has(s.keyed) && !has(s.self) && !has(s.event) && !has(s.function) && !has(s.task) && !has(s.api) && !has(s.role) && !has(s.own):
 			row.ID = "" // only the keys of a batch call: their own row below
-		case !s.called && has(s.event):
-			row.ID, row.Doc.UI, row.Doc.Transitive = "AwsServiceEvent/"+op, "None: AWS does it.", "None."
-			row.Doc.When = event(s.event) + " (`aws.events.api_run`)."
-		case !s.called && has(s.function):
-			row.Doc.UI, row.Doc.Transitive = "None: AWS does it.", "None."
-			row.Doc.When = function(s.function) + " (`aws.events.api_run`)."
-		case !s.called && has(s.api):
-			row.Doc.UI, row.Doc.Transitive = "None: AWS does it.", "None."
-			row.Doc.When = api(s.api) + " (`aws.events.api_run`)."
-		case !s.called && has(s.role):
-			row.Doc.UI, row.Doc.Transitive = "None: AWS does it.", "None."
-			row.Doc.When = role(s.role) + ". As the capture showed (`aws.events.api_run`)."
 		case !s.called:
-			row.Doc.When = fmt.Sprintf("%s, the run's own caller makes `%s` again%s, as the capture showed (`aws.events.api_run`).", apiLead(s.own), op, apiOwnAgain(s.ownHows, s.ownByHow, true))
+			if has(s.event) {
+				row.ID = "AwsServiceEvent/" + op
+			}
+			switch {
+			case has(s.self) || has(s.event) || has(s.function) || has(s.task) || has(s.role) || (has(s.api) && s.api.viaName != ""):
+				row.Doc.UI, row.Doc.Transitive = "None: AWS does it.", "None."
+			case has(s.api):
+				// The caller itself makes it, before the run's first call (the network the harness set up): from
+				// the console or an SDK of the API it went to, the page the row has without the run.
+				row.Doc.UI, row.Doc.Transitive = "The "+apiServiceTitle(s.api.name)+" console, AWS CLI or an SDK (here the run's aws-sdk-go-v2 client).", "None."
+			}
+			n := 0
+			for _, y := range said {
+				if !has(y.w) {
+					continue
+				}
+				if n == 0 {
+					row.Doc.When = y.say(y.w) + " (`aws.events.api_run`)."
+				} else {
+					row.Doc.When += " " + y.say(y.w) + "."
+				}
+				n++
+			}
+			switch {
+			case has(s.own) && n == 0: // only the run's own caller, again
+				row.Doc.When = own(s) + " (`aws.events.api_run`)."
+			case has(s.own):
+				row.Doc.When += " " + own(s) + "."
+			}
 		default:
 			if len(s.sdkOps) > 0 {
 				row.Doc.When += " The run calls the API's " + apiCalls(s.sdkOps) + ", which the service logs under this name."
@@ -801,13 +850,16 @@ func apiRunRows() []sdk.EventRow {
 			if has(s.function) {
 				row.Doc.When += " " + function(s.function) + "."
 			}
+			if has(s.task) {
+				row.Doc.When += " " + task(s.task) + "."
+			}
 			if has(s.api) {
 				row.Doc.When += " " + api(s.api) + "."
 			}
 			if has(s.role) && s.role.direct {
 				// A service-linked role's own code making a call another run makes too (EC2 Instance Connect
 				// reading the network interfaces EC2's run lists); a role through its service is not told here.
-				row.Doc.When += " " + role(s.role) + ", as the capture showed."
+				row.Doc.When += " " + role(s.role) + "."
 			}
 			if has(s.self) {
 				row.Doc.When += " " + self(s.self) + "."
@@ -818,6 +870,9 @@ func apiRunRows() []sdk.EventRow {
 					hosts[i] = "`" + h + "`"
 				}
 				row.Doc.When += " The call's record names " + apiJoin(hosts) + " in `tlsDetails` rather than the service's own endpoint, as the capture showed."
+			}
+			if has(s.role) {
+				row.Doc.When += " " + role(s.role) + "."
 			}
 			if len(s.after) > 0 {
 				row.Doc.Transitive = "The run logs " + strings.Join(s.after, ", ") + " after it, as the capture did."
@@ -862,6 +917,8 @@ func apiCallerKind(service, kind string) string {
 // the call's own (the network interface EC2 deletes after a TerminateInstances call, under its requestID).
 func apiRequestID(call, composed, own bool) string {
 	switch {
+	case call && own:
+		return "the requestID is the call's own or the event's own, as the capture has it"
 	case call:
 		return "the requestID is the call's own"
 	case composed:
@@ -998,6 +1055,48 @@ func apiRegion(region bool) string {
 		return "; some of the records land in another Region of the run"
 	}
 	return ""
+}
+
+// apiScopeType is what a role's credentials were issued to (userIdentity.inScopeOf.issuerType): an EC2
+// instance's profile (AWS::EC2::Instance), an ECS task's role (AWS::ECS::Task); "" when the role's records carry
+// no scope.
+func apiScopeType(spec *apispec.Spec, s apispec.Service) string {
+	if s.InScopeOf == "" {
+		return ""
+	}
+	shape, _ := spec.Shapes[s.InScopeOf].(map[string]any)
+	t, _ := shape["issuerType"].(string)
+	return t
+}
+
+// apiScopeUnit is a scope's type in prose: what inScopeOf.issuerType names after its namespace (AWS::ECS::Task: a
+// task).
+func apiScopeUnit(scope string) string {
+	if i := strings.LastIndex(scope, "::"); i >= 0 {
+		scope = scope[i+2:]
+	}
+	return strings.ToLower(scope)
+}
+
+// anotherAPI is the service whose API a record of a service's role went to when it is not the run's own service:
+// the step's api, or the eventSource the role's entry names (a task's roles read SSM).
+func anotherAPI(spec *apispec.Spec, s apispec.Service, a apispec.Step) string {
+	if a.Api != "" {
+		return a.Api
+	}
+	if s.Source != "" && s.Source != spec.Source {
+		return s.Source
+	}
+	return ""
+}
+
+// apiToAnother is ", to the API of <service> (eventSource <dns>)" when a record of a service's role or a service
+// principal went to another service's API; "" when it went to the logging service's own.
+func apiToAnother(api string) string {
+	if api == "" {
+		return ""
+	}
+	return ", to the API of " + apiServiceTitle(api) + " (eventSource " + api + ")"
 }
 
 // APIRunRowIDs are the catalog ids of the API run rows, one per operation the captures called.

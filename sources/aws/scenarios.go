@@ -33,7 +33,17 @@ func sgap(c *sdk.Ctx, sl sdk.Slot, lo, hi float64) float64 { return gap(c, lo, h
 // caller's identity unchanged and the role's account as recipientAccountId. The new session's access key is the
 // link: every later call by the session carries responseElements.credentials.accessKeyId.
 func assumeRole(c *sdk.Ctx, ts float64, caller *Actor, roleAccount, roleName, session string, attr sdk.Attribution, s scn) (sdk.Ev, *Actor) {
+	return assumeRoleID(c, ts, caller, roleAccount, roleName, session, attr, s, "")
+}
+
+// assumeRoleID is assumeRole into a role whose id is known (an API run's own role, whose CreateRole response
+// named it): the session carries that id. An empty id is drawn. The draw is made either way, so the records
+// after it come out the same.
+func assumeRoleID(c *sdk.Ctx, ts float64, caller *Actor, roleAccount, roleName, session string, attr sdk.Attribution, s scn, id string) (sdk.Ev, *Actor) {
 	rid, k := roleID(c), key(c, true)
+	if id != "" {
+		rid = id
+	}
 	roleARN := "arn:aws:iam::" + roleAccount + ":role/" + roleName
 	sessionARN := "arn:aws:sts::" + roleAccount + ":assumed-role/" + roleName + "/" + session
 	e := Event(c, ts, caller, Call{Source: "sts.amazonaws.com", Name: "AssumeRole", Region: "us-east-1", Account: roleAccount,
