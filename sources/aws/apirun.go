@@ -929,6 +929,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 
 // apiServiceNames are the console names of the services with a captured run.
 var apiServiceNames = map[string]string{
+	"bedrock":              "Amazon Bedrock",
 	"cloudformation":       "AWS CloudFormation",
 	"cloudtrail":           "AWS CloudTrail",
 	"cloudwatch":           "Amazon CloudWatch",

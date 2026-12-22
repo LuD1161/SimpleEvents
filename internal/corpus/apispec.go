@@ -1413,7 +1413,7 @@ func (b *apiSpecBuilder) collectNames(records []map[string]any) {
 					// foundation-model/amazon.nova-micro-v1:0, whose colons specARNTail would split into the
 					// fragment "0") names no bound name: it is the same literal the review approves.
 					if ps := strings.SplitN(s, ":", 6); len(ps) == 6 {
-						if behind := strings.TrimPrefix(ps[5], ty+"/"); behind != ps[5] && b.isLiteral(behind) {
+						if behind := strings.TrimPrefix(ps[5], ty+"/"); ty != "" && behind != ps[5] && b.isLiteral(behind) {
 							return
 						}
 					}
@@ -2924,10 +2924,11 @@ func (b *apiSpecBuilder) arn(v string) string {
 		// network-interface/eni-…) is the type and the id.
 		head, tail, slash := strings.Cut(rest, "/")
 		typed := slash && !strings.ContainsAny(head, "/:") && specTypeWord.MatchString(head)
-		if typed && b.isLiteral(tail) {
+		if typed && b.names[head] == "" && b.isLiteral(tail) {
 			// A public constant behind its type (a foundation-model id: foundation-model/amazon.nova-micro-v1:0)
 			// is kept whole: its dots and colons would split it into words no single token places, and it is the
-			// same constant the review approves wherever else it stands, so it is never a bound name here.
+			// same constant the review approves wherever else it stands, so it is never a bound name here. A head
+			// that is a name of the run is no type (S3's bucket before a literal key prefix, bucket/docs/).
 			parts[5] = head + "/" + tail
 			return strings.Join(parts, ":")
 		}

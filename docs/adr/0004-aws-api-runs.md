@@ -62,7 +62,7 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   event's own action), the eventName a service logs a call under when it is not the operation's name
   (`event_name`: Lambda's API version suffixes, `CreateFunction20150331`, and a denied `Invoke` logged as
   `Invoke20150331`), a data event (`data`: `eventCategory` Data and `managementEvent` false, Lambda's
-  `Invoke`), a record the service logs as made by itself (`identity: service`: userIdentity is the type
+  `Invoke`; Bedrock's model invocations, whose management and data copies share the call's requestID), a record the service logs as made by itself (`identity: service`: userIdentity is the type
   AWSService and `invokedBy` alone, Lambda's `InvokeExecution` after an asynchronous invocation), the API a call of the run went to when it is another service's (`api` on a call: EC2
   Instance Connect's run turns EC2's serial console setting on and off and calls the EC2 Instance Connect
   Endpoint operations on EC2's API), and the template of its error message, when the service logs one. The
@@ -297,6 +297,22 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   whose policy allows a single OS user is the job's own session: its refusal of `root` is the CI role's.
   The capture's public keys are replaced by synthetic ones made for the spec, the same in every run, and
   the `requestId` the service repeats in `responseElements` is drawn on its own, as EC2's run draws it.
+- Bedrock's run covers six SDK clients that all log under `bedrock.amazonaws.com` (bedrock,
+  bedrock-runtime, bedrock-agent, bedrock-agent-runtime, bedrock-data-automation and its runtime): the builder
+  reads one model merged from the six, a shape two clients define differently kept per client, and an
+  operation several clients have (`TagResource`, the resource-policy calls) taking every client's members.
+  Its data events (model invocations, guardrail checks, agent, flow and retrieval calls, the agent runtime's
+  sessions) are replayed at the call's moment and the trail's data selectors are not modelled; a call
+  CloudTrail logged twice (`Converse`, `InvokeModel` and their streaming forms) is its management record
+  followed by its data record under the same requestID. A public foundation-model id (`amazon.nova-micro-v1:0`)
+  is a reviewed literal that stays whole in an ARN. Left out: the four IAM calls that make a Bedrock API key
+  (IAM is its own service), the six calls made with that key's bearer token (logged as an IAM user with no
+  access key, which the callers of a spec do not model), and the 128 calls CloudTrail did not log. The user
+  agent names the `bedrock` module for every client. The harness's made-up probe ids stay constants where no
+  record names them whole (an agent id inside a collaborator's alias ARN), and a guardrail assessment's map
+  key, which the model does not declare as a map, is a synthetic `guardrail01:1`. The sanity rules read
+  Bedrock as it logs itself: a failure may keep `responseElements` (the agent APIs put their error body there)
+  and carries the `errorCode` alone, and `CreateModelCopyJob` and `StartAsyncInvoke` are logged read-only.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one

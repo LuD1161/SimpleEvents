@@ -1093,6 +1093,15 @@ func TestAPIRunDenials(t *testing.T) {
 				}
 				continue
 			}
+			if service == "bedrock" {
+				// Bedrock names the permission a call needs, which is not always the operation (bedrock:InvokeModel
+				// for Converse), or logs the code alone, its text in responseElements (the agent APIs); an agent or
+				// flow API's denial keeps its request parameters, as the capture shows.
+				if msg != "" && (!strings.HasPrefix(msg, head+"bedrock:") || !strings.Contains(msg, " because no identity-based policy allows the bedrock:")) {
+					t.Errorf("bedrock %s: message %q", op, msg)
+				}
+				continue
+			}
 			refused := action
 			if strings.HasPrefix(msg, head+"iam:PassRole ") {
 				refused = "iam:PassRole"
@@ -2412,5 +2421,62 @@ func TestAPIRunEC2InstanceConnect(t *testing.T) {
 		if want != "" && !strings.HasPrefix(row.Doc.UI, want) {
 			t.Errorf("%s: UI %q, want %q", row.ID, row.Doc.UI, want)
 		}
+	}
+}
+
+// Bedrock's run logs its model invocations as a trail with Bedrock's data selectors does: Converse and InvokeModel
+// twice, a management record and then a data record (eventCategory Data, managementEvent false) under the same
+// requestID; the data-only families (ApplyGuardrail, the agent runtime's sessions and invocations) once, as data
+// events. A public foundation model keeps its id in the request, the ARN and the denial's message.
+func TestAPIRunBedrock(t *testing.T) {
+	t.Parallel()
+	spec := apiSpecSet()["bedrock"]
+	w := sdktest.World()
+	evs := mustDrive(t, "bedrock", 11, 0, w.AWSStaging, w.AWSRegions[0])
+	var prev map[string]any // the record before, of the run's own service
+	data, pairs, denied := 0, 0, 0
+	dataNames := map[string]bool{}
+	for _, e := range evs {
+		r := rec(e)
+		if str(r, "eventSource") != spec.Source {
+			continue
+		}
+		name := str(r, "eventName")
+		if str(r, "eventCategory") == "Data" {
+			data++
+			dataNames[name] = true
+			if r["managementEvent"] != false {
+				t.Errorf("%s: a data event with managementEvent %v", name, r["managementEvent"])
+			}
+			if prev != nil && str(prev, "eventName") == name && str(prev, "requestID") == str(r, "requestID") && str(prev, "eventCategory") == "Management" {
+				pairs++ // the management copy, then the data copy under its requestID
+				if str(prev, "eventID") == str(r, "eventID") {
+					t.Errorf("%s: both copies have the eventID %s", name, str(r, "eventID"))
+				}
+			}
+		} else if str(r, "eventCategory") != "Management" || r["managementEvent"] != true {
+			t.Errorf("%s: eventCategory %v, managementEvent %v", name, r["eventCategory"], r["managementEvent"])
+		}
+		if name == "InvokeModel" && str(r, "errorCode") == "AccessDenied" {
+			denied++
+			if msg := str(r, "errorMessage"); !strings.Contains(msg, "::foundation-model/amazon.nova-micro-v1:0 because") {
+				t.Errorf("the denied InvokeModel names no public model: %q", msg)
+			}
+		}
+		prev = r
+	}
+	wantData := 0
+	for _, st := range apiSteps(spec) {
+		if st.Data {
+			wantData++
+		}
+	}
+	for _, want := range []string{"Converse", "InvokeModel", "ApplyGuardrail", "InvokeAgent", "Retrieve"} {
+		if !dataNames[want] {
+			t.Errorf("the run logs no %s as a data event: %v", want, dataNames)
+		}
+	}
+	if data != wantData || wantData == 0 || pairs == 0 || denied == 0 {
+		t.Errorf("%d data events (want %d), %d double-logged calls, %d denied InvokeModel", data, wantData, pairs, denied)
 	}
 }

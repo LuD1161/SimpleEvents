@@ -387,6 +387,7 @@ func apiRunRows() []sdk.EventRow {
 		keyed     way      // the service's own event in the caller's session, one per key of a batch call (S3's DeleteObjects)
 		hosts     []string // the hosts the call's own record names in tlsDetails when not the service's own endpoint (STS's global one, ECR's api.ecr, Logs' live tail, S3's bucket and control hosts)
 		data      bool     // logged as a data event (eventCategory Data)
+		dataCopy  bool     // a record logged after a call is a data event: the call's own data copy when the call is a management event (Bedrock's Converse)
 		anonymous bool     // the run also makes the call with no credentials (S3's AWSAccount anonymous)
 		agents    []string // the clients that are no AWS SDK the run makes the call with (curl), as captured
 		apiOf     string   // the eventSource the call's own record names when it is not the service's (S3's ListDirectoryBuckets: s3express)
@@ -439,9 +440,8 @@ func apiRunRows() []sdk.EventRow {
 		place := func(a apispec.Step, call string) {
 			child := carriesCall(a)
 			x := seenOp(svc, a.Op)
-			x.data = x.data || a.Data
+			x.dataCopy = x.dataCopy || a.Data // a record after a call: the data copy of a management call (Bedrock's Converse) or a record of its own
 			var w *way
-			x.data = x.data || a.Data
 			switch {
 			case a.Identity == apispec.IdentityService:
 				w = &x.self
@@ -735,6 +735,8 @@ func apiRunRows() []sdk.EventRow {
 			}
 			if s.data {
 				row.Doc.When += " It is logged as a data event (`eventCategory` Data, `managementEvent` false), as the capture showed."
+			} else if s.dataCopy {
+				row.Doc.When += " The call is a management event, and the record after it under its requestID a data event (`eventCategory` Data, `managementEvent` false): a trail with a data event selector logs the call twice."
 			}
 			if s.anonymous {
 				row.Doc.When += " The run also makes the call with no credentials, which S3 logs under the AWSAccount `anonymous` (an empty principalId)."
@@ -780,6 +782,9 @@ func apiRunRows() []sdk.EventRow {
 			}
 		}
 		if row.ID != "" {
+			if !s.called && s.dataCopy {
+				row.Doc.When += " It is a data event (`eventCategory` Data, `managementEvent` false): a trail logs it only with a data event selector."
+			}
 			rows = append(rows, row)
 		}
 		if has(s.keyed) {

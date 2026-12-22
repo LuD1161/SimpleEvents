@@ -242,9 +242,11 @@ func awsARNs(r *sanity.Rec) map[string]string {
 		}
 	}
 	for i, res := range sanity.Arr(r.M, "resources") {
-		if s := sanity.Str(res, "ARN"); s != "" && !registryWide(r, s) {
-			out[fmt.Sprintf("resources.%d.ARN", i)] = s
+		s := sanity.Str(res, "ARN")
+		if s == "" || registryWide(r, s) || bedrockAsked(r, s) {
+			continue
 		}
+		out[fmt.Sprintf("resources.%d.ARN", i)] = s
 	}
 	return out
 }
@@ -254,6 +256,13 @@ func awsARNs(r *sanity.Rec) map[string]string {
 // "*" is still no ARN.
 func registryWide(r *sanity.Rec, arn string) bool {
 	return arn == "*" && sanity.Str(r.M, "eventSource") == "ecr.amazonaws.com"
+}
+
+// bedrockAsked is a resource Bedrock logs as the caller named it when the call failed: an invalid model
+// identifier (InvokeModel, StartAsyncInvoke with a model id that names no model) stands in resources as asked,
+// not as an ARN, as its coverage capture shows.
+func bedrockAsked(r *sanity.Rec, s string) bool {
+	return sanity.Str(r.M, "eventSource") == "bedrock.amazonaws.com" && sanity.Str(r.M, "errorCode") != "" && !strings.HasPrefix(s, "arn:")
 }
 
 // awsAccountOK reports whether id is one of the configured AWS accounts.
@@ -279,6 +288,12 @@ const codeAlone = "CredentialReportNotReadyException"
 // (RenameObject, logged as PutObject) with NotImplemented and the Cache-Control header it sent as
 // responseElements, as its coverage capture shows.
 func ownFailure(source, code string) bool {
+	if source == "bedrock.amazonaws.com" {
+		// Bedrock keeps responseElements on failures, as its coverage run shows: most bedrock-agent denied records
+		// put the error body (an AccessDenied "maintenance mode" message, or a ResourceNotFoundException) into
+		// responseElements, unlike IAM's AccessDenied with its null response.
+		return true
+	}
 	return code != "AccessDenied" && (source == "kms.amazonaws.com" || source == "secretsmanager.amazonaws.com") ||
 		source == "s3.amazonaws.com" && code == "NotImplemented"
 }
@@ -288,6 +303,11 @@ func ownFailure(source, code string) bool {
 // AssociationDoesNotExist, ...), and CloudWatch's for an alarm or a mute rule that does not exist (SetAlarmState's
 // ResourceNotFound, GetAlarmMuteRule's ResourceNotFoundException). Secrets Manager always adds the message.
 func codeAloneService(source, code string) bool {
+	if source == "bedrock.amazonaws.com" {
+		// Bedrock logs failures with the errorCode alone, including AccessDenied: its denied sweep and its
+		// "maintenance mode" refusals carry no errorMessage (the text, when any, is in responseElements).
+		return true
+	}
 	return code != "AccessDenied" && (source == "kms.amazonaws.com" || source == "ssm.amazonaws.com" || source == "monitoring.amazonaws.com")
 }
 
@@ -329,6 +349,11 @@ func awsReadOnly(source, name string) (readOnly, ok bool) {
 		return false, true
 	case source == "ecr.amazonaws.com" && name == "PutAccountSetting":
 		// ECR logs its account-wide setting write as read-only, as its coverage capture shows (a same-value write).
+		return true, true
+	case source == "bedrock.amazonaws.com" && (name == "CreateModelCopyJob" || name == "StartAsyncInvoke"):
+		// Bedrock logs some writes read-only, as its coverage run shows: a model invocation is a read of the
+		// model, and CreateModelCopyJob and StartAsyncInvoke are logged readOnly true. (The invoke and Converse
+		// families carry no Describe/Create prefix, so the name does not classify them: the rule skips them.)
 		return true, true
 	case source == "logs.amazonaws.com" && (name == "StartQuery" || name == "StopQuery" || name == "StartLiveTail"):
 		return true, true
@@ -572,10 +597,13 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.read_response_null", Source: Kind, Citation: citeRecord,
-			Description: "A read-only call has responseElements null, except the STS calls that return temporary credentials.",
+			Description: "A read-only call has responseElements null, except the STS calls that return temporary credentials and Bedrock's data events that log a guardrail's assessment.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				ro, _ := sanity.Get(r.M, "readOnly").(bool)
-				if ro && sanity.Get(r.M, "responseElements") != nil && !stsCredentialCalls[sanity.Str(r.M, "eventName")] {
+				// Bedrock's invocations are reads of the model, and their data events log what a guardrail assessed
+				// (ApplyGuardrail's action, the guardrailTrace of InvokeModel and Converse), as its coverage run shows.
+				guardrail := sanity.Str(r.M, "eventSource") == "bedrock.amazonaws.com" && sanity.Str(r.M, "eventCategory") == "Data"
+				if ro && sanity.Get(r.M, "responseElements") != nil && !stsCredentialCalls[sanity.Str(r.M, "eventName")] && !guardrail {
 					return []string{fmt.Sprintf("read-only %s has responseElements", sanity.Str(r.M, "eventName"))}
 				}
 				return nil

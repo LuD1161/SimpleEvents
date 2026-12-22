@@ -459,7 +459,7 @@ aws:
       per_day: 6  # instances launched per day
     api_run:                       # API coverage runs: each replays the captured run of one service, drawn at random
       per_week: 1  # runs a week, each of one service drawn among those with a captured run
-                    # A run is a background sequence: 20 to 620 records, none to a hundred and thirty successful writes
+                    # A run is a background sequence: 20 to 630 records, none to a hundred and thirty successful writes
                     # among them (ECR's about 330, most of them its pull-through cache's; the Sign-In API's run logs every
                     # call read-only, AWS Organizations refuses a member account's writes), that never delay a routine
                     # change and take only the slots the routine changes leave (outside schedule.max_share). At the
@@ -486,6 +486,7 @@ aws:
     # aws-sdk-go-v2 (scripts, workloads, the platform), up to exec-env/ and api/
     sdk_go: "aws-sdk-go-v2/1.32.2 os/linux lang/go#1.23.2 md/GOOS#linux md/GOARCH#amd64"
     sdk_go_modules:                # per eventSource service: the api id and module version in api/<id>#<version>
+      - {service: bedrock, api: bedrock, version: 1.20.2}
       - {service: cloudformation, api: cloudformation, version: 1.55.2}
       - {service: cloudtrail, api: cloudtrail, version: 1.44.2}
       - {service: ec2, api: ec2, version: 1.182.0}
