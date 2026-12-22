@@ -364,6 +364,8 @@ func (f *apiFill) ref(r apispec.Ref, c *sdk.Ctx, key string) string {
 		return sdk.FromEpoch(f.ts).Format("2006-01-02 15:04:05")
 	case "epoch-ms":
 		return strconv.FormatInt(f.epochMS(), 10) // inside a longer string; the builder writes it alone
+	case "epoch-s":
+		return strconv.FormatInt(f.epochS(), 10)
 	case "date":
 		return sdk.FromEpoch(f.ts).Format("2006-01-02")
 	}
@@ -374,10 +376,14 @@ func (f *apiFill) ref(r apispec.Ref, c *sdk.Ctx, key string) string {
 // launchTime): the record's own moment, as the capture shows them within a second of each other.
 func (f *apiFill) epochMS() int64 { return int64(math.Round(f.ts * 1000)) }
 
+// epochS is a time the service logs as a JSON number of seconds since the epoch (the window of a Logs Insights
+// query): the record's own moment, as epochMS.
+func (f *apiFill) epochS() int64 { return int64(f.ts) }
+
 // apiValue deep-copies a compiled shape or message with its placeholders filled; key is the member the value
 // sits under, for the time placeholders. The members are filled in a fixed order: a time placeholder draws
-// from the stream, and the same seed must give the same record. A lone {epoch-ms} is the JSON number the
-// service logged, not text.
+// from the stream, and the same seed must give the same record. A lone {epoch-ms} or {epoch-s} is the JSON
+// number the service logged, not text.
 func apiValue(v any, f *apiFill, c *sdk.Ctx, key string) any {
 	switch t := v.(type) {
 	case map[string]any:
@@ -401,6 +407,9 @@ func apiValue(v any, f *apiFill, c *sdk.Ctx, key string) any {
 		if len(t) == 1 {
 			if r, ok := t[0].(apispec.Ref); ok && apispec.RefKind(r) == "epoch-ms" {
 				return f.epochMS()
+			}
+			if r, ok := t[0].(apispec.Ref); ok && apispec.RefKind(r) == "epoch-s" {
+				return f.epochS()
 			}
 		}
 		return f.render(t, c, key)
@@ -451,16 +460,15 @@ func apiMessage(v any, f *apiFill, c *sdk.Ctx) string {
 // service invoked called (the service key of a role another service assumes is that record's eventSource), else
 // the spec's own (a service-linked role calls this service). callID is the requestID the run drew for the call
 // this record follows, which its children carry ({call}); it is the call's own when the record is the call's.
-// callerSession is the name of the caller's session, which {caller-session} becomes.
-func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor, region string, began float64, names, ids map[string]string, callID, callerSession string) sdk.Ev {
+// callerSession is the name of the caller's session, which {caller-session} becomes; account is the run's, for a
+// record whose userIdentity names none (the service acting as itself).
+func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor, account, region string, began float64, names, ids map[string]string, callID, callerSession string) sdk.Ev {
 	src := apiStepSource(spec, st)
-	account := str(a.Identity, "accountId")
-	if account == "" {
-		account = a.account
-	}
-	f := &apiFill{account: account, region: callRegion(src, region), caller: str(a.Identity, "arn"),
+	// The service acting as itself names no account in userIdentity, nor does a SAML user: the record is the
+	// run's account's (the actor's own when it carries one).
+	f := &apiFill{account: firstNonEmpty(str(a.Identity, "accountId"), firstNonEmpty(a.account, account)), region: callRegion(src, region), caller: str(a.Identity, "arn"),
 		action: hostPrefix(src) + ":" + st.Op, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids}
-	if st.Identity != "" {
+	if st.Identity == "scope" {
 		a = apiScoped(a, src) // the scope alone as userIdentity, the user agent naming the service, no tlsDetails
 	}
 	if st.Source != "" {
@@ -477,6 +485,11 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 	}
 	k := Call{Source: src, Name: st.Op, Region: recRegion, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
 		Endpoint: st.Endpoint, Host: apiMessage(st.Host, f, c)} // the host the capture's tlsDetails named, when not the service's own
+	if src == spec.Source { // the API version a record of the service's own API logs: its model's date without hyphens
+		if _, date, ok := strings.Cut(spec.Model, "/"); ok {
+			k.APIVersion = strings.ReplaceAll(date, "-", "")
+		}
+	}
 	switch {
 	case st.RequestID != nil:
 		k.RequestID = f.render(st.RequestID.(apispec.Parts), c, "requestID")
@@ -808,6 +821,8 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 		switch {
 		case st.Event != "":
 			a = apiInternal(account, st.Service, st.Via)
+		case st.Identity == apispec.IdentityService: // the service acting as itself: no principal, its name as source
+			a = Service(st.Via)
 		case st.Service != "" && spec.Services[st.Service].AssumedBy != "":
 			if assumed[st.Service] == nil {
 				assumed[st.Service] = apiAssumed(c, account, region, spec, spec.Services[st.Service], names, ids)
@@ -838,7 +853,7 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 		if pos < len(steps) {
 			gap = float64(steps[pos].Pause)
 		}
-		return apiRecord(c, ts, spec, st, a, region, began, names, ids, callID, callerSession), gap, pos >= len(steps)
+		return apiRecord(c, ts, spec, st, a, account, region, began, names, ids, callID, callerSession), gap, pos >= len(steps)
 	}
 }
 
@@ -848,6 +863,7 @@ var apiServiceNames = map[string]string{
 	"cloudtrail":     "AWS CloudTrail",
 	"iam":            "IAM",
 	"kms":            "AWS KMS",
+	"logs":           "Amazon CloudWatch Logs",
 	"ec2":            "Amazon EC2",
 	"ecr":            "Amazon ECR",
 	"rds":            "Amazon RDS",

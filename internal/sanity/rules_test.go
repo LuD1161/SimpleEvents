@@ -300,6 +300,13 @@ var cases = []ruleCase{
 			set("readOnly", false),
 			both(set("eventName", "ValidatePullThroughCacheRule"), set("readOnly", true)),
 		}},
+	// CloudWatch Logs' coverage run: a query started or stopped and a live tail are reads of log data.
+	{rule: "aws.read_only", source: awsK, pick: eq("eventName", "DescribeInstances"),
+		good: both(set("eventSource", "logs.amazonaws.com"), set("eventName", "StartQuery"), set("readOnly", true)),
+		bad: []func(map[string]any){
+			both(set("eventSource", "logs.amazonaws.com"), set("eventName", "StartLiveTail"), set("readOnly", false)),
+			both(set("eventSource", "logs.amazonaws.com"), set("eventName", "StopQuery"), set("readOnly", false)),
+		}},
 	// EC2's monitoring of an instance, a reboot and a diagnostic interrupt are writes, as the coverage capture
 	// logs them: the rule reads their names now.
 	{rule: "aws.read_only", source: awsK, pick: eq("eventName", "DescribeInstances"),

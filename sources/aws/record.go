@@ -35,6 +35,7 @@ type Call struct {
 	RequestID                     string   // a requestID the service composed (a batch call's children carry its own): used as it is; empty, one is drawn
 	Keyset                        []string // the keys the captured record had (an API run's spec): the record is shaped to them; nil, as record builds it
 	Endpoint                      string   // the vpcEndpointId and vpcEndpointAccountId a record of an API run logs, when the capture's are not the service it came through (AWS Internal)
+	APIVersion                    string   // the apiVersion a record of an API run logs when its keyset has one (CloudWatch Logs: 20140328)
 	Host                          string   // the clientProvidedHostHeader of a record of an API run when the capture's is not the eventSource's own endpoint (an instance's agent on SSM's message gateway); empty, the service's own
 	Scenario, Incident            string
 	Story, Person                 string // story events: the story id and the email linking the person across sources
@@ -137,6 +138,12 @@ func apiRunKeys(c *sdk.Ctx, rec map[string]any, a *Actor, k *Call) {
 		switch key {
 		case "sharedEventID":
 			rec[key] = c.UUID() // a record that went through a service's endpoint, as the capture shows with vpcEndpointId
+		case "apiVersion":
+			// The API version the service logs a call under (CloudWatch Logs: 20140328, its model's date).
+			if k.APIVersion == "" {
+				panic("aws: " + k.Name + " has apiVersion without its service's model version")
+			}
+			rec[key] = k.APIVersion
 		case "vpcEndpointId", "vpcEndpointAccountId":
 			// A call to KMS that came through a service: the record names the service as the endpoint the request
 			// came through (Secrets Manager), or AWS Internal, as the spec says of a service whose frontend made

@@ -370,11 +370,13 @@ func apiRunRows() []sdk.EventRow {
 		own      way      // the run's own caller makes it again (in another Region, or through the service)
 		ownHows  []string // how, in order of first appearance: plainly, in another Region, under a name (AWS Internal, a service of the same service)
 		ownByHow map[string][]string
-		child    way // a batch call's children: with the call's requestID
-		event    way // the service's own event (eventType AwsServiceEvent)
-		role     way // through the service's service-linked role
-		function way // through a function the service invoked, with its execution role
-		api      way // in the caller's own session, to another service's API
+		child    way  // a batch call's children: with the call's requestID
+		event    way  // the service's own event (eventType AwsServiceEvent)
+		role     way  // through the service's service-linked role
+		function way  // through a function the service invoked, with its execution role
+		api      way  // in the caller's own session, to another service's API
+		self     way  // the service acting as itself: userIdentity is the type AWSService and invokedBy alone
+		host     bool // the call's own record names another of the service's endpoints in tlsDetails (Logs' live tail)
 	}
 	// logged notes that w's records follow call, in the run of svc.
 	logged := func(w *way, svc, call string) {
@@ -425,6 +427,8 @@ func apiRunRows() []sdk.EventRow {
 			x := seenOp(svc, a.Op)
 			var w *way
 			switch {
+			case a.Identity == apispec.IdentityService:
+				w = &x.self
 			case a.Event != "":
 				w = &x.event
 				w.rid = w.rid || a.RequestID != nil
@@ -482,6 +486,7 @@ func apiRunRows() []sdk.EventRow {
 					s.users = append(s.users, k)
 				}
 			}
+			s.host = s.host || call.Host != nil
 			for _, a := range call.After {
 				// how says what else the capture shows of the record: the API it went to, the service it went
 				// through, the Region it landed in, the network it came from.
@@ -498,7 +503,11 @@ func apiRunRows() []sdk.EventRow {
 				if a.Source != "" {
 					how = append(how, "from "+a.Source)
 				}
-				if a.Identity != "" {
+				switch a.Identity {
+				case "":
+				case apispec.IdentityService:
+					how = append(how, "as the service itself")
+				default:
 					how = append(how, "in the scope alone")
 				}
 				if a.Host != nil {
@@ -598,7 +607,14 @@ func apiRunRows() []sdk.EventRow {
 			}
 			return apiLead(w) + ", " + made + ", as the capture showed"
 		}
+		self := func(w way) string {
+			return fmt.Sprintf("%s, %s makes `%s` as itself (userIdentity is the type AWSService and `invokedBy` alone, naming %s, which is also the source address and the user agent; no tlsDetails)%s, as the capture showed",
+				apiLead(w), apiServiceTitle(w.by), op, w.viaName, apiRegion(w.region))
+		}
 		switch {
+		case !s.called && has(s.self):
+			row.Doc.UI, row.Doc.Transitive = "None: AWS does it.", "None."
+			row.Doc.When = self(s.self) + " (`aws.events.api_run`)."
 		case !s.called && has(s.event):
 			row.ID, row.Doc.UI, row.Doc.Transitive = "AwsServiceEvent/"+op, "None: AWS does it.", "None."
 			row.Doc.When = event(s.event) + " (`aws.events.api_run`)."
@@ -647,6 +663,12 @@ func apiRunRows() []sdk.EventRow {
 			}
 			if has(s.api) {
 				row.Doc.When += " " + api(s.api) + "."
+			}
+			if has(s.self) {
+				row.Doc.When += " " + self(s.self) + "."
+			}
+			if s.host {
+				row.Doc.When += " The call's record names the service's streaming endpoint in `tlsDetails` rather than its own, as the capture showed."
 			}
 			if len(s.after) > 0 {
 				row.Doc.Transitive = "The run logs " + strings.Join(s.after, ", ") + " after it, as the capture did."

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
 	"github.com/LuD1161/SimpleEvents/sdk/apispec"
@@ -151,6 +152,12 @@ func apiShapeError(shape, got any, path string) string {
 				}
 				return fmt.Sprintf("%s: want a time in milliseconds, got %v", path, got)
 			}
+			if r, isRef := s[0].(apispec.Ref); isRef && apispec.RefKind(r) == "epoch-s" { // a JSON number of seconds
+				if n, isNum := got.(int64); isNum && n > 1e9 && n < 1e11 {
+					return ""
+				}
+				return fmt.Sprintf("%s: want a time in seconds, got %v", path, got)
+			}
 		}
 		g, ok := got.(string)
 		if !ok {
@@ -213,10 +220,23 @@ func apiLeaks(v any, accounts map[string]bool, path string, out *[]string) {
 		if uuidRe.MatchString(t) {
 			*out = append(*out, path+": UUID "+t)
 		}
-		if ipLiteralRe.MatchString(t) {
-			*out = append(*out, path+": address "+t)
+		for _, m := range ipLiteralRe.FindAllString(t, -1) {
+			if !docAddress(m) {
+				*out = append(*out, path+": address "+t)
+			}
 		}
 	}
+}
+
+// docAddress says whether an IPv4 address is in a range RFC 5737 reserves for documentation (192.0.2.0/24,
+// 198.51.100.0/24, 203.0.113.0/24): the coverage run's own example data (a Logs lookup table), never a real host.
+func docAddress(ip string) bool {
+	for _, p := range []string{"192.0.2.", "198.51.100.", "203.0.113."} {
+		if strings.HasPrefix(ip, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // apiLeaksShape applies apiLeaks to the literal leaves of a record block: a leaf the shape draws (a Parts of
@@ -416,7 +436,7 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 		if st.call {
 			lastCallID = rid
 		}
-		if ident := sub(rec, "userIdentity"); st.Event == "" && st.Service == "" { // a record of a caller's own session
+		if ident := sub(rec, "userIdentity"); st.Event == "" && st.Service == "" && st.Identity != apispec.IdentityService { // a record of a caller's own session
 			if st.Via != "" {
 				// Through a name (the role is the caller's own, the session may have been renewed since its last
 				// record): another service's API through this one (invokedBy is the service), this service's own API
@@ -430,7 +450,15 @@ func apiRunRecords(t *testing.T, service string, spec *apispec.Spec, evs []sdk.E
 				callerARN[st.Caller] = str(ident, "arn")
 			}
 		}
-		if ident := sub(rec, "userIdentity"); st.Identity != "" {
+		if ident := sub(rec, "userIdentity"); st.Identity == apispec.IdentityService {
+			// The service acting as itself: the type AWSService and invokedBy alone, its name as the source and the
+			// user agent, no tlsDetails (Logs creating the log stream that validates a delivery).
+			if len(ident) != 2 || str(ident, "type") != "AWSService" || str(ident, "invokedBy") != st.Via || st.Via != spec.Source ||
+				str(rec, "sourceIPAddress") != st.Via || str(rec, "userAgent") != st.Via || rec["tlsDetails"] != nil ||
+				evs[i].Label.Attribution == nil || evs[i].Label.Attribution.Kind != "aws_service" || evs[i].Label.Attribution.Value != st.Via {
+				t.Errorf("%s: the service is not acting as itself: %v", where, rec)
+			}
+		} else if st.Identity != "" {
 			// The scope alone as the identity: the type, the account and an empty inScopeOf, without a session; the
 			// service as the user agent, from the role's address, no tlsDetails (SSM's OpenDataChannel).
 			scope := sub(ident, "inScopeOf")
@@ -540,6 +568,8 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 				user++ // a caller of the spec's users (an IAM user, a role's session the run assumed, a SAML user)
 			case str(rec, "eventType") == "AwsServiceEvent":
 				// the service's own event, by no caller: checked record by record in apiRunRecords
+			case str(ident, "type") == "AWSService":
+				// the service acting as itself (identity: service): checked record by record in apiRunRecords
 			case str(ident, "arn") == "" && str(ident, "type") == "AssumedRole":
 				scoped++ // the scope alone as the identity (identity: scope): checked record by record in apiRunRecords
 			default:
@@ -615,7 +645,7 @@ func TestAPIRunReplaysSpec(t *testing.T) {
 		}
 		wantScoped := 0
 		for _, st := range apiSteps(spec) {
-			if st.Identity != "" {
+			if st.Identity == "scope" {
 				wantScoped++
 			}
 		}
@@ -713,7 +743,7 @@ func apiSpecUser(spec *apispec.Spec, names map[string]string, ident map[string]a
 func countCaller(spec *apispec.Spec, caller string) int {
 	n := 0
 	for _, st := range apiSteps(spec) {
-		if st.Service == "" && st.Api == "" && apiStepCaller(st) == caller {
+		if st.Service == "" && st.Api == "" && st.Identity != apispec.IdentityService && apiStepCaller(st) == caller {
 			n++
 		}
 	}
@@ -910,6 +940,14 @@ func TestAPIRunDenials(t *testing.T) {
 			// IAM's denial says why: no identity-based policy allows the action, or a resource-based policy denies it
 			// explicitly (a secret whose policy denies the role). A call that passes a role is refused iam:PassRole
 			// (SSM's CreateAssociation with the instance profile's role): the message names that action instead.
+			if service == "logs" && strings.HasPrefix(msg, "User with accountId: 100000000001 is not authorized to perform "+op+" on resources ") && strings.HasSuffix(msg, ".") {
+				// Logs' own refusal of an Insights query (StartQuery), as the capture shows: the account and the log
+				// groups, not the caller's ARN.
+				if rec["requestParameters"] != nil {
+					t.Errorf("logs %s: a denied call has request parameters", op)
+				}
+				continue
+			}
 			head := "User: arn:aws:sts::100000000001:assumed-role/" + apiDeniedRole(service) + "/APICoverage is not authorized to perform: "
 			refused := action
 			if strings.HasPrefix(msg, head+"iam:PassRole ") {
@@ -1191,9 +1229,14 @@ func TestAPISpecsSynthetic(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, re := range []*regexp.Regexp{digits12Re, uuidRe, captureRe, ipLiteralRe} {
+		for _, re := range []*regexp.Regexp{digits12Re, uuidRe, captureRe} {
 			if m := re.Find(raw); m != nil {
 				t.Errorf("%s: %q in the spec", service, m)
+			}
+		}
+		for _, m := range ipLiteralRe.FindAll(raw, -1) {
+			if !docAddress(string(m)) {
+				t.Errorf("%s: address %q in the spec", service, m)
 			}
 		}
 		spec := apiSpecSet()[service]
@@ -1321,12 +1364,12 @@ func TestAPIRecordKeepsAResponseWithError(t *testing.T) {
 		Attribution: sdk.Attribution{Kind: "repo", Value: "example/widgets@refs/heads/main", Confidence: "high"},
 		Identity:    map[string]any{"type": "AssumedRole", "accountId": "100000000001", "arn": "arn:aws:sts::100000000001:assumed-role/ci/api-coverage"}}
 	names, ids := apiNames(c, spec), apiIDs(c, spec)
-	failed := rec(apiRecord(c, apiSweepStart+60, spec, apiStep{Step: spec.Calls[0].Step, call: true}, a, "us-east-1", apiSweepStart, names, ids, "", ""))
+	failed := rec(apiRecord(c, apiSweepStart+60, spec, apiStep{Step: spec.Calls[0].Step, call: true}, a, "", "us-east-1", apiSweepStart, names, ids, "", ""))
 	if resp, _ := failed["responseElements"].(map[string]any); failed["errorCode"] != "AlreadyExistsException" ||
 		resp["keyId"] != "arn:aws:kms:us-east-1:100000000001:key/"+ids["i1"] || failed["readOnly"] != false {
 		t.Fatalf("failed call: %v", failed)
 	}
-	null := rec(apiRecord(c, apiSweepStart+70, spec, apiStep{Step: spec.Calls[1].Step, call: true}, a, "us-east-1", apiSweepStart, names, ids, "", ""))
+	null := rec(apiRecord(c, apiSweepStart+70, spec, apiStep{Step: spec.Calls[1].Step, call: true}, a, "", "us-east-1", apiSweepStart, names, ids, "", ""))
 	if response, set := null["responseElements"]; !set || response != nil || null["errorCode"] != "NotFoundException" {
 		t.Fatalf("a failed call the capture shows with no response: %v", null)
 	}
@@ -1725,5 +1768,63 @@ func TestAPIRunECR(t *testing.T) {
 	}
 	if registry == 0 || setting == 0 || cache < 100 || len(sessions) != 1 {
 		t.Errorf("%d registry-wide records, %d account settings written, %d pull-through cache records in %d sessions", registry, setting, cache, len(sessions))
+	}
+}
+
+// CloudWatch Logs' run: the service creates the log stream that validates a delivery as itself (AWSService, no
+// principal, its name as source and user agent, vpcEndpointId naming it, a sharedEventID), the live tail's record
+// names the streaming endpoint in tlsDetails, the window of an Insights query is a JSON number of seconds of the
+// run, and Logs has OpenSearch Serverless make the integration's access policy in the caller's own session.
+func TestAPIRunLogs(t *testing.T) {
+	t.Parallel()
+	const account = "100000000001"
+	spec := apiSpecSet()["logs"]
+	if spec == nil {
+		t.Fatal("no logs spec")
+	}
+	evs := mustDrive(t, "logs", 11, 0, account, "us-east-1")
+	got := map[string]int{}
+	for _, e := range evs {
+		r := rec(e)
+		ident := sub(r, "userIdentity")
+		if v, ok := r["apiVersion"]; ok {
+			got["apiVersion"]++
+			if v != "20140328" || str(r, "eventSource") != spec.Source {
+				t.Errorf("apiVersion %v on %s", v, str(r, "eventSource"))
+			}
+		}
+		switch name := str(r, "eventName"); {
+		case str(ident, "type") == "AWSService":
+			got["service as itself"]++
+			if name != "CreateLogStream" || str(ident, "invokedBy") != spec.Source || len(ident) != 2 || str(r, "sourceIPAddress") != spec.Source ||
+				str(r, "userAgent") != spec.Source || r["tlsDetails"] != nil || str(r, "vpcEndpointId") != spec.Source || str(r, "vpcEndpointAccountId") != spec.Source ||
+				!uuidRe.MatchString(str0(r, "sharedEventID")) || str(sub(r, "requestParameters"), "forAccount") != account {
+				t.Errorf("the service as itself: %v", r)
+			}
+		case name == "StartLiveTail":
+			got["live tail"]++
+			if host := str(sub(r, "tlsDetails"), "clientProvidedHostHeader"); host != "stream-logs.us-east-1.amazonaws.com" {
+				t.Errorf("StartLiveTail names %q in tlsDetails", host)
+			}
+		case name == "StartQuery" && r["errorCode"] == nil:
+			got["query"]++
+			p := sub(r, "requestParameters")
+			at, _ := time.Parse(time.RFC3339, str(r, "eventTime"))
+			for _, k := range []string{"startTime", "endTime"} {
+				if n, ok := p[k].(int64); !ok || n < at.Unix()-1 || n > at.Unix()+1 {
+					t.Errorf("StartQuery %s %v (%T), want the record's moment %d in seconds", k, p[k], p[k], at.Unix())
+				}
+			}
+		case str(r, "eventSource") == "aoss.amazonaws.com":
+			got["aoss"]++
+			if str(ident, "invokedBy") != spec.Source || str(ident, "type") != "AssumedRole" || str(r, "sourceIPAddress") != spec.Source {
+				t.Errorf("OpenSearch Serverless for the caller: %v", r)
+			}
+		}
+	}
+	for _, k := range []string{"service as itself", "live tail", "query", "aoss", "apiVersion"} {
+		if got[k] == 0 {
+			t.Errorf("the run has no record of the %s (%v)", k, got)
+		}
 	}
 }

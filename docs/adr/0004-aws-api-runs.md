@@ -48,13 +48,18 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   the identity, the source a record comes from, and the issuer the agent registers the instance under before
   the profile's credentials reach it), the records logged before the run's first call (`before`: the
   registration and the agent's first reports), a session's name per record (`session`: a constant, the
-  caller's own, or an id the run draws), the identity that is the scope alone (`identity: scope`), a name
+  caller's own, or an id the run draws), the identity that is the scope alone (`identity: scope`), a record the service makes as itself
+  (`identity: service`: userIdentity is the type AWSService and `invokedBy` alone, as CloudWatch Logs creates the
+  log stream that validates a delivery), the host a call's own record names in `tlsDetails` when it is not the
+  service's own endpoint (Logs' live tail on `stream-logs`), a name
   that is a path (a hierarchical name behind a slash, `hierarchical`; its ARN drops the slash),
   the `read_only` of a record that is not one of the spec's own operations (another service's API, a service
   event's own action), and the template of its error message, when the service logs one. An id is hex,
   base32, a UUID, or what the service makes of a digest (the base64 of a key pair's fingerprint, the hex pairs
   of a MAC, a long base64url token such as EC2's encoded authorization failure message); a time the service
-  logs as a JSON number of milliseconds is `{epoch-ms}`. Every string and number of the capture is placed before
+  logs as a JSON number of milliseconds is `{epoch-ms}` and one of seconds `{epoch-s}` (the window of a
+  Logs Insights query), under a member that says when (`...Time`, `...Date`, `...At`, an export's `from` and
+  `to`). Every string and number of the capture is placed before
   the file is written: names, ids,
   accounts, Regions and times become placeholders (`{r1}`, `{i2}`, `{account}`, `{region}`, `{time}`, ...),
   the free text of the capture becomes reviewed replacements, and only reviewed public constants stay
@@ -88,7 +93,9 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   own session, while CloudFormation's own internal orchestration — its stack-set execution and
   administration roles, the stack service role, and the AWS-service `AssumeRole` records CloudFormation and
   its hooks make — is not replayed (a stated simplification, because the builder keys one assumed role per
-  event source and CloudFormation's execution and service roles both act on SSM); a record logged in another
+  event source and CloudFormation's execution and service roles both act on SSM); CloudWatch Logs creating, as itself, the log
+  stream that validates a delivery to a log group, and having OpenSearch Serverless make an integration's
+  data access policy in the caller's own session; a record logged in another
   Region than the run's own takes the next Region of the world).
   Names are drawn from the seed alone and are the same in every run of a seed (the job reuses its
   resources), a secret's name in its ARN being the name asked for with the suffix AWS adds, a private
@@ -183,6 +190,20 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   resource `"*"` ECR names for a call on the whole registry. Built with the builder that keeps a call's own
   host (STS's), every call names ECR's API endpoint `api.ecr.<region>.amazonaws.com` in `tlsDetails`, as the
   capture does, the replication Region's for the calls logged there.
+- CloudWatch Logs' run keeps the capture's order: the record of OpenSearch Serverless making an integration's
+  access policy follows the call before it in time (`GetIntegration`), not the `PutIntegration` that caused it,
+  and the log stream Logs creates as itself to validate a delivery follows `GetDeliverySource`; the harness's
+  polls of `ListIntegrations` are the caller's own reads, up to three in a row. A time Logs logs as a JSON number
+  (the window of an Insights query in seconds, an export's `from` and `to` in milliseconds) is the record's own
+  moment, so the window has no width. A log record's pointer and an access policy's version are synthetic
+  constants of the spec (AWS's are base64 of the account, the log group and times), and the marker the harness
+  searched for is a made-up string. The names are drawn as the other runs' are (`logs-smoke-<what>-<4
+  characters>`): a lookup table's name has hyphens where Logs' own has underscores, and a delivery's id and the
+  OpenSearch Serverless collection Logs names are drawn as names rather than AWS's ids. A lookup table's body
+  keeps the harness's own rows, whose addresses are in the documentation range 192.0.2.0/24 (RFC 5737): the
+  specs' leak test allows the three RFC 5737 ranges and no other address. Logs refuses an Insights query
+  (`StartQuery`) in its own words, naming the account and the log groups rather than the caller's ARN. The sanity rule
+  `aws.read_only` reads Logs' `StartQuery`, `StopQuery` and `StartLiveTail`, as Logs logs them.
 - A run is a background sequence (`Spec.Background` in the cadence queue): its hundreds of records never
   delay a routine change, it takes only the slots the routine changes leave, and it is not counted against
   the planned share of AWS slots (`aws.schedule.max_share`). So what bounds its traffic is its rate: one
