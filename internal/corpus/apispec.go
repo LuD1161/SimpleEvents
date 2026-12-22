@@ -128,9 +128,9 @@ type specAfter struct {
 	Op         string  `json:"op"`
 	Caller     string  `json:"caller,omitempty"`     // when it is not the call's own caller: another caller of the run
 	Service    string  `json:"service,omitempty"`    // the DNS name of the AWS service that made it: a key of the spec's services, or the service a service event names
-	Api        string  `json:"api,omitempty"`        // the service whose API a record in a caller's own session went to, when it is not this spec's own (KMS generating a data key for the caller of Secrets Manager)
+	Api        string  `json:"api,omitempty"`        // another service's API, used as the record's eventSource
 	Session    string  `json:"session,omitempty"`    // the session of the service's role for this record, when the service has several: a constant, {caller-session} or a placeholder
-	Identity   string  `json:"identity,omitempty"`   // scope: userIdentity is the type, the account and an empty inScopeOf alone (an instance agent's OpenDataChannel)
+	Identity   string  `json:"identity,omitempty"`   // scope: userIdentity is the type, the account and an empty inScopeOf alone (an instance agent's OpenDataChannel); service: the type AWSService and invokedBy alone
 	Source     string  `json:"source,omitempty"`     // AWS Internal: sourceIPAddress and userAgent, when AWS's network made the call for the role (the agent's CreateControlChannel)
 	Host       string  `json:"host,omitempty"`       // the host tlsDetails names when it is not the eventSource's own endpoint (the agent's channels: ssmmessages), the Region as {region}
 	Issuer     any     `json:"issuer,omitempty"`     // the template of the session issuer's principalId, when it is not the role's id ({account}:aws:ec2-instance: an instance's registration)
@@ -488,6 +488,13 @@ func (c *Config) BuildAPISpecFrom(in APISpecInput) error {
 	if err != nil {
 		return err
 	}
+	// The callers' principals, from their own calls' records, before the records of other principals are added.
+	callerPrincipals := map[string]bool{}
+	for _, rec := range records {
+		if principal := specPrincipal(rec); principal != "" {
+			callerPrincipals[principal] = true
+		}
+	}
 	_, _ = fmt.Fprintf(c.Log, "api-spec %s: %d calls, %d with a record, %d records, %d operations\n", service, len(calls),
 		len(calls)-len(b.unlogged), len(events), len(ops))
 	// The sessions of the callers, from their own calls' records: a service's role may act in a session named after
@@ -505,9 +512,10 @@ func (c *Config) BuildAPISpecFrom(in APISpecInput) error {
 	}
 	// The assumed-role ARNs of the callers: one names a session, not a resource, so a record that names it (a
 	// launch template's createdBy) names the caller, and no name is bound of its session. A user's ARN names the
-	// user, a resource like another.
+	// user, a resource like another. A record of another principal is not a caller's: a service role's session ARN
+	// (AWS Config's recorder role, which the service assumes itself) names the session the service created.
 	for i, rec := range records {
-		if rec == nil {
+		if rec == nil || !callerPrincipals[specPrincipal(rec)] {
 			continue
 		}
 		if i < len(calls) && !specRoleCallers[b.caller(calls[i].Who)] {
@@ -1989,7 +1997,9 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 	// engine establishes the OIDC session and the assumption of the role without permissions itself, and no other
 	// AssumeRole belongs in the stream. The operation is an STS one, so dropping it loses no coverage of this
 	// service's API; it is recorded in the report like the ignored orchestration.
-	if str(rec["eventSource"]) == "sts.amazonaws.com" && strings.HasPrefix(str(rec["eventName"]), "AssumeRole") {
+	// AWS Config assuming the role it records with is the service acting as itself (AWSService), not a caller: it is
+	// replayed.
+	if str(rec["eventSource"]) == "sts.amazonaws.com" && strings.HasPrefix(str(rec["eventName"]), "AssumeRole") && !awsService(ident) {
 		b.ignored = append(b.ignored, fmt.Sprintf("%s %s  <-  the run's own session", str(rec["eventSource"]), str(rec["eventName"])))
 		return
 	}
@@ -2023,7 +2033,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 			if rec["sourceIPAddress"] != svc || rec["userAgent"] != svc {
 				b.fail(svc, "invokedBy")
 			}
-			a.Identity, a.Via = "service", svc
+			a.Identity, a.Via, a.Api = "service", svc, b.otherAPI(rec) // or another service's API: AWS Config assuming the role it records with
 		case str(ident["type"]) == "": // the service's own event: no principal, the service's name alone
 			a.Service, a.Via = b.placeInternal(rec)
 			a.Event = str(rec["eventType"])
@@ -2038,6 +2048,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 			b.noteSession(ident)
 		case serviceLinked(rec, b.account):
 			a.Service, a.session = b.placeService(rec, svc)
+			a.Api = b.otherAPI(rec) // a service-linked role may call another service's API: AWS Config's conformance packs create stacks
 		default:
 			a.Via, a.Service = svc, b.placeFunction(rec, &a) // the service made the call for a role of the account
 		}

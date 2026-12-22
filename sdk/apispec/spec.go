@@ -81,7 +81,7 @@ type Step struct {
 	Name       string `json:"name,omitempty"`       // the eventName the service logs, when it is not the operation's own (Sign-In logs CreateOAuth2TokenWithIAM as CreateOAuth2Token)
 	Caller     string `json:"caller,omitempty"`     // ci, restricted, or a key of Users; the call's own caller when empty
 	Service    string `json:"service,omitempty"`    // the DNS name of the AWS service that made it, and the record's eventSource: a key of Services (its role), or the service a service event names
-	Api        string `json:"api,omitempty"`        // the service whose API a record in a caller's own session went to, when it is not this spec's own (its eventSource): through this one (Via: Secrets Manager has KMS generate a data key for the caller), or by the caller itself (the key the coverage run made for its parameters)
+	Api        string `json:"api,omitempty"`        // another service's API, used as the record's eventSource: in a caller's own session through this one (Via: Secrets Manager has KMS generate a data key for the caller) or by the caller itself, by the service as itself, or by a service's role (AWS Config's conformance packs creating stacks)
 	Session    string `json:"session,omitempty"`    // the session name of the service's role for this record, when the service has several: a constant, {caller-session} (the caller's own), or the placeholder of a name or an id
 	Identity   string `json:"identity,omitempty"`   // scope: userIdentity is the type, the account and an empty inScopeOf alone, without the session (the agent's OpenDataChannel on a session's data channel); service: the type AWSService and invokedBy (Via) alone, a service acting as itself (SNS delivering a message to a subscribed SQS queue)
 	Source     string `json:"source,omitempty"`     // AWS Internal: sourceIPAddress and userAgent, when AWS's network made the call for a service's role (the agent's CreateControlChannel)
@@ -137,10 +137,14 @@ const Anonymous = "anonymous"
 // frontend went through to another service's API.
 const AWSInternal = "AWS Internal"
 
+// IdentityScope is a Step's Identity when userIdentity is the type, the account and an empty inScopeOf alone.
+const IdentityScope = "scope"
+
 // IdentityService is a Step's Identity when a service logs a record as made by a service itself: userIdentity is
 // the type AWSService and invokedBy alone, no principal and no session, the invoking service's name as source and
-// user agent (CloudWatch Logs creating the log stream that validates a delivery; SNS delivering a message to a subscribed SQS
-// queue, which SQS logs as SendMessage).
+// user agent (CloudWatch Logs creating the log stream that validates a delivery; SNS delivering a message to a
+// subscribed SQS queue, which SQS logs as SendMessage; AWS Config assuming the role it records with, a record of
+// STS's API).
 const IdentityService = "service"
 
 // MaxRepeats is how many times a record that repeated in a row is replayed: a waiter polling for minutes is
@@ -358,8 +362,10 @@ func Parse(data []byte) (*Spec, error) {
 		if st.Name == st.Op {
 			errs = append(errs, fmt.Sprintf("%s: name %q is the operation's own: leave it out", where, st.Name))
 		}
-		if st.Identity == IdentityService && (st.Service != "" || st.Api != "" || st.Event != "") {
-			errs = append(errs, fmt.Sprintf("%s: a record of a service acting as itself names no role, other API or service event", where))
+		if st.Identity == IdentityService && (st.Service != "" || st.Event != "" || (callOK && st.Caller != "")) {
+			// The service as itself: no role of its own, no event, and after a call no principal of the run's. It
+			// may name another service's API (AWS Config assuming its recording role, a record of STS's API).
+			errs = append(errs, fmt.Sprintf("%s: identity %s is a service's own call, made under via alone: a record of a service acting as itself names no role or service event", where, st.Identity))
 		}
 		if st.Keys < 0 || st.Keys >= len(s.Keysets) {
 			errs = append(errs, fmt.Sprintf("%s: keyset %d", where, st.Keys))
@@ -372,6 +378,9 @@ func Parse(data []byte) (*Spec, error) {
 		}
 		if st.Details != nil && st.Event == "" {
 			errs = append(errs, fmt.Sprintf("%s: serviceEventDetails only with eventType AwsServiceEvent", where))
+		}
+		if st.Api != "" && (!dnsName.MatchString(st.Api) || st.Api == s.Source) {
+			errs = append(errs, fmt.Sprintf("%s: api %q is another service's DNS name", where, st.Api))
 		}
 		switch {
 		case st.Event != "" && st.Service == "": // the service's own action in the caller's session (an S3 batch delete's keys): an operation of the spec
@@ -396,10 +405,7 @@ func Parse(data []byte) (*Spec, error) {
 			if st.Via != s.Source && (!dnsName.MatchString(st.Via) || !strings.HasSuffix(st.Via, ".amazonaws.com")) {
 				errs = append(errs, fmt.Sprintf("%s: a record of a service acting as itself is logged under a service's name (via %q)", where, st.Via))
 			}
-		case st.Api != "": // a call to another service's API in a caller's own session: through this one (via), or the caller's own
-			if !dnsName.MatchString(st.Api) || st.Api == s.Source {
-				errs = append(errs, fmt.Sprintf("%s: api %q is another service's DNS name", where, st.Api))
-			}
+		case st.Api != "": // a call to another service's API (checked above): through this one (via), or the caller's own
 		default:
 			if _, ok := s.Operations[st.Op]; !ok {
 				errs = append(errs, fmt.Sprintf("%s: %s is not an operation of the spec", where, st.Op))
@@ -428,8 +434,12 @@ func Parse(data []byte) (*Spec, error) {
 		if strings.HasPrefix(st.Session, "{") && st.Session != "{caller-session}" {
 			refs(where+".session", Ref(strings.Trim(st.Session, "{}")), false)
 		}
-		if st.Identity != "" && st.Identity != "scope" && st.Identity != IdentityService {
+		if st.Identity != "" && st.Identity != IdentityScope && st.Identity != IdentityService {
 			errs = append(errs, fmt.Sprintf("%s: identity %q", where, st.Identity))
+		}
+		if st.Identity == IdentityService && (st.Service != "" || st.Event != "" || (callOK && st.Caller != "")) {
+			// The service as itself: no role of its own, no event, and after a call no principal of the run's.
+			errs = append(errs, fmt.Sprintf("%s: identity %s is a service's own call, made under via alone", where, st.Identity))
 		}
 		if st.Source != "" && st.Source != AWSInternal {
 			errs = append(errs, fmt.Sprintf("%s: source %q is not %s", where, st.Source, AWSInternal))

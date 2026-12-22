@@ -442,7 +442,7 @@ func TestParseDataAndAServiceItself(t *testing.T) {
 	for _, tc := range []struct{ name, old, new, want string }{
 		{"no service's name", `"via":"other.amazonaws.com"`, `"via":"Other Service"`, "logged under a service's name"},
 		{"no via", `"via":"other.amazonaws.com",`, ``, "logged under a service's name"},
-		{"the service with a role", `"identity":"service","via":"other.amazonaws.com",`, `"identity":"service","via":"other.amazonaws.com","service":"rot.amazonaws.com",`, "names no role, other API or service event"},
+		{"the service with a role", `"identity":"service","via":"other.amazonaws.com",`, `"identity":"service","via":"other.amazonaws.com","service":"rot.amazonaws.com",`, "names no role or service event"},
 		{"an unknown op without the service itself", `"identity":"service","via":"other.amazonaws.com",`, ``, "Deliver is not an operation of the spec"},
 	} {
 		if strings.Count(text, tc.old) != 1 {
@@ -498,5 +498,53 @@ func TestParseACallToAnotherAPIOfTheService(t *testing.T) {
 		!reflect.DeepEqual(c.Response, map[string]any{"createdBy": Parts{Ref("caller-id")}, "updatedBy": Parts{Ref("caller-id")}}) ||
 		RefKind(Ref("caller-id")) != "caller-id" {
 		t.Fatalf("call: %+v", c)
+	}
+}
+
+// A service calling another service's API as itself (identity service: userIdentity is the type AWSService and
+// invokedBy alone) names that API and the name it acts under, and no role, caller or event of its own.
+func TestParseIdentityService(t *testing.T) {
+	const own = `{"op":"CreateKey","api":"kms.amazonaws.com","params":"s1","pause":1,"keys":1}`
+	const self = `{"op":"AssumeRole","api":"sts.amazonaws.com","identity":"service","via":"svc.amazonaws.com","read_only":true,"pause":1,"keys":1}`
+	if strings.Count(full, own) != 1 {
+		t.Fatal("the full spec changed")
+	}
+	s, err := Parse([]byte(strings.Replace(full, own, self, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Calls[0].After[5]; st.Identity != IdentityService || st.Via != "svc.amazonaws.com" || st.Api != "sts.amazonaws.com" || !st.ReadOnly {
+		t.Errorf("the service as itself: %+v", st)
+	}
+	if _, err := Parse([]byte(strings.Replace(full, own, strings.Replace(self, `"via":"svc.amazonaws.com",`, ``, 1), 1))); err == nil ||
+		!strings.Contains(err.Error(), "acting as itself is logged under a service's name") {
+		t.Errorf("without via: Parse = %v", err)
+	}
+	for name, step := range map[string]string{
+		"with a service":   strings.Replace(self, `"identity":"service",`, `"identity":"service","service":"svc.amazonaws.com",`, 1),
+		"with a caller":    strings.Replace(self, `"identity":"service",`, `"identity":"service","caller":"ci",`, 1),
+		"as its own event": strings.Replace(self, `"identity":"service",`, `"identity":"service","service":"svc.amazonaws.com","event":"AwsServiceEvent","details":"s4",`, 1),
+	} {
+		if _, err := Parse([]byte(strings.Replace(full, own, step, 1))); err == nil || !strings.Contains(err.Error(), "identity service is a service's own call") {
+			t.Errorf("%s: Parse = %v", name, err)
+		}
+	}
+}
+
+func TestParseCrossServiceRoleAPI(t *testing.T) {
+	const own = `{"op":"CreateKey","api":"kms.amazonaws.com","params":"s1","pause":1,"keys":1}`
+	const role = `{"op":"CreateStack","service":"svc.amazonaws.com","api":"cloudformation.amazonaws.com","pause":1,"keys":1}`
+	s, err := Parse([]byte(strings.Replace(full, own, role, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Calls[0].After[5]; st.Service != "svc.amazonaws.com" || st.Api != "cloudformation.amazonaws.com" {
+		t.Errorf("the service role's call to another API: %+v", st)
+	}
+	for _, api := range []string{"cloudformation", "svc.amazonaws.com"} {
+		invalid := strings.Replace(role, "cloudformation.amazonaws.com", api, 1)
+		if _, err := Parse([]byte(strings.Replace(full, own, invalid, 1))); err == nil || !strings.Contains(err.Error(), "is another service's DNS name") {
+			t.Errorf("API %q: Parse = %v", api, err)
+		}
 	}
 }

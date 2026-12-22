@@ -2212,3 +2212,107 @@ func TestBuildAPISpecOfAServiceWhoseAPIIsSeveral(t *testing.T) {
 		t.Fatalf("a source no call names: %v", err)
 	}
 }
+
+// widgetCaptureSelf is a run whose service acts as itself and through its service-linked role on other services'
+// APIs, as AWS Config does: it assumes the role the caller gave it in STS (userIdentity type AWSService), and its
+// service-linked role creates a stack in CloudFormation. The harness switches to the role without permissions
+// with an AssumeRole of its own, which no call lists.
+func widgetCaptureSelf(t *testing.T) (capture, botocore string) {
+	t.Helper()
+	capture, botocore = t.TempDir(), t.TempDir()
+	gzput(t, filepath.Join(botocore, "widget", widgetModel, "service-2.json.gz"),
+		`{"metadata":{"endpointPrefix":"widget","signingName":"widget"},"shapes":{}}`)
+	put(t, filepath.Join(capture, "operations.csv"), "operation,called,read_only,cloudtrail_logged\nPutWidget,yes,false,yes\nDeleteWidget,yes,false,yes\n")
+	put(t, filepath.Join(capture, "raw", "calls.jsonl"),
+		fmt.Sprintf(`{"op":"PutWidget","variant":"valid","who":"admin","outcome":"","request_id":%q}`+"\n"+
+			`{"op":"DeleteWidget","variant":"valid","who":"denied","outcome":"AccessDenied","request_id":%q}`+"\n", widgetRequestID(1), widgetRequestID(2)))
+	const ciRole, deniedRole = "arn:aws:iam::" + widgetAccount + ":role/ci-oidc", "arn:aws:iam::" + widgetAccount + ":role/widget-smoke-denied"
+	withIssuer := func(rec map[string]any, principal, arn string) map[string]any {
+		rec["userIdentity"].(map[string]any)["sessionContext"] = map[string]any{
+			"sessionIssuer": map[string]any{"type": "Role", "principalId": principal, "accountId": widgetAccount, "userName": arn[strings.LastIndex(arn, "/")+1:], "arn": arn},
+			"attributes":    map[string]any{"creationDate": "2026-11-20T09:58:00Z", "mfaAuthenticated": "false"}}
+		return rec
+	}
+	put1 := withIssuer(widgetRecord("PutWidget", 1, widgetRequestID(1), "2026-11-20T10:00:00Z", widgetCID, widgetCIARN), "ROLEPRINCIPAL00001", ciRole)
+	put1["requestParameters"] = map[string]any{"widgetName": widgetName}
+	self := widgetRecord("AssumeRole", 21, widgetRequestID(21), "2026-11-20T10:00:02Z", "", "")
+	self["userIdentity"] = map[string]any{"type": "AWSService", "invokedBy": "widget.amazonaws.com"}
+	self["eventSource"], self["readOnly"] = "sts.amazonaws.com", true
+	self["sourceIPAddress"], self["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
+	const stackSessionARN = "arn:aws:sts::" + widgetAccount + ":assumed-role/" + widgetSLR + "/WidgetWorkflow"
+	const stackRoleARN = "arn:aws:iam::" + widgetAccount + ":role/aws-service-role/widget.amazonaws.com/" + widgetSLR
+	self["requestParameters"] = map[string]any{"roleArn": stackRoleARN, "roleSessionName": "WidgetWorkflow"}
+	self["responseElements"] = map[string]any{"assumedRoleUser": map[string]any{"arn": stackSessionARN}}
+	stack := withIssuer(widgetRecord("CreateStack", 22, widgetRequestID(22), "2026-11-20T10:00:03Z", widgetSLRID+":WidgetWorkflow",
+		stackSessionARN), widgetSLRID, stackRoleARN)
+	stack["userIdentity"].(map[string]any)["invokedBy"] = "widget.amazonaws.com"
+	stack["eventSource"] = "cloudformation.amazonaws.com"
+	stack["sourceIPAddress"], stack["userAgent"] = "widget.amazonaws.com", "widget.amazonaws.com"
+	switchRole := withIssuer(widgetRecord("AssumeRole", 23, widgetRequestID(23), "2026-11-20T10:00:30Z", widgetCID, widgetCIARN), "ROLEPRINCIPAL00001", ciRole)
+	switchRole["eventSource"] = "sts.amazonaws.com"
+	switchRole["requestParameters"] = map[string]any{"roleArn": deniedRole, "roleSessionName": "RestrictedCheck"}
+	denied := withIssuer(widgetRecord("DeleteWidget", 2, widgetRequestID(2), "2026-11-20T10:01:00Z", "ROLEPRINCIPAL00002:coverage", widgetNoARN), "ROLEPRINCIPAL00002", deniedRole)
+	denied["errorCode"] = "AccessDenied"
+	for _, rec := range []map[string]any{put1, self, stack, switchRole, denied} {
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(capture, "cloudtrail", rec["eventName"].(string)+"-"+rec["eventID"].(string)+".json"), string(raw))
+	}
+	return capture, botocore
+}
+
+// A service calling as itself is the identity "service" under its name (via) on the other service's API; its
+// service-linked role's call to another service's API names that API; the harness's own switch into the role
+// without permissions is left to the run, which assumes its callers' roles itself.
+func TestBuildAPISpecPlacesAServiceAsItselfAndItsRoleOnAnotherAPI(t *testing.T) {
+	capture, botocore := widgetCaptureSelf(t)
+	dir := t.TempDir()
+	out, report, review := filepath.Join(dir, "widget.json"), filepath.Join(dir, "report.json"), filepath.Join(dir, "review.json")
+	cfg := &Config{Log: io.Discard}
+	approved := APISpecReview{Literals: []string{widgetSLR, "WidgetWorkflow", "RestrictedCheck", "ci-oidc", "role", "ci", "oidc", "aws", "service", "widget", "amazonaws", "com"}}
+	var r APISpecReport
+	var err error
+	for range 3 {
+		raw, _ := json.Marshal(approved)
+		put(t, review, string(raw))
+		if err = cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err == nil {
+			break
+		}
+		raw, _ = os.ReadFile(report)
+		if decodeErr := json.Unmarshal(raw, &r); decodeErr != nil {
+			t.Fatal(decodeErr)
+		}
+		approved.Messages = r.Messages
+	}
+	if err != nil {
+		t.Fatalf("%v; unplaced: %q", err, r.Unresolved)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := apispec.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spec.Calls) != 2 || len(spec.Calls[0].After) != 2 || len(spec.Calls[1].After) != 0 {
+		t.Fatalf("calls %+v", spec.Calls)
+	}
+	self, stack := spec.Calls[0].After[0], spec.Calls[0].After[1]
+	if self.Op != "AssumeRole" || self.Identity != apispec.IdentityService || self.Via != "widget.amazonaws.com" || self.Api != "sts.amazonaws.com" ||
+		self.Service != "" || self.Caller != "" || !self.ReadOnly {
+		t.Errorf("the service assuming a role as itself: %+v", self)
+	}
+	wantResponse := map[string]any{"assumedRoleUser": map[string]any{"arn": apispec.Parts{"arn:aws:sts::", apispec.Ref("account"), ":assumed-role/" + widgetSLR + "/WidgetWorkflow"}}}
+	if !reflect.DeepEqual(self.Response, wantResponse) {
+		t.Errorf("the service's assumed role response: got %v, want %v", self.Response, wantResponse)
+	}
+	if stack.Op != "CreateStack" || stack.Service != "widget.amazonaws.com" || stack.Api != "cloudformation.amazonaws.com" || stack.Via != "" {
+		t.Errorf("the service-linked role's stack: %+v", stack)
+	}
+	if !reflect.DeepEqual(spec.Services["widget.amazonaws.com"], apispec.Service{Role: widgetSLR, Session: "WidgetWorkflow"}) {
+		t.Errorf("services %+v", spec.Services)
+	}
+}
