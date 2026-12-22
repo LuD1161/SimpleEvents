@@ -2413,3 +2413,37 @@ func TestBuildAPISpecPlacesALowerCaseEventName(t *testing.T) {
 		t.Errorf("the replicate call: %+v", c)
 	}
 }
+
+// A service's own text in a response that names the caller (GuardDuty's denial in responseElements.message) names
+// it as {caller}, before the caller's session name is read: the ARN ends with it.
+func TestAPISpecCallerARNInsideAString(t *testing.T) {
+	b := newAPISpecBuilder("widget")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	b.callerARNs[widgetNoARN] = true
+	b.callerSessions["coverage"] = true
+	for _, w := range []string{"User", "is", "not", "authorized"} {
+		b.literals[w] = true
+	}
+	got, ok := b.template("message", "User: "+widgetNoARN+" is not authorized")
+	if !ok || got != "User: {caller} is not authorized" {
+		t.Fatalf("got %q, %v", got, ok)
+	}
+	if got, ok := b.template("message", "is not authorized"); !ok || got != "is not authorized" {
+		t.Fatalf("a text naming no caller: %q, %v", got, ok)
+	}
+}
+
+// An ARN in a path parameter with its colons URL-encoded (Security Hub's) is placed as the ARN it is, and stays
+// encoded; a string that only starts like one, or holds another escape, is not read as an ARN.
+func TestAPISpecURLEncodedARN(t *testing.T) {
+	b := newAPISpecBuilder("widget")
+	b.account, b.region = widgetAccount, "eu-west-1"
+	b.literals["widget"] = true
+	got, _ := b.string("WidgetArn", "arn%3Aaws%3Awidget%3Aeu-west-1%3A"+widgetAccount+"%3Awidget/w1").(string)
+	if !strings.HasPrefix(got, "arn%3Aaws%3Awidget%3A{region}%3A{account}%3Awidget/") || strings.Contains(got, ":") {
+		t.Fatalf("got %q", got)
+	}
+	if other := b.string("WidgetArn", "arn%3Aaws%3Awidget%2Fw1"); other != "arn%3Aaws%3Awidget%2Fw1" || len(b.unresolved) == 0 {
+		t.Errorf("a string with another escape was placed: %v, %v", other, b.unresolved)
+	}
+}

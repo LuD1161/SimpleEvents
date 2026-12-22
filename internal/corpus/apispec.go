@@ -2684,6 +2684,10 @@ func (b *apiSpecBuilder) string(key, v string) any {
 	if strings.HasPrefix(v, "arn:") {
 		return b.arn(v)
 	}
+	if dec := strings.ReplaceAll(v, "%3A", ":"); strings.HasPrefix(v, "arn%3A") && !strings.Contains(dec, "%") {
+		// An ARN in a path parameter, its colons URL-encoded as Security Hub logs it: placed as the ARN it is.
+		return strings.ReplaceAll(b.arn(dec), ":", "%3A")
+	}
 	bound := len(b.idOrder)
 	if s, ok := b.template(key, v); ok {
 		return s
