@@ -188,6 +188,7 @@ type apiSpec struct {
 
 var (
 	specTS      = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$`)
+	specTSLocal = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$`) // ISO 8601 with no zone (a DynamoDB stream label)
 	specTSMilli = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$`)
 	specDate    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 	// specTSOffset is a time with milliseconds and a numeric UTC offset (Lambda's lastModified), specTSText one
@@ -199,6 +200,8 @@ var (
 	specUUIDAny  = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 	// specClock is an ISO 8601 time inside a longer string (the time in a requestID a service composed).
 	specClock = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})`)
+	// specClockLocal is the same with no zone, inside a longer string (a DynamoDB stream label in a stream ARN).
+	specClockLocal = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?`)
 	// specTypeWord is the type of a resource in an ARN before an opaque id (key/<uuid>, network-interface/eni-…).
 	specTypeWord = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 	// specB64 is the base64 of a digest with its padding: the SHA-256 fingerprint of a key pair (43 characters
@@ -243,6 +246,8 @@ var (
 	specBraced = regexp.MustCompile(`\{[^}]*\}`)
 	// specSecretSuffix splits the name AWS gives a secret in its ARN: the name asked for, a hyphen and six characters.
 	specSecretSuffix = regexp.MustCompile(`^(.+)-[A-Za-z0-9]{6}$`)
+	// specDDBRequestID is a DynamoDB CloudTrail requestID: 52 base32hex characters (0-9A-V), not a UUID.
+	specDDBRequestID = regexp.MustCompile(`^[0-9A-V]{52}$`)
 	specAcct         = regexp.MustCompile(`^[0-9]{12}$`)
 	specAny12        = regexp.MustCompile(`[0-9]{12}`)
 	specHexRun       = regexp.MustCompile(`^[0-9a-f]{12,}$`)
@@ -872,14 +877,21 @@ func readSpecOps(path, service string) (map[string]specOp, map[string]string, er
 	names := map[string]string{}
 	// The columns say yes, partial (at times with a note) or no; the earlier captures capitalise True and
 	// count the calls after yes.
+	// A capture that prefixes its own rows with the service (sqs:CreateQueue) names every service it covers so.
+	ownPrefixed := false
+	for _, r := range rows {
+		ownPrefixed = ownPrefixed || strings.HasPrefix(r["operation"], service+":")
+	}
 	for _, r := range rows {
 		if r["service"] != "" && r["service"] != service {
 			continue
 		}
 		// A prefix that names another service (sns:CreateTopic beside SQS, its records logged under that service's
-		// own eventSource, or no eventSource column at all) is a row of that service's spec; a second client of this
-		// service (s3control:PutPublicAccessBlock) logs under this service's eventSource and is kept.
-		if svc, _, prefixed := strings.Cut(r["operation"], ":"); prefixed && svc != service && (r["event_source"] == "" || r["event_source"] == svc+".amazonaws.com") {
+		// own eventSource, or in a capture whose rows all name their service) is a row of that service's spec; a
+		// second client of this service (s3control:PutPublicAccessBlock, DynamoDB Streams' streams:GetRecords)
+		// logs under this service's eventSource and is kept.
+		if svc, _, prefixed := strings.Cut(r["operation"], ":"); prefixed && svc != service &&
+			(r["event_source"] == svc+".amazonaws.com" || r["event_source"] == "" && ownPrefixed) {
 			continue
 		}
 		if !strings.HasPrefix(r["called"], "yes") {
@@ -1173,6 +1185,19 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 	if b.source == "" || b.region == "" || !specAcct.MatchString(b.account) {
 		return nil, nil, fmt.Errorf("%s: no record names the service, the region and the account", dir)
 	}
+	// A service-linked role's data events that no call of the run lists are the service's own background traffic
+	// (DynamoDB global-table replication polls a replica's stream thousands of times a minute, from
+	// AWSServiceRoleForDynamoDBReplication): a run replays the calls of the coverage run and the records services
+	// log for them, not a replica's continuous stream polling, whose per-poll shard iterators never recur. They
+	// are dropped here; the operations they log (GetRecords, GetShardIterator) stay covered by the run's own calls.
+	kept := events[:0]
+	for _, e := range events {
+		if e.call < 0 && e.follows < 0 && dataEvent(e.rec) && serviceLinked(e.rec, b.account) {
+			continue
+		}
+		kept = append(kept, e)
+	}
+	events = kept
 	// Same second: a call's own record comes before the records its csv row lists, two calls keep the order of
 	// calls.jsonl, and a record no row lists (the service acting on its own meanwhile) goes by event id after
 	// the last call of the second: two builds of one capture give the same spec whatever order the records were
@@ -1681,7 +1706,7 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 		sc.Message = b.recordMessage(rec)
 		sc.Host = b.tlsHost(rec)
 		sc.Additional = b.shapeRef(rec["additionalEventData"], sc.Op, "additionalEventData")
-		sc.Host = b.tlsHost(rec) // after the blocks: a bucket's name is bound where the request names it
+		sc.Host = b.tlsHost(rec) // after the blocks: a bucket's name is bound where the request names it (S3's bucket host, DynamoDB's account endpoint)
 		if via := str(sub(rec, "userIdentity")["invokedBy"]); via != "" {
 			if rec["sourceIPAddress"] != via || rec["userAgent"] != via {
 				b.fail(via, "invokedBy")
@@ -1987,7 +2012,8 @@ func (b *apiSpecBuilder) tlsHost(rec map[string]any) string {
 		return out
 	}
 	// A host that names a resource of the run or the account: S3's virtual-hosted bucket
-	// (<bucket>.s3.amazonaws.com) and its control endpoint (<account>.s3-control.<region>.amazonaws.com).
+	// (<bucket>.s3.amazonaws.com) and its control endpoint (<account>.s3-control.<region>.amazonaws.com); DynamoDB's account endpoint
+	// (<account>.ddb.<region>.amazonaws.com, and streams-ddb for its streams).
 	t, ok := b.template("clientProvidedHostHeader", host)
 	if !ok {
 		b.fail(host, "clientProvidedHostHeader")
@@ -2315,6 +2341,9 @@ func (b *apiSpecBuilder) requestID(rec map[string]any, call string) any {
 	if rid == "" || specUUID.MatchString(rid) || (strings.HasPrefix(str(rec["eventSource"]), "s3") && specS3RequestID.MatchString(rid)) {
 		return nil // the run draws one as the source draws the service's own
 	}
+	if b.source == "dynamodb.amazonaws.com" && specDDBRequestID.MatchString(rid) {
+		return nil // DynamoDB logs a 52-character base32hex requestID (not a UUID); the engine draws one of the same form
+	}
 	out := rid
 	if call != "" && strings.HasPrefix(rid, call) {
 		out = "\x00{call}\x00" + strings.TrimPrefix(rid, call)
@@ -2455,6 +2484,8 @@ func (b *apiSpecBuilder) string(key, v string) any {
 		return v
 	case specTS.MatchString(v):
 		return "{time}"
+	case specTSLocal.MatchString(v):
+		return "{time-local}"
 	case specTSMilli.MatchString(v):
 		return "{time-ms}"
 	case specTSOffset.MatchString(v):
@@ -2567,6 +2598,8 @@ func (b *apiSpecBuilder) template(key, v string) (string, bool) {
 	})
 	out = b.replaceAccounts(out)
 	out = b.replaceRegions(out)
+	out = specClock.ReplaceAllString(out, "\x00{time}\x00")
+	out = specClockLocal.ReplaceAllString(out, "\x00{time-local}\x00")
 	out = specDateAny.ReplaceAllString(out, "\x00{date}\x00")
 	out = b.replaceB64Runs(out, key)
 	out = b.replacePrefixedIDs(out, key)

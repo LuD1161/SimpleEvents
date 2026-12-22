@@ -453,3 +453,31 @@ func TestParseDataAndAServiceItself(t *testing.T) {
 		}
 	}
 }
+
+// DynamoDB's forms: a data event, a host on the account's own endpoint
+// ({account}.ddb.{region}.amazonaws.com), and a stream label, a zone-less time ({time-local}).
+func TestParseDataAccountHostAndLocalTime(t *testing.T) {
+	const call = `{"op":"Read","caller":"user","host":"stream-svc.{region}.amazonaws.com","message":"User {caller} on {action} at {time} {account2}","resources":null,"keys":1}`
+	const ddb = `{"op":"Read","caller":"user","message":"Stream {time-local} of {account}","resources":null,"keys":1,` +
+		`"data":true,"host":"{account}.ddb.{region}.amazonaws.com"}`
+	if strings.Count(full, call) != 1 {
+		t.Fatal("the user's read of the full spec moved")
+	}
+	s, err := Parse([]byte(strings.Replace(full, call, ddb, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := s.Calls[1]
+	if !r.Data || s.Calls[0].Data ||
+		!reflect.DeepEqual(r.Host, Parts{Ref("account"), ".ddb.", Ref("region"), ".amazonaws.com"}) ||
+		!reflect.DeepEqual(r.Message, Parts{"Stream ", Ref("time-local"), " of ", Ref("account")}) {
+		t.Fatalf("the data event: %+v", r)
+	}
+	if RefKind(Ref("time-local")) != "time-local" {
+		t.Errorf("RefKind(time-local) = %q", RefKind(Ref("time-local")))
+	}
+	bad := strings.Replace(full, call, strings.Replace(ddb, `"host":"{account}.ddb.`, `"host":"{account2}.ddb.`, 1), 1)
+	if _, err := Parse([]byte(bad)); err == nil || !strings.Contains(err.Error(), "is a name under amazonaws.com") {
+		t.Errorf("a host on another account: Parse = %v", err)
+	}
+}

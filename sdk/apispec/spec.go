@@ -152,7 +152,7 @@ type Parts []any
 
 // Ref is a placeholder in a shape or a message: rN (a name), iN (an id), account or accountN, region, or
 // regionN for another Region of the run (also as an Availability Zone, a region followed by a letter), time,
-// time-ms, epoch-ms (a JSON number of milliseconds since the epoch), epoch-s (a JSON number of seconds since the
+// time-local (an ISO 8601 time with no zone, a DynamoDB stream label), time-ms, epoch-ms (a JSON number of milliseconds since the epoch), epoch-s (a JSON number of seconds since the
 // epoch: the window of a Logs Insights query), epoch (a string of seconds since the epoch: the Expires of a
 // presigned URL), date, caller (the caller's ARN),
 // caller-session (the name of the caller's session: SSM names a service role's session and a session's id after
@@ -161,7 +161,7 @@ type Parts []any
 type Ref string
 
 var (
-	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-ms|time-offset|time-text|epoch-ms|epoch-s|epoch|date|caller|caller-session|action|call)\}`)
+	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-local|time-ms|time-offset|time-text|epoch-ms|epoch-s|epoch|date|caller|caller-session|action|call)\}`)
 	regionRef   = regexp.MustCompile(`^\{region(?:[2-9][0-9]*)?\}$`)
 	shapeID     = regexp.MustCompile(`^s[1-9][0-9]*$`)
 	dnsName     = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
@@ -170,7 +170,8 @@ var (
 	// hostRef is the host a step's tlsDetails names when it is not the eventSource's own endpoint: labels, the Region's
 	// placeholder, amazonaws.com; a service's global endpoint, a label and amazonaws.com (sts.amazonaws.com); a label
 	// may be a name of the run or the account (S3's virtual-hosted bucket, <bucket>.s3.amazonaws.com, and its control
-	// endpoint, <account>.s3-control.<region>.amazonaws.com); or labels with the Region's placeholder among them under
+	// endpoint, <account>.s3-control.<region>.amazonaws.com, and DynamoDB's account endpoint,
+	// <account>.ddb.<region>.amazonaws.com); or labels with the Region's placeholder among them under
 	// api.aws or signin.aws, the domains of AWS's dual-stack endpoints and of the sign-in service's OAuth endpoint
 	// (signin.{region}.api.aws, {region}.oauth.signin.aws).
 	hostRef = regexp.MustCompile(`^(?:(?:[a-z0-9-]+|\{r[1-9][0-9]*\}|\{account\})(?:\.(?:[a-z0-9-]+|\{r[1-9][0-9]*\}|\{account\}|\{region[0-9]*\}))*\.amazonaws\.com|(?:[a-z0-9-]+\.)*\{region[0-9]*\}(?:\.[a-z0-9-]+)*\.(?:api\.aws|signin\.aws))$`)

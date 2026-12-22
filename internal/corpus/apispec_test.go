@@ -2024,3 +2024,62 @@ func TestBuildAPISpecKeepsOneServiceOfTwo(t *testing.T) {
 		}
 	}
 }
+
+// DynamoDB's capture shows forms the earlier services did not: a data event (eventCategory Data and
+// managementEvent false), a stream label that is a zone-less time ({time-local}, alone or inside a stream's ARN), a
+// 52-character base32hex requestID the engine draws itself, the account's own endpoint as the host, DynamoDB
+// Streams' operations listed as streams:<Operation>, and a second denied caller variant.
+func TestAPISpecDynamoDBForms(t *testing.T) {
+	b := newAPISpecBuilder("dynamodb")
+	b.source, b.region, b.account = "dynamodb.amazonaws.com", "eu-west-1", widgetAccount
+	b.literals["ddb"], b.literals["stream"], b.literals["at"] = true, true, true
+	if got := b.string("latestStreamLabel", "2026-11-20T10:00:00.150"); got != "{time-local}" {
+		t.Errorf("a stream label: %v", got)
+	}
+	if got := b.string("creationDateTime", "2026-11-20T10:00:00.150Z"); got == "{time-local}" {
+		t.Errorf("a time with its zone is placed as %v", got)
+	}
+	if got, ok := b.template("arn", "stream/2026-11-20T10:00:00.150"); !ok || got != "stream/{time-local}" {
+		t.Errorf("a stream label inside a string: %q %v", got, ok)
+	}
+	if got, ok := b.template("message", "at 2026-11-20T10:00:00.150Z"); !ok || got != "at {time}" {
+		t.Errorf("a zoned time inside a string: %q %v", got, ok)
+	}
+	rid := strings.Repeat("0123456789ABCDEFGHIJKLMNOPQRSTUV", 2)[:52]
+	if got := b.requestID(map[string]any{"requestID": rid}, ""); got != nil {
+		t.Errorf("DynamoDB's own requestID: %v", got)
+	}
+	for _, tc := range []struct {
+		rec  map[string]any
+		want bool
+	}{
+		{map[string]any{"eventCategory": "Data", "managementEvent": false}, true},
+		{map[string]any{"eventCategory": "Management", "managementEvent": true}, false},
+		{map[string]any{"eventCategory": "Data"}, false},
+	} {
+		if got := dataEvent(tc.rec); got != tc.want {
+			t.Errorf("dataEvent(%v) = %v", tc.rec, got)
+		}
+	}
+	host := widgetAccount + ".ddb.eu-west-1.amazonaws.com"
+	rec := map[string]any{"eventSource": "dynamodb.amazonaws.com", "awsRegion": "eu-west-1", "tlsDetails": widgetTLS(host)}
+	if got := b.tlsHost(rec); got != "{account}.ddb.{region}.amazonaws.com" {
+		t.Errorf("the account's endpoint: %q", got)
+	}
+	rec["tlsDetails"] = widgetTLS("dynamodb.eu-west-1.amazonaws.com")
+	if got := b.tlsHost(rec); got != "" {
+		t.Errorf("the service's own endpoint: %q", got)
+	}
+	if specCaller("denied-streams") != "restricted" || specCaller("denied") != "restricted" {
+		t.Error("a denied caller variant is not the restricted role")
+	}
+	ops := filepath.Join(t.TempDir(), "operations.csv")
+	put(t, ops, "operation,called,read_only,cloudtrail_logged\nCreateTable,yes,false,yes\nstreams:GetRecords,yes,true,yes\n")
+	got, _, err := readSpecOps(ops, "dynamodb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["GetRecords"]; !ok || len(got) != 2 {
+		t.Errorf("operations: %+v", got)
+	}
+}
