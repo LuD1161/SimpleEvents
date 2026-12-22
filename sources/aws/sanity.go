@@ -80,9 +80,9 @@ func shapeRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.create_user_response", Source: Kind, Citation: citeIAMUser,
-			Description: "A successful CreateUser's responseElements.user carries every field the IAM User type requires: arn, createDate, path, userId and userName, the userName being the one requested.",
+			Description: "A successful CreateUser's responseElements.user carries every field the IAM User type requires: arn, createDate, path, userId and userName, the userName being the one requested. The identity store's CreateUser, of another API, is not IAM's.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
-				if !awsCallOK(r, "CreateUser") {
+				if !awsCallOK(r, "CreateUser") || sanity.Str(r.M, "eventSource") == "identitystore.amazonaws.com" { // the identity store has a CreateUser of its own
 					return nil
 				}
 				u := sanity.Obj(r.M, "responseElements.user")
@@ -161,9 +161,10 @@ func shapeRules() []sanity.Rule {
 
 // sdkAPIID is the api/<id> an AWS SDK names for an eventSource host prefix where the two differ (the
 // aws-sdk-go-v2 and JavaScript v3 clients both use the service id; CloudWatch Logs is cloudwatchlogs, EventBridge
-// eventbridge, CloudWatch cloudwatch, EC2
-// Instance Connect ec2instanceconnect).
-var sdkAPIID = map[string]string{"logs": "cloudwatchlogs", "events": "eventbridge", "monitoring": "cloudwatch", "ec2-instance-connect": "ec2instanceconnect"}
+// eventbridge, CloudWatch cloudwatch, EC2 Instance Connect ec2instanceconnect, IAM Identity Center's admin API
+// ssoadmin and its OIDC API, which CloudTrail logs as sso-oauth, ssooidc).
+var sdkAPIID = map[string]string{"logs": "cloudwatchlogs", "events": "eventbridge", "monitoring": "cloudwatch", "ec2-instance-connect": "ec2instanceconnect",
+	"sso": "ssoadmin", "sso-oauth": "ssooidc"}
 
 // cliCommands are the AWS CLI top-level commands that call a service, where they differ from the host prefix
 // (aws-cli v2 records the command lineage as md/command#<command>.<subcommand>).
@@ -221,7 +222,8 @@ func authzError(code string) bool {
 }
 
 // hiddenAccount is what CloudTrail writes for a resource's account the service does not log: AWS Organizations
-// hides the management account in resources[] of a call it refuses a member account.
+// hides the management account in resources[] of a call it refuses a member account, and IAM Identity Center the
+// owner of another account's resource (the organization's instance or identity store) on a call it denies.
 const hiddenAccount = "HIDDEN_DUE_TO_SECURITY_REASONS"
 
 // awsARNFields are the record fields that hold an ARN.
@@ -301,15 +303,22 @@ func ownFailure(source, code string) bool {
 // codeAloneService is a failure the service logs with the code alone: KMS's own exceptions
 // (InvalidCiphertextException, UnsupportedOperationException, ...), and SSM's (ParameterNotFound, InvalidInstanceId,
 // AssociationDoesNotExist, ...), and CloudWatch's for an alarm or a mute rule that does not exist (SetAlarmState's
-// ResourceNotFound, GetAlarmMuteRule's ResourceNotFoundException). Secrets Manager always adds the message.
+// ResourceNotFound, GetAlarmMuteRule's ResourceNotFoundException). Secrets Manager always adds the message. IAM
+// Identity Center's OIDC API (sso-oauth) logs every failure so, its AccessDenied too (InvalidGrantException,
+// InvalidClientException).
 func codeAloneService(source, code string) bool {
 	if source == "bedrock.amazonaws.com" {
 		// Bedrock logs failures with the errorCode alone, including AccessDenied: its denied sweep and its
 		// "maintenance mode" refusals carry no errorMessage (the text, when any, is in responseElements).
 		return true
 	}
-	return code != "AccessDenied" && (source == "kms.amazonaws.com" || source == "ssm.amazonaws.com" || source == "monitoring.amazonaws.com")
+	return source == "sso-oauth.amazonaws.com" || code != "AccessDenied" && (source == "kms.amazonaws.com" || source == "ssm.amazonaws.com" || source == "monitoring.amazonaws.com")
 }
+
+// responseRead is a service that logs what its reads return: IAM Identity Center's identity store
+// (identitystore.amazonaws.com) names the users, groups and memberships a Describe, List, Get or IsMemberInGroups
+// found, as its coverage capture shows.
+func responseRead(source string) bool { return source == "identitystore.amazonaws.com" }
 
 // eventFailure is a service event that says why it failed with the message alone: Secrets Manager's
 // RotationFailed carries an errorMessage and no errorCode.
@@ -422,22 +431,25 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.arn_account", Source: Kind, Citation: citeRecord,
-			Description: "The account in every ARN is a configured account (or aws for managed policies), and resources[].accountId equals the account in that resource's ARN. AWS Organizations' records alone may name one of the AWS documentation's example accounts (an API run's management account) and hide resources[].accountId (HIDDEN_DUE_TO_SECURITY_REASONS, on a call it refuses a member account).",
+			Description: "The account in every ARN is a configured account (or aws for managed policies), and resources[].accountId equals the account in that resource's ARN. AWS Organizations' records alone may name one of the AWS documentation's example accounts (an API run's management account) and hide resources[].accountId (HIDDEN_DUE_TO_SECURITY_REASONS, on a call it refuses a member account). Another account's resource in resources[] may be a documentation example account; IAM Identity Center hides its owner (HIDDEN_DUE_TO_SECURITY_REASONS) for another account's resource it denied, and a resource AWS owns (an application provider, arn:aws:sso::aws:...) is named under the caller's account.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				var out []string
 				orgs := sanity.Str(r.M, "eventSource") == "organizations.amazonaws.com"
+				// Organizations (to a member account) and IAM Identity Center (for another account's resource it
+				// denied) hide a resource's owner.
+				hides := orgs || sanity.Str(r.M, "eventSource") == "identitystore.amazonaws.com" || sanity.Str(r.M, "eventSource") == "sso.amazonaws.com"
 				for f, s := range awsARNs(r) {
 					a, err := sanity.ParseARN(s)
 					if err != nil || a.Account == "" || a.Account == "aws" || orgs && sanity.SyntheticAccount(a.Account) {
 						continue
 					}
-					if !awsAccountOK(x, a.Account) {
+					if !awsAccountOK(x, a.Account) && (!strings.HasPrefix(f, "resources.") || !hides || !sanity.SyntheticAccount(a.Account)) {
 						out = append(out, fmt.Sprintf("%s: account %s is not a configured AWS account", f, a.Account))
 					}
 				}
 				for i, res := range sanity.Arr(r.M, "resources") {
 					a, err := sanity.ParseARN(sanity.Str(res, "ARN"))
-					if acct := sanity.Str(res, "accountId"); err == nil && a.Account != "" && acct != "" && acct != a.Account && (!orgs || acct != hiddenAccount) {
+					if acct := sanity.Str(res, "accountId"); err == nil && a.Account != "" && a.Account != "aws" && acct != "" && acct != a.Account && (!hides || acct != hiddenAccount) {
 						out = append(out, fmt.Sprintf("resources.%d: accountId %s but the ARN names %s", i, acct, a.Account))
 					}
 				}
@@ -591,7 +603,7 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.error_fields", Source: Kind, Citation: citeRecord,
-			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null. IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone; KMS logs its own exceptions with the code alone, and some name the key in responseElements; Secrets Manager's own exceptions name the secret in responseElements, and its RotationFailed service event has the message alone; SSM logs some failures with the code alone (ParameterNotFound, InvalidInstanceId, ...); S3 logs a NotImplemented refusal with the response header it sent (Cache-Control), and CloudWatch a missing alarm or mute rule (ResourceNotFound, ResourceNotFoundException). EC2's codes are Client.* with the message, a null response and the request's parameters kept. An AccessDenied (EC2's Client.UnauthorizedOperation is one) always has IAM's text and no response.",
+			Description: "errorCode and errorMessage appear together, only on a failed call, and a failed call has responseElements null. IAM logs GetCredentialReport's CredentialReportNotReadyException with the code alone; KMS logs its own exceptions with the code alone, and some name the key in responseElements; Secrets Manager's own exceptions name the secret in responseElements, and its RotationFailed service event has the message alone; SSM logs some failures with the code alone (ParameterNotFound, InvalidInstanceId, ...), and IAM Identity Center's OIDC API (sso-oauth) every failure, its AccessDenied too; S3 logs a NotImplemented refusal with the response header it sent (Cache-Control), and CloudWatch a missing alarm or mute rule (ResourceNotFound, ResourceNotFoundException). EC2's codes are Client.* with the message, a null response and the request's parameters kept. An AccessDenied (EC2's Client.UnauthorizedOperation is one) has IAM's text, but for sso-oauth's, and no response.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				code, msg, source := sanity.Str(r.M, "errorCode"), sanity.Str(r.M, "errorMessage"), sanity.Str(r.M, "eventSource")
 				var out []string
@@ -609,13 +621,13 @@ func AWSRules() []sanity.Rule {
 		},
 		{
 			ID: "aws.read_response_null", Source: Kind, Citation: citeRecord,
-			Description: "A read-only call has responseElements null, except the STS calls that return temporary credentials and Bedrock's data events that log a guardrail's assessment.",
+			Description: "A read-only call has responseElements null, except the STS calls that return temporary credentials and Bedrock's data events that log a guardrail's assessment, and the reads of IAM Identity Center's identity store, which logs what they found.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				ro, _ := sanity.Get(r.M, "readOnly").(bool)
 				// Bedrock's invocations are reads of the model, and their data events log what a guardrail assessed
 				// (ApplyGuardrail's action, the guardrailTrace of InvokeModel and Converse), as its coverage run shows.
 				guardrail := sanity.Str(r.M, "eventSource") == "bedrock.amazonaws.com" && sanity.Str(r.M, "eventCategory") == "Data"
-				if ro && sanity.Get(r.M, "responseElements") != nil && !stsCredentialCalls[sanity.Str(r.M, "eventName")] && !guardrail {
+				if ro && sanity.Get(r.M, "responseElements") != nil && !stsCredentialCalls[sanity.Str(r.M, "eventName")] && !guardrail && !responseRead(sanity.Str(r.M, "eventSource")) {
 					return []string{fmt.Sprintf("read-only %s has responseElements", sanity.Str(r.M, "eventName"))}
 				}
 				return nil

@@ -227,6 +227,14 @@ var cases = []ruleCase{
 			set("resources", []any{map[string]any{"ARN": "arn:aws:organizations::123456789012:organization/o-exampleorgid", "accountId": "111111111111"}}),
 			set("resources", []any{map[string]any{"ARN": "arn:aws:organizations::333333333333:organization/o-exampleorgid", "accountId": "HIDDEN_DUE_TO_SECURITY_REASONS"}}),
 		}},
+	// IAM Identity Center names another account's identity store in resources[] (an example account of the
+	// documentation in an API run) and hides its owner when it denies the call.
+	{rule: "aws.arn_account", source: awsK, pick: func(m map[string]any) bool { r, _ := m["resources"].([]any); return len(r) > 0 },
+		good: both(set("eventSource", "identitystore.amazonaws.com"), set("resources", []any{map[string]any{"ARN": "arn:aws:identitystore::123456789012:identitystore/d-0123456789", "accountId": "HIDDEN_DUE_TO_SECURITY_REASONS"}})),
+		bad: []func(map[string]any){
+			set("resources.0.ARN", "arn:aws:identitystore::999999999999:identitystore/d-0123456789"),
+			set("resources.0.accountId", "111111111111"),
+		}},
 	{rule: "aws.identity_account", source: awsK, pick: func(m map[string]any) bool {
 		return eq("userIdentity.type", "AssumedRole")(m) && eq("userIdentity.accountId", "111111111111")(m)
 	}, bad: []func(map[string]any){
@@ -366,6 +374,12 @@ var cases = []ruleCase{
 	{rule: "aws.read_response_null", source: awsK, pick: and(eq("eventName", "DescribeInstances")), bad: []func(map[string]any){
 		set("responseElements", map[string]any{"reservationSet": map[string]any{}}),
 	}},
+	// The identity store logs what its reads found.
+	{rule: "aws.read_response_null", source: awsK, pick: and(eq("eventName", "DescribeInstances")),
+		good: both(set("eventSource", "identitystore.amazonaws.com"), set("responseElements", map[string]any{"groupId": "x"})),
+		bad: []func(map[string]any){
+			set("eventSource", "sso.amazonaws.com"),
+		}},
 	{rule: "aws.event_time", source: awsK, bad: []func(map[string]any){
 		set("eventTime", "2026-10-25 00:00:00"), set("eventTime", "2026-10-25T00:00:00.000Z"), set("eventTime", "2001-01-01T00:00:00Z"),
 	}},

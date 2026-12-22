@@ -1040,7 +1040,7 @@ func TestAPIRunDenials(t *testing.T) {
 		// the run calls (EC2's, beside EC2 Instance Connect): each logs its own form.
 		refused, sources := 0, map[string]bool{spec.Source: true}
 		for _, st := range apiSteps(spec) {
-			if st.Caller == "restricted" && authzError(st.Error) {
+			if st.Caller == "restricted" && authzError(st.Error) && (st.Api == "" || st.Api == spec.Source) { // the spec's own API: the records counted below
 				refused++
 				sources[apiStepSource(spec, st)] = true
 			}
@@ -1059,7 +1059,9 @@ func TestAPIRunDenials(t *testing.T) {
 			seen++
 			op := str(rec, "eventName")
 			msg := str(rec, "errorMessage")
-			prefix := spec.Service // IAM's action uses the service name, or the other service's whose API the call went to
+			// IAM's action uses the service name (IAM Identity Center's admin API, the spec's own, is authorized as
+			// sso), or the other service's whose API the call went to.
+			prefix := firstNonEmpty(map[string]string{"identitycenter": "sso"}[service], spec.Service)
 			if src != spec.Source {
 				prefix = hostPrefix(src)
 			}
@@ -1144,7 +1146,9 @@ func TestAPIRunDenials(t *testing.T) {
 			lower, want := strings.ToLower(msg), strings.ToLower(refused)
 			if !strings.HasPrefix(lower, strings.ToLower(head)+want+" ") ||
 				!strings.Contains(lower, " because no identity-based policy allows the "+want+" action") &&
-					!strings.HasSuffix(msg, " with an explicit deny in a resource-based policy") {
+					!strings.HasSuffix(msg, " with an explicit deny in a resource-based policy") &&
+					// Identity Center refuses an application's access scope in words of its own, as its capture shows.
+					(op != "PutApplicationAccessScope" || !strings.HasPrefix(msg, head+refused+" with the provided access scopes. ")) {
 				t.Errorf("%s %s: message %q", service, op, msg)
 			}
 			if rec["requestParameters"] != nil {
@@ -1434,8 +1438,9 @@ func TestAPISpecsSynthetic(t *testing.T) {
 			}
 		}
 		spec := apiSpecSet()[service]
-		// A spec logs its service's eventSource: its name, except CloudWatch's, which logs as monitoring.
-		if want := map[string]string{"cloudwatch": "monitoring.amazonaws.com"}[service]; spec.Source != firstNonEmpty(want, service+".amazonaws.com") {
+		// A spec logs its service's eventSource: its name, except CloudWatch's, which logs as monitoring, and IAM
+		// Identity Center's, whose spec's own is its admin API's (sso).
+		if want := map[string]string{"cloudwatch": "monitoring.amazonaws.com", "identitycenter": "sso.amazonaws.com"}[service]; spec.Source != firstNonEmpty(want, service+".amazonaws.com") {
 			t.Errorf("%s: eventSource %s", service, spec.Source)
 		}
 		if _, ok := apiServiceNames[service]; !ok {
@@ -2598,5 +2603,73 @@ func TestAPIRunDynamoDBForms(t *testing.T) {
 	}
 	if data == 0 || versioned == 0 || accountHost == 0 || own == 0 {
 		t.Errorf("of %d records: data %d, apiVersion %d, the account's endpoint %d", own, data, versioned, accountHost)
+	}
+}
+
+// IAM Identity Center's API is several, and its run logs each call under the eventSource of the API it went to:
+// the instance and its permission sets under sso.amazonaws.com (the spec's own), the identity store's users and
+// groups under identitystore.amazonaws.com, a token under sso-oauth.amazonaws.com. Each record's user agent names
+// the API's own SDK module (ssoadmin, identitystore, ssooidc), and its tlsDetails the endpoint the capture's did
+// (the OIDC API's is oidc.<region>). A response that says who created a group or a membership names the caller's
+// principalId, as the identity store logs it. The identity store an instance gets is created and deleted by Identity
+// Center through the caller's own session (invokedBy sso.amazonaws.com), after CreateInstance and DeleteInstance.
+func TestAPIRunIdentityCenterAPIs(t *testing.T) {
+	t.Parallel()
+	const account = "100000000001"
+	spec := apiSpecSet()["identitycenter"]
+	if spec.Source != "sso.amazonaws.com" {
+		t.Fatalf("the spec's own eventSource is %q", spec.Source)
+	}
+	want := map[string]int{} // calls per eventSource
+	for _, st := range apiSteps(spec) {
+		if st.call {
+			want[apiStepSource(spec, st)]++
+		}
+	}
+	if want["sso.amazonaws.com"] == 0 || want["identitystore.amazonaws.com"] == 0 || want["sso-oauth.amazonaws.com"] == 0 {
+		t.Fatalf("the spec's calls go to %v", want)
+	}
+	evs := mustDrive(t, "identitycenter", 11, 0, account, "us-east-1")
+	module := map[string]string{"sso.amazonaws.com": "ssoadmin", "identitystore.amazonaws.com": "identitystore", "sso-oauth.amazonaws.com": "ssooidc"}
+	got := map[string]int{}
+	createdBy, through := 0, map[string]bool{}
+	for _, e := range evs[1:] {
+		rec := rec(e)
+		src, ident := str(rec, "eventSource"), sub(rec, "userIdentity")
+		if src == "sts.amazonaws.com" {
+			continue
+		}
+		if via := str(ident, "invokedBy"); via != "" {
+			through[str(rec, "eventName")] = true
+			if via != "sso.amazonaws.com" || src != "identitystore.amazonaws.com" {
+				t.Errorf("%s through %s to %s", str(rec, "eventName"), via, src)
+			}
+			continue
+		}
+		got[src]++
+		if ua := str(rec, "userAgent"); !strings.Contains(ua, " api/"+module[src]+"#") {
+			t.Errorf("%s %s: user agent %q names no api/%s", src, str(rec, "eventName"), ua, module[src])
+		}
+		for _, key := range []string{"createdBy", "updatedBy"} {
+			if v, ok := sub(rec, "responseElements")[key]; ok {
+				createdBy++
+				if v != str(ident, "principalId") {
+					t.Errorf("%s %s: %s %v, want the caller's principalId %q", src, str(rec, "eventName"), key, v, str(ident, "principalId"))
+				}
+			}
+		}
+		if src == "sso-oauth.amazonaws.com" {
+			if host := str(sub(rec, "tlsDetails"), "clientProvidedHostHeader"); host != "oidc.us-east-1.amazonaws.com" {
+				t.Errorf("sso-oauth %s: tlsDetails names %q", str(rec, "eventName"), host)
+			}
+		}
+	}
+	for src, n := range want {
+		if got[src] < n {
+			t.Errorf("%s: %d records, the spec's calls %d", src, got[src], n)
+		}
+	}
+	if createdBy == 0 || !through["CreateIdentityStore"] || !through["DeleteIdentityStore"] {
+		t.Errorf("%d createdBy or updatedBy, records through Identity Center %v", createdBy, through)
 	}
 }

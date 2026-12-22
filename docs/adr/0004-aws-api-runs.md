@@ -70,7 +70,7 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   restricted) and the operations of another service the harness called only to set up and tear down what its
   calls need (`setup`: a VPC and an instance to push a key to), which the spec leaves out with the records AWS
   logged of them, as that service's own run replays them; the spec's eventSource, Region and account are read
-  from the first record of the service's own API. An id is hex,
+  from the first record of the service's own API. A service whose API is several (IAM Identity Center: the admin API, the identity store and the OIDC API, with three botocore models, `-models`) has one spec: the build names its own eventSource (`-source`, sso.amazonaws.com), and a call whose record names another (identitystore.amazonaws.com, sso-oauth.amazonaws.com) carries it as its `api`, its denial's action naming that API; the models are read together, each operation's members in its own model. A response that names the caller's session by its principalId (the identity store's `createdBy`) holds `{caller-id}`. An id is hex,
   base32, a UUID, or what the service makes of a digest (the base64 of a key pair's fingerprint, the hex pairs
   of a MAC, a long base64url token such as EC2's encoded authorization failure message); a time the service
   logs as a JSON number of milliseconds is `{epoch-ms}` and one of seconds `{epoch-s}` (the window of a
@@ -366,6 +366,22 @@ SimpleEvents ... eventually all actions for all of these services and their CT l
   or leave their weekly bounds, and when a record of a run is not labelled `api_run`. A run that gets its
   slots hours apart continues in a new session when the first expires; a window too short for its records
   stops a run part way, and the telemetry counts it as started and not finished.
+- IAM Identity Center's run replays the capture of a member account of an organization: the capture's harness
+  could not change the organization's instance, so it made an account instance of its own, and the permission
+  sets, account assignments and the other calls an account instance does not support are logged as their
+  refusals (ValidationException) and denials, as the capture shows. The organization's instance and identity
+  store are another account's (`{account2}`, an example account of the documentation), which the identity store
+  names in `resources[]`, hiding the owner's account (HIDDEN_DUE_TO_SECURITY_REASONS) when it denies the call.
+  Stated simplifications: the harness's own records (the AssumeRole into the role without permissions, IAM
+  creating and deleting that role, a tagging sweep before cleanup) are left out, as the run makes its own; a
+  made-up id the capture asked about (an all-zero permission set or instance) is drawn as a random id of its
+  form; the identity store's user, group and membership ids are drawn as version 4 UUIDs; the three OIDC calls
+  no account's trail logs (RegisterClient, StartDeviceAuthorization, CreateToken) are in the operations and
+  never in a record. The sanity rules read the capture as it logs itself: the identity store's reads keep their
+  responses (`aws.read_response_null`), the OIDC API logs every failure with the code alone, its AccessDenied
+  too (`aws.error_fields`), a resource of another account is an example account of the documentation and its
+  owner may be hidden, and a resource AWS owns (an application provider) is named under the caller's account (`aws.arn_account`), the identity store's CreateUser is not IAM's (`aws.create_user_response`), and the SDK names the admin API ssoadmin and the OIDC API ssooidc
+  (`aws.user_agent_service`).
 - Every record of a run carries `lookalike: api_run` in its label, as the other lookalikes do: the run is
   a named benign sequence whose writes resemble what anybody with the service's role can do, so `score`
   reports alerts on it as false positives on lookalikes. The realism tests count its traffic apart from

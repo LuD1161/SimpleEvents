@@ -1704,6 +1704,7 @@ aws:
       - {service: events, api: eventbridge, version: 1.35.2}
       - {service: firehose, api: firehose, version: 1.34.2}
       - {service: iam, api: iam, version: 1.37.2}
+      - {service: identitystore, api: identitystore, version: 1.27.2}
       - {service: kms, api: kms, version: 1.37.2}
       - {service: lambda, api: lambda, version: 1.63.2}
       - {service: logs, api: cloudwatchlogs, version: 1.41.2}
@@ -1716,6 +1717,8 @@ aws:
       - {service: sns, api: sns, version: 1.33.2}
       - {service: sqs, api: sqs, version: 1.36.2}
       - {service: ssm, api: ssm, version: 1.55.2}
+      - {service: sso, api: ssoadmin, version: 1.29.2}
+      - {service: sso-oauth, api: ssooidc, version: 1.28.2}
       - {service: sts, api: sts, version: 1.32.2}
     # the Terraform AWS provider prefix before the aws-sdk-go-v2 user agent (CI deploys)
     terraform: "APN/1.0 HashiCorp/1.0 Terraform/1.9.8 (+https://www.terraform.io) terraform-provider-aws/5.72.1 (+https://registry.terraform.io/providers/hashicorp/aws)"

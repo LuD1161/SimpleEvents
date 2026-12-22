@@ -209,7 +209,7 @@ One row per log source. "Everyday traffic" is what the fictional company does on
 <!-- BEGIN GENERATED: coverage (go generate; do not edit) -->
 | Source | `--sources` | Everyday traffic | Planted scenarios | Event names | Scenarios |
 |---|---|---|---|---|---|
-| AWS CloudTrail (management events)<br>`aws.cloudtrail` | `aws` | `aoss`, `bedrock`, `cloudformation`, `cloudtrail`, `dynamodb`, `ec2`, `ec2-instance-connect`, `ecr`, `events`, `firehose`, `iam`, `kms`, `lambda`, `logs`, `monitoring`, `organizations`, `rds`, `s3`, `s3express`, `secretsmanager`, `signin`, `sns`, `sqs`, `ssm`, `sts`<br>API coverage replays: `cloudtrail`, `ec2`, `ec2-instance-connect`, `firehose`, `iam`, `kms`, `logs`, `monitoring`, `organizations`, `rds`, `signin`, `sns`, `sqs`, `ssm`, `sts` | `cloudtrail`, `ec2`, `iam`, `lambda`, `s3`, `signin`, `ssm`, `sts` | 1943 | 25, plus 4 cross-source stories |
+| AWS CloudTrail (management events)<br>`aws.cloudtrail` | `aws` | `aoss`, `bedrock`, `cloudformation`, `cloudtrail`, `dynamodb`, `ec2`, `ec2-instance-connect`, `ecr`, `events`, `firehose`, `iam`, `identitystore`, `kms`, `lambda`, `logs`, `monitoring`, `organizations`, `rds`, `s3`, `s3express`, `secretsmanager`, `signin`, `sns`, `sqs`, `ssm`, `sso`, `sso-oauth`, `sts`<br>API coverage replays: `cloudtrail`, `ec2`, `ec2-instance-connect`, `ecr`, `firehose`, `iam`, `identitystore`, `kms`, `logs`, `monitoring`, `organizations`, `rds`, `signin`, `sns`, `sqs`, `ssm`, `sso`, `sso-oauth`, `sts` | `cloudtrail`, `ec2`, `iam`, `lambda`, `s3`, `signin`, `ssm`, `sts` | 2036 | 25, plus 4 cross-source stories |
 | Google Cloud Audit Logs<br>`gcp.audit` | `gcp` | Audit log streams: Admin Activity, Data Access, System Event, Policy Denied<br>Services: `appengine.googleapis.com`, `bigquery.googleapis.com`, `cloudfunctions.googleapis.com`, `cloudkms.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudsql.googleapis.com`, `compute.googleapis.com`, `container.googleapis.com`, `iam.googleapis.com`, `iamcredentials.googleapis.com`, `logging.googleapis.com`, `run.googleapis.com`, `secretmanager.googleapis.com`, `storage.googleapis.com`, `sts.googleapis.com` | `bigquery.googleapis.com`, `cloudkms.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudsql.googleapis.com`, `compute.googleapis.com`, `container.googleapis.com`, `iam.googleapis.com`, `iamcredentials.googleapis.com`, `logging.googleapis.com`, `run.googleapis.com`, `secretmanager.googleapis.com`, `storage.googleapis.com`, `sts.googleapis.com` | 84 | 20, plus 1 cross-source story |
 | GitHub organization audit log<br>`github.audit` | `github` | `api.*`, `git.*`, `oauth_application.*`, `org.*`, `personal_access_token.*`, `protected_branch.*`, `pull_request.*`, `pull_request_review.*`, `repo.*`, `repository_vulnerability_alerts.*`, `required_status_check.*`, `team.*`, `workflows.*` | `oauth_application.*`, `protected_branch.*`, `repo.*`, `repository_vulnerability_alerts.*`, `team.*` | 33 | 3, plus 1 cross-source story |
 | Okta System Log<br>`okta.system_log` | `okta` | `app.*`, `policy.*`, `user.*` | `application.*`, `group.*`, `policy.*`, `user.*` | 16 | 5, plus 4 cross-source stories |
@@ -236,16 +236,17 @@ Besides the everyday traffic and the planted attacks, the `aws` source can repla
 | AWS STS | `sts.amazonaws.com` | 15 | 48 |
 | Amazon ECR | `ecr.amazonaws.com` | 62 | 196 |
 | CloudWatch Logs | `logs.amazonaws.com` | 118 | 270 |
-| Amazon S3 | `s3.amazonaws.com` | 112 | 234 |
+| Amazon S3 | `s3.amazonaws.com`, `s3express.amazonaws.com` | 112 | 234 |
 | AWS Sign-In | `signin.amazonaws.com` | 12 | 21 |
 | Amazon EventBridge | `events.amazonaws.com` | 57 | 119 |
 | Amazon CloudWatch | `monitoring.amazonaws.com` | 59 | 151 |
 | AWS Organizations | `organizations.amazonaws.com` | 60 | 61 |
-| EC2 Instance Connect | `ec2-instance-connect.amazonaws.com` | 9 | 48 |
+| EC2 Instance Connect | `ec2-instance-connect.amazonaws.com`, `ec2.amazonaws.com` | 9 | 48 |
 | Amazon Bedrock | `bedrock.amazonaws.com` | 282 | 607 |
 | Amazon SNS | `sns.amazonaws.com` | 42 | 93 |
 | Amazon SQS | `sqs.amazonaws.com` | 23 | 82 |
 | Amazon DynamoDB | `dynamodb.amazonaws.com` | 66 | 177 |
+| IAM Identity Center | `sso.amazonaws.com`, `identitystore.amazonaws.com`, `sso-oauth.amazonaws.com` | 105 | 198 |
 
 More services follow, one at a time. [docs/events.md](docs/events.md) lists every event name the generator writes and what writes it.
 

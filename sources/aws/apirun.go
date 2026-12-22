@@ -297,6 +297,7 @@ func apiPlaceholderNumber(ph string) int {
 type apiFill struct {
 	account, region string
 	caller, action  string
+	callerID        string // the principalId of the record's caller ({caller-id}: Identity Center names who created a user or a group so)
 	call            string // the requestID of the call a record follows ({call}: the children of a batch call carry it)
 	callerSession   string // the name of the caller's session ({caller-session}: SSM names a service role's session and a session's id after it)
 	ts, began       float64
@@ -344,6 +345,8 @@ func (f *apiFill) ref(r apispec.Ref, c *sdk.Ctx, key string) string {
 		return f.region
 	case "caller":
 		return f.caller
+	case "caller-id":
+		return f.callerID
 	case "action":
 		return f.action
 	case "call":
@@ -508,7 +511,7 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 	if iam, ok := apiIAMActions[action]; ok {
 		action = iam
 	}
-	f := &apiFill{account: firstNonEmpty(identityAccount, firstNonEmpty(a.account, account)), region: callRegion(src, region), caller: str(a.Identity, "arn"),
+	f := &apiFill{account: firstNonEmpty(identityAccount, firstNonEmpty(a.account, account)), region: callRegion(src, region), caller: str(a.Identity, "arn"), callerID: str(a.Identity, "principalId"),
 		action: action, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids}
 	if st.Identity == "scope" {
 		a = apiScoped(a, src) // the scope alone as userIdentity, the user agent naming the service, no tlsDetails
@@ -937,6 +940,7 @@ var apiServiceNames = map[string]string{
 	"cloudtrail":           "AWS CloudTrail",
 	"cloudwatch":           "Amazon CloudWatch",
 	"iam":                  "IAM",
+	"identitycenter":       "IAM Identity Center",
 	"kms":                  "AWS KMS",
 	"lambda":               "AWS Lambda",
 	"logs":                 "Amazon CloudWatch Logs",
