@@ -413,6 +413,9 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	if err != nil {
 		return err
 	}
+	if err := b.checkReview(); err != nil {
+		return fmt.Errorf("review file: %w", err)
+	}
 	ops, opNames, err := readSpecOps(filepath.Join(capture, "operations.csv"), service)
 	if err != nil {
 		return err
@@ -1223,12 +1226,33 @@ func specCaller(who string) string {
 }
 
 // caller is the spec's caller of a harness label: the one the review names for a label of the harness's own
-// (ci or restricted), else specCaller's.
+// (checkReview allows ci or restricted alone), else specCaller's.
 func (b *apiSpecBuilder) caller(who string) string {
-	if c := b.review.Callers[who]; specRoleCallers[c] {
+	if c, ok := b.review.Callers[who]; ok {
 		return c
 	}
 	return specCaller(who)
+}
+
+// checkReview refuses a review decision the builder would otherwise apply wrongly without a word: a caller label
+// mapped to anything but ci or restricted (a misspelt "CI" would leave the label unplaced), and a setup entry
+// that names an operation of the service's own API (its calls and records would vanish from the spec).
+func (b *apiSpecBuilder) checkReview() error {
+	var errs []string
+	for _, label := range slices.Sorted(maps.Keys(b.review.Callers)) {
+		if c := b.review.Callers[label]; !specRoleCallers[c] {
+			errs = append(errs, fmt.Sprintf("callers: %q is %q, not ci or restricted", label, c))
+		}
+	}
+	for _, op := range b.review.Setup {
+		if _, own := b.model.Operations[op]; own {
+			errs = append(errs, fmt.Sprintf("setup: %s is an operation of %s's own API", op, b.service))
+		}
+	}
+	if len(errs) > 0 {
+		return errors.New(strings.Join(errs, "; "))
+	}
+	return nil
 }
 
 // regionRef is the placeholder of a region of the capture: {region} for the capture's own, {region2}, ... for

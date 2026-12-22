@@ -2405,4 +2405,12 @@ func TestAPIRunEC2InstanceConnect(t *testing.T) {
 		roots == 0 || refused != 6 || disabled != 3 || len(sessions) != 2 {
 		t.Errorf("records by source %v, serial console %v, root pushes %d, refusals %d, disabled %d, sessions %d", bySource, order, roots, refused, disabled, len(sessions))
 	}
+	// A call on EC2's API is made in EC2's console, whichever run makes it.
+	for _, row := range apiRunRows() {
+		want := map[string]string{"AwsApiCall/CreateInstanceConnectEndpoint": "The Amazon EC2 console,", "AwsApiCall/GetSerialConsoleAccessStatus": "The Amazon EC2 console,",
+			"AwsApiCall/SendSSHPublicKey": "The EC2 Instance Connect console,"}[row.ID]
+		if want != "" && !strings.HasPrefix(row.Doc.UI, want) {
+			t.Errorf("%s: UI %q, want %q", row.ID, row.Doc.UI, want)
+		}
+	}
 }

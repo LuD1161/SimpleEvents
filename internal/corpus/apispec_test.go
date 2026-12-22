@@ -1780,7 +1780,7 @@ func TestBuildAPISpecPlacesHarnessCallersSetupAndAnotherAPI(t *testing.T) {
 	// pass, with the label unplaced, the caller's ARN is templated another way.
 	denial := "User: {caller} is not authorized to perform: {action} because no identity-based policy allows the {action} action"
 	raw, _ = json.Marshal(APISpecReview{Literals: r.Literals, Messages: append(r.Messages, denial),
-		Callers: map[string]string{"wid": "ci", "gadget": "ci", "wid-np": "restricted", "other": "admin"},
+		Callers: map[string]string{"wid": "ci", "gadget": "ci", "wid-np": "restricted"},
 		Setup:   []string{"LaunchGadget"}})
 	put(t, review, string(raw))
 	if err := cfg.BuildAPISpec(capture, botocore, "widget", review, report, out); err != nil {
@@ -1814,10 +1814,41 @@ func TestBuildAPISpecPlacesHarnessCallersSetupAndAnotherAPI(t *testing.T) {
 		t.Errorf("read only: %v %v", spec.Calls[0].ReadOnly, spec.Calls[1].ReadOnly)
 	}
 	b := newAPISpecBuilder("widget")
-	b.review.Callers = map[string]string{"wid": "ci", "other": "admin"}
-	for who, want := range map[string]string{"wid": "ci", "other": "", "admin": "ci", "denied": "restricted"} {
+	b.review.Callers = map[string]string{"wid": "ci", "wid-np": "restricted"}
+	for who, want := range map[string]string{"wid": "ci", "wid-np": "restricted", "other": "", "admin": "ci", "denied": "restricted"} {
 		if got := b.caller(who); got != want {
 			t.Errorf("caller(%q) = %q, want %q", who, got, want)
+		}
+	}
+}
+
+// A review decision the builder would apply wrongly without a word is refused before anything is built: a caller
+// label mapped to anything but ci or restricted (a misspelt "CI"), and a setup entry that names an operation of
+// the service's own API, whose calls and records it would drop.
+func TestBuildAPISpecRefusesABadCallerOrSetup(t *testing.T) {
+	capture, botocore := widgetCaptureHarness(t)
+	gzput(t, filepath.Join(botocore, "widget", widgetModel, "service-2.json.gz"),
+		`{"metadata":{"endpointPrefix":"widget","signingName":"widget"},"operations":{"SendWidgetKey":{}},"shapes":{}}`)
+	dir := t.TempDir()
+	out := filepath.Join(dir, "widget.json")
+	cfg := &Config{Log: io.Discard}
+	for _, c := range []struct {
+		review APISpecReview
+		want   string
+	}{
+		{APISpecReview{Callers: map[string]string{"wid": "CI", "wid-np": "restricted"}, Setup: []string{"LaunchGadget"}}, `callers: "wid" is "CI", not ci or restricted`},
+		{APISpecReview{Callers: map[string]string{"wid": "ci", "wid-np": "user"}}, `callers: "wid-np" is "user", not ci or restricted`},
+		{APISpecReview{Callers: map[string]string{"wid": "ci"}, Setup: []string{"LaunchGadget", "SendWidgetKey"}}, "setup: SendWidgetKey is an operation of widget's own API"},
+	} {
+		review := filepath.Join(dir, "review.json")
+		raw, _ := json.Marshal(c.review)
+		put(t, review, string(raw))
+		err := cfg.BuildAPISpec(capture, botocore, "widget", review, filepath.Join(dir, "report.json"), out)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("review %+v: %v, want an error naming %q", c.review, err, c.want)
+		}
+		if _, err := os.Stat(out); !os.IsNotExist(err) {
+			t.Fatalf("a spec was written: %v", err)
 		}
 	}
 }

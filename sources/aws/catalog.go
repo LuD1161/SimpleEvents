@@ -373,6 +373,7 @@ func apiRunRows() []sdk.EventRow {
 		ownDenied map[string]int      // how many of them the service refuses
 		refused   map[string][]string // what each refusal logs, by service, in order (AWS Organizations refuses a member account)
 		refusedBy []string            // the services that refuse some of them, in order
+		consoles  []string            // the console names of the APIs the runs call it on: the run's own service, or the other service's API a call went to (api)
 		after     []string            // records logged after the call, by the caller or an AWS service
 		own       way                 // the run's own caller makes it again (in another Region, or through the service)
 		ownHows   []string            // how, in order of first appearance: plainly, in another Region, under a name (AWS Internal, a service of the same service)
@@ -498,6 +499,15 @@ func apiRunRows() []sdk.EventRow {
 			if call.Name != "" && !slices.Contains(s.sdkOps, call.Op) {
 				s.sdkOps = append(s.sdkOps, call.Op)
 			}
+			// The console of the API the call went to: another service's when the step names one the source
+			// knows (EC2's, beside EC2 Instance Connect), else the run's own (S3's s3express call stays S3's).
+			api := svc
+			if _, known := apiServiceNames[strings.TrimSuffix(call.Api, ".amazonaws.com")]; known {
+				api = call.Api
+			}
+			if console := apiServiceTitle(api); !slices.Contains(s.consoles, console) {
+				s.consoles = append(s.consoles, console)
+			}
 			if call.Caller == "restricted" && !slices.Contains(s.denied, svc) {
 				s.denied = append(s.denied, svc)
 				if d := apiDenial(call.Step); !slices.Contains(s.denials, d) {
@@ -603,9 +613,13 @@ func apiRunRows() []sdk.EventRow {
 			svcList[i] = apiServiceTitle(svc)
 		}
 		svcs := apiJoin(svcList)
+		consoles := s.consoles // a call on another service's API is made in that service's console
+		if len(consoles) == 0 {
+			consoles = svcList
+		}
 		row := sdk.EventRow{ID: "AwsApiCall/" + op, Doc: sdk.EventDoc{
 			When: fmt.Sprintf("A CI job's API coverage run of %s calls it as the capture made it (`aws.events.api_run`: every operation the captures called is in the timeline with its captured record shape).", svcs),
-			UI:   "The " + svcs + " console, AWS CLI or an SDK (here the run's aws-sdk-go-v2 client).",
+			UI:   "The " + apiJoin(consoles) + " console, AWS CLI or an SDK (here the run's aws-sdk-go-v2 client).",
 		}}
 		event := func(w way) string {
 			details := "serviceEventDetails"
