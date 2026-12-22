@@ -2316,3 +2316,44 @@ func TestBuildAPISpecPlacesAServiceAsItselfAndItsRoleOnAnotherAPI(t *testing.T) 
 		t.Errorf("services %+v", spec.Services)
 	}
 }
+
+// EKS logs a time as a JSON number of seconds with its milliseconds as the fraction, in exponent form
+// ({epoch-s-exp}), only under a member that says when; and a cluster's OIDC id is 32 upper-case hex digits (id kind HEX).
+func TestAPISpecEpochSecondsAndUpperHex(t *testing.T) {
+	b := newAPISpecBuilder("widget")
+	for key, want := range map[string]any{"createdAt": "{epoch-s-exp}", "activationExpiry": "{epoch-s-exp}"} {
+		if got := b.shape("", key, json.Number("1.79773480825E9")); got != want {
+			t.Errorf("%s: %v", key, got)
+		}
+	}
+	if got := b.shape("", "size", json.Number("1.79773480825E9")); got == "{epoch-s-exp}" {
+		t.Errorf("a number under a member that says no time is a time: %v", got)
+	}
+	if got, ok := wholeID("0123456789ABCDEF0123456789ABCDEF"); !ok || got != (apiSpecID{Kind: "HEX", N: 32}) {
+		t.Errorf("upper-case hex: %+v, %v", got, ok)
+	}
+}
+
+// A public address left in a spec is the capture's (the harness's own, as a cluster's publicAccessCidrs logs it);
+// private, link-local, unspecified and documentation addresses, and a dotted version, are not.
+func TestAPISpecPublicAddress(t *testing.T) {
+	for s, want := range map[string]string{
+		`{"publicAccessCidrs":["198.18.0.1/32"]}`:                           "198.18.0.1",
+		`"[\"198.18.0.1/32\"]"`:                                             "198.18.0.1",
+		`{"addresses":"10.0.0.2,198.18.0.1"}`:                               "198.18.0.1",
+		`{"cidr":"0.0.0.0/0","svc":"172.20.0.0/16","ns":"10.0.0.2"}`:        "",
+		`{"a":"203.0.113.10/32","b":"198.51.100.53","c":"169.254.169.253"}`: "",
+		`{"v":"1.2.3.4.5","w":"v1.30.0.6"}`:                                 "",
+	} {
+		if got := publicIPv4(s); got != want {
+			t.Errorf("%s: %q, want %q", s, got, want)
+		}
+	}
+	b := newAPISpecBuilder("widget")
+	const testIP = "198.18.0.1"
+	if err := b.leak(`{"account":"111111111111","publicAccessCidrs":["` + testIP + `/32"]}`); err == nil || !strings.Contains(err.Error(), "public address") {
+		t.Errorf("leak: %v", err)
+	} else if strings.Contains(err.Error(), testIP) {
+		t.Error("leak diagnostic includes the rejected address")
+	}
+}

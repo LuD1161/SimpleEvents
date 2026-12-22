@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"maps"
 	"math"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -243,6 +244,11 @@ var (
 	specEpochS       = regexp.MustCompile(`^1[0-9]{9}(\.[0-9]{1,3})?$`)
 	specTimeKey      = regexp.MustCompile(`(?i:time)$|^date$|[a-z]Date$|[a-z]At$|^(?:from|to)$`)
 	specTimestampKey = regexp.MustCompile(`(?i)timestamp$`)
+	// specEpochSExp is a time as a JSON number of seconds since the epoch with its milliseconds as the fraction, in
+	// the exponent form the service writes (1.79773480825E9), under a member that says when (createdAt,
+	// modifiedAt, activationExpiry): EKS.
+	specEpochSExp    = regexp.MustCompile(`^1\.[0-9]{1,12}E9$`)
+	specEpochSExpKey = regexp.MustCompile(`(?:At|Expiry)$`)
 	specPrivateDNS   = regexp.MustCompile(`^ip-(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.`)
 	// specARNID is an ARN inside a requestID a service composed: its resource ends before a colon (the time of a
 	// deletion follows one) and a hyphenated word (the state of a replication) is part of it.
@@ -258,6 +264,7 @@ var (
 	specAny12        = regexp.MustCompile(`[0-9]{12}`)
 	specHexRun       = regexp.MustCompile(`^[0-9a-f]{12,}$`)
 	specBase32       = regexp.MustCompile(`^[A-Z2-7]{16,}$`)
+	specHexUpper     = regexp.MustCompile(`^[0-9A-F]{32}$`) // an id of 128 bits in upper-case hex: the OIDC id of an EKS cluster, in its endpoint's DNS name and its issuer URL
 	specUpper4       = regexp.MustCompile(`^[A-Z]{4}$`)
 	specLower        = regexp.MustCompile(`^[a-z0-9]{12,}$`)
 	specDigits       = regexp.MustCompile(`^[0-9]{10,}$`)
@@ -2592,6 +2599,9 @@ func (b *apiSpecBuilder) shape(cur, key string, v any) any {
 		if specEpochS.MatchString(t.String()) && (specTimeKey.MatchString(key) || specTimestampKey.MatchString(key)) {
 			return "{epoch-s}" // Logs writes the window of an Insights query as JSON numbers of seconds
 		}
+		if specEpochSExp.MatchString(t.String()) && specEpochSExpKey.MatchString(key) {
+			return "{epoch-s-exp}" // EKS writes when an access entry was created as a JSON number of seconds
+		}
 		if f, err := t.Float64(); err == nil && (f >= 1e6 || f <= -1e6) && !specSizeKey.MatchString(key) && !b.numbers[t.String()] {
 			b.bigNumbers[t.String()] = true
 		}
@@ -3050,7 +3060,9 @@ func idKind(run string) (string, bool) {
 		return "hex", true
 	case specBase32.MatchString(run):
 		return "base32", true
-	case specDigits.MatchString(run) && len(run) != 12:
+	case specHexUpper.MatchString(run):
+		return "HEX", true
+	case specDigits.MatchString(run) && len(run) != 12: // twelve digits are an account
 		return "digits", true
 	case specLower.MatchString(run) && lowerRun(run):
 		return "lower", true
@@ -3310,6 +3322,8 @@ func (b *apiSpecBuilder) report() *APISpecReport {
 func (b *apiSpecBuilder) leak(s string) error {
 	mask := func(m string) string { return specAny12.ReplaceAllString(m, "<account>") }
 	switch {
+	case publicIPv4(s) != "":
+		return errors.New("a public address is left in the spec")
 	case specAny12.MatchString(s):
 		return fmt.Errorf("a 12-digit number is left in the spec: %s", mask(context(s, specAny12)))
 	case specUUIDAny.MatchString(s):
@@ -3323,6 +3337,35 @@ func (b *apiSpecBuilder) leak(s string) error {
 		}
 	}
 	return nil
+}
+
+// specIPv4Any finds an IPv4 address anywhere, not inside a longer dotted run or after a letter (a version).
+var specIPv4Any = regexp.MustCompile(`(?:^|[^0-9A-Za-z.])((?:[0-9]{1,3}\.){3}[0-9]{1,3})`)
+
+// specDocNets are the address blocks reserved for documentation (RFC 5737): what a spec writes for an address.
+var specDocNets = []*net.IPNet{
+	{IP: net.IPv4(192, 0, 2, 0), Mask: net.CIDRMask(24, 32)},
+	{IP: net.IPv4(198, 51, 100, 0), Mask: net.CIDRMask(24, 32)},
+	{IP: net.IPv4(203, 0, 113, 0), Mask: net.CIDRMask(24, 32)},
+}
+
+// publicIPv4 is the first public IPv4 address in s, or "": a capture's caller address (the harness's own, as an
+// EKS cluster's publicAccessCidrs logs it) is no value to keep. Private, loopback, link-local, unspecified and
+// documentation addresses are not the capture's.
+func publicIPv4(s string) string {
+	for _, m := range specIPv4Any.FindAllStringSubmatchIndex(s, -1) {
+		start, end := m[2], m[3]
+		if end < len(s) && (s[end] == '.' || s[end] >= '0' && s[end] <= '9') {
+			continue
+		}
+		ip := net.ParseIP(s[start:end])
+		if ip == nil || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() ||
+			slices.ContainsFunc(specDocNets, func(n *net.IPNet) bool { return n.Contains(ip) }) {
+			continue
+		}
+		return s[start:end]
+	}
+	return ""
 }
 
 // nameWord finds a captured name where it stands as a whole word. A short name (the label re of an encryption

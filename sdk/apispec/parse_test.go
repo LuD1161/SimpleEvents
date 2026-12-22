@@ -548,3 +548,21 @@ func TestParseCrossServiceRoleAPI(t *testing.T) {
 		}
 	}
 }
+
+// An id in upper-case hex (EKS's OIDC id) and a time as a JSON number of seconds in exponent form ({epoch-s-exp})
+// are entries a spec
+// may hold.
+func TestParseUpperHexAndEpochSeconds(t *testing.T) {
+	ok := strings.Replace(full, `"{i1}":{"kind":"hex","n":12}`, `"{i1}":{"kind":"HEX","n":32}`, 1)
+	ok = strings.Replace(ok, `"launchTime":"{epoch-ms}"`, `"launchTime":"{epoch-ms}","createdAt":"{epoch-s-exp}"`, 1)
+	s, err := Parse([]byte(ok))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.IDs["i1"]; got != (ID{Kind: "HEX", N: 32}) {
+		t.Errorf("uppercase hex id = %+v", got)
+	}
+	if got := s.Calls[0].Response.(map[string]any)["createdAt"]; !reflect.DeepEqual(got, Parts{Ref("epoch-s-exp")}) {
+		t.Errorf("createdAt = %#v, want compiled epoch-s-exp placeholder", got)
+	}
+}
