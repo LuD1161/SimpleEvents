@@ -581,8 +581,6 @@ func apiRunRows() []sdk.EventRow {
 					what += " for each key, as its own event in the caller's session"
 				case a.Event != "":
 					what += " as its own event"
-				case a.Identity == apispec.IdentityService:
-					what += " by the service as itself"
 				case a.Api != "" && a.Service == "":
 					what += " for the caller"
 				case a.Service != "" && assumedBy != "" && spec.Services[a.Service].InScopeOf != "":
