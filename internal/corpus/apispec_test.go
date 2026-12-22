@@ -1495,3 +1495,21 @@ func TestAPISpecMessageKeepsABoundNameWhole(t *testing.T) {
 		t.Errorf("a name the review names, holding a bound one: %q", got)
 	}
 }
+
+// An S3 ARN names an object by its key, slashes and all; a key that ends in a slash is a prefix (CloudTrail's
+// event selectors name a bucket's folder in startsWith), not a name of the run, as it was before S3's spec.
+func TestSpecARNTailS3Prefix(t *testing.T) {
+	for arn, want := range map[string]struct {
+		tail, typ string
+		ok        bool
+	}{
+		"arn:aws:s3:::bucket1/reports/q1.csv": {"reports/q1.csv", "object", true},
+		"arn:aws:s3:::bucket1/data/":          {"data/", "object", false},
+		"arn:aws:s3:::bucket1":                {"bucket1", "", true},
+	} {
+		tail, typ, ok := specARNTail(arn)
+		if tail != want.tail || typ != want.typ || ok != want.ok {
+			t.Errorf("specARNTail(%s) = %q %q %v, want %+v", arn, tail, typ, ok, want)
+		}
+	}
+}

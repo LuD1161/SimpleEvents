@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -104,9 +105,12 @@ type specCall struct {
 	RequestID  any         `json:"request_id,omitempty"` // the template of a requestID the service composed, when the record's is not a UUID
 	Pause      int         `json:"pause,omitempty"`      // seconds after the previous record: nothing under ten
 	Via        string      `json:"via,omitempty"`        // the record is logged as made by this AWS service (userIdentity.invokedBy, its host as source and user agent, no tlsDetails)
-	Host       string      `json:"host,omitempty"`       // the host tlsDetails names when it is not the service's own regional endpoint: its global endpoint (sts.amazonaws.com), a streaming endpoint (Logs' live tail: stream-logs), the Region as {region}
+	Api        string      `json:"api,omitempty"`        // the eventSource of the call's record when it is not the spec's own (S3 logs ListDirectoryBuckets as s3express)
+	Agent      string      `json:"agent,omitempty"`      // the user agent of a client that is no AWS SDK or CLI (curl fetching a presigned URL), as captured
+	Host       string      `json:"host,omitempty"`       // the host tlsDetails names when it is not the eventSource's own regional endpoint: its global endpoint (sts.amazonaws.com), a streaming endpoint (Logs' live tail: stream-logs), S3's virtual-hosted bucket or the account's control endpoint; the Region as {region}
 	Keys       int         `json:"keys"`                 // index into the spec's keysets: the record's top-level keys
 	After      []specAfter `json:"after,omitempty"`
+	Data       bool        `json:"data,omitempty"` // a data event: eventCategory Data, managementEvent false (an S3 object read or write)
 
 	requestID string // the call's own requestID, which the records after it may name (not in the file)
 }
@@ -140,8 +144,10 @@ type specAfter struct {
 	Message    string  `json:"message,omitempty"`
 	Region     string  `json:"region,omitempty"` // {regionN} when it is logged in another region than the run's own
 	Pause      int     `json:"pause,omitempty"`  // seconds after the previous record
+	Agent      string  `json:"agent,omitempty"`  // the user agent of a client that is no AWS SDK or CLI, as captured
 	Count      int     `json:"count"`            // times in a row it repeated
 	Keys       int     `json:"keys"`
+	Data       bool    `json:"data,omitempty"` // a data event: eventCategory Data, managementEvent false (each key of an S3 batch delete)
 
 	role     string // the role of the account that made it, as captured (placeServices keys it)
 	session  string // the session of the role for this record, as placed
@@ -270,12 +276,30 @@ var (
 	// specCallers maps the harness's name of a caller to the spec's: the job's own session, a role without
 	// permissions, or an IAM user (see specUsers). The job's own session from another region (admin-w2, west) is
 	// the job's own session too (see specCaller). Any other label is unplaced.
-	specCallers = map[string]string{"admin": "ci", "west": "ci", "denied": "restricted", "actor": "user", "limited": "ci"}
+	// The later harness names the role without permissions noperm or noperm-role, a request with no credentials
+	// anonymous (S3 logs it as the AWSAccount anonymous) and a presigned URL fetched without credentials presigned:
+	// the URL carries the job's own signature, so the record names the job's session.
+	specCallers = map[string]string{"admin": "ci", "west": "ci", "denied": "restricted", "actor": "user", "limited": "ci",
+		"noperm": "restricted", "noperm-role": "restricted", "anonymous": "anonymous", "presigned": "ci"}
 	// specRegion is an AWS Region code, as a record's awsRegion and an ARN name it.
 	specRegion      = regexp.MustCompile(`^(af|ap|ca|cn|eu|il|me|mx|sa|us)(-(gov|iso[a-z]))?-[a-z]+-[1-9]$`)
-	specRoleCallers = map[string]bool{"ci": true, "restricted": true}
+	specRoleCallers = map[string]bool{"ci": true, "restricted": true, "anonymous": true} // callers that are no IAM user
 	specDNSName     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 	specAboutText   = "API run spec: the calls of one coverage run of a test account, in order, with the shape of each call's CloudTrail record. Derived data built by corpus-tools api-spec; see corpus/SOURCES.md."
+)
+
+var (
+	// specS3RequestID is the request id S3 returns (x-amz-request-id) and logs as requestID: 16 uppercase letters
+	// and digits. The run draws one as the source draws S3's own.
+	// S3 Express (s3express, its directory buckets' control endpoint) returns 40 uppercase hex digits.
+	specS3RequestID = regexp.MustCompile(`^(?:[0-9A-Z]{16}|[0-9A-F]{40})$`)
+	// specToken is an opaque token S3 issues under a member that says it is an id: an upload's id, an object
+	// version's id, x-amz-id-2. Its alphabet mixes cases, digits and . _ - + / =, so idKind classifies none.
+	specToken    = regexp.MustCompile(`^[A-Za-z0-9._+/=-]{10,}$`)
+	specTokenKey = regexp.MustCompile(`(?i)(id|-id-2)$`)
+	// specEpochKey is a member that says when a string of seconds since the epoch (specEpochS) is: the Expires of a
+	// presigned URL.
+	specEpochKey = regexp.MustCompile(`(?i)(time|expires)$`)
 )
 
 type apiSpecBuilder struct {
@@ -317,6 +341,7 @@ type apiSpecBuilder struct {
 	textWords                        map[string]bool // every word of a reviewed replacement: a token template accepts
 	ignore                           map[string]bool // the roles and service principals whose records are not replayed (review.Ignore)
 	ignored                          []string        // the records the ignore list dropped, for the report
+	callRID                          string          // the requestID of the call whose record is being placed after it: a body that names it says {call}
 }
 
 func newAPISpecBuilder(service string) *apiSpecBuilder {
@@ -376,7 +401,11 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	if err != nil {
 		return err
 	}
-	calls, err := readSpecCalls(filepath.Join(capture, "raw", "calls.jsonl"))
+	ops, opNames, err := readSpecOps(filepath.Join(capture, "operations.csv"), service)
+	if err != nil {
+		return err
+	}
+	calls, match, err := readSpecRun(capture, opNames)
 	if err != nil {
 		return err
 	}
@@ -386,11 +415,6 @@ func (c *Config) BuildAPISpec(capture, botocore, service, reviewFile, reportFile
 	if len(calls) == 0 {
 		return fmt.Errorf("%s: no calls of %s", capture, service)
 	}
-	match, err := readSpecMatch(filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"))
-	if err != nil {
-		return err
-	}
-	ops, err := readSpecOps(filepath.Join(capture, "operations.csv"), service)
 	if err != nil {
 		return err
 	}
@@ -709,14 +733,115 @@ func specOwnCalls(calls []specRawCall, service string) ([]specRawCall, map[strin
 	return own, other
 }
 
-// readSpecOps reads operations.csv: the operations the run called, how each is logged. A capture that covers two
-// APIs names each row's in a service column; the rows of another API are skipped.
-func readSpecOps(path, service string) (map[string]specOp, error) {
+// readSpecRun reads the calls of a capture and what it says of their records. A capture of the first harness
+// lists its calls in raw/calls.jsonl and matches them to records in raw/calls-vs-cloudtrail.csv; one of the later
+// harness (S3, CloudTrail, EventBridge, Lambda) lists them in runlog.jsonl and matches them in .matches.json. names
+// maps an operation as the capture names it (s3control:PutPublicAccessBlock for a second client's) to the spec's.
+func readSpecRun(capture string, names map[string]string) ([]specRawCall, map[string]specMatch, error) {
+	runlog := filepath.Join(capture, "runlog.jsonl")
+	if _, err := os.Stat(filepath.Join(capture, "raw", "calls.jsonl")); err != nil {
+		if _, rerr := os.Stat(runlog); rerr == nil {
+			return readSpecRunlog(runlog, filepath.Join(capture, ".matches.json"), names)
+		}
+	}
+	calls, err := readSpecCalls(filepath.Join(capture, "raw", "calls.jsonl"))
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := range calls {
+		if n, ok := names[calls[i].Op]; ok {
+			calls[i].Op = n
+		}
+	}
+	match, err := readSpecMatch(filepath.Join(capture, "raw", "calls-vs-cloudtrail.csv"))
+	return calls, match, err
+}
+
+// specRunlogCall is one line of runlog.jsonl: the operation as its client names it, the client (service), the
+// harness's caller, the HTTP status and the error code the API returned, and the request id.
+type specRunlogCall struct {
+	Op        string `json:"op"`
+	Variant   string `json:"variant"`
+	Service   string `json:"service"`
+	Principal string `json:"principal"`
+	Region    string `json:"region"`
+	Status    any    `json:"status"` // a number, or its text for a call the harness made with curl
+	Error     string `json:"error"`
+	Request   string `json:"request_id"`
+}
+
+// readSpecRunlog reads a capture of the later harness. A call is named by the operation of operations.csv it is
+// (its client's name and the operation, else the operation alone); a call operations.csv does not list is the
+// harness's own setup through another service's API (the throwaway trail that records the data events), not a call
+// of the run, and is left out. .matches.json lists the records of each request id: a call with none left no record.
+func readSpecRunlog(path, matches string, names map[string]string) ([]specRawCall, map[string]specMatch, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = f.Close() }()
+	var out []specRawCall
+	dec := json.NewDecoder(f)
+	for {
+		var c specRunlogCall
+		if err := dec.Decode(&c); err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, nil, fmt.Errorf("%s: %w", path, err)
+		}
+		op, ok := names[c.Service+":"+c.Op]
+		if !ok {
+			op, ok = names[c.Op]
+		}
+		if !ok {
+			continue
+		}
+		status, _ := strconv.Atoi(strings.TrimSpace(fmt.Sprint(c.Status)))
+		outcome := "success"
+		if status >= 400 || c.Error != "" {
+			outcome = "error"
+		}
+		out = append(out, specRawCall{Op: op, Variant: c.Variant, Who: c.Principal, Region: c.Region, Outcome: outcome, Request: c.Request})
+	}
+	if len(out) == 0 {
+		return nil, nil, fmt.Errorf("%s: no calls", path)
+	}
+	raw, err := os.ReadFile(matches)
+	if err != nil {
+		return nil, nil, err
+	}
+	var listed map[string][]struct {
+		EventID string `json:"eventID"`
+	}
+	if err := json.Unmarshal(raw, &listed); err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", matches, err)
+	}
+	match := map[string]specMatch{}
+	for rid, recs := range listed {
+		ids := make([]string, 0, len(recs))
+		for _, r := range recs {
+			ids = append(ids, r.EventID)
+		}
+		if len(ids) > 0 {
+			match[rid] = specMatch{Logged: "yes", EventIDs: strings.Join(ids, "|")}
+		}
+	}
+	return out, match, nil
+}
+
+// readSpecOps reads operations.csv: the operations the capture called, by the eventName CloudTrail logs them
+// under when the row names one alone (S3 logs PutBucketLifecycleConfiguration as PutBucketLifecycle, and its
+// ListObjectsV2 and ListObjects as ListObjects: one operation of the spec), else by the operation. names maps every
+// called operation as the capture names it to its key in the spec. A capture that covers two APIs names each
+// row's in a service column; the rows of another API are skipped.
+func readSpecOps(path, service string) (map[string]specOp, map[string]string, error) {
 	rows, err := readSpecCSV(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := map[string]specOp{}
+	names := map[string]string{}
 	// The columns say yes, partial (at times with a note) or no; the earlier captures capitalise True and
 	// count the calls after yes.
 	for _, r := range rows {
@@ -726,7 +851,15 @@ func readSpecOps(path, service string) (map[string]specOp, error) {
 		if !strings.HasPrefix(r["called"], "yes") {
 			continue
 		}
-		o := out[r["operation"]]
+		name := r["operation"]
+		if _, bare, client := strings.Cut(name, ":"); client {
+			name = bare // a second client of the service (s3control) logs under the service's own eventSource
+		}
+		if ev := r["event_name"]; ev != "" && !strings.ContainsAny(ev, ";|, ") {
+			name = ev
+		}
+		names[r["operation"]] = name
+		o := out[name]
 		if o.Logged == "" {
 			o.Logged = "no"
 		}
@@ -742,9 +875,9 @@ func readSpecOps(path, service string) (map[string]specOp, error) {
 		case !strings.HasPrefix(logged, "yes") && o.Logged == "yes":
 			o.Logged = "partial"
 		}
-		out[r["operation"]] = o
+		out[name] = o
 	}
-	return out, nil
+	return out, names, nil
 }
 
 func readSpecCSV(path string) ([]map[string]string, error) {
@@ -812,6 +945,7 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 		rec map[string]any
 	}
 	var all []loaded
+	sources := map[string]int{}
 	for id, path := range files {
 		rec, err := readSpecRecord(path)
 		if err != nil {
@@ -829,6 +963,40 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 		if str(sub(rec, "tlsDetails")["clientProvidedHostHeader"]) == strings.TrimSuffix(src, ".amazonaws.com")+"."+str(rec["awsRegion"])+".amazonaws.com" {
 			b.regional[src] = true
 		}
+		sources[str(rec["eventSource"])]++
+	}
+	// The later harness keeps the records no call's request id names in unmatched/: the children of a batch call,
+	// the reads S3 makes for a copy, replication, the harness's own listing before a cleanup, and whatever else the
+	// throwaway trail recorded meanwhile. Only the service's own records are the run's: the service is the
+	// eventSource most of the matched records name.
+	var own string
+	for src, n := range sources {
+		if n > sources[own] || (n == sources[own] && src < own) {
+			own = src
+		}
+	}
+	extra, err := os.ReadDir(filepath.Join(dir, "unmatched"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, err
+	}
+	for _, e := range extra {
+		n := strings.TrimSuffix(e.Name(), ".json")
+		if len(n) <= 36 || n[len(n)-37] != '-' {
+			continue
+		}
+		path := filepath.Join(dir, "unmatched", e.Name())
+		rec, err := readSpecRecord(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		if str(rec["eventSource"]) != own {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339, str(rec["eventTime"]))
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: eventTime: %w", path, err)
+		}
+		all = append(all, loaded{n[len(n)-36:], float64(at.UnixMilli()) / 1000, rec})
 	}
 	sort.Slice(all, func(i, j int) bool {
 		if all[i].at != all[j].at {
@@ -935,6 +1103,10 @@ func (b *apiSpecBuilder) loadRecords(dir string, calls []specRawCall, match map[
 		} else if c, ok := byCall[str(r.rec["requestID"])]; ok {
 			// A record no row lists that carries a call's requestID follows that call, not the one whose record
 			// comes before it in time: EC2 has KMS describe the EBS key under the caller's request id.
+			events[i].order, events[i].follows = c, c
+		} else if c, ok := byCall[str(sub(r.rec, "additionalEventData")["parentRequestID"])]; ok {
+			// A record that names a call as its parent follows it: S3 logs each key of a batch delete with the
+			// call's requestID as additionalEventData.parentRequestID, and none of its own.
 			events[i].order, events[i].follows = c, c
 		}
 	}
@@ -1051,6 +1223,35 @@ func (b *apiSpecBuilder) stepRegion(rec map[string]any) string {
 		return ""
 	}
 	return b.regionRef(reg)
+}
+
+// dataEvent says whether a record is a data event: eventCategory Data, managementEvent false (an S3 object read
+// or write). Every record of the earlier captures is a management event.
+func dataEvent(rec map[string]any) bool {
+	return str(rec["eventCategory"]) == "Data" && rec["managementEvent"] == false
+}
+
+// specSDKAgents are the user agents of the clients the run replays as the engine's own SDK: the harness's AWS SDK
+// for Python and the AWS CLI.
+var specSDKAgents = []string{"Boto3/", "Botocore/", "aws-cli/", "aws-sdk-"}
+
+// agent is the user agent of a call made with a client that is no AWS SDK or CLI (curl fetching an object, signed by
+// a presigned URL or anonymous), as captured without the brackets S3 writes around it; it must be a reviewed
+// literal. A call with an SDK or the CLI, or one an AWS service made, has none: the run writes its own.
+func (b *apiSpecBuilder) agent(rec map[string]any) string {
+	ua := strings.TrimSuffix(strings.TrimPrefix(str(rec["userAgent"]), "["), "]")
+	if ua == "" || ua == apispec.AWSInternal || specDNSName.MatchString(ua) {
+		return ""
+	}
+	for _, p := range specSDKAgents {
+		if strings.HasPrefix(ua, p) {
+			return ""
+		}
+	}
+	if !b.literals[ua] {
+		b.fail(ua, "userAgent")
+	}
+	return ua
 }
 
 // specPrincipal is who a record says made the call: the role behind an AssumedRole session, else the principalId.
@@ -1176,6 +1377,17 @@ func (b *apiSpecBuilder) collectNames(records []map[string]any) {
 			})
 		}
 	}
+	// A name the review lists that a record writes only in its additionalEventData (S3 names the access point a
+	// control call made there alone): bound after the others, so the earlier specs keep their numbering.
+	for _, rec := range records {
+		walkLeaves(rec["additionalEventData"], func(key, s string) {
+			if b.named[s] && !seen[s] {
+				seen[s] = true
+				order = append(order, s)
+				info[s] = apiSpecName{Key: key}
+			}
+		})
+	}
 	for _, v := range order {
 		if b.skipName(v) {
 			continue
@@ -1266,6 +1478,15 @@ func specARNTail(arn string) (tail, typ string, ok bool) {
 		return "", "", false
 	}
 	rest := parts[5]
+	if parts[2] == "s3" && parts[3] == "" && parts[4] == "" {
+		// An S3 ARN names a bucket, or an object by its bucket and its key: the key is one name, slashes and all,
+		// and the bucket is a name of its own (its ARN names it alone). A key that ends in a slash is a prefix (a
+		// CloudTrail event selector's startsWith names a bucket's folder), not an object of the run.
+		if _, key, object := strings.Cut(rest, "/"); object {
+			return key, "object", key != "" && !strings.HasSuffix(key, "/")
+		}
+		return rest, "", rest != ""
+	}
 	typ, tail = "", rest
 	if i := strings.LastIndexAny(rest, "/:"); i >= 0 {
 		typ, tail = rest[:i], rest[i+1:]
@@ -1327,7 +1548,8 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 			continue
 		}
 		rec := e.rec
-		sc := specCall{Op: calls[e.call].Op, Caller: specCaller(calls[e.call].Who), Keys: b.keyset(rec), Region: b.stepRegion(rec)}
+		sc := specCall{Op: calls[e.call].Op, Caller: specCaller(calls[e.call].Who), Keys: b.keyset(rec), Region: b.stepRegion(rec),
+			Api: b.otherAPI(rec), Data: dataEvent(rec), Agent: b.agent(rec)}
 		sc.requestID = str(rec["requestID"])
 		sc.RequestID = b.requestID(rec, "")
 		if last > 0 {
@@ -1351,13 +1573,16 @@ func (b *apiSpecBuilder) buildCalls(events []specEvent, calls []specRawCall) []s
 		sc.Message = b.recordMessage(rec, sc.Op)
 		sc.Host = b.tlsHost(rec)
 		sc.Additional = b.shapeRef(rec["additionalEventData"], sc.Op, "additionalEventData")
+		sc.Host = b.tlsHost(rec) // after the blocks: a bucket's name is bound where the request names it
 		if via := str(sub(rec, "userIdentity")["invokedBy"]); via != "" {
 			if rec["sourceIPAddress"] != via || rec["userAgent"] != via {
 				b.fail(via, "invokedBy")
 			}
 			sc.Via = via
 		}
-		b.principals[specPrincipal(rec)] = sc.Caller
+		if p := specPrincipal(rec); p != "" { // an anonymous request names no principal
+			b.principals[p] = sc.Caller
+		}
 		pos[e.call] = len(out)
 		out = append(out, sc)
 		last = e.at
@@ -1514,7 +1739,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 		b.ignored = append(b.ignored, fmt.Sprintf("%s %s  <-  the run's own session", str(rec["eventSource"]), str(rec["eventName"])))
 		return
 	}
-	a := specAfter{Op: str(rec["eventName"]), Keys: b.keyset(rec), Count: 1, Region: b.stepRegion(rec)}
+	a := specAfter{Op: str(rec["eventName"]), Keys: b.keyset(rec), Count: 1, Region: b.stepRegion(rec), Data: dataEvent(rec)}
 	if last > 0 {
 		a.Pause = specPause(e.at - last)
 	}
@@ -1522,6 +1747,10 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 	if sc != nil {
 		callID, caller, after = sc.requestID, sc.Caller, " after "+sc.Op
 	}
+	// A record of a call's own making may name the call's requestID inside its body (the child of an S3 batch delete
+	// names it as additionalEventData.parentRequestID): {call}, as in a composed requestID.
+	b.callRID = callID
+	defer func() { b.callRID = "" }()
 	a.Error = str(rec["errorCode"])
 	a.Params, a.Response, a.Resources = b.shapeRef(rec["requestParameters"], a.Op, "requestParameters"),
 		b.shapeRef(rec["responseElements"], a.Op, "responseElements"), b.shapeRef(rec["resources"], a.Op, "resources")
@@ -1563,6 +1792,12 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 		if p == caller {
 			a.Caller = ""
 		}
+		a.Agent = b.agent(rec)
+		if str(rec["eventType"]) == "AwsServiceEvent" {
+			// The service's own action in the caller's session: S3 logs each key of a batch delete as a DeleteObject
+			// of the caller's, a service event with no requestID and no parameters.
+			a.Event = "AwsServiceEvent"
+		}
 		b.noteSession(ident)
 	case scopeOnly(ident):
 		b.placeScope(rec, &a)
@@ -1582,6 +1817,7 @@ func (b *apiSpecBuilder) after(sc *specCall, e specEvent, last float64, list *[]
 // polling repeats the same one.
 func (b *apiSpecBuilder) newRead(p, a specAfter) bool {
 	return p.Op != a.Op || p.Service != a.Service || p.Api != a.Api || p.Via != a.Via || p.Endpoint != a.Endpoint || p.Error != a.Error || p.Message != a.Message ||
+		p.Data != a.Data || p.Agent != a.Agent || p.Event != a.Event || p.Caller != a.Caller ||
 		fmt.Sprint(p.RequestID) != fmt.Sprint(a.RequestID) || fmt.Sprint(p.Issuer) != fmt.Sprint(a.Issuer) ||
 		p.Identity != a.Identity || p.Source != a.Source || p.Host != a.Host || p.session != a.session || p.role != a.role ||
 		!sameShapeRef(p.Params, a.Params) || !sameShapeRef(p.Response, a.Response) || !sameShapeRef(p.Additional, a.Additional)
@@ -1602,7 +1838,9 @@ func (b *apiSpecBuilder) endpoint(rec map[string]any) string {
 		b.fail(v+acct, "vpcEndpoint")
 	case v != acct:
 		b.fail(v+" / "+acct, "vpcEndpoint")
-	case v != svc && v != "AWS Internal":
+	case v != svc && v != "AWS Internal" && (!specDNSName.MatchString(v) || !strings.HasSuffix(v, ".amazonaws.com")):
+		// AWS Internal (EC2's frontend), or an AWS host the service carried the request over: S3 replicating an
+		// object logs transport.amazonaws.com.
 		b.fail(v, "vpcEndpointId")
 	case v == svc:
 		return ""
@@ -1629,7 +1867,17 @@ func (b *apiSpecBuilder) tlsHost(rec map[string]any) string {
 		b.fail(host, "clientProvidedHostHeader")
 		return ""
 	}
-	return strings.ReplaceAll(b.replaceRegions(host), "\x00", "") // a plain string of the file, not a shape: the placeholder bare
+	out := strings.ReplaceAll(b.replaceRegions(host), "\x00", "") // a plain string of the file, not a shape: the placeholder bare
+	if !strings.ContainsAny(b.replaceNames(host), "\x00") && !specAny12.MatchString(host) {
+		return out
+	}
+	// A host that names a resource of the run or the account: S3's virtual-hosted bucket
+	// (<bucket>.s3.amazonaws.com) and its control endpoint (<account>.s3-control.<region>.amazonaws.com).
+	t, ok := b.template("clientProvidedHostHeader", host)
+	if !ok {
+		b.fail(host, "clientProvidedHostHeader")
+	}
+	return t
 }
 
 // otherAPI is the service whose API a record in a caller's own session went to through this one: its eventSource,
@@ -1949,8 +2197,8 @@ func (b *apiSpecBuilder) requestID(rec map[string]any, call string) any {
 	if call != "" && rid == call {
 		return "{call}"
 	}
-	if rid == "" || specUUID.MatchString(rid) {
-		return nil
+	if rid == "" || specUUID.MatchString(rid) || (strings.HasPrefix(str(rec["eventSource"]), "s3") && specS3RequestID.MatchString(rid)) {
+		return nil // the run draws one as the source draws the service's own
 	}
 	out := rid
 	if call != "" && strings.HasPrefix(rid, call) {
@@ -2092,6 +2340,10 @@ func (b *apiSpecBuilder) string(key, v string) any {
 		return "{time-ms}"
 	case specDate.MatchString(v):
 		return "{date}"
+	case b.callRID != "" && v == b.callRID:
+		return "{call}" // the requestID of the call the record follows, named in its body
+	case specEpochS.MatchString(v) && specEpochKey.MatchString(key):
+		return "{epoch}"
 	}
 	if r, ok := b.review.Text[v]; ok {
 		return strings.ReplaceAll(b.placement(r), "\x00", "")
@@ -2114,8 +2366,14 @@ func (b *apiSpecBuilder) string(key, v string) any {
 	if strings.HasPrefix(v, "arn:") {
 		return b.arn(v)
 	}
+	bound := len(b.idOrder)
 	if s, ok := b.template(key, v); ok {
 		return s
+	}
+	b.unbindIDs(bound) // a template that failed binds nothing: the parts of an S3 upload id are no ids of the run
+	if specTokenKey.MatchString(key) && specToken.MatchString(v) && strings.ContainsAny(v, "0123456789") &&
+		strings.ContainsFunc(v, func(r rune) bool { return r >= 'A' && r <= 'Z' }) && strings.ContainsFunc(v, func(r rune) bool { return r >= 'a' && r <= 'z' }) {
+		return b.bindID(v, apiSpecID{Kind: "token", N: len(v)}, key)
 	}
 	if specFreeKey.MatchString(key) {
 		b.freeText[v] = true
@@ -2528,6 +2786,16 @@ func (b *apiSpecBuilder) bindID(v string, p apiSpecID, key string) string {
 	b.idKey[v] = key
 	b.idOrder = append(b.idOrder, v)
 	return id
+}
+
+// unbindIDs forgets the ids bound after the first n, in the order of the build.
+func (b *apiSpecBuilder) unbindIDs(n int) {
+	for _, v := range b.idOrder[n:] {
+		delete(b.ids, v)
+		delete(b.idPat, v)
+		delete(b.idKey, v)
+	}
+	b.idOrder = b.idOrder[:n]
 }
 
 // arn is the template of a captured ARN: the partition, the service and the resource type stay; the region and

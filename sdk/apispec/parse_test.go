@@ -219,9 +219,10 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"shape id", replace(`"shapes":{"s1":{`, `"shapes":{"x1":{`), `shape id "x1"`},
 		{"name no bound", replace(`"s1":{"name":"{r1}"`, `"s1":{"name":"{r7}"`), "r7 names no bound name"},
 		{"id no bound", replace(`"y":"{i2}"`, `"y":"{i9}"`), "i9 names no bound id"},
-		{"an endpoint that is not AWS Internal", replace(`"endpoint":"AWS Internal"`, `"endpoint":"svc.amazonaws.com"`), `endpoint "svc.amazonaws.com" is not AWS Internal`},
+		{"an endpoint that is not AWS Internal", replace(`"endpoint":"AWS Internal"`, `"endpoint":"svc.example.org"`), `endpoint "svc.example.org" is not AWS Internal or an AWS host`},
 		{"a host that is not a name under amazonaws.com", replace(`"host":"svcmessages.{region}.amazonaws.com"`, `"host":"svcmessages.example.org"`), `host "svcmessages.example.org" is a name under amazonaws.com`},
-		{"a host of two labels without the Region", replace(`"host":"svcmessages.{region}.amazonaws.com"`, `"host":"svc.messages.amazonaws.com"`), `host "svc.messages.amazonaws.com" is a name under amazonaws.com`},
+		{"a host naming the caller", replace(`"host":"svcmessages.{region}.amazonaws.com"`, `"host":"{caller}.svc.amazonaws.com"`), `host "{caller}.svc.amazonaws.com" is a name under amazonaws.com`},
+		{"a host naming no bound name", replace(`"host":"svcmessages.{region}.amazonaws.com"`, `"host":"{r9}.svc.amazonaws.com"`), "host: r9 names no bound name"},
 		{"a host on a record logged through a service", replace(`"op":"GenerateKey","api":"kms.amazonaws.com","via":"svc.amazonaws.com","endpoint":"AWS Internal",`,
 			`"op":"GenerateKey","api":"kms.amazonaws.com","via":"svc.amazonaws.com","endpoint":"AWS Internal","host":"svcmessages.{region}.amazonaws.com",`), "host is for a record with tlsDetails"},
 		{"an endpoint on a service event", replace(`"op":"Rotate","service":"svc.amazonaws.com","event":"AwsServiceEvent","via":"AWS Internal",`,
@@ -242,7 +243,7 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"details without event", replace(`"event":"AwsServiceEvent","via":"AWS Internal",`, ``), "serviceEventDetails only with eventType AwsServiceEvent"},
 		{"event without details or additional", replace(`"details":"s4"`, `"details":null`), "a service event says what it did"},
 		{"event without via", replace(`"via":"AWS Internal",`, ``), "a service event says under what name it acts"},
-		{"service event without service", replace(`"service":"svc.amazonaws.com","event"`, `"event"`), "a service event names its service"},
+		{"a service event in the caller's session through a service", replace(`"service":"svc.amazonaws.com","event"`, `"event"`), "a service event in the caller's session is logged as the caller's, through no service"},
 		{"role without session", replace(`"role":"Role","session":"{i2}"`, `"role":"Role"`), "service svc.amazonaws.com: no role or session"},
 		{"a role placeholder no service assumes", replace(`"session":"{r1}","assumed_by":"lambda.amazonaws.com"`, `"session":"{r1}"`),
 			`service rot.amazonaws.com: role "{r1}" is a name placeholder: only a role another service assumes (assumed_by) is the account's own`},
@@ -251,7 +252,7 @@ func TestParseRejectsEveryBreak(t *testing.T) {
 		{"session name no bound", replace(`"role":"{r1}","session":"{r1}","assumed_by"`, `"role":"{r1}","session":"{r7}","assumed_by"`), "service rot.amazonaws.com session: r7 names no bound name"},
 		{"call in a message", replace(`at {time} {account2}`, `at {time} {call}`), "{call} is only for a request_id"},
 		{"call in a call's request_id", replace(`{"op":"Read","caller":"user","host"`, `{"op":"Read","caller":"user","request_id":"{call}","host"`), "{call} is only for a request_id"},
-		{"call in a shape", replace(`"s2":{"y":"{i2}","launchTime":"{epoch-ms}","startTime":"{epoch-s}"}`, `"s2":{"y":"{i2}","launchTime":"{call}"}`), "shape s2: {call} is only for a request_id"},
+		{"call in a shape", replace(`"s2":{"y":"{i2}","launchTime":"{epoch-ms}","startTime":"{epoch-s}"}`, `"s2":{"y":"{i2}","launchTime":"{call}"}`), "before 0 (Register): {call} is only for a request_id"},
 		{"a name extending one that is not bound", replace(`"of":"{r1}"`, `"of":"{r7}"`), "name {r2}: of {r7} names no bound name"},
 		{"a name extending itself", replace(`"of":"{r1}"`, `"of":"{r2}"`), "name {r2}: extends {r2}, itself or a name that extends it"},
 		{"two names extending each other", replace(`"what":"team","domain"`, `"of":"{r2}","what":"team","domain"`), "name {r1}: extends {r1}, itself or a name that extends it"},
@@ -331,5 +332,41 @@ func TestParseOtherCallers(t *testing.T) {
 		if _, err := Parse([]byte(strings.Replace(text, tc.old, tc.new, 1))); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: Parse = %v, want an error naming %q", tc.name, err, tc.want)
 		}
+	}
+}
+
+// S3's forms parse: an anonymous call by a client that is no AWS SDK (its own user agent) to a bucket's
+// virtual-hosted name, a data event, a presigned URL's expiry ({epoch}) and a version's id (token), a call to the
+// account's control endpoint, the key of a batch delete logged as S3's own event in the caller's session naming
+// the call as its parent ({call} in additionalEventData), and a record carried over an AWS host as its endpoint.
+func TestParseAcceptsS3Forms(t *testing.T) {
+	text := strings.Replace(full, `"{i8}":{"prefix":"02:","kind":"hexpairs","n":5}}`, `"{i8}":{"prefix":"02:","kind":"hexpairs","n":5},"{i9}":{"kind":"token","n":32}}`, 1)
+	text = strings.Replace(text, `"s5":{"keyMaterialId":"{i2}"},`, `"s5":{"keyMaterialId":"{i2}"},"s7":{"Expires":"{epoch}","versionId":"{i9}"},"s8":{"parentRequestID":"{call}"},`, 1)
+	text = strings.Replace(text, `"endpoint":"AWS Internal","read_only":true`, `"endpoint":"transport.amazonaws.com","read_only":true`, 1)
+	text = strings.Replace(text, "\n ]}", `,
+  {"op":"Read","caller":"anonymous","agent":"curl/7.88.1","data":true,"host":"{r1}.s3.amazonaws.com","params":"s7","error":"AccessDenied","keys":1},
+  {"op":"APICall","caller":"restricted","data":true,"host":"{account}.s3-control.{region}.amazonaws.com","keys":0,
+   "after":[{"op":"Rotate","event":"AwsServiceEvent","data":true,"additional":"s8","error":"AccessDenied","keys":1}]}
+ ]}`, 1)
+	spec, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	anon, del := spec.Calls[3], spec.Calls[4]
+	if anon.Caller != Anonymous || !anon.Data || anon.Agent != "curl/7.88.1" || spec.IDs["i9"].Kind != "token" ||
+		!reflect.DeepEqual(anon.Params, map[string]any{"Expires": Parts{Ref("epoch")}, "versionId": Parts{Ref("i9")}}) {
+		t.Errorf("the anonymous call: %+v", anon)
+	}
+	key := del.After[0]
+	if !del.Data || key.Event != "AwsServiceEvent" || key.Service != "" || !key.Data ||
+		!reflect.DeepEqual(key.Additional, map[string]any{"parentRequestID": Parts{Ref("call")}}) {
+		t.Errorf("the batch delete's key: %+v", key)
+	}
+	if spec.Calls[0].After[4].Endpoint != "transport.amazonaws.com" {
+		t.Errorf("the endpoint: %+v", spec.Calls[0].After[4])
+	}
+	// Only a record's additionalEventData may name the call it follows, not its request parameters.
+	if _, err := Parse([]byte(strings.Replace(text, `"additional":"s8","error"`, `"params":"s8","error"`, 1))); err == nil || !strings.Contains(err.Error(), "{call} is only for a request_id") {
+		t.Errorf("{call} in a key's request parameters: %v", err)
 	}
 }

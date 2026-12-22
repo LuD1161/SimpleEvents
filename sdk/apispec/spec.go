@@ -50,7 +50,8 @@ type User struct {
 }
 
 // ID is how an opaque id AWS generates is rebuilt: the text before the random part, the alphabet of that part
-// (hex, base32, lower, digits, uuid, b64, b64url or hexpairs: colon-separated hex pairs) and its length. A b64 id
+// (hex, base32, lower, digits, uuid, b64, b64url, token: S3's upload and version ids, letters, digits and _ -, or
+// hexpairs: colon-separated hex pairs) and its length. A b64 id
 // is N base64 characters padded to a multiple of four: a SHA-256 fingerprint of a key pair, a session stream's
 // token (180) or the public key an instance registers (hundreds).
 type ID struct {
@@ -94,10 +95,12 @@ type Step struct {
 	Via        string `json:"via,omitempty"`        // logged as made under this name: userIdentity.invokedBy, and its host as source and user agent, no tlsDetails (a service event: AWS Internal, or the service's own name)
 	Endpoint   string `json:"endpoint,omitempty"`   // the vpcEndpointId and vpcEndpointAccountId a record logged through a service names, when they are not the service it came through: AWS Internal, as EC2's frontend has KMS log its calls
 	Region     string `json:"region,omitempty"`     // {regionN}: logged in another Region of the run than its own (a multi-region key's replica)
-	Event      string `json:"event,omitempty"`      // AwsServiceEvent: the service's own action, logged by no principal (without a requestID when the service logs none)
+	Event      string `json:"event,omitempty"`      // AwsServiceEvent: the service's own action, logged by no principal (without a requestID when the service logs none), or in the caller's own session when the step names no service (S3 logs each key of a batch delete so)
 	Details    any    `json:"details,omitempty"`    // the shape of a service event's serviceEventDetails
 	Additional any    `json:"additional,omitempty"` // the shape of additionalEventData (KMS names the key material a cryptographic call used; a service event says what it did), nil when the record has none
 	RequestID  any    `json:"request_id,omitempty"` // the template of a requestID the service composed (a label and the secret's ARN; a batch call's children: {call}, the call's requestID, and the secret): absent when the record has none, or a UUID the run draws
+	Data       bool   `json:"data,omitempty"`       // a data event: eventCategory Data and managementEvent false (an S3 object read or write)
+	Agent      string `json:"agent,omitempty"`      // the user agent of a client that is no AWS SDK or CLI (curl fetching an object by a presigned URL or anonymously), as captured; empty, the run's own
 	Pause      int    `json:"pause,omitempty"`      // seconds after the previous record
 	Count      int    `json:"count,omitempty"`      // times in a row the record repeated in the capture
 	Keys       int    `json:"keys"`                 // index into Keysets: the record's top-level keys
@@ -126,6 +129,9 @@ type Spec struct {
 	Users      map[string]User    `json:"users,omitempty"` // the IAM users among the callers, by the Step's caller
 }
 
+// Anonymous is the caller of a request with no credentials: S3 logs it under the AWSAccount anonymous.
+const Anonymous = "anonymous"
+
 // AWSInternal is what a record of AWS's own making names as its source, or as the endpoint a service's
 // frontend went through to another service's API.
 const AWSInternal = "AWS Internal"
@@ -145,22 +151,25 @@ type Parts []any
 // Ref is a placeholder in a shape or a message: rN (a name), iN (an id), account or accountN, region, or
 // regionN for another Region of the run (also as an Availability Zone, a region followed by a letter), time,
 // time-ms, epoch-ms (a JSON number of milliseconds since the epoch), epoch-s (a JSON number of seconds since the
-// epoch: the window of a Logs Insights query), date, caller (the caller's ARN),
+// epoch: the window of a Logs Insights query), epoch (a string of seconds since the epoch: the Expires of a
+// presigned URL), date, caller (the caller's ARN),
 // caller-session (the name of the caller's session: SSM names a service role's session and a session's id after
 // it), action (<service>:<operation>) and call (the requestID of the call the record follows, in a request_id
 // alone).
 type Ref string
 
 var (
-	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-ms|epoch-ms|epoch-s|date|caller|caller-session|action|call)\}`)
+	placeholder = regexp.MustCompile(`\{(?:r|i|account|region)\d*\}|\{(?:time|time-ms|epoch-ms|epoch-s|epoch|date|caller|caller-session|action|call)\}`)
 	regionRef   = regexp.MustCompile(`^\{region(?:[2-9][0-9]*)?\}$`)
 	shapeID     = regexp.MustCompile(`^s[1-9][0-9]*$`)
 	dnsName     = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 	// sessionRef is a session of a service's role on a step: a constant, the caller's session, or a placeholder.
 	sessionRef = regexp.MustCompile(`^(?:[^{]+|\{(?:caller-session|r[1-9][0-9]*|i[1-9][0-9]*)\})$`)
-	// hostRef is the host a step's tlsDetails names when it is not the eventSource's own endpoint: labels, the
-	// Region's placeholder, amazonaws.com; or a service's global endpoint, a label and amazonaws.com (sts.amazonaws.com).
-	hostRef = regexp.MustCompile(`^(?:[a-z0-9-]+(\.[a-z0-9-]+)*\.\{region[0-9]*\}|[a-z0-9-]+)\.amazonaws\.com$`)
+	// hostRef is the host a step's tlsDetails names when it is not the eventSource's own endpoint: labels, the Region's
+	// placeholder, amazonaws.com; a service's global endpoint, a label and amazonaws.com (sts.amazonaws.com); a label
+	// may be a name of the run or the account (S3's virtual-hosted bucket, <bucket>.s3.amazonaws.com, and its control
+	// endpoint, <account>.s3-control.<region>.amazonaws.com).
+	hostRef = regexp.MustCompile(`^(?:[a-z0-9-]+|\{r[1-9][0-9]*\}|\{account\})(?:\.(?:[a-z0-9-]+|\{r[1-9][0-9]*\}|\{account\}|\{region[0-9]*\}))*\.amazonaws\.com$`)
 )
 
 // file is a spec as its file holds it: shapes by id, and each record naming its shapes and its message template.
@@ -203,6 +212,8 @@ type fileStep struct {
 	Event      string  `json:"event"`
 	Details    *string `json:"details"`
 	Additional *string `json:"additional"`
+	Data       bool    `json:"data"`
+	Agent      string  `json:"agent"`
 	Pause      int     `json:"pause"`
 	Count      int     `json:"count"`
 	Keys       int     `json:"keys"`
@@ -265,7 +276,7 @@ func Parse(data []byte) (*Spec, error) {
 			if id.N <= 0 || id.N > 128 {
 				errs = append(errs, fmt.Sprintf("%s: id of %d characters", ph, id.N))
 			}
-		case "b64", "b64url": // an encoded message of EC2's denials, a session stream's token, a public key: up to thousands of characters
+		case "b64", "b64url", "token": // an encoded message of EC2's denials, a session stream's token, a public key, S3's upload and version ids: up to thousands of characters
 			if id.N <= 0 || id.N > 4096 {
 				errs = append(errs, fmt.Sprintf("%s: id of %d characters", ph, id.N))
 			}
@@ -310,9 +321,9 @@ func Parse(data []byte) (*Spec, error) {
 		}
 		return v
 	}
-	step := func(where string, fs fileStep) Step {
+	step := func(where string, fs fileStep, callOK bool) Step {
 		st := Step{Op: fs.Op, Caller: fs.Caller, Service: fs.Service, Api: fs.Api, Session: fs.Session, Identity: fs.Identity, Source: fs.Source, ReadOnly: fs.ReadOnly, Error: fs.Error, Via: fs.Via, Endpoint: fs.Endpoint, Region: fs.Region, Event: fs.Event,
-			Pause: fs.Pause, Count: fs.Count, Keys: fs.Keys, Params: shape(where+".params", fs.Params), Response: shape(where+".response", fs.Response),
+			Data: fs.Data, Agent: fs.Agent, Pause: fs.Pause, Count: fs.Count, Keys: fs.Keys, Params: shape(where+".params", fs.Params), Response: shape(where+".response", fs.Response),
 			Resources: shape(where+".resources", fs.Resources), Details: shape(where+".details", fs.Details),
 			Additional: shape(where+".additional", fs.Additional)}
 		if fs.Message != "" { // absent when the service logs the code alone
@@ -345,10 +356,14 @@ func Parse(data []byte) (*Spec, error) {
 			errs = append(errs, fmt.Sprintf("%s: serviceEventDetails only with eventType AwsServiceEvent", where))
 		}
 		switch {
-		case st.Event != "": // the service's own action: it names its service and the name it acts under, and no role of the spec
-			if st.Service == "" {
-				errs = append(errs, fmt.Sprintf("%s: a service event names its service", where))
+		case st.Event != "" && st.Service == "": // the service's own action in the caller's session (an S3 batch delete's keys): an operation of the spec
+			if _, ok := s.Operations[st.Op]; !ok {
+				errs = append(errs, fmt.Sprintf("%s: %s is not an operation of the spec", where, st.Op))
 			}
+			if st.Via != "" || st.Api != "" {
+				errs = append(errs, fmt.Sprintf("%s: a service event in the caller's session is logged as the caller's, through no service", where))
+			}
+		case st.Event != "": // the service's own action: it names its service and the name it acts under, and no role of the spec
 			if st.Via == "" {
 				errs = append(errs, fmt.Sprintf("%s: a service event says under what name it acts (via)", where))
 			}
@@ -373,8 +388,8 @@ func Parse(data []byte) (*Spec, error) {
 			}
 		}
 		if st.Endpoint != "" {
-			if st.Endpoint != AWSInternal {
-				errs = append(errs, fmt.Sprintf("%s: endpoint %q is not %s", where, st.Endpoint, AWSInternal))
+			if st.Endpoint != AWSInternal && (!dnsName.MatchString(st.Endpoint) || !strings.HasSuffix(st.Endpoint, ".amazonaws.com")) {
+				errs = append(errs, fmt.Sprintf("%s: endpoint %q is not %s or an AWS host", where, st.Endpoint, AWSInternal))
 			}
 			if st.Via == "" || st.Event != "" {
 				errs = append(errs, fmt.Sprintf("%s: endpoint is for a record logged through a service, not a service event or the caller's own", where))
@@ -406,15 +421,16 @@ func Parse(data []byte) (*Spec, error) {
 		}
 		if fs.Host != "" {
 			if !hostRef.MatchString(fs.Host) {
-				errs = append(errs, fmt.Sprintf("%s: host %q is a name under amazonaws.com with the Region's placeholder", where, fs.Host))
+				errs = append(errs, fmt.Sprintf("%s: host %q is a name under amazonaws.com of labels, names of the run, the account and the Region's placeholder", where, fs.Host))
 			}
-			if st.Via != "" || st.Identity != "" || st.Event != "" {
-				errs = append(errs, fmt.Sprintf("%s: host is for a record with tlsDetails: not one logged through a service, in the scope alone or a service event", where))
+			if st.Via != "" || st.Identity != "" || (st.Event != "" && st.Service != "") {
+				errs = append(errs, fmt.Sprintf("%s: host is for a record with tlsDetails: not one logged through a service, in the scope alone or a service event by no principal", where))
 			}
 			st.Host = compileString(fs.Host)
+			refs(where+".host", st.Host, false)
 		}
 		switch st.Caller {
-		case "", "ci", "restricted":
+		case "", "ci", "restricted", Anonymous:
 		default:
 			if _, ok := s.Users[st.Caller]; !ok {
 				errs = append(errs, fmt.Sprintf("%s: caller %q", where, st.Caller))
@@ -424,7 +440,7 @@ func Parse(data []byte) (*Spec, error) {
 		refs(where, st.Response, false)
 		refs(where, st.Resources, false)
 		refs(where, st.Details, false)
-		refs(where, st.Additional, false)
+		refs(where, st.Additional, callOK) // a record after a call may name the call's requestID in its body (an S3 batch delete's keys: parentRequestID)
 		refs(where, st.Message, false)
 		return st
 	}
@@ -484,7 +500,7 @@ func Parse(data []byte) (*Spec, error) {
 	}
 	s.Before = make([]Step, len(f.Before))
 	for i := range f.Before {
-		s.Before[i] = step(fmt.Sprintf("before %d (%s)", i, f.Before[i].Op), f.Before[i])
+		s.Before[i] = step(fmt.Sprintf("before %d (%s)", i, f.Before[i].Op), f.Before[i], false)
 	}
 	s.Calls = make([]Call, len(f.Calls))
 	for i := range f.Calls {
@@ -493,16 +509,17 @@ func Parse(data []byte) (*Spec, error) {
 		if c.Caller == "" || c.Service != "" {
 			errs = append(errs, fmt.Sprintf("%s: a call is made by ci, restricted or a user", where))
 		}
-		call := Call{Step: step(where, c.fileStep)}
+		call := Call{Step: step(where, c.fileStep, false)}
 		refs(where+".request_id", call.RequestID, false) // a call's own requestID cannot name the call it follows
 		call.After = make([]Step, 0, len(c.After))
 		for j := range c.After {
-			call.After = append(call.After, step(fmt.Sprintf("%s after %d", where, j), c.After[j]))
+			call.After = append(call.After, step(fmt.Sprintf("%s after %d", where, j), c.After[j], true))
 		}
 		s.Calls[i] = call
 	}
 	for id, sh := range s.Shapes {
-		refs("shape "+id, sh, false)
+		// {call} is checked where a step uses the shape: a record after a call may name it in its body, nothing else.
+		refs("shape "+id, sh, true)
 	}
 	if len(errs) > 0 {
 		return nil, fmt.Errorf("%s: %s", s.name(), strings.Join(errs, "; "))
@@ -602,7 +619,7 @@ func Refs(v any) []Ref {
 	return out
 }
 
-// RefKind is the kind of a placeholder: r, i, account, region, time, time-ms, epoch-ms, epoch-s, date, caller, action or call.
+// RefKind is the kind of a placeholder: r, i, account, region, time, time-ms, epoch-ms, epoch-s, epoch, date, caller, action or call.
 func RefKind(r Ref) string {
 	s := string(r)
 	if i := strings.IndexAny(s, "0123456789"); i > 0 && (s[0] == 'r' || s[0] == 'i' || strings.HasPrefix(s, "account") || strings.HasPrefix(s, "region")) {
