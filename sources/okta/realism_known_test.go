@@ -141,8 +141,8 @@ var realismKnown = []realismDiff{
 	{"policy.evaluate_sign_on", "value", "targetTypes", "AppInstance,Rule,Rule | AppInstance,Rule,Rule,Rule,Rule,User", "PolicyEntity,PolicyRule"},
 
 	// Admin role granted. In the capture the role-assignment event has no client at all (null userAgent, address,
-	// device, zone, transaction.type), no request ipChain, and no requestId/requestUri/url in debugData; its targets
-	// add a ROLE_ASSIGNED entry between the user and the role.
+	// device, zone, transaction.type), no request ipChain, and no requestId/requestUri/url in debugData. (The
+	// ROLE_ASSIGNED target between the user and the role is now generated; the remaining gap is the null client.)
 	{"user.account.privilege.grant", "extra", "debugContext.debugData.requestId", "absent", "string"},
 	{"user.account.privilege.grant", "extra", "debugContext.debugData.requestUri", "absent", "string"},
 	{"user.account.privilege.grant", "extra", "debugContext.debugData.threatSuspected", "absent", "string"},
@@ -158,12 +158,10 @@ var realismKnown = []realismDiff{
 	{"user.account.privilege.grant", "kind", "securityContext.isProxy", "null", "bool"},
 	{"user.account.privilege.grant", "kind", "securityContext.isp", "null", "string"},
 	{"user.account.privilege.grant", "missing", "gatewayContext", "null", "absent"},
-	{"user.account.privilege.grant", "missing", "target[ROLE_ASSIGNED]", "object", "absent"},
 	{"user.account.privilege.grant", "value", "authenticationContext.authenticationProvider", "null", "OKTA_AUTHENTICATION_PROVIDER"},
 	{"user.account.privilege.grant", "value", "authenticationContext.credentialType", "null", "PASSWORD"},
 	{"user.account.privilege.grant", "value", "client.device", "null", "Computer"},
 	{"user.account.privilege.grant", "value", "client.userAgent.browser", "null", "FIREFOX"},
-	{"user.account.privilege.grant", "value", "targetTypes", "User,ROLE_ASSIGNED,ROLE", "User,ROLE"},
 	{"user.account.privilege.grant", "value", "transaction.type", "null", "WEB"},
 
 	// Admin role revoked: as the grant, with a ROLE_UNASSIGNED_ALL_PRIVILEGES_REVOKED target.
@@ -182,12 +180,10 @@ var realismKnown = []realismDiff{
 	{"user.account.privilege.revoke", "kind", "securityContext.isProxy", "null", "bool"},
 	{"user.account.privilege.revoke", "kind", "securityContext.isp", "null", "string"},
 	{"user.account.privilege.revoke", "missing", "gatewayContext", "null", "absent"},
-	{"user.account.privilege.revoke", "missing", "target[ROLE_UNASSIGNED_ALL_PRIVILEGES_REVOKED]", "object", "absent"},
 	{"user.account.privilege.revoke", "value", "authenticationContext.authenticationProvider", "null", "OKTA_AUTHENTICATION_PROVIDER"},
 	{"user.account.privilege.revoke", "value", "authenticationContext.credentialType", "null", "PASSWORD"},
 	{"user.account.privilege.revoke", "value", "client.device", "null", "Computer"},
 	{"user.account.privilege.revoke", "value", "client.userAgent.browser", "null", "FIREFOX"},
-	{"user.account.privilege.revoke", "value", "targetTypes", "User,ROLE_UNASSIGNED_ALL_PRIVILEGES_REVOKED,ROLE", "User,ROLE"},
 	{"user.account.privilege.revoke", "value", "transaction.type", "null", "WEB"},
 
 	// Admin resets all factors: differs only in the shared API-token fields.

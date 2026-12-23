@@ -131,7 +131,8 @@ func FileRecord(c *sdk.Ctx, ts float64, f sdk.FileCall) (sdk.Ev, error) {
 		if f.Action == "user.account.privilege.revoke" {
 			msg, legacy, op = "Revoke user privilege", "core.user.admin_privilege.revoked", "remove"
 		}
-		return change(admin(msg, legacy, "/api/v1/users/"+a.ID+"/roles", []logTarget{a.target(), t}), "update",
+		return change(admin(msg, legacy, "/api/v1/users/"+a.ID+"/roles",
+			roleGrantTargets(a.target(), t, f.Action == "user.account.privilege.revoke")), "update",
 			sdk.ChangePath{Path: "roles/" + role, Known: true, Op: op}), nil
 	case "group.user_membership.add":
 		g := groupTarget(group)

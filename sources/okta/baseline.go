@@ -137,6 +137,26 @@ func outsideFailure(c *sdk.Ctx, ts float64, p sdk.Person) sdk.Ev {
 // NoiseCredentialStuffing is the Label.Noise of outsideFailure's sign-ins.
 const NoiseCredentialStuffing = "credential_stuffing"
 
+// roleAssignedTarget is the marker Okta writes between the grantee and the role on a user.account.privilege.grant,
+// and roleUnassignedTarget its counterpart on a privilege.revoke that strips every privilege; both appear in the
+// captured records (realism testdata).
+var (
+	roleAssignedTarget = logTarget{ID: "ROLE_ASSIGNED", Type: "ROLE_ASSIGNED", AlternateID: "unknown",
+		DisplayName: "Role Assigned"}
+	roleUnassignedTarget = logTarget{ID: "ROLE_UNASSIGNED_ALL_PRIVILEGES_REVOKED", Type: "ROLE_UNASSIGNED_ALL_PRIVILEGES_REVOKED",
+		AlternateID: "unknown", DisplayName: "All Privileges revoked from User. User has no admin privileges"}
+)
+
+// roleGrantTargets is the target list of a role grant or revoke, as the captured records carry it: the grantee,
+// then Okta's assign/unassign marker, then the role.
+func roleGrantTargets(user, role logTarget, revoke bool) []logTarget {
+	marker := roleAssignedTarget
+	if revoke {
+		marker = roleUnassignedTarget
+	}
+	return []logTarget{user, marker, role}
+}
+
 // grantAdmin hands a person the Super Administrator role. The ROLE target id "SUPER_ADMIN" could not be
 // confirmed from the spec's LogTarget schema (no target id catalog); unverified until real captures.
 func grantAdmin(c *sdk.Ctx, ts float64, target, admin sdk.Person, o opts) sdk.Ev {
@@ -146,7 +166,7 @@ func grantAdmin(c *sdk.Ctx, ts float64, target, admin sdk.Person, o opts) sdk.Ev
 	o.uri = "/api/v1/users/" + target.OktaID() + "/roles"
 	o.extraDebug = map[string]any{"privilegeGranted": "Super administrator"}
 	return ev(c, ts, &admin, "user.account.privilege.grant", "Grant user privilege", "core.user.admin_privilege.granted",
-		[]logTarget{userTarget(target), role}, o)
+		roleGrantTargets(userTarget(target), role, false), o)
 }
 
 // ---------------------------------------------------------------- lookalikes

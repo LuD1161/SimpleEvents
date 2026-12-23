@@ -608,7 +608,8 @@ func TestStoryHalves(t *testing.T) {
 		t.Fatalf("admin grant half: %v %+v", r["eventType"], g.Label)
 	}
 	tg := r["target"].([]any)
-	if tg[0].(map[string]any)["alternateId"] != target.Email() || tg[1].(map[string]any)["id"] != "SUPER_ADMIN" {
+	if tg[0].(map[string]any)["alternateId"] != target.Email() || tg[1].(map[string]any)["type"] != "ROLE_ASSIGNED" ||
+		tg[2].(map[string]any)["id"] != "SUPER_ADMIN" {
 		t.Fatalf("grant targets %v", tg)
 	}
 	if at(r, "debugContext.debugData.privilegeGranted") != "Super administrator" {

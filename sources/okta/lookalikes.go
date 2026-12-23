@@ -28,12 +28,12 @@ func temporaryAdminGrant() cadence.Next {
 		if step == 1 {
 			p, admin = nonAdminFree(c, ts, 0), sdk.PickFree(c, admins(c.World), ts, 0)
 			return ev(c, ts, &admin, "user.account.privilege.grant", "Grant user privilege", "core.user.admin_privilege.granted",
-				[]logTarget{userTarget(p), readOnlyAdmin}, opts{write: true, provider: "OKTA_AUTHENTICATION_PROVIDER", uri: uri(),
+				roleGrantTargets(userTarget(p), readOnlyAdmin, false), opts{write: true, provider: "OKTA_AUTHENTICATION_PROVIDER", uri: uri(),
 					extraDebug: map[string]any{"privilegeGranted": "Read only admin"}}), 3600 * c.Uniform(h.Min, h.Max), false
 		}
 		admin = sdk.PickFree(c, admins(c.World), ts, 0) // hours later: whichever admin is around
 		return ev(c, ts, &admin, "user.account.privilege.revoke", "Revoke user privilege", "core.user.admin_privilege.revoked",
-			[]logTarget{userTarget(p), readOnlyAdmin}, opts{write: true, provider: "OKTA_AUTHENTICATION_PROVIDER", uri: uri(),
+			roleGrantTargets(userTarget(p), readOnlyAdmin, true), opts{write: true, provider: "OKTA_AUTHENTICATION_PROVIDER", uri: uri(),
 				extraDebug: map[string]any{"privilegeRevoked": "Read only admin"}}), 0, true
 	}
 }
