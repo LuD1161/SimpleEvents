@@ -376,6 +376,9 @@ func TestLookalikes(t *testing.T) {
 				continue // a sign-in attempt from outside the company (outside_failed_sign_ins), not a person's own
 			}
 			act, _ := r["actor"].(map[string]any)
+			if typ, _ := act["type"].(string); typ != "User" {
+				continue // the actor is an app (e.g. a token grant's client app), not a person who travels
+			}
 			email, _ := act["alternateId"].(string)
 			sc := r["securityContext"].(map[string]any)
 			cl, _ := r["client"].(map[string]any)

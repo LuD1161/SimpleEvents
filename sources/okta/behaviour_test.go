@@ -751,6 +751,8 @@ func TestPlantedDeactivationsTargetDistinctPeople(t *testing.T) {
 	}
 }
 
-// adminCall are the administrative API calls: they carry no device object (see deactivate).
+// adminCall are the administrative API calls and the OAuth token grants: they carry no enrolled-device object (see
+// deactivate and oauthToken; the token grant still has a browser client).
 var adminCall = map[string]bool{"user.lifecycle.deactivate": true, "user.lifecycle.create": true, "user.lifecycle.activate": true,
-	"user.lifecycle.delete.initiated": true, "group.user_membership.add": true}
+	"user.lifecycle.delete.initiated": true, "group.user_membership.add": true,
+	"app.oauth2.token.grant.access_token": true, "app.oauth2.token.grant.refresh_token": true}

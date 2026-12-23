@@ -25,9 +25,13 @@ const (
 var oktaDTHashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // oktaIDPrefix is the id prefix Okta uses per object type: users 00u, application instances 0oa.
-var oktaIDPrefix = map[string]string{"User": "00u", "AppInstance": "0oa", "PublicClientApp": "0oa", "UserGroup": "00g"}
+var oktaIDPrefix = map[string]string{"User": "00u", "AppInstance": "0oa", "UserGroup": "00g"}
 
 var oktaIDRe = regexp.MustCompile(`^[0-9A-Za-z]{20}$`)
+
+// oktaClientIDRe matches an OIDC client application's registration id (okta.<uuid>), the form a PublicClientApp
+// actor carries on a token grant. The same app also has an app-instance id (0oa…), which it keeps elsewhere.
+var oktaClientIDRe = regexp.MustCompile(`^okta\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // oktaOutcomes is the documented Outcome.result enum, plus UNANSWERED: the captured records
 // (testdata/real/records.json) report an Okta Verify push nobody answered with it, outside the documented enum.
@@ -41,17 +45,26 @@ func OktaRules() []sanity.Rule {
 	return []sanity.Rule{
 		{
 			ID: "okta.id_prefix", Source: Kind, Citation: citeOktaUsers,
-			Description: "Okta object ids are 20 alphanumeric characters with the type's prefix: users (actor and targets of type User) start 00u, application instances 0oa.",
+			Description: "Okta object ids are 20 alphanumeric characters with the type's prefix: users (actor and targets of type User) start 00u, application instances 0oa. A PublicClientApp actor carries either that app-instance id or an OIDC client registration id of the form okta.<uuid>, as a token grant does.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				var out []string
 				check := func(where string, o map[string]any) {
-					pfx, ok := oktaIDPrefix[sanity.Str(o, "type")]
+					typ := sanity.Str(o, "type")
+					id := sanity.Str(o, "id")
+					if typ == "PublicClientApp" {
+						// A client app is referenced by its app-instance id (0oa…) or its OIDC client
+						// registration id (okta.<uuid>), the latter as the actor of a token grant.
+						if !(oktaIDRe.MatchString(id) && id[:3] == "0oa") && !oktaClientIDRe.MatchString(id) {
+							out = append(out, fmt.Sprintf("%s PublicClientApp id %q is not 0oa plus 17 alphanumerics or okta.<uuid>", where, id))
+						}
+						return
+					}
+					pfx, ok := oktaIDPrefix[typ]
 					if !ok {
 						return
 					}
-					id := sanity.Str(o, "id")
 					if !oktaIDRe.MatchString(id) || id[:3] != pfx {
-						out = append(out, fmt.Sprintf("%s %s id %q is not %s plus 17 alphanumerics", where, sanity.Str(o, "type"), id, pfx))
+						out = append(out, fmt.Sprintf("%s %s id %q is not %s plus 17 alphanumerics", where, typ, id, pfx))
 					}
 				}
 				check("actor", sanity.Obj(r.M, "actor"))

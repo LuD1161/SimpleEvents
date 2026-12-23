@@ -211,8 +211,9 @@ type opts struct {
 	incident     string
 	detections   []string
 	extraDebug   map[string]any
-	issuer       *logIssuer // unverified against the spec (token-grant detailEntry.issuer); real captures pending
+	issuer       *logIssuer // authenticationContext.issuer; set on a token grant (real captures show null here: a realismKnown gap)
 	actor        *logActor  // an actor that is no configured person (an API service app); nil: the person, or Okta
+	clientID     *string    // client.id; nil means null, a string (the app's id) on an OAuth token grant
 	attribution  *sdk.Attribution
 	noise        string // hostile background activity (Label.Noise)
 	story        string
@@ -264,6 +265,9 @@ func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy st
 		}
 	} else {
 		e.Client = logClient{UserAgent: logUserAgent{OS: "Unknown", Browser: "UNKNOWN"}, Zone: "null", Device: "Unknown"}
+	}
+	if o.clientID != nil {
+		e.Client.ID = o.clientID
 	}
 	if actor != nil {
 		e.Actor = userActor(*actor)

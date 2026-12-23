@@ -11,7 +11,7 @@ package okta
 // coretest.CheckPlainJSON), and other packages read records as map[string]any, so record() lowers an event to the
 // map the source emits. Every key is always present, as in Okta's own records: a nil pointer is a key whose value
 // is JSON null (no device object, no address for a system event), and a field of type null is a key that is always
-// null here (client.id, authenticationContext.interface). The shape test (record_test.go) checks the tags
+// null here (authenticationContext.interface). The shape test (record_test.go) checks the tags
 // and Go types against what the source emits, and decodes every emitted record through the SDK's LogEvent.
 
 // null is a key whose value is always JSON null.
@@ -40,11 +40,11 @@ type logEvent struct {
 
 // logActor is who acted: a person, an app, or Okta itself.
 type logActor struct {
-	ID          string `json:"id"`
-	Type        string `json:"type"`
-	AlternateID string `json:"alternateId"`
-	DisplayName string `json:"displayName"`
-	DetailEntry null   `json:"detailEntry"` // the spec's name; okta-sdk-golang v2 still calls it detail
+	ID          string         `json:"id"`
+	Type        string         `json:"type"`
+	AlternateID string         `json:"alternateId"`
+	DisplayName string         `json:"displayName"`
+	DetailEntry map[string]any `json:"detailEntry"` // the spec's name (okta-sdk-golang v2 calls it detail); nil is JSON null, an object on a token grant
 }
 
 // logUserAgent is client.userAgent. rawUserAgent is null when no client made the event.
@@ -73,7 +73,7 @@ type logClient struct {
 	UserAgent           logUserAgent `json:"userAgent"`
 	Zone                string       `json:"zone"`
 	Device              string       `json:"device"`
-	ID                  null         `json:"id"`
+	ID                  *string      `json:"id"` // nil is JSON null; a string (the app's id) on an OAuth token grant
 	IPAddress           *string      `json:"ipAddress"`
 	GeographicalContext *logGeo      `json:"geographicalContext"`
 }
@@ -167,6 +167,14 @@ func orNull[T any](p *T) any {
 	return *p
 }
 
+// mapOrNull is m, or nil (JSON null) when m is nil, so a nil map lowers to a null value and not an empty object.
+func mapOrNull(m map[string]any) any {
+	if m == nil {
+		return nil
+	}
+	return m
+}
+
 func (g *logGeo) record() map[string]any {
 	return map[string]any{"city": g.City, "state": g.State, "country": g.Country, "postalCode": g.PostalCode,
 		"geolocation": map[string]any{"lat": g.Geolocation.Lat, "lon": g.Geolocation.Lon}}
@@ -216,9 +224,9 @@ func (e *logEvent) record() map[string]any {
 	}
 	return map[string]any{
 		"actor": map[string]any{"id": a.ID, "type": a.Type, "alternateId": a.AlternateID, "displayName": a.DisplayName,
-			"detailEntry": nil},
+			"detailEntry": mapOrNull(a.DetailEntry)},
 		"client": map[string]any{"userAgent": map[string]any{"rawUserAgent": orNull(cl.UserAgent.RawUserAgent),
-			"os": cl.UserAgent.OS, "browser": cl.UserAgent.Browser}, "zone": cl.Zone, "device": cl.Device, "id": nil,
+			"os": cl.UserAgent.OS, "browser": cl.UserAgent.Browser}, "zone": cl.Zone, "device": cl.Device, "id": orNull(cl.ID),
 			"ipAddress": orNull(cl.IPAddress), "geographicalContext": geo},
 		"device": device,
 		"authenticationContext": map[string]any{"authenticationProvider": orNull(ac.AuthenticationProvider),

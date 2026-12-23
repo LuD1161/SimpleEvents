@@ -71,9 +71,18 @@ func TestRejectsBadRecords(t *testing.T) {
 			t.Fatalf("record %d rejected: %v", i, v)
 		}
 	}
-	base := records(t)[0]
+	// Mutate a record that carries a device object, so flipping each field's JSON type is a genuine wrong type:
+	// a token grant (records[0]) has a null device, and null->object is a valid shape for the nullable device field.
+	baseIdx := 0
+	for i, m := range records(t) {
+		if _, ok := m["device"].(map[string]any); ok {
+			baseIdx = i
+			break
+		}
+	}
+	base := records(t)[baseIdx]
 	for k, v := range base {
-		m := records(t)[0]
+		m := records(t)[baseIdx]
 		if _, isObj := v.(map[string]any); isObj {
 			m[k] = "x"
 		} else {

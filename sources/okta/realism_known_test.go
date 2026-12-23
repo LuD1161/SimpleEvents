@@ -225,11 +225,8 @@ var realismKnown = []realismDiff{
 	// person, the targets are the user and the token, displayMessage and legacyEventType differ, and debugData
 	// carries grantType and scopes.
 	{"app.oauth2.token.grant.access_token", "extra", "debugContext.debugData.threatSuspected", "absent", "string"},
-	{"app.oauth2.token.grant.access_token", "extra", "target[AppInstance]", "absent", "object"},
-	{"app.oauth2.token.grant.access_token", "kind", "actor.detailEntry", "object", "null"},
+	{"app.oauth2.token.grant.access_token", "kind", "target[access_token].alternateId", "null", "string"},
 	{"app.oauth2.token.grant.access_token", "kind", "authenticationContext.issuer", "null", "object"},
-	{"app.oauth2.token.grant.access_token", "kind", "client.id", "string", "null"},
-	{"app.oauth2.token.grant.access_token", "kind", "device", "null", "object"},
 	{"app.oauth2.token.grant.access_token", "missing", "debugContext.debugData.clientAuthType", "string", "absent"},
 	{"app.oauth2.token.grant.access_token", "missing", "debugContext.debugData.dtHash", "string", "absent"},
 	{"app.oauth2.token.grant.access_token", "missing", "debugContext.debugData.grantType", "string", "absent"},
@@ -241,21 +238,12 @@ var realismKnown = []realismDiff{
 	{"app.oauth2.token.grant.access_token", "missing", "request.ipChain[].ipDetails", "object", "absent"},
 	{"app.oauth2.token.grant.access_token", "missing", "securityContext.ipDetails", "object", "absent"},
 	{"app.oauth2.token.grant.access_token", "missing", "securityContext.tlsFingerprint", "object", "absent"},
-	{"app.oauth2.token.grant.access_token", "missing", "target[access_token]", "object", "absent"},
-	{"app.oauth2.token.grant.access_token", "value", "actor.type", "PublicClientApp", "User"},
-	{"app.oauth2.token.grant.access_token", "value", "authenticationContext.credentialType", "null", "PASSWORD"},
 	{"app.oauth2.token.grant.access_token", "value", "client.userAgent.browser", "CHROME", "CHROME | FIREFOX"},
-	{"app.oauth2.token.grant.access_token", "value", "displayMessage", "OIDC access token is granted", "OAuth2 token granted: access_token"},
-	{"app.oauth2.token.grant.access_token", "value", "legacyEventType", "app.oauth2.token.grant.access_token_success", "app.oauth2.token.grant.access_token"},
-	{"app.oauth2.token.grant.access_token", "value", "targetTypes", "User,access_token", "AppInstance,User"},
 
 	// OAuth refresh token grant: as the access-token grant above.
 	{"app.oauth2.token.grant.refresh_token", "extra", "debugContext.debugData.threatSuspected", "absent", "string"},
-	{"app.oauth2.token.grant.refresh_token", "extra", "target[AppInstance]", "absent", "object"},
-	{"app.oauth2.token.grant.refresh_token", "kind", "actor.detailEntry", "object", "null"},
+	{"app.oauth2.token.grant.refresh_token", "kind", "target[refresh_token].alternateId", "null", "string"},
 	{"app.oauth2.token.grant.refresh_token", "kind", "authenticationContext.issuer", "null", "object"},
-	{"app.oauth2.token.grant.refresh_token", "kind", "client.id", "string", "null"},
-	{"app.oauth2.token.grant.refresh_token", "kind", "device", "null", "object"},
 	{"app.oauth2.token.grant.refresh_token", "missing", "debugContext.debugData.clientAuthType", "string", "absent"},
 	{"app.oauth2.token.grant.refresh_token", "missing", "debugContext.debugData.dtHash", "string", "absent"},
 	{"app.oauth2.token.grant.refresh_token", "missing", "debugContext.debugData.grantType", "string", "absent"},
@@ -267,13 +255,7 @@ var realismKnown = []realismDiff{
 	{"app.oauth2.token.grant.refresh_token", "missing", "request.ipChain[].ipDetails", "object", "absent"},
 	{"app.oauth2.token.grant.refresh_token", "missing", "securityContext.ipDetails", "object", "absent"},
 	{"app.oauth2.token.grant.refresh_token", "missing", "securityContext.tlsFingerprint", "object", "absent"},
-	{"app.oauth2.token.grant.refresh_token", "missing", "target[refresh_token]", "object", "absent"},
-	{"app.oauth2.token.grant.refresh_token", "value", "actor.type", "PublicClientApp", "User"},
-	{"app.oauth2.token.grant.refresh_token", "value", "authenticationContext.credentialType", "null", "PASSWORD"},
 	{"app.oauth2.token.grant.refresh_token", "value", "client.userAgent.browser", "CHROME", "CHROME | FIREFOX"},
-	{"app.oauth2.token.grant.refresh_token", "value", "displayMessage", "OIDC refresh token is granted", "OAuth2 token granted: refresh_token"},
-	{"app.oauth2.token.grant.refresh_token", "value", "legacyEventType", "app.oauth2.token.grant.refresh_token_success", "app.oauth2.token.grant.refresh_token"},
-	{"app.oauth2.token.grant.refresh_token", "value", "targetTypes", "User,refresh_token", "AppInstance,User"},
 
 	// App SSO. Real records target AppInstance then AppUser (no User target) with a populated detailEntry, and
 	// carry client.id and SSO debugData (signOnMode, initiationType, redirectUri, traceId).

@@ -41,17 +41,47 @@ func sso(c *sdk.Ctx, ts float64, p sdk.Person, app [2]string, o opts) sdk.Ev {
 		[]logTarget{userTarget(p), appTarget(app)}, o)
 }
 
-// oauthToken is an OAuth 2 token grant against the org's default authorization server. The grant is an API
-// call, not an Okta-provider authentication, so authenticationProvider is null and the request hits the
-// token endpoint. credentialType is PASSWORD, as on every event a person makes; the spec's LogCredentialType also
-// has "OAuth 2.0", and which one a token grant carries is unverified until a real capture.
+// oauthToken is an OAuth 2 token grant against the org's default authorization server. In Okta's System Log the
+// actor of a token grant is the OIDC client application itself (type PublicClientApp), not the person: the app that
+// requested the token on the person's behalf, with actor.detailEntry.subjectProfile and client.id both carrying
+// the app. The person and the granted token are the targets. The grant is an API call, not an Okta-provider
+// authentication, so authenticationProvider and credentialType are null and there is no device object; the request
+// hits the token endpoint. The ids and the token hash are derived (no RNG draw), so adding this shape does not move
+// the event stream. legacyEventType carries the _success suffix, as captured. (The debugData grant keys the real
+// records add — grantType, grantedScopes, clientAuthType — stay a documented realism gap, not fabricated here.)
 func oauthToken(c *sdk.Ctx, ts float64, p sdk.Person, app [2]string, kind string, o opts) sdk.Ev {
-	o.issuer = &logIssuer{ID: sdk.OktaID("aus", "authz:default"), Type: "AUTHORIZATION_SERVER"}
+	appID := pubClientAppID(app)
+	o.actor = &logActor{ID: appID, Type: "PublicClientApp", AlternateID: app[0], DisplayName: app[1],
+		DetailEntry: map[string]any{"subjectProfile": "browser_app"}}
+	o.clientID = &appID
+	o.noCredential = true // credentialType null on a token grant, as captured
+	o.deviceless = true   // no enrolled device object on a token grant, as captured (the browser client remains)
 	o.uri = "/oauth2/default/v1/token"
-	t := appTarget(app)
-	t.DetailEntry = map[string]any{"issuer": "https://" + c.World.OktaOrg + "/oauth2/default"} // unverified against the spec
-	return ev(c, ts, &p, "app.oauth2.token.grant."+kind, "OAuth2 token granted: "+kind,
-		"app.oauth2.token.grant."+kind, []logTarget{t, userTarget(p)}, o)
+	// The default authorization server issues the token. Real token-grant records carry a null authenticationContext
+	// issuer (a documented realismKnown gap); it is kept here because this is the only event that populates the
+	// issuer object, and emitting it nowhere would leave the field unreachable.
+	o.issuer = &logIssuer{ID: sdk.OktaID("aus", "authz:default"), Type: "AUTHORIZATION_SERVER"}
+	sum := sha256.Sum256([]byte(fmt.Sprint(c.Seed, "|okta-token|", p.Handle, "|", kind, "|", ts)))
+	hash := hex.EncodeToString(sum[:32]) + "="
+	display, msg := "Access Token", "OIDC access token is granted"
+	detail := map[string]any{"expires": sdk.ISOMillis(ts + 3600), "subject": p.OktaID(), "hash": hash}
+	if kind == "refresh_token" {
+		display, msg = "Refresh Token", "OIDC refresh token is granted"
+		detail["refreshtokentype"] = "onetime"
+	}
+	token := logTarget{ID: sdk.OktaID("oar", "token:"+p.Handle+":"+kind), Type: kind, AlternateID: "unknown",
+		DisplayName: display, DetailEntry: detail}
+	return ev(c, ts, &p, "app.oauth2.token.grant."+kind, msg,
+		"app.oauth2.token.grant."+kind+"_success", []logTarget{userTarget(p), token}, o)
+}
+
+// pubClientAppID is the stable "okta.<uuid>" id Okta gives an OIDC client application's registration — the id it
+// carries as the actor and client.id of a token grant, as the capture shows (distinct from the app-instance id,
+// 0oa…, which the app also has and which this one keeps as the actor's alternateId). Derived, not drawn.
+func pubClientAppID(app [2]string) string {
+	h := sha256.Sum256([]byte("okta-pubclient:" + app[1]))
+	u := hex.EncodeToString(h[:16])
+	return fmt.Sprintf("okta.%s-%s-4%s-8%s-%s", u[0:8], u[8:12], u[13:16], u[17:20], u[20:32])
 }
 
 // signOnPolicy is the org's session policy evaluating a sign-in; challenge asks for a second factor. The
