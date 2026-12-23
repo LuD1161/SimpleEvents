@@ -299,8 +299,20 @@ func ownFailure(source, code string) bool {
 		// responseElements, unlike IAM's AccessDenied with its null response.
 		return true
 	}
-	return code != "AccessDenied" && (source == "kms.amazonaws.com" || source == "secretsmanager.amazonaws.com") ||
+	return source == "kms.amazonaws.com" && kmsResponseFailures[code] ||
+		code != "AccessDenied" && source == "secretsmanager.amazonaws.com" ||
 		source == "s3.amazonaws.com" && code == "NotImplemented" || source == "guardduty.amazonaws.com"
+}
+
+// kmsResponseFailures are the KMS exceptions whose records keep a response, as the KMS coverage capture shows
+// (CreateAlias: AlreadyExistsException, NotAuthorizedException; RevokeGrant: NotFoundException; EnableKeyRotation:
+// UnsupportedOperationException). KMS's other exceptions log a null response, so a record of one that keeps a
+// response is a generator's mistake and is flagged.
+var kmsResponseFailures = map[string]bool{
+	"AlreadyExistsException":        true,
+	"NotAuthorizedException":        true,
+	"NotFoundException":             true,
+	"UnsupportedOperationException": true,
 }
 
 // responseErrorSources are the services whose coverage captures log no errorMessage at all: a write's failure, an
@@ -597,7 +609,12 @@ func AWSRules() []sanity.Rule {
 					}
 					return nil
 				case "secretsmanager.amazonaws.com":
-					if secretsEventIDRe.MatchString(id) || secretsChildIDRe.MatchString(id) {
+					// A service event carries the event-id form; a record of a call, the child-id form of a batch.
+					re := secretsChildIDRe
+					if sanity.Str(r.M, "eventType") == "AwsServiceEvent" {
+						re = secretsEventIDRe
+					}
+					if re.MatchString(id) {
 						return nil
 					}
 				}

@@ -3565,3 +3565,24 @@ func apiRoleIDsMet(evs []sdk.Ev) map[string]map[string]bool {
 	}
 	return out
 }
+
+// A drawn private address is a host of one of the default VPC's /20 subnets: never one of the four addresses AWS
+// reserves at a subnet's start nor its last, and .0 or .255 inside a subnet are drawn like any other host.
+func TestAPIPrivateAddressIsASubnetHost(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 7))
+	var zero, full bool
+	for range 200000 {
+		ip := net.ParseIP(apiDrawName(nil, &apispec.Spec{Service: "ec2"}, apispec.Name{What: "private address"}, r)).To4()
+		if ip == nil || ip[0] != 172 || ip[1] != 31 {
+			t.Fatalf("address %v is not in 172.31.0.0/16", ip)
+		}
+		off := int(ip[2]&0x0f)<<8 | int(ip[3])
+		if off < apiSubnetFirstHost || off > 4094 {
+			t.Fatalf("address %v is AWS-reserved (offset %d in its /20)", ip, off)
+		}
+		zero, full = zero || ip[3] == 0, full || ip[3] == 255
+	}
+	if !zero || !full {
+		t.Errorf("no host ending .0 (%v) or .255 (%v) drawn: inner /24 boundaries are excluded", zero, full)
+	}
+}

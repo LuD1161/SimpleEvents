@@ -85,6 +85,10 @@ const (
 	apiNameMax        = 63
 	apiSuffixChars    = 6
 	apiSweepGapSec    = 12
+	// apiSubnetFirstHost is the first address of a /20 subnet AWS leaves to hosts (it reserves the first four),
+	// and apiSubnetHosts how many it leaves: 4096 less those four and the last.
+	apiSubnetFirstHost = 4
+	apiSubnetHosts     = 4096 - 5
 	// apiPresignSeconds is how long a presigned URL is valid by the AWS SDKs' default (ExpiresIn 3600).
 	apiPresignSeconds = 3600
 )
@@ -153,8 +157,11 @@ func apiDrawName(c *sdk.Ctx, spec *apispec.Spec, n apispec.Name, r *rand.Rand) s
 	case "denied-role":
 		return apiDeniedRole(spec.Service)
 	case "private address":
-		// An address of the default VPC of a Region (172.31.0.0/16), as the capture's instances had.
-		return fmt.Sprintf("172.31.%d.%d", r.IntN(256), 1+r.IntN(254))
+		// An address of the default VPC of a Region (172.31.0.0/16), as the capture's instances had: a host of one
+		// of its /20 subnets (below). AWS reserves each subnet's first four addresses and its last, so a host is
+		// offset 4 to 4094 from the subnet's start, and .0 or .255 inside it is an ordinary host.
+		subnet, host := 16*r.IntN(16), apiSubnetFirstHost+r.IntN(apiSubnetHosts)
+		return fmt.Sprintf("172.31.%d.%d", subnet+host>>8, host&0xff)
 	case "private vpc cidr":
 		return "172.31.0.0/16" // the default VPC's own block, whose addresses the run draws (above)
 	case "private subnet cidr":
