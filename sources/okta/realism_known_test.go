@@ -7,15 +7,15 @@ package okta
 //
 // Shared by most types: real records carry keys the published LogEvent schema and okta-sdk-golang do not model
 // (gatewayContext, securityContext.ipDetails/tlsFingerprint, request.ipChain[].ipDetails, debugData.dtHash), and
-// lack debugData.threatSuspected, which the source always sets. Admin actions in the capture were made with an
-// API token, so they report client.device Unknown, browser UNKNOWN, null credentialType and
-// authenticationProvider, and transaction.detail.requestApiTokenId/rootApiTokenId; the source models them as an
-// admin at a browser with a PASSWORD session.
+// lack debugData.threatSuspected, which the source sets on every type but the factor and push records. Admin
+// actions in the capture were made with an API token, so they report client.device Unknown, browser UNKNOWN,
+// null credentialType and authenticationProvider, and transaction.detail.requestApiTokenId/rootApiTokenId; the
+// source models them as an admin at a browser with a PASSWORD session.
 var realismKnown = []realismDiff{
-	// Sign-in. A failed sign-in has legacyEventType core.user_auth.login_failed in real records; the source sends
-	// login_success for both outcomes. Real records target the authenticator enrollment and the Okta app, carry the
-	// risk and behaviour evaluation (securityContext.risk/userBehaviors, debugData.risk) and a device object whose
-	// fields are null apart from device_integrator; the source sends no targets and a fully populated device.
+	// Sign-in. Real records target the authenticator enrollment and the Okta app, carry the risk and behaviour
+	// evaluation in securityContext (risk, userBehaviors) and a device object whose fields are null apart from
+	// device_integrator; the source sends no targets and a fully populated device. (The debugData keys and the
+	// login_failed legacyEventType of a failed sign-in match the capture.)
 	{"user.session.start", "extra", "debugContext.debugData.threatSuspected", "absent", "string"},
 	{"user.session.start", "kind", "device", "object", "null | object"},
 	{"user.session.start", "kind", "device.device_integrator", "string", "null"},
@@ -29,12 +29,6 @@ var realismKnown = []realismDiff{
 	{"user.session.start", "kind", "device.registered", "null", "bool"},
 	{"user.session.start", "kind", "device.screen_lock_type", "null", "string"},
 	{"user.session.start", "kind", "device.secure_hardware_present", "null", "bool"},
-	{"user.session.start", "missing", "debugContext.debugData.authnRequestId", "string", "absent"},
-	{"user.session.start", "missing", "debugContext.debugData.deviceFingerprint", "string", "absent"},
-	{"user.session.start", "missing", "debugContext.debugData.dtHash", "string", "absent"},
-	{"user.session.start", "missing", "debugContext.debugData.oktaUserAgentExtended", "string", "absent"},
-	{"user.session.start", "missing", "debugContext.debugData.origin", "string", "absent"},
-	{"user.session.start", "missing", "debugContext.debugData.risk", "string", "absent"},
 	{"user.session.start", "missing", "gatewayContext", "null", "absent"},
 	{"user.session.start", "missing", "request.ipChain[].ipDetails", "object", "absent"},
 	{"user.session.start", "missing", "securityContext.ipDetails", "object", "absent"},
@@ -46,8 +40,56 @@ var realismKnown = []realismDiff{
 	{"user.session.start", "value", "authenticationContext.authenticationProvider", "null", "OKTA_AUTHENTICATION_PROVIDER"},
 	{"user.session.start", "value", "authenticationContext.credentialType", "null", "PASSWORD"},
 	{"user.session.start", "value", "client.userAgent.browser", "CHROME", "CHROME | FIREFOX | UNKNOWN"},
-	{"user.session.start", "value", "legacyEventType", "core.user_auth.login_failed | core.user_auth.login_success", "core.user_auth.login_success"},
 	{"user.session.start", "value", "targetTypes", "AuthenticatorEnrollment,AppInstance", ""},
+
+	// Factor verification (user.authentication.auth_via_mfa) and the push sent before an Okta Verify answer
+	// (system.push.send_factor_verify_push): the keys, targets, outcomes, reasons, legacy types and
+	// authenticationContext match the capture. Left on purpose, each a difference every sign-in event shares:
+	//   - device: the records made from the sign-in browser carry the session's device object, as user.session.start
+	//     does here, not the capture's all-null one; a push answered on the phone carries none (device null), since
+	//     the session's laptop object would describe the wrong device. Changing the device object is one change for
+	//     every sign-in event, not for these two types alone.
+	//   - gatewayContext, securityContext.ipDetails/tlsFingerprint and request.ipChain[].ipDetails are outside the
+	//     published LogEvent schema and okta-sdk-golang (the strict conformance check rejects them), and
+	//     securityContext.risk/userBehaviors are not modelled by the source yet (see user.session.start).
+	//   - client.userAgent.browser: the source's Windows users sign in with Firefox; the capture used Chrome only.
+	{"user.authentication.auth_via_mfa", "kind", "device", "object", "null | object"},
+	{"user.authentication.auth_via_mfa", "kind", "device.device_integrator", "string", "null"},
+	{"user.authentication.auth_via_mfa", "kind", "device.disk_encryption_type", "null", "string"},
+	{"user.authentication.auth_via_mfa", "kind", "device.id", "null", "string"},
+	{"user.authentication.auth_via_mfa", "kind", "device.jailbreak", "null", "bool"},
+	{"user.authentication.auth_via_mfa", "kind", "device.managed", "null", "bool"},
+	{"user.authentication.auth_via_mfa", "kind", "device.name", "null", "string"},
+	{"user.authentication.auth_via_mfa", "kind", "device.os_platform", "null", "string"},
+	{"user.authentication.auth_via_mfa", "kind", "device.os_version", "null", "string"},
+	{"user.authentication.auth_via_mfa", "kind", "device.registered", "null", "bool"},
+	{"user.authentication.auth_via_mfa", "kind", "device.screen_lock_type", "null", "string"},
+	{"user.authentication.auth_via_mfa", "kind", "device.secure_hardware_present", "null", "bool"},
+	{"user.authentication.auth_via_mfa", "missing", "gatewayContext", "null", "absent"},
+	{"user.authentication.auth_via_mfa", "missing", "request.ipChain[].ipDetails", "object", "absent"},
+	{"user.authentication.auth_via_mfa", "missing", "securityContext.ipDetails", "object", "absent"},
+	{"user.authentication.auth_via_mfa", "missing", "securityContext.risk", "object", "absent"},
+	{"user.authentication.auth_via_mfa", "missing", "securityContext.tlsFingerprint", "object", "absent"},
+	{"user.authentication.auth_via_mfa", "missing", "securityContext.userBehaviors", "array", "absent"},
+	{"user.authentication.auth_via_mfa", "value", "client.userAgent.browser", "CHROME | UNKNOWN", "CHROME | FIREFOX | UNKNOWN"},
+	{"system.push.send_factor_verify_push", "kind", "device.device_integrator", "string", "null"},
+	{"system.push.send_factor_verify_push", "kind", "device.disk_encryption_type", "null", "string"},
+	{"system.push.send_factor_verify_push", "kind", "device.id", "null", "string"},
+	{"system.push.send_factor_verify_push", "kind", "device.jailbreak", "null", "bool"},
+	{"system.push.send_factor_verify_push", "kind", "device.managed", "null", "bool"},
+	{"system.push.send_factor_verify_push", "kind", "device.name", "null", "string"},
+	{"system.push.send_factor_verify_push", "kind", "device.os_platform", "null", "string"},
+	{"system.push.send_factor_verify_push", "kind", "device.os_version", "null", "string"},
+	{"system.push.send_factor_verify_push", "kind", "device.registered", "null", "bool"},
+	{"system.push.send_factor_verify_push", "kind", "device.screen_lock_type", "null", "string"},
+	{"system.push.send_factor_verify_push", "kind", "device.secure_hardware_present", "null", "bool"},
+	{"system.push.send_factor_verify_push", "missing", "gatewayContext", "null", "absent"},
+	{"system.push.send_factor_verify_push", "missing", "request.ipChain[].ipDetails", "object", "absent"},
+	{"system.push.send_factor_verify_push", "missing", "securityContext.ipDetails", "object", "absent"},
+	{"system.push.send_factor_verify_push", "missing", "securityContext.risk", "object", "absent"},
+	{"system.push.send_factor_verify_push", "missing", "securityContext.tlsFingerprint", "object", "absent"},
+	{"system.push.send_factor_verify_push", "missing", "securityContext.userBehaviors", "array", "absent"},
+	{"system.push.send_factor_verify_push", "value", "client.userAgent.browser", "CHROME", "CHROME | FIREFOX"},
 
 	// Sign-on policy evaluation. Real records target the app, the policy rules evaluated and the user, carry
 	// outcome.reason ("Sign-on policy evaluation resulted in ...") and a null legacyEventType, and list the

@@ -2,8 +2,10 @@ package okta
 
 import (
 	"slices"
+	"sort"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
+	"github.com/LuD1161/SimpleEvents/sdk/cfg"
 )
 
 // Run-memory keys of the planted deactivations: who was deactivated, and by which admin, in this run.
@@ -175,4 +177,55 @@ func withDets(o opts, dets []string) opts {
 func withURI(o opts, uri string) opts {
 	o.uri = uri
 	return o
+}
+
+// mfaFatigueName is the okta_mfa_fatigue scenario and its detection.
+const mfaFatigueName = "okta_mfa_fatigue"
+
+// scMFAFatigue is MFA fatigue (push bombing): an attacker with the person's password starts sign-in after sign-in
+// from an unfamiliar session, each one a password check and an Okta Verify push. The person denies some pushes
+// (each denial is followed by a failed user.session.start, as captured) and leaves the others unanswered, until
+// they approve one from their phone, at home, not where the sign-in comes from. The attacker's session starts and,
+// minutes later, enrols a factor of its own. Counts, shares and timing come from okta.scenarios.mfa_fatigue.
+func scMFAFatigue(c *sdk.Ctx, sl sdk.Slot, _ sdk.Handles) []sdk.Ev {
+	f := c.World.Okta.ScenarioSettings().MFAFatigue
+	in := func(r cfg.Range) float64 { return c.Uniform(r.Min, r.Max) * sl.Scale }
+	p := sdk.PickPresent(c, c.World.ActivePeople, sl.At+f.MaxSpan()*sl.Scale)
+	sess := away(c, p, attackNetwork(c, c.World.Attackers.SignInNetworks))
+	kw := opts{scenario: mfaFatigueName, incident: sl.Incident}
+	var out []sdk.Ev
+	attempt := func(at float64) (*authnFlow, float64) {
+		fl := newFlow(c, p, sess, kw)
+		out = append(out, fl.password(c, at, at-in(f.StepSeconds), true))
+		sent := at + in(f.StepSeconds)
+		out = append(out, fl.pushSent(c, sent))
+		return fl, sent
+	}
+	at, n := sl.At, c.Range(f.Pushes.Min, f.Pushes.Max)
+	for i := 0; i < n; i++ {
+		fl, sent := attempt(at)
+		if c.Float() < f.Denied {
+			denied := sent + in(f.AnswerSeconds)
+			out = append(out, fl.pushAnswer(c, denied, sent, false),
+				fl.start(c, denied+in(f.StepSeconds), false, "/idp/idx/authenticators/poll"))
+		} else {
+			out = append(out, fl.pushUnanswered(c, sent+in(f.ExpirySeconds), sent))
+		}
+		at += in(f.PushGapSeconds)
+	}
+	fl, sent := attempt(at)
+	fl.o.detections = []string{mfaFatigueName}
+	approved := sent + in(f.AnswerSeconds)
+	out = append(out, fl.pushAnswer(c, approved, sent, true))
+	fl.o.detections = nil
+	started := approved + in(f.StepSeconds)
+	out = append(out, fl.start(c, started, true, "/idp/idx/authenticators/poll"))
+	// The attacker's own Okta Verify, enrolled from the attacker's session: the persistence the push was for.
+	out = append(out, ev(c, started+in(f.EnrolAfterSeconds), &p, "user.mfa.factor.activate", "Activate factor",
+		"core.user.factor.activate", []logTarget{userTarget(p), {ID: sdk.OktaID("pfd", "factor:"+p.Handle+":"+sl.Incident),
+			Type: "AuthenticatorEnrollment", AlternateID: "unknown", DisplayName: "Okta Verify"}},
+		opts{scenario: mfaFatigueName, incident: sl.Incident, sess: &sess, write: true, provider: factorProvider,
+			credential: "OTP", uri: "/api/v1/users/" + p.OktaID() + "/factors"}))
+	sort.SliceStable(out, func(i, j int) bool { return out[i].TS < out[j].TS })
+	return out
 }

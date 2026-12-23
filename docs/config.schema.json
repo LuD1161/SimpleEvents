@@ -42,7 +42,7 @@
         },
         "sign_in_networks": {
           "additionalProperties": false,
-          "description": "Networks an attacker's sign-in comes from (okta_suspicious_session, workspace_suspicious_login), relative weights.",
+          "description": "Networks an attacker's sign-in comes from (okta_suspicious_session, okta_mfa_fatigue, workspace_suspicious_login), relative weights.",
           "properties": {
             "carrier": {
               "description": "networks.carrier: the mobile carrier some employees use.",
@@ -6450,7 +6450,7 @@
                   "type": "number"
                 },
                 "sign_ins": {
-                  "description": "Successful sign-ins (user.session.start).",
+                  "description": "Successful sign-ins: the factors of baseline.mfa (user.authentication.auth_via_mfa, system.push.send_factor_verify_push), then user.session.start. Each step takes one event; a denied or unanswered push ends the sign-in early.",
                   "type": "number"
                 },
                 "sign_outs": {
@@ -6466,6 +6466,107 @@
                 "oauth_tokens",
                 "policy_evaluations",
                 "sign_outs"
+              ],
+              "type": "object"
+            },
+            "mfa": {
+              "additionalProperties": false,
+              "description": "The factors of a routine successful sign-in (events.sign_ins): the password, then a second factor, each a user.authentication.auth_via_mfa record, then user.session.start. Left out, the built-in values apply.",
+              "properties": {
+                "answer_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from a push being sent to the person approving or denying it on their phone.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "expiry_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from a push being sent to Okta reporting it unanswered.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "push_denied": {
+                  "description": "Share of Okta Verify pushes the person denies, in [0, 1]: auth_via_mfa FAILURE INVALID_CREDENTIALS, then a failed user.session.start, and the sign-in ends.",
+                  "type": "number"
+                },
+                "push_unanswered": {
+                  "description": "Share of Okta Verify pushes nobody answers, in [0, 1]: auth_via_mfa UNANSWERED, and the sign-in ends. push_denied plus push_unanswered must be at most 1.",
+                  "type": "number"
+                },
+                "second_factors": {
+                  "additionalProperties": false,
+                  "description": "Which factor follows the password, relative weights.",
+                  "properties": {
+                    "fido_webauthn": {
+                      "description": "FIDO_WEBAUTHN: a passkey on the person's laptop.",
+                      "type": "number"
+                    },
+                    "okta_verify_push": {
+                      "description": "OKTA_VERIFY_PUSH: a push to the Okta Verify app on the person's phone (system.push.send_factor_verify_push, then the answer).",
+                      "type": "number"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "step_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two steps of a sign-in: from a password to the next factor or to typing it again, from a push being approved or denied to the session event.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "wrong_password": {
+                  "description": "Share of sign-ins whose first password attempt is mistyped (auth_via_mfa PASSWORD_AS_FACTOR, FAILURE INVALID_CREDENTIALS) and typed again, in [0, 1].",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "second_factors",
+                "wrong_password",
+                "push_denied",
+                "push_unanswered",
+                "step_seconds",
+                "answer_seconds",
+                "expiry_seconds"
               ],
               "type": "object"
             },
@@ -6755,6 +6856,150 @@
         "org": {
           "description": "The Okta org host name.",
           "type": "string"
+        },
+        "scenarios": {
+          "additionalProperties": false,
+          "description": "Shape of the planted Okta scenarios that take it from configuration. Left out, the built-in values apply.",
+          "properties": {
+            "mfa_fatigue": {
+              "additionalProperties": false,
+              "description": "okta_mfa_fatigue: an attacker who has a person's password sends push after push until the person approves one, signs in and enrols a factor of their own.",
+              "properties": {
+                "answer_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from a push to the person denying or approving it.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "denied": {
+                  "description": "Share of those pushes the person denies (the rest go unanswered), in [0, 1].",
+                  "type": "number"
+                },
+                "enrol_after_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from the successful sign-in to the attacker enrolling a factor of their own (user.mfa.factor.activate).",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "expiry_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from a push to Okta reporting it unanswered.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "push_gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from the start of one sign-in attempt to the start of the next.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "pushes": {
+                  "additionalProperties": false,
+                  "description": "Pushes the person denies or leaves unanswered before approving one, 1 to 100. Each is a fresh sign-in attempt: the password, a push, its answer.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "integer"
+                    },
+                    "min": {
+                      "description": "Least value, >= 1.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "step_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds from the password to the push, and from an answer to the session event.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "pushes",
+                "denied",
+                "push_gap_seconds",
+                "step_seconds",
+                "answer_seconds",
+                "expiry_seconds",
+                "enrol_after_seconds"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "mfa_fatigue"
+          ],
+          "type": "object"
         },
         "schedule": {
           "additionalProperties": false,

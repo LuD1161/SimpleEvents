@@ -29,9 +29,10 @@ var oktaIDPrefix = map[string]string{"User": "00u", "AppInstance": "0oa", "Publi
 
 var oktaIDRe = regexp.MustCompile(`^[0-9A-Za-z]{20}$`)
 
-// oktaOutcomes is the documented Outcome.result enum.
+// oktaOutcomes is the documented Outcome.result enum, plus UNANSWERED: the captured records
+// (testdata/real/records.json) report an Okta Verify push nobody answered with it, outside the documented enum.
 var oktaOutcomes = map[string]bool{"SUCCESS": true, "FAILURE": true, "SKIPPED": true, "ALLOW": true, "DENY": true,
-	"CHALLENGE": true, "UNKNOWN": true}
+	"CHALLENGE": true, "UNKNOWN": true, "UNANSWERED": true}
 
 // OktaRules are the Okta System Log value rules.
 func init() { sanity.Register(Kind, OktaRules) }
@@ -77,13 +78,13 @@ func OktaRules() []sanity.Rule {
 		},
 		{
 			ID: "okta.outcome", Source: Kind, Citation: citeOktaOutcome,
-			Description: "outcome.result is one of SUCCESS, FAILURE, SKIPPED, ALLOW, DENY, CHALLENGE, UNKNOWN, and a FAILURE or DENY carries a reason.",
+			Description: "outcome.result is one of SUCCESS, FAILURE, SKIPPED, ALLOW, DENY, CHALLENGE, UNKNOWN, or UNANSWERED (an unanswered push in real captures, outside the documented enum), and a FAILURE, DENY or UNANSWERED carries a reason.",
 			Event: func(x *sanity.Env, r *sanity.Rec) []string {
 				res := sanity.Str(r.M, "outcome.result")
 				if !oktaOutcomes[res] {
 					return []string{fmt.Sprintf("outcome.result %q is not in the documented enum", res)}
 				}
-				if (res == "FAILURE" || res == "DENY") && sanity.Str(r.M, "outcome.reason") == "" {
+				if (res == "FAILURE" || res == "DENY" || res == "UNANSWERED") && sanity.Str(r.M, "outcome.reason") == "" {
 					return []string{res + " without outcome.reason"}
 				}
 				return nil

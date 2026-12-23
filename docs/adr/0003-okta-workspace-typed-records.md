@@ -43,14 +43,15 @@ Compared against okta-sdk-golang v2.20.0, v5.0.6 and the current specification (
 | `device.device_integrator` | null | none | `LogDevice` obj | as above |
 | `authenticationContext.authenticationProvider` | str\|null | str | enum str | match; values `OKTA_AUTHENTICATION_PROVIDER` and `FACTOR_PROVIDER` are in the enum |
 | `authenticationContext.authenticationStep` | num | num (`*int64`) | num (`int32` in v5) | match |
-| `authenticationContext.credentialProvider` | null | str | enum str | match |
+| `authenticationContext.credentialProvider` | str\|null | str | enum str | match; `OKTA_CREDENTIAL_PROVIDER` on factor verifications (`user.authentication.auth_via_mfa`), as the captured records show |
 | `authenticationContext.credentialType` | str\|null | str | enum str | match; values `PASSWORD` and `OTP` are in the enum |
 | `authenticationContext.externalSessionId` | str | str | str | match |
 | `authenticationContext.interface` | null | str | str | match |
 | `authenticationContext.issuer` | obj\|null | obj | obj | match |
 | `authenticationContext.issuer.id`, `.type` | str | str | str | match |
 | `authenticationContext.rootSessionId` | str\|null | none | none in either SDK or the schema; in the spec's `ListLogs` example | **extra**, backed by the spec example |
-| `displayMessage`, `eventType`, `legacyEventType`, `uuid`, `version` | str | str | str | match |
+| `displayMessage`, `eventType`, `uuid`, `version` | str | str | str | match |
+| `legacyEventType` | str\|null | str | str | match; null on `system.push.send_factor_verify_push` and an unanswered `user.authentication.auth_via_mfa`, as the captured records show |
 | `severity` | str | str | enum str | match; values `INFO` and `WARN` are in the enum |
 | `published` | str, ISO 8601 with milliseconds | `*time.Time` (decodes RFC 3339) | str, date-time | match |
 | `outcome.result` | str | str | str | match |

@@ -82,6 +82,8 @@ var catalogGaps = map[string]string{
 		"a group B action of AWS schema 1, with no file renderer yet",
 	"aws.cloudtrail/AwsApiCall/DeleteRole": "only the Go change story change.iam_role_path_recreated renders it; AWS schema 1 has no " +
 		"aws.iam.DeleteRole action yet",
+	"okta.system_log/user.authentication.auth_via_mfa":    oktaFactorGap,
+	"okta.system_log/system.push.send_factor_verify_push": oktaFactorGap,
 	// GCP schema 1 predates these calls, and scenario files cannot render GCP actions yet (generate refuses them).
 	"gcp.audit/google.identity.sts.v1.SecurityTokenService.ExchangeToken": gcpGap,
 	"gcp.audit/GenerateAccessToken":                                       gcpGap,
@@ -99,6 +101,8 @@ var catalogGaps = map[string]string{
 	"gcp.audit/compute.instances.automaticRestart":                        gcpSystemEvent,
 	"gcp.audit/google.api.appengine.v1.appengine.apps.services.get":       "a Policy Denied organization policy dry-run entry the Go gcp source renders; a denial, not a call a scenario actor makes",
 }
+
+const oktaFactorGap = "only the Go okta source renders it (the factors of a baseline sign-in and okta_mfa_fatigue); Okta schema 1 has no factor verification action yet"
 
 const gcpSystemEvent = "a GCP System Event: Google acting on a resource by itself, not a call a scenario actor makes"
 

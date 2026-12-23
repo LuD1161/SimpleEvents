@@ -85,6 +85,10 @@ type (
 	Config                 = config.Config
 	OktaBaseline           = config.OktaBaseline
 	OktaEvents             = config.OktaEvents
+	OktaFactors            = config.OktaFactors
+	OktaMFA                = config.OktaMFA
+	OktaMFAFatigue         = config.OktaMFAFatigue
+	OktaScenarios          = config.OktaScenarios
 	OktaLookalikes         = config.OktaLookalikes
 	OrgInvite              = config.OrgInvite
 	PermissionSet          = config.PermissionSet

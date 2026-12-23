@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
 	"github.com/LuD1161/SimpleEvents/sdk/cfg"
@@ -164,17 +165,22 @@ func TestRecordShape(t *testing.T) {
 		if _, ok := r["target"].([]any); !ok {
 			t.Fatalf("target must be a list, got %T", r["target"])
 		}
-		// A FAILURE sign-in carries the reason and the WARN severity; everything else is INFO.
+		// A FAILURE sign-in carries the reason and the WARN severity; a failed factor check carries the same reason
+		// at INFO, as captured; everything else is INFO.
 		if at(r, "outcome.result") == "FAILURE" {
-			if at(r, "outcome.reason") != "INVALID_CREDENTIALS" || r["severity"] != "WARN" {
-				t.Fatalf("failed sign-in: %v %v", r["outcome"], r["severity"])
+			want := map[bool]string{true: "INFO", false: "WARN"}[r["eventType"] == "user.authentication.auth_via_mfa"]
+			if at(r, "outcome.reason") != "INVALID_CREDENTIALS" || r["severity"] != want {
+				t.Fatalf("failed %s: %v %v", r["eventType"], r["outcome"], r["severity"])
 			}
 		} else if r["severity"] != "INFO" {
 			t.Fatalf("%s: severity %v", r["eventType"], r["severity"])
 		}
 		dev, ok := r["device"].(map[string]any)
-		if !ok { // only a sign-in attempt from outside the company, or a deactivation (planted or the test suite's), carries no device
-			if r["device"] != nil || (e.Label.Attribution.Kind != "none" && !adminCall[r["eventType"].(string)]) {
+		// Only a sign-in attempt from outside the company, a deactivation (planted or the test suite's) or a push
+		// answered on the phone (client.device Mobile) carries no device.
+		if !ok {
+			phone := r["eventType"] == "user.authentication.auth_via_mfa" && at(r, "client.device") == "Mobile"
+			if r["device"] != nil || (e.Label.Attribution.Kind != "none" && !adminCall[r["eventType"].(string)] && !phone) {
 				t.Fatalf("%s: device %v, attribution %+v", r["eventType"], r["device"], e.Label.Attribution)
 			}
 			continue
@@ -301,7 +307,10 @@ func TestSanityRules(t *testing.T) {
 		{"okta.actor_person", func(m map[string]any) { sub(m, "actor")["alternateId"] = "nobody@example.com" }},
 		{"okta.actor_person", func(m map[string]any) { sub(m, "actor")["id"] = sdk.OktaID("00u", "user:someone-else") }},
 		{"okta.deactivate_no_device", func(m map[string]any) { m["eventType"] = "user.lifecycle.deactivate" }},
-		{"okta.dt_hash", func(m map[string]any) { m["eventType"] = "policy.evaluate_sign_on" }},
+		{"okta.dt_hash", func(m map[string]any) {
+			m["eventType"] = "policy.evaluate_sign_on"
+			delete(sub(sub(m, "debugContext"), "debugData"), "dtHash")
+		}},
 		{"okta.dt_hash", func(m map[string]any) {
 			m["eventType"] = "policy.evaluate_sign_on"
 			sub(sub(m, "debugContext"), "debugData")["dtHash"] = "ABC"
@@ -441,6 +450,7 @@ func TestLookalikeRates(t *testing.T) {
 	}
 	off := worldWith(func(o *cfg.Okta) {
 		noFailedSignIns(&o.Baseline)
+		o.Baseline.MFA = &cfg.OktaMFA{SecondFactors: cfg.OktaFactors{OktaVerifyPush: 1}} // no mistyped password, no denied push
 		o.Lookalikes.HelpdeskMFAReset.Rate = perDay(0)
 		o.Lookalikes.MistypedPassword.Rate = perDay(0)
 	})
@@ -520,7 +530,7 @@ func TestScenarioLabelDetail(t *testing.T) {
 			[][]string{{}, {}, {"okta_impossible_travel", "okta_new_country_login"}}, []bool{false, false, false}},
 	}
 	for name, sc := range byName {
-		if sc.OptIn { // the change stories are checked in change_test.go
+		if sc.OptIn || name == mfaFatigueName { // the change stories are checked in change_test.go, MFA fatigue in mfa_test.go
 			delete(byName, name)
 		}
 	}
@@ -606,19 +616,30 @@ func TestStoryHalves(t *testing.T) {
 	}
 }
 
-// Retime moves published and nothing else on scenario events too.
+// Retime moves published, and a factor verification's challenge time by the same amount, and nothing else on
+// scenario events too.
 func TestRetimeScenario(t *testing.T) {
 	t.Parallel()
 	c := sdktest.Ctx(23)
+	const challenge = "debugContext.debugData.authenticatorMethodChallengeTime"
 	for _, sc := range (source{}).Scenarios() {
 		for _, e := range sdk.GenerateIncident(c, sc, t0, sc.Name+"-1") {
 			before, _ := json.Marshal(e.Record)
+			was, _ := at(rec(e), challenge).(string)
 			source{}.Retime(&e, t0+7200.5, 7200)
 			r := rec(e)
 			if r["published"] != "2026-11-01T02:00:00.500Z" {
 				t.Fatalf("%s: published %v", sc.Name, r["published"])
 			}
 			r["published"] = sdk.ISOMillis(e.TS)
+			if was != "" {
+				moved, _ := time.Parse(time.RFC3339Nano, at(r, challenge).(string))
+				orig, _ := time.Parse(time.RFC3339Nano, was)
+				if moved.Sub(orig) != 7200*time.Second {
+					t.Fatalf("%s: challenge time %v moved to %v", sc.Name, was, at(r, challenge))
+				}
+				r["debugContext"].(map[string]any)["debugData"].(map[string]any)["authenticatorMethodChallengeTime"] = was
+			}
 			after, _ := json.Marshal(r)
 			if string(before) != string(after) {
 				t.Fatalf("%s: retime changed more than published", sc.Name)

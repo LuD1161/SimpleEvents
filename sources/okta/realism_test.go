@@ -41,8 +41,9 @@ var realismEnums = []string{
 // that the capture also has, or a type the source stops emitting, shows up here first.
 var realismOverlap = []string{
 	"app.oauth2.token.grant.access_token", "app.oauth2.token.grant.refresh_token", "application.user_membership.remove",
-	"group.user_membership.add", "policy.evaluate_sign_on", "user.account.privilege.grant",
-	"user.account.privilege.revoke", "user.authentication.sso", "user.lifecycle.activate", "user.lifecycle.create",
+	"group.user_membership.add", "policy.evaluate_sign_on", "system.push.send_factor_verify_push",
+	"user.account.privilege.grant", "user.account.privilege.revoke", "user.authentication.auth_via_mfa",
+	"user.authentication.sso", "user.lifecycle.activate", "user.lifecycle.create",
 	"user.lifecycle.deactivate", "user.lifecycle.delete.initiated", "user.mfa.factor.activate",
 	"user.mfa.factor.reset_all", "user.session.end", "user.session.start",
 }

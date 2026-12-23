@@ -158,7 +158,7 @@ func (n NetworkWeights) List() []float64 {
 // arrive through the carrier employees use, some from the broadband ranges employees use, so no single network
 // rule separates attacks from people.
 type Attackers struct {
-	SignInNetworks   NetworkWeights `yaml:"sign_in_networks" req:"1" doc:"Networks an attacker's sign-in comes from (okta_suspicious_session, workspace_suspicious_login), relative weights."`
+	SignInNetworks   NetworkWeights `yaml:"sign_in_networks" req:"1" doc:"Networks an attacker's sign-in comes from (okta_suspicious_session, okta_mfa_fatigue, workspace_suspicious_login), relative weights."`
 	MFAEnrolNetworks NetworkWeights `yaml:"mfa_enrol_networks" req:"1" doc:"Networks an attacker re-enrols MFA from after a reset (okta_mfa_factor_reset), relative weights."`
 }
 
@@ -539,11 +539,95 @@ type OktaBaseline struct {
 	MFAChallenge    float64        `yaml:"mfa_challenge" req:"1" doc:"Share of sign-on policy evaluations that ask for a second factor again, from the usual place and device, in [0, 1]."`
 	RefreshTokens   float64        `yaml:"refresh_tokens" req:"1" doc:"Share of OAuth 2 token grants that are refresh_token grants (the rest are access_token), in [0, 1]."`
 	OutsideNetworks NetworkWeights `yaml:"outside_networks" req:"1" doc:"Networks the outside failed sign-ins (events.outside_failed_sign_ins) come from, relative weights."`
+	// Optional so a configuration written before sign-in factors were generated still loads: Okta.MFASettings falls back.
+	MFA *OktaMFA `yaml:"mfa,omitempty" doc:"The factors of a routine successful sign-in (events.sign_ins): the password, then a second factor, each a user.authentication.auth_via_mfa record, then user.session.start. Left out, the built-in values apply."`
+}
+
+// OktaMFA shapes the factor verification of a routine sign-in. Each step after the first is emitted at the
+// source's first event slot at least the configured seconds after the step before it, so the seconds are a least gap.
+type OktaMFA struct {
+	SecondFactors  OktaFactors `yaml:"second_factors" req:"1" doc:"Which factor follows the password, relative weights."`
+	WrongPassword  float64     `yaml:"wrong_password" req:"1" doc:"Share of sign-ins whose first password attempt is mistyped (auth_via_mfa PASSWORD_AS_FACTOR, FAILURE INVALID_CREDENTIALS) and typed again, in [0, 1]."`
+	PushDenied     float64     `yaml:"push_denied" req:"1" doc:"Share of Okta Verify pushes the person denies, in [0, 1]: auth_via_mfa FAILURE INVALID_CREDENTIALS, then a failed user.session.start, and the sign-in ends."`
+	PushUnanswered float64     `yaml:"push_unanswered" req:"1" doc:"Share of Okta Verify pushes nobody answers, in [0, 1]: auth_via_mfa UNANSWERED, and the sign-in ends. push_denied plus push_unanswered must be at most 1."`
+	StepSeconds    Range       `yaml:"step_seconds" req:"1" doc:"Seconds between two steps of a sign-in: from a password to the next factor or to typing it again, from a push being approved or denied to the session event."`
+	AnswerSeconds  Range       `yaml:"answer_seconds" req:"1" doc:"Seconds from a push being sent to the person approving or denying it on their phone."`
+	ExpirySeconds  Range       `yaml:"expiry_seconds" req:"1" doc:"Seconds from a push being sent to Okta reporting it unanswered."`
+}
+
+// OktaFactors are relative weights over the second factors of a sign-in, as the debugData factor names them.
+type OktaFactors struct {
+	OktaVerifyPush float64 `yaml:"okta_verify_push,omitempty" doc:"OKTA_VERIFY_PUSH: a push to the Okta Verify app on the person's phone (system.push.send_factor_verify_push, then the answer)."`
+	FIDOWebAuthn   float64 `yaml:"fido_webauthn,omitempty" doc:"FIDO_WEBAUTHN: a passkey on the person's laptop."`
+}
+
+// OktaScenarios holds the shape of planted Okta scenarios that comes from configuration.
+type OktaScenarios struct {
+	MFAFatigue OktaMFAFatigue `yaml:"mfa_fatigue" req:"1" doc:"okta_mfa_fatigue: an attacker who has a person's password sends push after push until the person approves one, signs in and enrols a factor of their own."`
+}
+
+// OktaMFAFatigue is the shape of the okta_mfa_fatigue scenario.
+type OktaMFAFatigue struct {
+	Pushes            IntRange `yaml:"pushes" req:"1" doc:"Pushes the person denies or leaves unanswered before approving one, 1 to 100. Each is a fresh sign-in attempt: the password, a push, its answer."`
+	Denied            float64  `yaml:"denied" req:"1" doc:"Share of those pushes the person denies (the rest go unanswered), in [0, 1]."`
+	PushGapSeconds    Range    `yaml:"push_gap_seconds" req:"1" doc:"Seconds from the start of one sign-in attempt to the start of the next."`
+	StepSeconds       Range    `yaml:"step_seconds" req:"1" doc:"Seconds from the password to the push, and from an answer to the session event."`
+	AnswerSeconds     Range    `yaml:"answer_seconds" req:"1" doc:"Seconds from a push to the person denying or approving it."`
+	ExpirySeconds     Range    `yaml:"expiry_seconds" req:"1" doc:"Seconds from a push to Okta reporting it unanswered."`
+	EnrolAfterSeconds Range    `yaml:"enrol_after_seconds" req:"1" doc:"Seconds from the successful sign-in to the attacker enrolling a factor of their own (user.mfa.factor.activate)."`
+}
+
+// MaxSpan is the longest okta_mfa_fatigue incident these settings allow, in seconds: the denied or unanswered
+// attempts, then the approved one and the enrolment (or the last unanswered push expiring, if later).
+func (f OktaMFAFatigue) MaxSpan() float64 {
+	return float64(f.Pushes.Max)*f.PushGapSeconds.Max + f.StepSeconds.Max +
+		max(f.AnswerSeconds.Max+f.StepSeconds.Max+f.EnrolAfterSeconds.Max, f.ExpirySeconds.Max)
+}
+
+// MFASettings returns okta.baseline.mfa, or the built-in values when the configuration leaves it out.
+func (o Okta) MFASettings() OktaMFA {
+	if o.Baseline.MFA != nil {
+		return *o.Baseline.MFA
+	}
+	return *defaultOkta().Baseline.MFA
+}
+
+// ScenarioSettings returns okta.scenarios, or the built-in values when the configuration leaves it out.
+func (o Okta) ScenarioSettings() OktaScenarios {
+	if o.Scenarios != nil {
+		return *o.Scenarios
+	}
+	return *defaultOkta().Scenarios
+}
+
+var defaultOkta = sync.OnceValue(func() *Okta { return Default().Okta })
+
+func (v *validator) oktaMFA(path string, m OktaMFA) {
+	f := m.SecondFactors
+	v.weights(path+".second_factors", share{"okta_verify_push", f.OktaVerifyPush}, share{"fido_webauthn", f.FIDOWebAuthn})
+	v.shares(path, false, share{"wrong_password", m.WrongPassword}, share{"push_denied", m.PushDenied},
+		share{"push_unanswered", m.PushUnanswered})
+	if m.PushDenied+m.PushUnanswered > 1+shareTolerance {
+		v.addf(path, "push_denied plus push_unanswered must be at most 1, got %v", m.PushDenied+m.PushUnanswered)
+	}
+	v.rng(path+".step_seconds", m.StepSeconds, 0)
+	v.rng(path+".answer_seconds", m.AnswerSeconds, 0)
+	v.rng(path+".expiry_seconds", m.ExpirySeconds, 0)
+}
+
+func (v *validator) oktaMFAFatigue(path string, f OktaMFAFatigue) {
+	v.irng(path+".pushes", f.Pushes, 100)
+	v.shares(path, false, share{"denied", f.Denied})
+	v.rng(path+".push_gap_seconds", f.PushGapSeconds, 0)
+	v.rng(path+".step_seconds", f.StepSeconds, 0)
+	v.rng(path+".answer_seconds", f.AnswerSeconds, 0)
+	v.rng(path+".expiry_seconds", f.ExpirySeconds, 0)
+	v.rng(path+".enrol_after_seconds", f.EnrolAfterSeconds, 0)
 }
 
 // OktaEvents are the shares of each kind of Okta routine event.
 type OktaEvents struct {
-	SignIns           float64 `yaml:"sign_ins" req:"1" doc:"Successful sign-ins (user.session.start)."`
+	SignIns           float64 `yaml:"sign_ins" req:"1" doc:"Successful sign-ins: the factors of baseline.mfa (user.authentication.auth_via_mfa, system.push.send_factor_verify_push), then user.session.start. Each step takes one event; a denied or unanswered push ends the sign-in early."`
 	FailedSignIns     float64 `yaml:"failed_sign_ins" req:"1" doc:"Sign-ins by employees that fail with invalid credentials (a mistyped password), from where they work."`
 	OutsideFailed     float64 `yaml:"outside_failed_sign_ins" req:"1" doc:"Failed sign-ins for employees' addresses from outside the company's networks (outside_networks): the credential stuffing and password spraying noise an internet-facing org receives. Unlabelled background, attributed to nobody."`
 	AppSSO            float64 `yaml:"app_sso" req:"1" doc:"Single sign-on into an application (user.authentication.sso)."`
@@ -1167,6 +1251,12 @@ func (v *validator) validateTraffic() {
 			nw = append(nw, share{NetworkNames[i], w})
 		}
 		v.weights("okta.baseline.outside_networks", nw...)
+		if b.MFA != nil {
+			v.oktaMFA("okta.baseline.mfa", *b.MFA)
+		}
+		if sc := ok.Scenarios; sc != nil {
+			v.oktaMFAFatigue("okta.scenarios.mfa_fatigue", sc.MFAFatigue)
+		}
 		v.schedule("okta.schedule", ok.Schedule)
 		v.teams("okta.admin_teams", ok.AdminTeams)
 		l := ok.Lookalikes

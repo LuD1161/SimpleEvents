@@ -27,9 +27,19 @@ func oktaEventID(rec map[string]any) (string, bool) {
 // oktaEventRows documents every okta.system_log event. The id is eventType.
 var oktaEventRows = []sdk.EventRow{
 	{ID: "user.session.start", Doc: sdk.EventDoc{
-		When:       "A person signs in to Okta (baseline daily traffic, including failures from mistyped passwords and sign-ins through the corporate VPN, a proxy-flagged mobile carrier or a hotel on a business trip; the first and last events of the MFA-reset and suspicious-session scenarios). Also unlabelled failed attempts on employees' addresses from hosting and unfamiliar networks by a script (credential stuffing noise), with no device and no attribution.",
+		When:       "A person signs in to Okta (baseline daily traffic, including failures from mistyped passwords and sign-ins through the corporate VPN, a proxy-flagged mobile carrier or a hotel on a business trip; the first and last events of the MFA-reset and suspicious-session scenarios; the failed and the final sign-ins of the MFA-fatigue scenario). A baseline sign-in follows its factor checks (user.authentication.auth_via_mfa) and shares their debugData.authnRequestId; a denied push ends in a failed one (legacyEventType core.user_auth.login_failed, as captured). Also unlabelled failed attempts on employees' addresses from hosting and unfamiliar networks by a script (credential stuffing noise), with no device and no attribution.",
 		UI:         "Okta sign-in page (browser).",
 		Transitive: "Despite the name, SUCCESS does not by itself prove a usable session, because it can precede more authentication or a later policy denial, and `INVALID_CREDENTIALS` does not necessarily mean a wrong password (documented). That the sign-on-policy evaluation and SSO steps of the same sign-in reference this session's `externalSessionId`/`rootSessionId` is inferred: Okta documents no event ordering.",
+	}},
+	{ID: "user.authentication.auth_via_mfa", Doc: sdk.EventDoc{
+		When:       "Each factor of a baseline sign-in (`okta.baseline.mfa`): the password (PASSWORD_AS_FACTOR; FAILURE INVALID_CREDENTIALS when mistyped, then typed again), then an Okta Verify push (OKTA_VERIFY_PUSH: approved, denied with FAILURE INVALID_CREDENTIALS, or UNANSWERED) or a passkey (FIDO_WEBAUTHN). In `okta_mfa_fatigue`, the attacker's password checks and the person's denials, unanswered pushes and final approval.",
+		UI:         "Okta-hosted sign-in page; a push answer comes from the Okta Verify app on the person's phone (client.device Mobile), not from the signing-in browser.",
+		Transitive: "debugData.factor names the factor and debugData.authnRequestId ties the records of one sign-in attempt together, as in the captured records (sources/okta/testdata/real). A push answer reports the phone's address, which differs from the sign-in's when someone else is signing in. A denied push is followed by a failed `user.session.start`.",
+	}},
+	{ID: "system.push.send_factor_verify_push", Doc: sdk.EventDoc{
+		When:       "Okta sends an Okta Verify push for a sign-in, before the person answers it (baseline sign-ins with a push; every attempt of `okta_mfa_fatigue`).",
+		UI:         "None: Okta itself, on the signing-in browser's request (the actor is the person signing in).",
+		Transitive: "Many pushes to one person within minutes, mostly denied or unanswered, is the MFA fatigue pattern. Shapes follow the captured records in sources/okta/testdata/real.",
 	}},
 	{ID: "user.authentication.sso", Doc: sdk.EventDoc{
 		When:       "A person opens an application through Okta (baseline).",

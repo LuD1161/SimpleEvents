@@ -12,7 +12,7 @@
   <a href="https://github.com/LuD1161/SimpleEvents/actions/workflows/ci.yml"><img src="https://github.com/LuD1161/SimpleEvents/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/go-1.27-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.27">
   <img src="https://img.shields.io/badge/log%20sources-5-2443FF" alt="5 log sources">
-  <a href="docs/scenarios.md#scenarios"><img src="https://img.shields.io/badge/scenarios-51-F5A300" alt="51 scenarios"></a>
+  <a href="docs/scenarios.md#scenarios"><img src="https://img.shields.io/badge/scenarios-52-F5A300" alt="52 scenarios"></a>
   <a href="eval/results/accuracy.md"><img src="https://img.shields.io/badge/schema%20violations-0-2ea44f" alt="0 vendor schema violations"></a>
   <img src="https://img.shields.io/badge/data-100%25%20synthetic-57606a" alt="100% synthetic data">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2443FF" alt="Apache-2.0"></a>
@@ -59,7 +59,7 @@ I wanted a way to throw a realistic night of logs at my rules and get a straight
 What you get:
 
 - Logs in each vendor's own format, checked against their published schemas in CI, so they go through your parsers as they are.
-- 46 attack and misconfiguration scenarios you can plant, from impossible travel in Okta to someone switching off CloudTrail.
+- 47 attack and misconfiguration scenarios you can plant, from impossible travel in Okta to someone switching off CloudTrail.
 - Harmless lookalikes around every attack, so a rule that only matches an event name gets caught out.
 - An answer key for every event, and a `score` command that grades your alerts against it.
 
@@ -115,7 +115,7 @@ s3_bucket_made_public        attack    aws.cloudtrail    s3_bucket_public
 ...
 # plant two of each, and write the answer key
 simple-events generate -n 20000 --seed 1 --scenarios okta_suspicious_session,s3_bucket_made_public --per-scenario 2 --labels truth.jsonl > attack.jsonl
-simple-events: 20,029 events in 0.6s (31,140/s); 10 from 2 scenarios
+simple-events: 20,014 events in 0.6s (35,047/s); 10 from 2 scenarios
 ```
 
 `truth.jsonl` has one row per event. Normal traffic says `baseline`, and every planted event says which attack it belongs to and what a good detector should raise.
@@ -126,7 +126,7 @@ Then point your detector at the logs and let `score` grade it. Before you have a
 ```bash
 # every scenario, three incidents each
 simple-events generate -n 20000 --seed 1 --scenarios all --labels truth.jsonl > events.jsonl
-simple-events: 20,017 events in 0.6s (34,010/s); 470 from 46 scenarios; 10 no-event labels
+simple-events: 20,022 events in 0.6s (34,753/s); 593 from 47 scenarios; 10 no-event labels
 # a fake detector that just repeats the answer key
 jq -c 'select(.event_id != null and .duplicate != true) | {event_id, detections}' truth.jsonl > pred.jsonl
 simple-events score --truth truth.jsonl --predictions pred.jsonl --fail-under detection_f1=0.9
@@ -135,7 +135,7 @@ GATES
   pass  detection_f1 1.000 >= 0.9
 ```
 
-`--scenarios all` plants three incidents in each of the 46 scenarios (GitHub and Workspace join in when you add them to `--sources`). The prediction format and how to get there from a SIEM export are in [docs/scoring.md](docs/scoring.md).
+`--scenarios all` plants three incidents in each of the 47 scenarios (GitHub and Workspace join in when you add them to `--sources`). The prediction format and how to get there from a SIEM export are in [docs/scoring.md](docs/scoring.md).
 
 ## Your first incident
 
@@ -212,10 +212,10 @@ One row per log source. "Everyday traffic" is what the fictional company does on
 | AWS CloudTrail (management events)<br>`aws.cloudtrail` | `aws` | `access-analyzer`, `aoss`, `bedrock`, `cloudformation`, `cloudtrail`, `config`, `dynamodb`, `ec2`, `ec2-instance-connect`, `ecr`, `ecs`, `eks`, `events`, `firehose`, `guardduty`, `iam`, `identitystore`, `kms`, `lambda`, `logs`, `monitoring`, `organizations`, `rds`, `route53`, `route53domains`, `route53resolver`, `s3`, `s3express`, `secretsmanager`, `securityhub`, `signin`, `sns`, `sqs`, `ssm`, `sso`, `sso-oauth`, `sts`<br>API coverage replays: `cloudformation`, `cloudtrail`, `config`, `ec2`, `ec2-instance-connect`, `ecs`, `guardduty`, `iam`, `identitystore`, `kms`, `rds`, `route53`, `secretsmanager`, `signin`, `sqs`, `ssm`, `sso`, `sso-oauth`, `sts` | `cloudtrail`, `ec2`, `iam`, `lambda`, `s3`, `signin`, `ssm`, `sts` | 3056 | 25, plus 4 cross-source stories |
 | Google Cloud Audit Logs<br>`gcp.audit` | `gcp` | Audit log streams: Admin Activity, Data Access, System Event, Policy Denied<br>Services: `appengine.googleapis.com`, `bigquery.googleapis.com`, `cloudfunctions.googleapis.com`, `cloudkms.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudsql.googleapis.com`, `compute.googleapis.com`, `container.googleapis.com`, `iam.googleapis.com`, `iamcredentials.googleapis.com`, `logging.googleapis.com`, `run.googleapis.com`, `secretmanager.googleapis.com`, `storage.googleapis.com`, `sts.googleapis.com` | `bigquery.googleapis.com`, `cloudkms.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudsql.googleapis.com`, `compute.googleapis.com`, `container.googleapis.com`, `iam.googleapis.com`, `iamcredentials.googleapis.com`, `logging.googleapis.com`, `run.googleapis.com`, `secretmanager.googleapis.com`, `storage.googleapis.com`, `sts.googleapis.com` | 84 | 20, plus 1 cross-source story |
 | GitHub organization audit log<br>`github.audit` | `github` | `api.*`, `git.*`, `oauth_application.*`, `org.*`, `personal_access_token.*`, `protected_branch.*`, `pull_request.*`, `pull_request_review.*`, `repo.*`, `repository_vulnerability_alerts.*`, `required_status_check.*`, `team.*`, `workflows.*` | `oauth_application.*`, `protected_branch.*`, `repo.*`, `repository_vulnerability_alerts.*`, `team.*` | 33 | 3, plus 1 cross-source story |
-| Okta System Log<br>`okta.system_log` | `okta` | `app.*`, `policy.*`, `user.*` | `application.*`, `group.*`, `policy.*`, `user.*` | 16 | 5, plus 4 cross-source stories |
+| Okta System Log<br>`okta.system_log` | `okta` | `app.*`, `policy.*`, `system.*`, `user.*` | `application.*`, `group.*`, `policy.*`, `system.*`, `user.*` | 18 | 6, plus 4 cross-source stories |
 | Google Workspace (Admin SDK Reports)<br>`google.workspace` | `workspace` | `admin`, `login` | `admin`, `login` | 9 | 3, plus 2 cross-source stories |
 
-61 scenarios in all, 5 of them cross-source stories.
+62 scenarios in all, 5 of them cross-source stories.
 <!-- END GENERATED: coverage -->
 
 ## AWS API coverage

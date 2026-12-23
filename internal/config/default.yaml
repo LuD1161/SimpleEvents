@@ -95,7 +95,7 @@ network_owners:
 # purpose: some attacks arrive through the carrier employees use, some from the broadband ranges employees use, so
 # neither isProxy nor the owner (asOrg) alone separates attacks from people.
 attackers:
-  sign_in_networks: {far_away: 0.7, carrier: 0.2, people: 0.1}   # okta_suspicious_session, workspace_suspicious_login
+  sign_in_networks: {far_away: 0.7, carrier: 0.2, people: 0.1}   # okta_suspicious_session, okta_mfa_fatigue, workspace_suspicious_login
   mfa_enrol_networks: {unfamiliar: 0.8, carrier: 0.2}            # okta_mfa_factor_reset re-enrolment
 
 # Places people live and sign in from, referred to by name. Public city-centre coordinates, no real
@@ -991,7 +991,7 @@ okta:
   # Routine System Log traffic.
   baseline:
     events:                        # what a routine event is (sum to 1)
-      sign_ins: 0.282              # user.session.start, success
+      sign_ins: 0.282              # a successful sign-in: its factors (mfa below), then user.session.start; each step is one event
       failed_sign_ins: 0.012       # user.session.start, invalid credentials, by an employee (our choice: about 4% of their sign-ins)
       outside_failed_sign_ins: 0.006  # user.session.start, invalid credentials, for an employee's address from outside_networks (unlabelled)
       app_sso: 0.25                # user.authentication.sso into an application
@@ -1001,7 +1001,27 @@ okta:
     mfa_challenge: 0.10            # share of policy evaluations that ask for MFA again (usual place and device)
     refresh_tokens: 0.5            # share of token grants that are refresh_token (the rest access_token)
     outside_networks: {far_away: 0.8, unfamiliar: 0.2}  # where outside failed sign-ins come from (weights)
+    # The factors of a successful sign-in (sign_ins): password, second factor, then user.session.start, each step
+    # at the next Okta event slot at least the seconds below after the one before. Left out, these values apply.
+    mfa:
+      second_factors: {okta_verify_push: 0.8, fido_webauthn: 0.2}  # factor after the password (weights; our choice)
+      wrong_password: 0.03         # first password attempt mistyped, then typed again (our choice)
+      push_denied: 0.01            # pushes the person denies: the sign-in fails (our choice)
+      push_unanswered: 0.03        # pushes nobody answers: the sign-in ends (our choice)
+      step_seconds: {min: 1, max: 10}       # between two steps of a sign-in
+      answer_seconds: {min: 3, max: 20}     # from a push to its approval or denial on the phone
+      expiry_seconds: {min: 30, max: 120}   # from a push to Okta reporting it unanswered
   schedule: {max_share: 0.2, max_wait_minutes: 120, counts: exact}  # how planned sequences fit into -n, as for aws
+  # Shape of planted scenarios (our choices). Left out, these values apply.
+  scenarios:
+    mfa_fatigue:                   # okta_mfa_fatigue: push after push to one person until they approve one
+      pushes: {min: 5, max: 15}    # pushes denied or left unanswered before the approved one
+      denied: 0.4                  # share of those the person denies (the rest go unanswered)
+      push_gap_seconds: {min: 20, max: 90}  # from one sign-in attempt to the next
+      step_seconds: {min: 1, max: 5}        # password to push, answer to session event
+      answer_seconds: {min: 2, max: 15}     # push to the person's deny or approve
+      expiry_seconds: {min: 30, max: 120}   # push to Okta reporting it unanswered
+      enrol_after_seconds: {min: 60, max: 900}  # successful sign-in to the attacker's own factor enrolment
   lookalikes:                      # benign, unlabelled sequences that resemble an attack
     helpdesk_mfa_reset:            # an admin resets a person's MFA; they re-enrol from their usual network
       per_week: 3  # occurrences per week (our choice, as for aws.lookalikes)

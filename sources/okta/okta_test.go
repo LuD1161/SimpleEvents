@@ -127,7 +127,11 @@ func TestScenarios(t *testing.T) {
 					t.Fatalf("%s: label carries scenario %q incident %v", sc.Name, e.Label.Scenario, e.Label.Incident)
 				}
 			}
-			// The mutation scenarios open with a state change; the suspicious session is sign-ins only.
+			// The mutation scenarios open with a state change; the suspicious session and MFA fatigue open with
+			// sign-ins (mfa_test.go checks the latter).
+			if sc.Name == mfaFatigueName {
+				continue
+			}
 			if sc.Name != "okta_suspicious_session" {
 				first := evs[0]
 				if first.Label.Write == nil || !*first.Label.Write {

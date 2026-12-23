@@ -106,7 +106,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `network_owners.unfamiliar.domain` | string | yes | `example.net` | Owner domain. |
 | `network_owners.unfamiliar.proxy` | boolean | yes | `false` | IP reputation flags the network as a proxy (isProxy). |
 | `attackers` | mapping | yes | none | Where planted attacks come from. The defaults overlap with benign traffic so no single network rule is perfect. |
-| `attackers.sign_in_networks` | mapping | yes | none | Networks an attacker's sign-in comes from (okta_suspicious_session, workspace_suspicious_login), relative weights. |
+| `attackers.sign_in_networks` | mapping | yes | none | Networks an attacker's sign-in comes from (okta_suspicious_session, okta_mfa_fatigue, workspace_suspicious_login), relative weights. |
 | `attackers.sign_in_networks.people` | number | no | `0.1` | networks.people: the ranges employees' home and office broadband uses. |
 | `attackers.sign_in_networks.vpn` | number | no | none | networks.vpn: the company's VPN egress. |
 | `attackers.sign_in_networks.carrier` | number | no | `0.2` | networks.carrier: the mobile carrier some employees use. |
@@ -951,7 +951,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `okta.admin_teams` | list of string | yes | `[security]` | Teams whose active people administer the org (deactivations, MFA resets, role grants). |
 | `okta.baseline` | mapping | yes | none | Routine System Log traffic. |
 | `okta.baseline.events` | mapping | yes | none | What a routine event is. Shares that must sum to 1. |
-| `okta.baseline.events.sign_ins` | number | yes | `0.282` | Successful sign-ins (user.session.start). |
+| `okta.baseline.events.sign_ins` | number | yes | `0.282` | Successful sign-ins: the factors of baseline.mfa (user.authentication.auth_via_mfa, system.push.send_factor_verify_push), then user.session.start. Each step takes one event; a denied or unanswered push ends the sign-in early. |
 | `okta.baseline.events.failed_sign_ins` | number | yes | `0.012` | Sign-ins by employees that fail with invalid credentials (a mistyped password), from where they work. |
 | `okta.baseline.events.outside_failed_sign_ins` | number | yes | `0.006` | Failed sign-ins for employees' addresses from outside the company's networks (outside_networks): the credential stuffing and password spraying noise an internet-facing org receives. Unlabelled background, attributed to nobody. |
 | `okta.baseline.events.app_sso` | number | yes | `0.25` | Single sign-on into an application (user.authentication.sso). |
@@ -967,6 +967,22 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `okta.baseline.outside_networks.hotels` | number | no | none | networks.hotels: hotel networks travellers use. |
 | `okta.baseline.outside_networks.far_away` | number | no | `0.8` | networks.far_away: hosting providers and anonymizing proxies. |
 | `okta.baseline.outside_networks.unfamiliar` | number | no | `0.2` | networks.unfamiliar: a residential network nobody at the company uses. |
+| `okta.baseline.mfa` | mapping | no | none | The factors of a routine successful sign-in (events.sign_ins): the password, then a second factor, each a user.authentication.auth_via_mfa record, then user.session.start. Left out, the built-in values apply. |
+| `okta.baseline.mfa.second_factors` | mapping | yes | none | Which factor follows the password, relative weights. |
+| `okta.baseline.mfa.second_factors.okta_verify_push` | number | no | `0.8` | OKTA_VERIFY_PUSH: a push to the Okta Verify app on the person's phone (system.push.send_factor_verify_push, then the answer). |
+| `okta.baseline.mfa.second_factors.fido_webauthn` | number | no | `0.2` | FIDO_WEBAUTHN: a passkey on the person's laptop. |
+| `okta.baseline.mfa.wrong_password` | number | yes | `0.03` | Share of sign-ins whose first password attempt is mistyped (auth_via_mfa PASSWORD_AS_FACTOR, FAILURE INVALID_CREDENTIALS) and typed again, in [0, 1]. |
+| `okta.baseline.mfa.push_denied` | number | yes | `0.01` | Share of Okta Verify pushes the person denies, in [0, 1]: auth_via_mfa FAILURE INVALID_CREDENTIALS, then a failed user.session.start, and the sign-in ends. |
+| `okta.baseline.mfa.push_unanswered` | number | yes | `0.03` | Share of Okta Verify pushes nobody answers, in [0, 1]: auth_via_mfa UNANSWERED, and the sign-in ends. push_denied plus push_unanswered must be at most 1. |
+| `okta.baseline.mfa.step_seconds` | mapping | yes | none | Seconds between two steps of a sign-in: from a password to the next factor or to typing it again, from a push being approved or denied to the session event. |
+| `okta.baseline.mfa.step_seconds.min` | number | yes | `1` | Least value, >= 0. |
+| `okta.baseline.mfa.step_seconds.max` | number | yes | `10` | Greatest value, >= min. |
+| `okta.baseline.mfa.answer_seconds` | mapping | yes | none | Seconds from a push being sent to the person approving or denying it on their phone. |
+| `okta.baseline.mfa.answer_seconds.min` | number | yes | `3` | Least value, >= 0. |
+| `okta.baseline.mfa.answer_seconds.max` | number | yes | `20` | Greatest value, >= min. |
+| `okta.baseline.mfa.expiry_seconds` | mapping | yes | none | Seconds from a push being sent to Okta reporting it unanswered. |
+| `okta.baseline.mfa.expiry_seconds.min` | number | yes | `30` | Least value, >= 0. |
+| `okta.baseline.mfa.expiry_seconds.max` | number | yes | `120` | Greatest value, >= min. |
 | `okta.schedule` | mapping | yes | none | How planned Okta sequences fit into the event count. |
 | `okta.schedule.max_share` | number | yes | `0.2` | Most of the source's slots planned events may take, in [0, 1]. 1 lets planned events take every slot; lower keeps routine traffic on a tiny -n. |
 | `okta.schedule.max_wait_minutes` | number | yes | `120` | How long a planned sequence waits for a slot before it is dropped, in minutes, > 0. A sequence that has started always finishes. |
@@ -1009,6 +1025,27 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `okta.lookalikes.test_account_cleanup.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
 | `okta.lookalikes.test_account_cleanup.login_prefix` | string | yes | `qa-e2e-` | Start of the test accounts' logins; the account is <prefix><hex>@e2e.<company domain>. It must not be the start of a configured person's handle. |
 | `okta.lookalikes.test_account_cleanup.app` | string | yes | `qa-e2e-cleanup` | Display name of the API service app the end-to-end test suite cleans up with (the actor, type PublicClientApp). |
+| `okta.scenarios` | mapping | no | none | Shape of the planted Okta scenarios that take it from configuration. Left out, the built-in values apply. |
+| `okta.scenarios.mfa_fatigue` | mapping | yes | none | okta_mfa_fatigue: an attacker who has a person's password sends push after push until the person approves one, signs in and enrols a factor of their own. |
+| `okta.scenarios.mfa_fatigue.pushes` | mapping | yes | none | Pushes the person denies or leaves unanswered before approving one, 1 to 100. Each is a fresh sign-in attempt: the password, a push, its answer. |
+| `okta.scenarios.mfa_fatigue.pushes.min` | integer | yes | `5` | Least value, >= 1. |
+| `okta.scenarios.mfa_fatigue.pushes.max` | integer | yes | `15` | Greatest value, >= min. |
+| `okta.scenarios.mfa_fatigue.denied` | number | yes | `0.4` | Share of those pushes the person denies (the rest go unanswered), in [0, 1]. |
+| `okta.scenarios.mfa_fatigue.push_gap_seconds` | mapping | yes | none | Seconds from the start of one sign-in attempt to the start of the next. |
+| `okta.scenarios.mfa_fatigue.push_gap_seconds.min` | number | yes | `20` | Least value, >= 0. |
+| `okta.scenarios.mfa_fatigue.push_gap_seconds.max` | number | yes | `90` | Greatest value, >= min. |
+| `okta.scenarios.mfa_fatigue.step_seconds` | mapping | yes | none | Seconds from the password to the push, and from an answer to the session event. |
+| `okta.scenarios.mfa_fatigue.step_seconds.min` | number | yes | `1` | Least value, >= 0. |
+| `okta.scenarios.mfa_fatigue.step_seconds.max` | number | yes | `5` | Greatest value, >= min. |
+| `okta.scenarios.mfa_fatigue.answer_seconds` | mapping | yes | none | Seconds from a push to the person denying or approving it. |
+| `okta.scenarios.mfa_fatigue.answer_seconds.min` | number | yes | `2` | Least value, >= 0. |
+| `okta.scenarios.mfa_fatigue.answer_seconds.max` | number | yes | `15` | Greatest value, >= min. |
+| `okta.scenarios.mfa_fatigue.expiry_seconds` | mapping | yes | none | Seconds from a push to Okta reporting it unanswered. |
+| `okta.scenarios.mfa_fatigue.expiry_seconds.min` | number | yes | `30` | Least value, >= 0. |
+| `okta.scenarios.mfa_fatigue.expiry_seconds.max` | number | yes | `120` | Greatest value, >= min. |
+| `okta.scenarios.mfa_fatigue.enrol_after_seconds` | mapping | yes | none | Seconds from the successful sign-in to the attacker enrolling a factor of their own (user.mfa.factor.activate). |
+| `okta.scenarios.mfa_fatigue.enrol_after_seconds.min` | number | yes | `60` | Least value, >= 0. |
+| `okta.scenarios.mfa_fatigue.enrol_after_seconds.max` | number | yes | `900` | Greatest value, >= min. |
 | `github` | mapping | no | none | GitHub audit log. Left out, the github source is unavailable. |
 | `github.org` | string | yes | `example-org` | The GitHub organization. |
 | `github.repos` | list of string | yes | `[frontend, docs, data-pipeline, internal-tools]` | Repository names besides the ci_repos ones. |
@@ -1303,7 +1340,7 @@ network_owners:
 # purpose: some attacks arrive through the carrier employees use, some from the broadband ranges employees use, so
 # neither isProxy nor the owner (asOrg) alone separates attacks from people.
 attackers:
-  sign_in_networks: {far_away: 0.7, carrier: 0.2, people: 0.1}   # okta_suspicious_session, workspace_suspicious_login
+  sign_in_networks: {far_away: 0.7, carrier: 0.2, people: 0.1}   # okta_suspicious_session, okta_mfa_fatigue, workspace_suspicious_login
   mfa_enrol_networks: {unfamiliar: 0.8, carrier: 0.2}            # okta_mfa_factor_reset re-enrolment
 
 # Places people live and sign in from, referred to by name. Public city-centre coordinates, no real
@@ -2199,7 +2236,7 @@ okta:
   # Routine System Log traffic.
   baseline:
     events:                        # what a routine event is (sum to 1)
-      sign_ins: 0.282              # user.session.start, success
+      sign_ins: 0.282              # a successful sign-in: its factors (mfa below), then user.session.start; each step is one event
       failed_sign_ins: 0.012       # user.session.start, invalid credentials, by an employee (our choice: about 4% of their sign-ins)
       outside_failed_sign_ins: 0.006  # user.session.start, invalid credentials, for an employee's address from outside_networks (unlabelled)
       app_sso: 0.25                # user.authentication.sso into an application
@@ -2209,7 +2246,27 @@ okta:
     mfa_challenge: 0.10            # share of policy evaluations that ask for MFA again (usual place and device)
     refresh_tokens: 0.5            # share of token grants that are refresh_token (the rest access_token)
     outside_networks: {far_away: 0.8, unfamiliar: 0.2}  # where outside failed sign-ins come from (weights)
+    # The factors of a successful sign-in (sign_ins): password, second factor, then user.session.start, each step
+    # at the next Okta event slot at least the seconds below after the one before. Left out, these values apply.
+    mfa:
+      second_factors: {okta_verify_push: 0.8, fido_webauthn: 0.2}  # factor after the password (weights; our choice)
+      wrong_password: 0.03         # first password attempt mistyped, then typed again (our choice)
+      push_denied: 0.01            # pushes the person denies: the sign-in fails (our choice)
+      push_unanswered: 0.03        # pushes nobody answers: the sign-in ends (our choice)
+      step_seconds: {min: 1, max: 10}       # between two steps of a sign-in
+      answer_seconds: {min: 3, max: 20}     # from a push to its approval or denial on the phone
+      expiry_seconds: {min: 30, max: 120}   # from a push to Okta reporting it unanswered
   schedule: {max_share: 0.2, max_wait_minutes: 120, counts: exact}  # how planned sequences fit into -n, as for aws
+  # Shape of planted scenarios (our choices). Left out, these values apply.
+  scenarios:
+    mfa_fatigue:                   # okta_mfa_fatigue: push after push to one person until they approve one
+      pushes: {min: 5, max: 15}    # pushes denied or left unanswered before the approved one
+      denied: 0.4                  # share of those the person denies (the rest go unanswered)
+      push_gap_seconds: {min: 20, max: 90}  # from one sign-in attempt to the next
+      step_seconds: {min: 1, max: 5}        # password to push, answer to session event
+      answer_seconds: {min: 2, max: 15}     # push to the person's deny or approve
+      expiry_seconds: {min: 30, max: 120}   # push to Okta reporting it unanswered
+      enrol_after_seconds: {min: 60, max: 900}  # successful sign-in to the attacker's own factor enrolment
   lookalikes:                      # benign, unlabelled sequences that resemble an attack
     helpdesk_mfa_reset:            # an admin resets a person's MFA; they re-enrol from their usual network
       per_week: 3  # occurrences per week (our choice, as for aws.lookalikes)

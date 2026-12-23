@@ -164,6 +164,24 @@ func TestValidateRejectsEachRule(t *testing.T) {
 			`.service: duplicate "ec2"`, "needs service, api and version"}},
 		{"okta outside networks", func(c *Config) { c.Okta.Baseline.OutsideNetworks = NetworkWeights{} },
 			[]string{"okta.baseline.outside_networks: needs at least one weight above 0"}},
+		{"okta mfa", func(c *Config) {
+			m := c.Okta.Baseline.MFA
+			m.SecondFactors, m.WrongPassword, m.PushDenied, m.PushUnanswered = OktaFactors{}, 2, 0.6, 0.6
+			m.StepSeconds, m.AnswerSeconds, m.ExpirySeconds = Range{Min: -1, Max: 1}, Range{Min: 5, Max: 1}, Range{Min: math.NaN(), Max: 1}
+		}, []string{"okta.baseline.mfa.second_factors: needs at least one weight above 0",
+			"okta.baseline.mfa.wrong_password: must be within [0, 1], got 2",
+			"okta.baseline.mfa: push_denied plus push_unanswered must be at most 1, got 1.2",
+			"okta.baseline.mfa.step_seconds.min: must be >= 0, got -1", "okta.baseline.mfa.answer_seconds.max: must be >= min (5), got 1",
+			"okta.baseline.mfa.expiry_seconds: min and max must be finite numbers"}},
+		{"okta mfa fatigue", func(c *Config) {
+			f := &c.Okta.Scenarios.MFAFatigue
+			f.Pushes, f.Denied, f.EnrolAfterSeconds = IntRange{Min: 1, Max: 101}, -0.1, Range{Min: 2, Max: 1}
+			f.PushGapSeconds.Min, f.StepSeconds.Min, f.AnswerSeconds.Min, f.ExpirySeconds.Min = -1, -1, -1, -1
+		}, []string{"okta.scenarios.mfa_fatigue.pushes.max: must be within [min, 100], got 101",
+			"okta.scenarios.mfa_fatigue.denied: must be within [0, 1], got -0.1",
+			"okta.scenarios.mfa_fatigue.push_gap_seconds.min", "okta.scenarios.mfa_fatigue.step_seconds.min",
+			"okta.scenarios.mfa_fatigue.answer_seconds.min", "okta.scenarios.mfa_fatigue.expiry_seconds.min",
+			"okta.scenarios.mfa_fatigue.enrol_after_seconds.max: must be >= min (2), got 1"}},
 		{"attacker weight", func(c *Config) { c.Attackers.MFAEnrolNetworks.People = -1 }, []string{"attackers.mfa_enrol_networks.people: must be a number >= 0, got -1"}},
 		{"aws permission set refs", func(c *Config) {
 			c.AWS.Baseline.PermissionSet = AWSPermissionSet{Reads: []string{"Nope"}, Console: "Nope", Changes: "Nope"}

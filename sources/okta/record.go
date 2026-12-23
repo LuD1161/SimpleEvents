@@ -11,7 +11,7 @@ package okta
 // coretest.CheckPlainJSON), and other packages read records as map[string]any, so record() lowers an event to the
 // map the source emits. Every key is always present, as in Okta's own records: a nil pointer is a key whose value
 // is JSON null (no device object, no address for a system event), and a field of type null is a key that is always
-// null here (client.id, authenticationContext.credentialProvider). The shape test (record_test.go) checks the tags
+// null here (client.id, authenticationContext.interface). The shape test (record_test.go) checks the tags
 // and Go types against what the source emits, and decodes every emitted record through the SDK's LogEvent.
 
 // null is a key whose value is always JSON null.
@@ -30,7 +30,7 @@ type logEvent struct {
 	SecurityContext       logSecurityContext `json:"securityContext"`
 	Severity              string             `json:"severity"`
 	DebugContext          logDebugContext    `json:"debugContext"`
-	LegacyEventType       string             `json:"legacyEventType"`
+	LegacyEventType       *string            `json:"legacyEventType"` // nil: null, as on the push and unanswered-factor records of the capture
 	Transaction           logTransaction     `json:"transaction"`
 	UUID                  string             `json:"uuid"`
 	Version               string             `json:"version"`
@@ -103,7 +103,7 @@ type logIssuer struct {
 type logAuthContext struct {
 	AuthenticationProvider *string    `json:"authenticationProvider"`
 	AuthenticationStep     int        `json:"authenticationStep"`
-	CredentialProvider     null       `json:"credentialProvider"`
+	CredentialProvider     *string    `json:"credentialProvider"` // set on factor verifications (auth_via_mfa), as captured
 	CredentialType         *string    `json:"credentialType"`
 	ExternalSessionID      string     `json:"externalSessionId"`
 	RootSessionID          *string    `json:"rootSessionId"`
@@ -222,7 +222,7 @@ func (e *logEvent) record() map[string]any {
 			"ipAddress": orNull(cl.IPAddress), "geographicalContext": geo},
 		"device": device,
 		"authenticationContext": map[string]any{"authenticationProvider": orNull(ac.AuthenticationProvider),
-			"authenticationStep": ac.AuthenticationStep, "credentialProvider": nil, "credentialType": orNull(ac.CredentialType),
+			"authenticationStep": ac.AuthenticationStep, "credentialProvider": orNull(ac.CredentialProvider), "credentialType": orNull(ac.CredentialType),
 			"externalSessionId": ac.ExternalSessionID, "rootSessionId": orNull(ac.RootSessionID), "interface": nil,
 			"issuer": issuer},
 		"displayMessage": e.DisplayMessage, "eventType": e.EventType,
@@ -232,7 +232,7 @@ func (e *logEvent) record() map[string]any {
 			"domain": orNull(sc.Domain), "isProxy": orNull(sc.IsProxy)},
 		"severity":        e.Severity,
 		"debugContext":    map[string]any{"debugData": e.DebugContext.DebugData},
-		"legacyEventType": e.LegacyEventType,
+		"legacyEventType": orNull(e.LegacyEventType),
 		"transaction":     map[string]any{"type": e.Transaction.Type, "id": e.Transaction.ID, "detail": e.Transaction.Detail},
 		"uuid":            e.UUID, "version": e.Version,
 		"request": map[string]any{"ipChain": chain},

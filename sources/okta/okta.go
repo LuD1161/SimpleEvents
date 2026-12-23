@@ -28,6 +28,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
 	"github.com/LuD1161/SimpleEvents/sdk/cfg"
@@ -42,16 +43,17 @@ const (
 	firefoxWin = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0"
 )
 
-// ua is one row of uas: raw user agent plus the os and os_version the device object reports.
-type ua struct{ raw, os, browser, osPlatform, osVersion string }
+// ua is one row of uas: raw user agent plus the os and os_version the device object reports. device is
+// client.device; "" is Computer.
+type ua struct{ raw, os, browser, osPlatform, osVersion, device string }
 
 // scriptUA is an HTTP library rather than a browser, as automated sign-in attempts send; Okta parses no browser
 // or operating system from it.
 var scriptUA = ua{raw: "python-requests/2.32.3", os: "Unknown", browser: "UNKNOWN"}
 
 var uas = []ua{
-	{chromeMac, "Mac OS X", "CHROME", "macOS", "14.6"},
-	{firefoxWin, "Windows 10", "FIREFOX", "Windows", "10"},
+	{chromeMac, "Mac OS X", "CHROME", "macOS", "14.6", ""},
+	{firefoxWin, "Windows 10", "FIREFOX", "Windows", "10", ""},
 }
 
 // app is one Okta application instance in the org; ids are synthetic (sdk.OktaID).
@@ -193,26 +195,29 @@ var password = "PASSWORD"
 
 // opts are the optional inputs of ev; the zero values give an everyday successful event.
 type opts struct {
-	sess        *session
-	deviceless  bool // no device object although a session is known (see deactivate)
-	severity    string
-	result      string
-	reason      string // "" means null
-	write       bool
-	provider    string // "" means null: the spec enum has no empty value and its example carries null
-	credential  string // "" means PASSWORD when a person acts, null when Okta itself does
-	step        int
-	scenario    string
-	incident    string
-	detections  []string
-	extraDebug  map[string]any
-	issuer      *logIssuer // unverified against the spec (token-grant detailEntry.issuer); real captures pending
-	actor       *logActor  // an actor that is no configured person (an API service app); nil: the person, or Okta
-	attribution *sdk.Attribution
-	noise       string // hostile background activity (Label.Noise)
-	story       string
-	person      string // story events: the email that links the person across sources
-	uri         string // debugData requestUri/url; debugData is "not a data contract" per the spec, so these
+	sess         *session
+	deviceless   bool // no device object although a session is known (see deactivate)
+	severity     string
+	result       string
+	reason       string // "" means null
+	write        bool
+	provider     string // "" means null: the spec enum has no empty value and its example carries null
+	credential   string // "" means PASSWORD when a person acts, null when Okta itself does
+	noCredential bool   // credentialType null although a person acts (factor verifications and pushes, as captured)
+	credProvider string // authenticationContext.credentialProvider; "" means null
+	noThreat     bool   // debugData without threatSuspected, which the captured factor and push records lack
+	step         int
+	scenario     string
+	incident     string
+	detections   []string
+	extraDebug   map[string]any
+	issuer       *logIssuer // unverified against the spec (token-grant detailEntry.issuer); real captures pending
+	actor        *logActor  // an actor that is no configured person (an API service app); nil: the person, or Okta
+	attribution  *sdk.Attribution
+	noise        string // hostile background activity (Label.Noise)
+	story        string
+	person       string // story events: the email that links the person across sources
+	uri          string // debugData requestUri/url; debugData is "not a data contract" per the spec, so these
 	// are plausible paths, not verified captures
 }
 
@@ -227,14 +232,17 @@ func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy st
 		sess = &s
 	}
 	e := logEvent{DisplayMessage: message, EventType: eventType, Published: sdk.ISOMillis(ts),
-		Outcome: logOutcome{Result: resultOr(o.result)}, Severity: sevOr(o.severity), LegacyEventType: legacy,
+		Outcome: logOutcome{Result: resultOr(o.result)}, Severity: sevOr(o.severity),
 		Transaction: logTransaction{Type: "WEB", ID: req, Detail: map[string]any{}}, Version: "0", Target: targets}
+	if legacy != "" {
+		e.LegacyEventType = &legacy
+	}
 	if sess != nil {
 		ct := sess.city
 		geo := logGeo{City: ct.Name, State: ct.Region, Country: ct.Country, PostalCode: ct.Postal,
 			Geolocation: logGeolocation{Lat: ct.Lat, Lon: ct.Lon}}
 		e.Client = logClient{UserAgent: logUserAgent{RawUserAgent: &sess.browser.raw, OS: sess.browser.os,
-			Browser: sess.browser.browser}, Zone: "null", Device: "Computer", IPAddress: &sess.ip, GeographicalContext: &geo}
+			Browser: sess.browser.browser}, Zone: "null", Device: deviceOr(sess.browser.device), IPAddress: &sess.ip, GeographicalContext: &geo}
 		e.Request.IPChain = []logIPAddress{{IP: sess.ip, GeographicalContext: geo, Version: "V4"}}
 		// The device object: shape and values from the spec's ListLogs example and its LogDevice schema.
 		// The example's os_platform is OSX, while this source sends macOS and Windows: unverified until a real
@@ -269,10 +277,14 @@ func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy st
 	}
 	ac := logAuthContext{AuthenticationStep: o.step, Issuer: o.issuer}
 	switch {
+	case o.noCredential:
 	case o.credential != "":
 		ac.CredentialType = ptr(o.credential)
 	case actor != nil:
 		ac.CredentialType = &password
+	}
+	if o.credProvider != "" {
+		ac.CredentialProvider = ptr(o.credProvider)
 	}
 	if o.provider != "" {
 		ac.AuthenticationProvider = ptr(o.provider)
@@ -292,8 +304,11 @@ func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy st
 	if uri == "" {
 		uri = "/api/v1/authn"
 	}
-	e.DebugContext.DebugData = merge(map[string]any{"requestId": req, "requestUri": uri, "threatSuspected": "false", "url": uri},
-		o.extraDebug)
+	base := map[string]any{"requestId": req, "requestUri": uri, "threatSuspected": "false", "url": uri}
+	if o.noThreat {
+		delete(base, "threatSuspected")
+	}
+	e.DebugContext.DebugData = merge(base, o.extraDebug)
 	e.UUID = c.UUID()
 	attr := o.attribution
 	if attr == nil {
@@ -312,9 +327,17 @@ func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy st
 // Baseline returns one everyday Okta event for an active person.
 func (source) Baseline(c *sdk.Ctx, ts float64) sdk.Ev { return baseline(c, ts) }
 
-// Retime moves e to ts; published follows.
-func (source) Retime(e *sdk.Ev, ts, _ float64) {
-	e.Record.(map[string]any)["published"] = sdk.ISOMillis(ts)
+// Retime moves e to ts; published follows, and so does the challenge time of a factor verification.
+func (source) Retime(e *sdk.Ev, ts, delta float64) {
+	m := e.Record.(map[string]any)
+	m["published"] = sdk.ISOMillis(ts)
+	dc, _ := m["debugContext"].(map[string]any)
+	dbg, _ := dc["debugData"].(map[string]any)
+	if v, ok := dbg["authenticatorMethodChallengeTime"].(string); ok {
+		if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
+			dbg["authenticatorMethodChallengeTime"] = sdk.ISOMillis(float64(t.UnixMilli())/1000 + delta)
+		}
+	}
 }
 
 func (source) Scenarios() []sdk.Scenario {
@@ -326,6 +349,15 @@ func (source) Scenarios() []sdk.Scenario {
 			"a new one from an unfamiliar network on an unmanaged device. The reset carries the detection; the enrolment and sign-in that follow, where that evidence is, are anchors (anchor_for).", Detections: []string{"okta_mfa_factor_reset"},
 			Attack: "T1556.006", GenAt: scMFAReset, Class: sdk.ClassAttack,
 			Anchors: map[string][]string{"okta_mfa_factor_reset": {"user.mfa.factor.activate", "user.session.start"}}},
+		{Name: mfaFatigueName, Source: Kind, Summary: "An attacker who has a person's password floods them with Okta " +
+			"Verify pushes from an unfamiliar network; after a run of denied and unanswered pushes the person approves one " +
+			"from their phone at home, the attacker signs in and enrols a factor of their own. The approval carries the " +
+			"detection; the pushes, the other verifications and the sign-ins are anchors (anchor_for).",
+			Detections: []string{mfaFatigueName}, Attack: "T1621", Class: sdk.ClassAttack,
+			Anchors: map[string][]string{mfaFatigueName: {"system.push.send_factor_verify_push",
+				"user.authentication.auth_via_mfa", "user.session.start"}},
+			MaxSpan: func(w *sdk.World) float64 { return w.Okta.ScenarioSettings().MFAFatigue.MaxSpan() },
+			Gen:     scMFAFatigue},
 		{Name: "okta_admin_role_granted", Source: Kind, Summary: "An admin grants Super Administrator to a non-admin.",
 			Detections: []string{"okta_admin_role_granted"}, Attack: "T1098.003", GenAt: scAdminGranted, Class: sdk.ClassAttack},
 		{Name: "okta_suspicious_session", Source: Kind, Summary: "A sign-in from a new country through a proxy minutes " +
@@ -340,6 +372,13 @@ func (source) Scenarios() []sdk.Scenario {
 func sevOr(s string) string {
 	if s == "" {
 		return "INFO"
+	}
+	return s
+}
+
+func deviceOr(s string) string {
+	if s == "" {
+		return "Computer"
 	}
 	return s
 }

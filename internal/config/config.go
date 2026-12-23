@@ -321,6 +321,7 @@ type Okta struct {
 	Baseline     OktaBaseline   `yaml:"baseline" req:"1" doc:"Routine System Log traffic."`
 	Schedule     Schedule       `yaml:"schedule" req:"1" doc:"How planned Okta sequences fit into the event count."`
 	Lookalikes   OktaLookalikes `yaml:"lookalikes" req:"1" doc:"Benign, unlabelled sequences that resemble planted attacks; they follow the clock. VPN, carrier and travel sign-ins come from identities."`
+	Scenarios    *OktaScenarios `yaml:"scenarios,omitempty" doc:"Shape of the planted Okta scenarios that take it from configuration. Left out, the built-in values apply."`
 }
 
 // GitHub is the GitHub organization.

@@ -10,10 +10,27 @@ import (
 	"github.com/LuD1161/SimpleEvents/sdk/cadence"
 )
 
-// sessionStart is a sign-in to the Okta org, through Okta's own authentication provider.
+// sessionStart is a sign-in to the Okta org, through Okta's own authentication provider. A failed one has
+// legacyEventType core.user_auth.login_failed, as captured. Its debugData carries the keys the captured sign-ins
+// do: the sign-in attempt's authnRequestId (a fresh one unless the caller's extraDebug names the attempt's),
+// Okta's behaviour and risk evaluation, the device token hash and the org's origin, and from the person's own
+// browser the browser fingerprint and the sign-in page's user agent (a script has neither).
 func sessionStart(c *sdk.Ctx, ts float64, p sdk.Person, o opts) sdk.Ev {
 	o.provider = "OKTA_AUTHENTICATION_PROVIDER"
-	return ev(c, ts, &p, "user.session.start", "User login to Okta", "core.user_auth.login_success", nil, o)
+	if o.sess == nil {
+		s := home(c, p, ts)
+		o.sess = &s
+	}
+	legacy := "core.user_auth.login_success"
+	if o.result == "FAILURE" {
+		legacy = "core.user_auth.login_failed"
+	}
+	dbg := browserDebug(c, p, *o.sess, c.B32(24))
+	if !o.sess.foreign {
+		dbg["deviceFingerprint"], dbg["oktaUserAgentExtended"] = fingerprint(c, p, *o.sess), signInWidget
+	}
+	o.extraDebug = merge(dbg, o.extraDebug)
+	return ev(c, ts, &p, "user.session.start", "User login to Okta", legacy, nil, o)
 }
 
 // sso is a single sign-on into one of the org's applications.
@@ -53,14 +70,7 @@ func signOnPolicy(c *sdk.Ctx, ts float64, p sdk.Person, o opts, challenge bool) 
 		s := home(c, p, ts)
 		o.sess = &s
 	}
-	behaviors := "{New Geo-Location=NEGATIVE, New Device=NEGATIVE}"
-	switch {
-	case o.sess.away:
-		behaviors = "{New Geo-Location=POSITIVE, New Device=POSITIVE}"
-	case o.sess.network == sdk.KindTravel: // a business trip: a new place, the person's own laptop
-		behaviors = "{New Geo-Location=POSITIVE, New Device=NEGATIVE}"
-	}
-	o.extraDebug = map[string]any{"behaviors": behaviors, "risk": "{level=LOW}", "dtHash": dtHash(c, p, *o.sess)}
+	o.extraDebug = map[string]any{"behaviors": behaviorsOf(*o.sess), "risk": "{level=LOW}", "dtHash": dtHash(c, p, *o.sess)}
 	return ev(c, ts, &p, "policy.evaluate_sign_on", "Evaluation of sign-on policy", "app.auth.policy",
 		[]logTarget{policy, rule}, o)
 }
@@ -83,12 +93,15 @@ func baseline(c *sdk.Ctx, ts float64) sdk.Ev {
 	if e, ok := queue(c).Next(c, ts); ok {
 		return e
 	}
+	if e, ok := nextStep(c, ts); ok { // the next step of a sign-in in progress
+		return e
+	}
 	p := sdk.PersonAt(c, ts)
 	b := c.World.OktaBaseline
 	e := b.Events
 	switch sdk.Choose(c, e.SignIns, e.FailedSignIns, e.OutsideFailed, e.AppSSO, e.OAuthTokens, e.PolicyEvaluations, e.SignOuts) {
 	case 0:
-		return sessionStart(c, ts, p, opts{})
+		return signIn(c, ts, p)
 	case 1:
 		return sessionStart(c, ts, p, opts{result: "FAILURE", reason: "INVALID_CREDENTIALS", severity: "WARN"})
 	case 2:
