@@ -352,8 +352,8 @@ func fillBefore(rows []core.TimelineRow, accts []string, g *Gaps) {
 				gap = g.Across(accts[i], m.at, at)
 				setterAt = m.at
 			}
-			// Ordinary traffic made the same call on the entity after the last planted row that set the path: that
-			// write set the value this change replaces (the same call writes the same path).
+			// Ordinary traffic made the same call, or its counterpart, on the entity after the last planted row that set
+			// the path: that write set the value this change replaces (both calls write the same path).
 			if id, s, ok := g.PriorWrite(r.SourceEventID); ok && s >= setterAt {
 				known, from, cands = true, id, nil
 				gap = g.Across(accts[i], s, at)

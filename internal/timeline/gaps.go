@@ -3,6 +3,7 @@ package timeline
 import (
 	"math"
 	"strings"
+	"unicode"
 
 	"github.com/LuD1161/SimpleEvents/internal/core"
 )
@@ -36,7 +37,7 @@ type Gaps struct {
 	writes  map[string]*firstWrite
 	earlier bool
 	// prior maps the source_event_id of every planted pre-window change to the latest unplanned write of the same
-	// call on the same entity before it, which set the value the change replaces; byEntity indexes prior.
+	// call or its counterpart on the same entity before it, which set the value the change replaces; byEntity indexes prior.
 	prior    map[string]*priorWrite
 	byEntity map[string][]*priorWrite
 }
@@ -48,8 +49,8 @@ type firstWrite struct {
 	at          string  // ts as the timeline writes it (OccurredAt)
 }
 
-// priorWrite is a planted change (call name and time) and the latest unplanned write of the same call on the same
-// entity before it, when the stream delivered one.
+// priorWrite is a planted change (call name and time) and the latest unplanned write of the same call, or of its
+// counterpart (a detach before an attach), on the same entity before it, when the stream delivered one.
 type priorWrite struct {
 	name   string
 	ts     float64
@@ -216,8 +217,8 @@ func (g *Gaps) FirstWrite(entity string) (string, bool) {
 	return w.at, true
 }
 
-// PriorWrite returns the eventID and second of the latest write ordinary traffic made with the same call on the
-// same entity before the planted pre-window change id, when the stream delivered one. That write set the value
+// PriorWrite returns the eventID and second of the latest write ordinary traffic made with the same call, or its
+// counterpart (DetachRolePolicy for AttachRolePolicy), on the same entity before the planted pre-window change id, when the stream delivered one. That write set the value
 // the change replaces, unless a planted row set it later.
 func (g *Gaps) PriorWrite(id string) (string, int64, bool) {
 	if g == nil {
@@ -265,12 +266,32 @@ func (g *Gaps) observeWrite(e *core.Ev) {
 		name, _ := rec["eventName"].(string)
 		id, _ := rec["eventID"].(string)
 		for _, pw := range g.byEntity[key] {
-			if pw.name == name && e.TS < pw.ts && e.TS > pw.seenTS && id != "" {
+			if (pw.name == name || pw.name == counterpart(name)) && e.TS < pw.ts && e.TS > pw.seenTS && id != "" {
 				pw.seenTS, pw.seenID = e.TS, id
 				g.earlier = true
 			}
 		}
 	}
+}
+
+// counterVerbs pairs the CloudTrail verbs whose calls write one field of an entity from opposite sides: a
+// DetachRolePolicy changes the attachedPolicies an AttachRolePolicy changes, a DeleteBucketTagging the Tagging a
+// PutBucketTagging sets.
+var counterVerbs = [][2]string{{"Attach", "Detach"}, {"Put", "Delete"}, {"Add", "Remove"}, {"Authorize", "Revoke"},
+	{"Enable", "Disable"}, {"Associate", "Disassociate"}}
+
+// counterpart is the call that writes the same field as name from the other side (DetachRolePolicy for
+// AttachRolePolicy), or "" when name starts with none of counterVerbs.
+func counterpart(name string) string {
+	for _, p := range counterVerbs {
+		for i, v := range p {
+			// the rest must start a new word: Disassociate is not Dis+associate's pair, nor Deleted Delete's
+			if rest, ok := strings.CutPrefix(name, v); ok && rest != "" && unicode.IsUpper(rune(rest[0])) {
+				return p[1-i] + rest
+			}
+		}
+	}
+	return ""
 }
 
 // Any reports whether the run has a trail stop window, so the stream needs observing.

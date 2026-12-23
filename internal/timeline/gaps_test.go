@@ -223,3 +223,41 @@ func TestPreWindowLifetimeTakesUnplannedWrites(t *testing.T) {
 		t.Errorf("p1 before known from %q, want unknown", b.BeforeFrom)
 	}
 }
+
+func attachChange() core.Change {
+	c := bucket("update", core.LifetimePreWindow, core.ChangePath{Path: "attachedPolicies", Known: true, Op: "add"})
+	c.SourceAction = "AttachRolePolicy"
+	return c
+}
+
+// T121: a routine DetachRolePolicy between two planted AttachRolePolicy calls on one role changed the attached
+// policies, so the second attach's before is that detach, not the first attach. A detach of another kind of entity
+// (DetachUserPolicy) writes another field and is not taken.
+func TestPriorWriteTakesTheCounterpartCall(t *testing.T) {
+	planted := []*core.Ev{
+		write("a1", t0+1000, attachChange()),
+		write("a2", t0+2000, attachChange()),
+	}
+	g := NewGaps(planted)
+	for _, e := range []*core.Ev{
+		planted[0],
+		unplanned("d1", t0+1500, "DetachRolePolicy", nil),
+		unplanned("u1", t0+1600, "DetachUserPolicy", nil),
+		planted[1],
+	} {
+		g.Observe(e)
+	}
+	rows := RowsWithGaps(planted, g)
+	if b := before(t, rows, "a2"); !*b.BeforeKnown || b.BeforeFrom != "d1" {
+		t.Errorf("a2 before = known %v from %q, want the routine DetachRolePolicy d1", *b.BeforeKnown, b.BeforeFrom)
+	}
+
+	for name, want := range map[string]string{"AttachRolePolicy": "DetachRolePolicy", "DetachRolePolicy": "AttachRolePolicy",
+		"PutBucketTagging": "DeleteBucketTagging", "DeleteBucketTagging": "PutBucketTagging",
+		"AuthorizeSecurityGroupIngress": "RevokeSecurityGroupIngress", "DisassociateRouteTable": "AssociateRouteTable",
+		"Deleted": "", "Put": "", "ListBuckets": "", "CreateBucket": ""} {
+		if got := counterpart(name); got != want {
+			t.Errorf("counterpart(%s) = %q, want %q", name, got, want)
+		}
+	}
+}
