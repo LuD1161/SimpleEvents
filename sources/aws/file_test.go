@@ -2,6 +2,7 @@ package aws
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -277,5 +278,45 @@ func TestFileChangeTruth(t *testing.T) {
 	}
 	if n := len(lives) - 1; lives[n] != sdk.LifetimePreWindow || !strings.Contains(subj[n], ":role/") || lives[0] == sdk.LifetimePreWindow {
 		t.Fatalf("subjects %v, lifetimes %v", subj, lives)
+	}
+}
+
+// A scenario file's PutBucketTagging logs S3's Tagging document, the shape SimpleChange reads a tag change from,
+// never the file's tags field as a flat string.
+func TestFilePutBucketTaggingShape(t *testing.T) {
+	cp, err := sdk.CompileScenarioFile("../../examples/aws/change.self_asserted_session.scenario.yaml", map[string]fs.FS{"aws": awsschema.FS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, _, err := FileScenario(cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, e := range sdk.GenerateIncident(sdktest.Ctx(3), sc, end-30*86400, sc.Name+"-1") {
+		rec, _ := e.Record.(map[string]any)
+		if str(rec, "eventName") != "PutBucketTagging" {
+			continue
+		}
+		seen++
+		p := sub(rec, "requestParameters")
+		if _, flat := p["tags"]; flat {
+			t.Errorf("requestParameters keeps the file's tags field: %v", p)
+		}
+		tags, _ := sub(sub(p, "Tagging"), "TagSet")["Tag"].([]any)
+		if len(tags) != 1 {
+			t.Fatalf("TagSet %v, want one tag", sub(p, "Tagging"))
+		}
+		tag, _ := tags[0].(map[string]any)
+		if tag["Key"] != "cost-center" || !strings.HasPrefix(fmt.Sprint(tag["Value"]), "cost-center-") || str(p, "bucketName") == "" {
+			t.Errorf("tag %v, bucket %q", tag, str(p, "bucketName"))
+		}
+	}
+	if seen != 1 {
+		t.Fatalf("%d PutBucketTagging records, want 1", seen)
+	}
+	got := fmt.Sprint(fileTags(sdktest.Ctx(1), " env=prod, ,owner = ops "))
+	if got != "[map[Key:env Value:prod] map[Key:owner Value:ops]]" {
+		t.Errorf("fileTags: %s", got)
 	}
 }

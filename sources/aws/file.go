@@ -793,6 +793,11 @@ func (g *fileGen) render(e sdk.FileEvent, ts float64) sdk.Ev {
 	case "aws.s3.PutBucketVersioning":
 		b := k.Res
 		k.Params = map[string]any{"bucketName": b.Name, "VersioningConfiguration": map[string]any{"Status": fileValue(e, "status")}}
+	case "aws.s3.PutBucketTagging":
+		// CloudTrail logs the tag set as S3's Tagging document, the shape the Go stories write, never a flat string
+		b := k.Res
+		k.Params = map[string]any{"bucketName": b.Name, "Host": b.Name + ".s3.amazonaws.com", "tagging": "",
+			"Tagging": map[string]any{"xmlns": "http://s3.amazonaws.com/doc/2006-03-01/", "TagSet": map[string]any{"Tag": fileTags(c, fileValue(e, "tags"))}}}
 	case "aws.s3.CreateBucket", "aws.s3.DeleteBucket":
 		b := k.Res
 		k.Params = map[string]any{"bucketName": b.Name, "Host": b.Name + ".s3.amazonaws.com"}
@@ -923,6 +928,23 @@ func genFile(cp *sdk.ScenarioFile, c *sdk.Ctx, sl sdk.Slot, h *filePlan) []sdk.E
 				out[i].Label.Story, out[i].Label.Person = &cp.Name, person
 			}
 		}
+	}
+	return out
+}
+
+// fileTags turns a scenario's tags field (comma-separated key or key=value) into S3's TagSet list; a key alone gets
+// a short value, as a tag a person sets by hand usually carries one.
+func fileTags(c *sdk.Ctx, tags string) []any {
+	var out []any
+	for _, t := range strings.Split(tags, ",") {
+		key, value, ok := strings.Cut(strings.TrimSpace(t), "=")
+		if key = strings.TrimSpace(key); key == "" {
+			continue
+		}
+		if !ok {
+			value = key + "-" + c.Hex(4)
+		}
+		out = append(out, map[string]any{"Key": key, "Value": strings.TrimSpace(value)})
 	}
 	return out
 }
