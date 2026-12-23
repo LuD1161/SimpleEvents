@@ -1255,6 +1255,8 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 // apiServiceNames are the console names of the services with a captured run (STS's API is also the one a
 // service principal's own calls, AssumeRole, go to).
 var apiServiceNames = map[string]string{
+	"access-analyzer":      "AWS IAM Access Analyzer",
+	"accessanalyzer":       "AWS IAM Access Analyzer",
 	"bedrock":              "Amazon Bedrock",
 	"cloudformation":       "AWS CloudFormation",
 	"cloudtrail":           "AWS CloudTrail",
@@ -1308,7 +1310,8 @@ func apiSessionRecord(rec map[string]any, service string) bool {
 	case "AssumeRoleWithWebIdentity":
 		return str(sub(rec, "userIdentity"), "type") == "WebIdentityUser"
 	case "AssumeRole":
-		return strings.HasSuffix(str(sub(rec, "requestParameters"), "roleArn"), ":role/"+apiDeniedRole(service))
+		identity := sub(rec, "userIdentity")
+		return str(identity, "invokedBy") == "" && strings.HasSuffix(str(sub(rec, "requestParameters"), "roleArn"), ":role/"+apiDeniedRole(service))
 	}
 	return false
 }

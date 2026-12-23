@@ -160,6 +160,9 @@ func TestParseCompilesEveryEntry(t *testing.T) {
 	if self := c.After[10]; self.Identity != IdentityService || self.Via != "svc.amazonaws.com" || self.Service != "" || self.Caller != "" || self.Session != "" {
 		t.Errorf("the service as itself: %+v", self)
 	}
+	if _, err := Parse([]byte(strings.Replace(full, `"identity":"service","via":"svc.amazonaws.com"`, `"identity":"service","via":"svc.amazonaws.com","api":"sts.amazonaws.com"`, 1))); err != nil {
+		t.Errorf("a service calling another API in its own name: %v", err)
+	}
 	if want := (Parts{"stream-svc.", Ref("region"), ".amazonaws.com"}); !reflect.DeepEqual(s.Calls[1].Host, want) || c.Host != nil {
 		t.Errorf("the host a call's record names: %+v", s.Calls[1].Host)
 	}

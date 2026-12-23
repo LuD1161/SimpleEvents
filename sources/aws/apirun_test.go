@@ -1664,8 +1664,8 @@ func TestAPISpecsSynthetic(t *testing.T) {
 		}
 		spec := apiSpecSet()[service]
 		// A spec logs its service's eventSource: its name, except CloudWatch's, which logs as monitoring, and IAM
-		// Identity Center's, whose spec's own is its admin API's (sso), and VPC's, whose operations are EC2's API.
-		if want := map[string]string{"cloudwatch": "monitoring.amazonaws.com", "identitycenter": "sso.amazonaws.com", "vpc": "ec2.amazonaws.com"}[service]; spec.Source != firstNonEmpty(want, service+".amazonaws.com") {
+		// Identity Center's, whose spec's own is its admin API's (sso), VPC's, whose operations are EC2's API, and IAM Access Analyzer's (access-analyzer).
+		if want := map[string]string{"cloudwatch": "monitoring.amazonaws.com", "identitycenter": "sso.amazonaws.com", "vpc": "ec2.amazonaws.com", "accessanalyzer": "access-analyzer.amazonaws.com"}[service]; spec.Source != firstNonEmpty(want, service+".amazonaws.com") {
 			t.Errorf("%s: eventSource %s", service, spec.Source)
 		}
 		if _, ok := apiServiceNames[service]; !ok {

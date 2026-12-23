@@ -191,6 +191,16 @@ func apiRunKeys(c *sdk.Ctx, rec map[string]any, a *Actor, k *Call) {
 				panic("aws: " + k.Name + " has vpcEndpointId without a service it came through")
 			}
 			rec[key] = via
+		case "errorMessage":
+			if k.Err == nil {
+				panic("aws: " + k.Name + " has errorMessage without an error")
+			}
+			if k.Err.Message == "" {
+				action := strings.ReplaceAll(hostPrefix(k.Source), "-", "") + ":" + k.Name
+				rec[key] = fmt.Sprintf("User: %s is not authorized to perform: %s because no identity-based policy allows the %s action", str(sub(rec, "userIdentity"), "arn"), action, action)
+			} else {
+				rec[key] = k.Err.Message
+			}
 		default:
 			panic("aws: " + k.Name + " has a key the engine does not fill: " + key)
 		}
