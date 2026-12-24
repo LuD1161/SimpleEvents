@@ -54,7 +54,7 @@ func OktaRules() []sanity.Rule {
 					if typ == "PublicClientApp" {
 						// A client app is referenced by its app-instance id (0oa…) or its OIDC client
 						// registration id (okta.<uuid>), the latter as the actor of a token grant.
-						if !(oktaIDRe.MatchString(id) && id[:3] == "0oa") && !oktaClientIDRe.MatchString(id) {
+						if (!oktaIDRe.MatchString(id) || id[:3] != "0oa") && !oktaClientIDRe.MatchString(id) {
 							out = append(out, fmt.Sprintf("%s PublicClientApp id %q is not 0oa plus 17 alphanumerics or okta.<uuid>", where, id))
 						}
 						return

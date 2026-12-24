@@ -119,7 +119,7 @@ func TestFactorRecordShapes(t *testing.T) {
 	c := sdktest.Ctx(4)
 	p := c.World.ActivePeople[0]
 	f := newFlow(c, p, home(c, p, t0), opts{})
-	str := func(r map[string]any, path string) any { return at(r, path) }
+	str := at
 	pw := rec(f.password(c, t0, t0-3, true))
 	bad := rec(f.password(c, t0, t0-3, false))
 	sent := rec(f.pushSent(c, t0+5))
