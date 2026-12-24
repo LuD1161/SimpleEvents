@@ -78,40 +78,88 @@ func mixedSignIns() cfg.OktaMFA {
 	}
 }
 
+// classifyOutcome reads an episode's records to name its terminal outcome, so the prevalence smoke verifies what
+// actually happened instead of inferring it from the absence of a session.start (which a run-boundary truncation
+// would also cause). It returns ("", false) for an episode that has not reached a terminal state (still in
+// progress when the run ended): no session.start and no unanswered push.
+func classifyOutcome(ep episode) (kind string, terminal bool) {
+	var sessionResult, pushResult string
+	hasStart, hasPasskey := false, false
+	for _, r := range ep.recs {
+		switch r["eventType"] {
+		case "user.session.start":
+			hasStart = true
+			sessionResult, _ = at(r, "outcome.result").(string)
+		case "user.authentication.auth_via_mfa":
+			switch at(r, "debugContext.debugData.factor") {
+			case factorPush:
+				pushResult, _ = at(r, "outcome.result").(string)
+			case factorPasskey:
+				hasPasskey = true
+			}
+		}
+	}
+	switch {
+	case hasStart && hasPasskey && sessionResult == "SUCCESS":
+		return "passkey", true
+	case hasStart && sessionResult == "SUCCESS":
+		return "approved", true
+	case hasStart && sessionResult == "FAILURE":
+		return "denied", true
+	case pushResult == "UNANSWERED":
+		return "unanswered", true
+	}
+	return "", false
+}
+
 // TestSignInEpisodeInvariants checks the cross-record invariants of a sign-in episode over a realistic mixed
 // baseline, complementing TestSignInFactorSequences (which pins the factor-label order under single-factor configs).
-// For every attempt that started in the run:
+// Nothing is silently dropped: every generated record must be keyed by an authnRequestId, and every episode must
+// begin with its first password check (no run-boundary tails, as the fresh run starts every attempt within it).
+// For each episode it asserts:
 //   - published times are non-decreasing (emitted order is time order);
 //   - every record shares the attempt's externalSessionId, rootSessionId (== externalSessionId) and actor.id;
-//   - if a user.session.start is present it is the terminal record and carries the maximum published time.
+//   - there is at most one user.session.start, and when present it is the terminal record with the maximum
+//     published time.
 //
-// It also asserts outcome variety across episodes, a light prevalence smoke that the distribution knobs take effect.
+// Then a prevalence smoke confirms the mixed config actually exercised the approved, denied, unanswered and passkey
+// paths, classified by inspecting each terminal episode's own records (truncated in-progress episodes are excluded).
 func TestSignInEpisodeInvariants(t *testing.T) {
 	t.Parallel()
 	recs := make([]map[string]any, 0, 1024)
+	unkeyed := 0
 	for _, e := range runBaseline(sdk.NewCtx(5, signInsOnly(mixedSignIns())), 800, 30) {
-		recs = append(recs, rec(e))
+		r := rec(e)
+		if _, ok := byAuthnRequest(r); !ok {
+			unkeyed++
+		}
+		recs = append(recs, r)
+	}
+	// Every sign-in record carries its attempt's authnRequestId; an unkeyed record would be silently dropped by the
+	// grouping below and hide missing coverage, so fail loudly instead.
+	if unkeyed != 0 {
+		t.Fatalf("%d generated record(s) carry no authnRequestId; grouping would silently drop them", unkeyed)
 	}
 	eps := episodesBy(recs, byAuthnRequest)
 	if len(eps) < 20 {
 		t.Fatalf("only %d sign-in episodes; expected a healthy baseline", len(eps))
 	}
 
-	started, sawStart, sawNoStart := 0, false, false
+	tails := 0
+	outcomes := map[string]int{}
+	inProgress := 0
 	for _, ep := range eps {
 		first := ep.recs[0]
-		// Only reason about attempts whose first record is the first password check; others began before the run's
-		// first slot and we see a tail, not a whole episode.
-		if first["eventType"] != "user.authentication.auth_via_mfa" || at(first, "outcome.result") != "SUCCESS" {
-			if at(first, "debugContext.debugData.factor") != factorPassword {
-				continue
-			}
+		if first["eventType"] != "user.authentication.auth_via_mfa" || at(first, "debugContext.debugData.factor") != factorPassword {
+			// An episode whose head is not the first password check began before the run's first slot. The fresh run
+			// starts every attempt within it, so this should never happen; count it rather than skip it silently.
+			tails++
+			continue
 		}
-		started++
 
 		sess := at(first, "authenticationContext.externalSessionId")
 		actor := at(first, "actor.id")
-		var startIdx = -1
+		startCount, startIdx := 0, -1
 		prev := published(t, first)
 		for i, r := range ep.recs {
 			now := published(t, r)
@@ -127,11 +175,14 @@ func TestSignInEpisodeInvariants(t *testing.T) {
 				t.Fatalf("episode %s: rootSessionId != externalSessionId", ep.link)
 			}
 			if r["eventType"] == "user.session.start" {
+				startCount++
 				startIdx = i
 			}
 		}
-		if startIdx >= 0 {
-			sawStart = true
+		if startCount > 1 {
+			t.Fatalf("episode %s has %d user.session.start records; a sign-in has at most one", ep.link, startCount)
+		}
+		if startCount == 1 {
 			if startIdx != len(ep.recs)-1 {
 				t.Fatalf("episode %s: user.session.start is not the terminal record (index %d of %d)",
 					ep.link, startIdx, len(ep.recs))
@@ -142,16 +193,23 @@ func TestSignInEpisodeInvariants(t *testing.T) {
 					t.Fatalf("episode %s: user.session.start does not carry the maximum published time", ep.link)
 				}
 			}
+		}
+
+		if kind, terminal := classifyOutcome(ep); terminal {
+			outcomes[kind]++
 		} else {
-			sawNoStart = true
+			inProgress++
 		}
 	}
-	if started < 20 {
-		t.Fatalf("only %d episodes started within the run", started)
+	if tails != 0 {
+		t.Fatalf("%d episode(s) did not begin with a password check; the run should start every attempt within it", tails)
 	}
-	// Prevalence smoke: the mixed config must yield both episodes that reach a session.start (approved/denied) and
-	// episodes that never do (unanswered push). If one kind is absent, a distribution knob is not taking effect.
-	if !sawStart || !sawNoStart {
-		t.Fatalf("outcome variety missing: sawStart=%v sawNoStart=%v", sawStart, sawNoStart)
+	// Prevalence smoke: the mixed config must actually exercise each outcome. Verified by inspecting terminal
+	// episodes' records (classifyOutcome), so this claims no more than it checks; truncated in-progress episodes are
+	// excluded from the count rather than miscounted as a no-start outcome.
+	for _, kind := range []string{"approved", "denied", "unanswered", "passkey"} {
+		if outcomes[kind] == 0 {
+			t.Fatalf("mixed config never produced a %q sign-in: outcomes=%v (in-progress=%d)", kind, outcomes, inProgress)
+		}
 	}
 }
