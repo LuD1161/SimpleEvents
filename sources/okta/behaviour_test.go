@@ -146,16 +146,23 @@ func TestRecordShape(t *testing.T) {
 		if !slices.Contains([]string{"INFO", "WARN"}, r["severity"].(string)) {
 			t.Fatalf("severity %v", r["severity"])
 		}
-		if r["transaction"].(map[string]any)["id"] != at(r, "debugContext.debugData.requestId") {
+		if rid := at(r, "debugContext.debugData.requestId"); rid == nil {
+			// An API-token event carries no browser request: transaction.id is "unknown", as captured.
+			if r["transaction"].(map[string]any)["id"] != "unknown" {
+				t.Fatalf("%s has no request id but transaction.id is not \"unknown\"", r["eventType"])
+			}
+		} else if r["transaction"].(map[string]any)["id"] != rid {
 			t.Fatal("transaction id and debug request id must be the same request")
 		}
 		if at(r, "debugContext.debugData.requestUri") != at(r, "debugContext.debugData.url") {
 			t.Fatal("requestUri and url must agree")
 		}
 		sc := r["securityContext"].(map[string]any)
-		if at(r, "actor.type") == "SystemPrincipal" { // Okta itself (a group rule run): no client, no IP intelligence
+		// Okta itself (a group rule run) and API-token actions (a role grant through the API) carry no client and
+		// no IP intelligence.
+		if at(r, "actor.type") == "SystemPrincipal" || at(r, "client.userAgent") == nil {
 			if sc["asNumber"] != nil || at(r, "client.ipAddress") != nil || r["device"] != nil {
-				t.Fatalf("%s by the system carries client data: %v", r["eventType"], sc)
+				t.Fatalf("%s with no client carries client data: %v", r["eventType"], sc)
 			}
 			continue
 		}

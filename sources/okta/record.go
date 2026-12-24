@@ -68,14 +68,15 @@ type logGeo struct {
 	Geolocation logGeolocation `json:"geolocation"`
 }
 
-// logClient is the client that made the request.
+// logClient is the client that made the request. UserAgent, Zone and Device are nil (JSON null) on an event no
+// client made: an API-token action such as a role grant through the API, as the captured records show.
 type logClient struct {
-	UserAgent           logUserAgent `json:"userAgent"`
-	Zone                string       `json:"zone"`
-	Device              string       `json:"device"`
-	ID                  *string      `json:"id"` // nil is JSON null; a string (the app's id) on an OAuth token grant
-	IPAddress           *string      `json:"ipAddress"`
-	GeographicalContext *logGeo      `json:"geographicalContext"`
+	UserAgent           *logUserAgent `json:"userAgent"`
+	Zone                *string       `json:"zone"`
+	Device              *string       `json:"device"`
+	ID                  *string       `json:"id"` // nil is JSON null; a string (the app's id) on an OAuth token grant
+	IPAddress           *string       `json:"ipAddress"`
+	GeographicalContext *logGeo       `json:"geographicalContext"`
 }
 
 // logDevice is the top-level device object (the spec's LogDevice). Its keys are snake_case, as the spec has them.
@@ -132,7 +133,7 @@ type logDebugContext struct {
 }
 
 type logTransaction struct {
-	Type   string         `json:"type"`
+	Type   *string        `json:"type"` // nil is JSON null, as on an API-token event that no browser transaction carried
 	ID     string         `json:"id"`
 	Detail map[string]any `json:"detail"` // always an empty object here
 }
@@ -189,7 +190,9 @@ func (t *logTarget) record() map[string]any {
 	return m
 }
 
-// record is the event as the source emits it.
+// record is the event as the source emits it. An event made with an API token rather than a browser (an admin
+// granting a role through the API, say) carries no client: its logClient is the zero value, so userAgent, device,
+// zone, address, geographicalContext and transaction.type come out null, as the captured role grant records show.
 func (e *logEvent) record() map[string]any {
 	a := e.Actor
 	cl := e.Client
@@ -222,12 +225,16 @@ func (e *logEvent) record() map[string]any {
 	for i := range e.Target {
 		targets[i] = e.Target[i].record()
 	}
+	var userAgent any
+	if ua := cl.UserAgent; ua != nil {
+		userAgent = map[string]any{"rawUserAgent": orNull(ua.RawUserAgent), "os": ua.OS, "browser": ua.Browser}
+	}
+	client := map[string]any{"userAgent": userAgent, "zone": orNull(cl.Zone), "device": orNull(cl.Device),
+		"id": orNull(cl.ID), "ipAddress": orNull(cl.IPAddress), "geographicalContext": geo}
 	return map[string]any{
 		"actor": map[string]any{"id": a.ID, "type": a.Type, "alternateId": a.AlternateID, "displayName": a.DisplayName,
 			"detailEntry": mapOrNull(a.DetailEntry)},
-		"client": map[string]any{"userAgent": map[string]any{"rawUserAgent": orNull(cl.UserAgent.RawUserAgent),
-			"os": cl.UserAgent.OS, "browser": cl.UserAgent.Browser}, "zone": cl.Zone, "device": cl.Device, "id": orNull(cl.ID),
-			"ipAddress": orNull(cl.IPAddress), "geographicalContext": geo},
+		"client": client,
 		"device": device,
 		"authenticationContext": map[string]any{"authenticationProvider": orNull(ac.AuthenticationProvider),
 			"authenticationStep": ac.AuthenticationStep, "credentialProvider": orNull(ac.CredentialProvider), "credentialType": orNull(ac.CredentialType),
@@ -241,7 +248,7 @@ func (e *logEvent) record() map[string]any {
 		"severity":        e.Severity,
 		"debugContext":    map[string]any{"debugData": e.DebugContext.DebugData},
 		"legacyEventType": orNull(e.LegacyEventType),
-		"transaction":     map[string]any{"type": e.Transaction.Type, "id": e.Transaction.ID, "detail": e.Transaction.Detail},
+		"transaction":     map[string]any{"type": orNull(e.Transaction.Type), "id": e.Transaction.ID, "detail": e.Transaction.Detail},
 		"uuid":            e.UUID, "version": e.Version,
 		"request": map[string]any{"ipChain": chain},
 		"target":  targets,

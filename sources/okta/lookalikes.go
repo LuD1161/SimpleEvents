@@ -24,16 +24,15 @@ func temporaryAdminGrant() cadence.Next {
 	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
 		h := c.World.Okta.Lookalikes.TemporaryAdmin.RevokeAfterHours
 		step++
-		uri := func() string { return "/api/v1/users/" + p.OktaID() + "/roles" }
 		if step == 1 {
 			p, admin = nonAdminFree(c, ts, 0), sdk.PickFree(c, admins(c.World), ts, 0)
 			return ev(c, ts, &admin, "user.account.privilege.grant", "Grant user privilege", "core.user.admin_privilege.granted",
-				roleGrantTargets(userTarget(p), readOnlyAdmin, false), opts{write: true, provider: "OKTA_AUTHENTICATION_PROVIDER", uri: uri(),
+				roleGrantTargets(userTarget(p), readOnlyAdmin, false), opts{write: true, apiOrigin: true,
 					extraDebug: map[string]any{"privilegeGranted": "Read only admin"}}), 3600 * c.Uniform(h.Min, h.Max), false
 		}
 		admin = sdk.PickFree(c, admins(c.World), ts, 0) // hours later: whichever admin is around
 		return ev(c, ts, &admin, "user.account.privilege.revoke", "Revoke user privilege", "core.user.admin_privilege.revoked",
-			roleGrantTargets(userTarget(p), readOnlyAdmin, true), opts{write: true, provider: "OKTA_AUTHENTICATION_PROVIDER", uri: uri(),
+			roleGrantTargets(userTarget(p), readOnlyAdmin, true), opts{write: true, apiOrigin: true,
 				extraDebug: map[string]any{"privilegeRevoked": "Read only admin"}}), 0, true
 	}
 }

@@ -140,51 +140,55 @@ var realismKnown = []knownDiff{
 	{realismDiff{"policy.evaluate_sign_on", "value", "outcome.reason", "Sign-on policy evaluation resulted in AUTHENTICATED | Sign-on policy evaluation resulted in CHALLENGE", "null"}, "string-value-diff"},
 	{realismDiff{"policy.evaluate_sign_on", "value", "targetTypes", "AppInstance,Rule,Rule | AppInstance,Rule,Rule,Rule,Rule,User", "PolicyEntity,PolicyRule"}, "targets-differ"},
 
-	// Admin role granted. In the capture the role-assignment event has no client at all (null userAgent, address,
-	// device, zone, transaction.type), no request ipChain, and no requestId/requestUri/url in debugData. (The
-	// ROLE_ASSIGNED target between the user and the role is now generated; the remaining gap is the null client.)
+	// Admin role granted. The API-driven grant now matches: made with an API token it has no client (null userAgent,
+	// address, device, zone, transaction.type) and a null security context. The interactive admin-console grant
+	// (okta_admin_role_granted) and file replay still carry a browser client, so the client/security kinds and
+	// values below are a null-or-populated union; the capture sample, which holds only API-driven grants, shows the
+	// null side alone. The browser grant still adds a request ipChain and requestId/requestUri/url debugData.
 	{realismDiff{"user.account.privilege.grant", "extra", "debugContext.debugData.requestId", "absent", "string"}, "api-origin-client-null"},
 	{realismDiff{"user.account.privilege.grant", "extra", "debugContext.debugData.requestUri", "absent", "string"}, "api-origin-client-null"},
 	{realismDiff{"user.account.privilege.grant", "extra", "debugContext.debugData.threatSuspected", "absent", "string"}, "threat-suspected-source-only"},
 	{realismDiff{"user.account.privilege.grant", "extra", "debugContext.debugData.url", "absent", "string"}, "api-origin-client-null"},
 	{realismDiff{"user.account.privilege.grant", "extra", "request.ipChain[]", "absent", "object"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.grant", "kind", "client.geographicalContext", "null", "object"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.grant", "kind", "client.ipAddress", "null", "string"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.grant", "kind", "client.userAgent", "null", "object"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.grant", "kind", "device", "null", "object"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.grant", "kind", "securityContext.asNumber", "null", "number"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.grant", "kind", "securityContext.asOrg", "null", "string"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.grant", "kind", "securityContext.domain", "null", "string"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.grant", "kind", "securityContext.isProxy", "null", "bool"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.grant", "kind", "securityContext.isp", "null", "string"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.grant", "kind", "client.geographicalContext", "null", "null | object"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.grant", "kind", "client.ipAddress", "null", "null | string"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.grant", "kind", "client.userAgent", "null", "null | object"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.grant", "kind", "device", "null", "null | object"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.grant", "kind", "securityContext.asNumber", "null", "null | number"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.grant", "kind", "securityContext.asOrg", "null", "null | string"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.grant", "kind", "securityContext.domain", "null", "null | string"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.grant", "kind", "securityContext.isProxy", "null", "bool | null"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.grant", "kind", "securityContext.isp", "null", "null | string"}, "api-origin-client-null"},
 	{realismDiff{"user.account.privilege.grant", "missing", "gatewayContext", "null", "absent"}, "schema-unmodeled-keys"},
-	{realismDiff{"user.account.privilege.grant", "value", "authenticationContext.authenticationProvider", "null", "OKTA_AUTHENTICATION_PROVIDER"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.grant", "value", "authenticationContext.credentialType", "null", "PASSWORD"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.grant", "value", "client.device", "null", "Computer"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.grant", "value", "client.userAgent.browser", "null", "FIREFOX"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.grant", "value", "transaction.type", "null", "WEB"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.grant", "value", "authenticationContext.authenticationProvider", "null", "OKTA_AUTHENTICATION_PROVIDER | null"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.grant", "value", "authenticationContext.credentialType", "null", "PASSWORD | null"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.grant", "value", "client.device", "null", "Computer | null"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.grant", "value", "client.userAgent.browser", "null", "FIREFOX | null"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.grant", "value", "transaction.type", "null", "WEB | null"}, "api-origin-client-null"},
 
-	// Admin role revoked: as the grant, with a ROLE_UNASSIGNED_ALL_PRIVILEGES_REVOKED target.
+	// Admin role revoked: as the grant, with a ROLE_UNASSIGNED_ALL_PRIVILEGES_REVOKED target. The API-driven revoke
+	// now matches the capture's null client and null security context; file replay still carries a browser client
+	// (but no enrolled device, so the top-level device is null on both sides and needs no entry), giving the
+	// null-or-populated union below. The browser revoke still adds a request ipChain and requestId/requestUri/url.
 	{realismDiff{"user.account.privilege.revoke", "extra", "debugContext.debugData.requestId", "absent", "string"}, "api-origin-client-null"},
 	{realismDiff{"user.account.privilege.revoke", "extra", "debugContext.debugData.requestUri", "absent", "string"}, "api-origin-client-null"},
 	{realismDiff{"user.account.privilege.revoke", "extra", "debugContext.debugData.threatSuspected", "absent", "string"}, "threat-suspected-source-only"},
 	{realismDiff{"user.account.privilege.revoke", "extra", "debugContext.debugData.url", "absent", "string"}, "api-origin-client-null"},
 	{realismDiff{"user.account.privilege.revoke", "extra", "request.ipChain[]", "absent", "object"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.revoke", "kind", "client.geographicalContext", "null", "object"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.revoke", "kind", "client.ipAddress", "null", "string"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.revoke", "kind", "client.userAgent", "null", "object"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.revoke", "kind", "device", "null", "null | object"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.revoke", "kind", "securityContext.asNumber", "null", "number"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.revoke", "kind", "securityContext.asOrg", "null", "string"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.revoke", "kind", "securityContext.domain", "null", "string"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.revoke", "kind", "securityContext.isProxy", "null", "bool"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.revoke", "kind", "securityContext.isp", "null", "string"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.revoke", "kind", "client.geographicalContext", "null", "null | object"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.revoke", "kind", "client.ipAddress", "null", "null | string"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.revoke", "kind", "client.userAgent", "null", "null | object"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.revoke", "kind", "securityContext.asNumber", "null", "null | number"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.revoke", "kind", "securityContext.asOrg", "null", "null | string"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.revoke", "kind", "securityContext.domain", "null", "null | string"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.revoke", "kind", "securityContext.isProxy", "null", "bool | null"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.revoke", "kind", "securityContext.isp", "null", "null | string"}, "api-origin-client-null"},
 	{realismDiff{"user.account.privilege.revoke", "missing", "gatewayContext", "null", "absent"}, "schema-unmodeled-keys"},
-	{realismDiff{"user.account.privilege.revoke", "value", "authenticationContext.authenticationProvider", "null", "OKTA_AUTHENTICATION_PROVIDER"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.revoke", "value", "authenticationContext.credentialType", "null", "PASSWORD"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.revoke", "value", "client.device", "null", "Computer"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.revoke", "value", "client.userAgent.browser", "null", "FIREFOX"}, "api-origin-client-null"},
-	{realismDiff{"user.account.privilege.revoke", "value", "transaction.type", "null", "WEB"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.revoke", "value", "authenticationContext.authenticationProvider", "null", "OKTA_AUTHENTICATION_PROVIDER | null"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.revoke", "value", "authenticationContext.credentialType", "null", "PASSWORD | null"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.revoke", "value", "client.device", "null", "Computer | null"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.revoke", "value", "client.userAgent.browser", "null", "FIREFOX | null"}, "api-origin-client-null"},
+	{realismDiff{"user.account.privilege.revoke", "value", "transaction.type", "null", "WEB | null"}, "api-origin-client-null"},
 
 	// Admin resets all factors: differs only in the shared API-token fields.
 	{realismDiff{"user.mfa.factor.reset_all", "extra", "debugContext.debugData.threatSuspected", "absent", "string"}, "threat-suspected-source-only"},
@@ -427,7 +431,7 @@ type knownDiff struct {
 // entry, or a malformed/expired date, fails TestRealismKnownHygiene.
 var reasonCatalog = map[string]knownReason{
 	"actor-type-superset":             {Count: 1, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source can act as an OAuth client app (actor.type PublicClientApp) as well as a user; the capture holds only user-driven records for this type."},
-	"api-origin-client-null":          {Count: 36, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "In the capture the admin role grant/revoke event has no client at all (null userAgent/address/geo/device/zone, no request ipChain, no requestId/requestUri/url); the source emits a browser admin client. See WS-37 (API-origin client variant)."},
+	"api-origin-client-null":          {Count: 35, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The admin role grant/revoke made with an API token has no client (null userAgent/address/geo/device/zone, null security context, null transaction.type) and no ipChain/requestId/requestUri/url. The source now emits that API-origin variant; the interactive console grant and file replay still carry a browser client, so these rows are the null-or-populated union the API-only capture sample does not show. See WS-37 (API-origin client variant)."},
 	"api-token-admin-session":         {Count: 50, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "Admin actions in the capture were performed with an API token (Unknown device, UNKNOWN browser, null credentialType/authenticationProvider, transaction.detail.*ApiTokenId); the source models them as an admin at a browser with a PASSWORD session."},
 	"auth-issuer-unmodeled":           {Count: 2, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "authenticationContext.issuer is populated in the capture but not modelled by the source."},
 	"browser-enum-superset":           {Count: 8, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source's client.userAgent.browser enumeration is wider than the single-browser capture (the capture used Chrome only; the source's Windows users sign in with Firefox)."},

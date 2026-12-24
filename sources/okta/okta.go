@@ -195,12 +195,14 @@ var password = "PASSWORD"
 
 // opts are the optional inputs of ev; the zero values give an everyday successful event.
 type opts struct {
-	sess         *session
-	deviceless   bool // no device object although a session is known (see deactivate)
-	severity     string
-	result       string
-	reason       string // "" means null
-	write        bool
+	sess       *session
+	deviceless bool // no device object although a session is known (see deactivate)
+	severity   string
+	result     string
+	reason     string // "" means null
+	write      bool
+	apiOrigin  bool // made with an API token, not a browser: null client, device, network/security context and
+	// transaction.type, and no requestId/requestUri/url/threatSuspected debugData (as captured on role grants)
 	provider     string // "" means null: the spec enum has no empty value and its example carries null
 	credential   string // "" means PASSWORD when a person acts, null when Okta itself does
 	noCredential bool   // credentialType null although a person acts (factor verifications and pushes, as captured)
@@ -234,16 +236,23 @@ func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy st
 	}
 	e := logEvent{DisplayMessage: message, EventType: eventType, Published: sdk.ISOMillis(ts),
 		Outcome: logOutcome{Result: resultOr(o.result)}, Severity: sevOr(o.severity),
-		Transaction: logTransaction{Type: "WEB", ID: req, Detail: map[string]any{}}, Version: "0", Target: targets}
+		Transaction: logTransaction{Type: ptr("WEB"), ID: req, Detail: map[string]any{}}, Version: "0", Target: targets}
 	if legacy != "" {
 		e.LegacyEventType = &legacy
 	}
-	if sess != nil {
+	if o.apiOrigin {
+		// Made with an API token: no client at all. The zero-value logClient makes userAgent, device, zone,
+		// address and geographicalContext null in the record; the session still stands behind the event, so its
+		// external/root session ids below are kept. The transaction is the API call, not a browser one: null
+		// type, id "unknown".
+		e.Client = logClient{}
+		e.Transaction.Type, e.Transaction.ID = nil, "unknown"
+	} else if sess != nil {
 		ct := sess.city
 		geo := logGeo{City: ct.Name, State: ct.Region, Country: ct.Country, PostalCode: ct.Postal,
 			Geolocation: logGeolocation{Lat: ct.Lat, Lon: ct.Lon}}
-		e.Client = logClient{UserAgent: logUserAgent{RawUserAgent: &sess.browser.raw, OS: sess.browser.os,
-			Browser: sess.browser.browser}, Zone: "null", Device: deviceOr(sess.browser.device), IPAddress: &sess.ip, GeographicalContext: &geo}
+		e.Client = logClient{UserAgent: &logUserAgent{RawUserAgent: &sess.browser.raw, OS: sess.browser.os,
+			Browser: sess.browser.browser}, Zone: ptr("null"), Device: ptr(deviceOr(sess.browser.device)), IPAddress: &sess.ip, GeographicalContext: &geo}
 		e.Request.IPChain = []logIPAddress{{IP: sess.ip, GeographicalContext: geo, Version: "V4"}}
 		// The device object: shape and values from the spec's ListLogs example and its LogDevice schema.
 		// The example's os_platform is OSX, while this source sends macOS and Windows: unverified until a real
@@ -264,7 +273,7 @@ func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy st
 			e.Device = &dev
 		}
 	} else {
-		e.Client = logClient{UserAgent: logUserAgent{OS: "Unknown", Browser: "UNKNOWN"}, Zone: "null", Device: "Unknown"}
+		e.Client = logClient{UserAgent: &logUserAgent{OS: "Unknown", Browser: "UNKNOWN"}, Zone: ptr("null"), Device: ptr("Unknown")}
 	}
 	if o.clientID != nil {
 		e.Client.ID = o.clientID
@@ -281,7 +290,7 @@ func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy st
 	}
 	ac := logAuthContext{AuthenticationStep: o.step, Issuer: o.issuer}
 	switch {
-	case o.noCredential:
+	case o.apiOrigin, o.noCredential: // an API token carries no credential
 	case o.credential != "":
 		ac.CredentialType = ptr(o.credential)
 	case actor != nil:
@@ -290,7 +299,7 @@ func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy st
 	if o.credProvider != "" {
 		ac.CredentialProvider = ptr(o.credProvider)
 	}
-	if o.provider != "" {
+	if !o.apiOrigin && o.provider != "" {
 		ac.AuthenticationProvider = ptr(o.provider)
 	}
 	if o.reason != "" {
@@ -303,14 +312,21 @@ func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy st
 		ac.ExternalSessionID, ac.RootSessionID = sess.sessionID, &sess.sessionID
 	}
 	e.AuthenticationContext = ac
-	e.SecurityContext = securityContextOf(c.World, sess)
-	uri := o.uri
-	if uri == "" {
-		uri = "/api/v1/authn"
+	scSess := sess
+	if o.apiOrigin {
+		scSess = nil // no address for IP intelligence to describe
 	}
-	base := map[string]any{"requestId": req, "requestUri": uri, "threatSuspected": "false", "url": uri}
-	if o.noThreat {
-		delete(base, "threatSuspected")
+	e.SecurityContext = securityContextOf(c.World, scSess)
+	base := map[string]any{}
+	if !o.apiOrigin {
+		uri := o.uri
+		if uri == "" {
+			uri = "/api/v1/authn"
+		}
+		base = map[string]any{"requestId": req, "requestUri": uri, "threatSuspected": "false", "url": uri}
+		if o.noThreat {
+			delete(base, "threatSuspected")
+		}
 	}
 	e.DebugContext.DebugData = merge(base, o.extraDebug)
 	e.UUID = c.UUID()
