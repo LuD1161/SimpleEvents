@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "fixtures": [
+    {
+      "id": "gcp-cloud-audit-capture",
+      "kind": "capture",
+      "source": "gcp",
+      "files": [
+        "real/records.json"
+      ],
+      "summary": "75 Cloud Audit Log entries (57 Admin Activity, 18 Data Access) over 25 methods, roughly one per method and outcome, compared with generated records by realism_test.go.",
+      "tenant": "A dedicated GCP sandbox project created for capturing logs; no real workloads or data.",
+      "recipe": "One run driving Admin Activity and Data Access across IAM (service accounts and keys, IAM policy get/set, signed JWTs), Cloud Storage (buckets, object and folder listing, IAM changes), Compute networking (VPC networks and firewall rules, including a 0.0.0.0/0 opening), Logging sinks and Service Usage, plus calls refused by IAM and organization policy. Entries exported from Cloud Logging.",
+      "captured": "2026-12-23",
+      "format_version": "Cloud Logging LogEntry (v2) with protoPayload google.cloud.audit.AuditLog",
+      "outcomes": [
+        "status.code 0 (OK, severity NOTICE/INFO)",
+        "status.code 3 INVALID_ARGUMENT (severity ERROR, IAM refused the member)",
+        "status.code 9 FAILED_PRECONDITION (severity ERROR, organization policy)",
+        "authorizationInfo granted true"
+      ],
+      "scrub": "Values replaced by deterministic placeholders: the project becomes se-capture-example; principals become admin@example.com and Google's well-known service-agent addresses with a synthetic project number; resource, key, sink, operation, insert and OAuth client ids are mapped consistently; addresses move to the documentation ranges or 0.0.0.0; user agents are generic. Structure, key names, value types and enumerated fields (methodName, serviceName, severity, resource.type, status.code, @type, authorizationInfo) are kept as exported. See real/README.md.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    }
+  ]
+}

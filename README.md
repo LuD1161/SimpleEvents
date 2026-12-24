@@ -276,6 +276,7 @@ simple-events checks for a newer release when it runs and tells you if there is 
 | [Sending to a SIEM](docs/sending.md) | Splunk HEC, Elasticsearch bulk and raw HTTP output, rate limits, sourcetypes |
 | [How it works](docs/architecture.md) | How traffic, incidents and delivery are generated, and the code layout |
 | [Accuracy and benchmarks](docs/results.md) | Vendor schema checks, reliability numbers and SIEM results |
+| [Fixture provenance](docs/fixture-provenance.md) | Where each capture and reference fixture came from, and when it is next reviewed against the vendor |
 | [Stability, telemetry and network use](docs/stability.md) | What is stable in v0.1, the local `--telemetry` file, outbound connections |
 | [CLI reference](docs/cli.md) | Every command and flag |
 | [Configuration reference](docs/config.md) | Every configuration key and the built-in default |

@@ -1,0 +1,766 @@
+{
+  "schema": 1,
+  "fixtures": [
+    {
+      "id": "aws-api-run-accessanalyzer",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "accessanalyzer.json"
+      ],
+      "summary": "API run spec for access-analyzer.amazonaws.com: 39 operations, 116 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md). The capture date is not recorded in corpus/SOURCES.md; captured is the date the spec was added, an upper bound. Record the exact date at the next review.",
+      "captured": "2026-12-22",
+      "format_version": "AWS API model accessanalyzer/2019-11-01 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "51 successful calls",
+        "22 calls refused with an error (5 distinct error codes, message templates kept)",
+        "43 calls denied (AccessDenied or UnauthorizedOperation)"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-bedrock",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "bedrock.json"
+      ],
+      "summary": "API run spec for bedrock.amazonaws.com: 282 operations, 607 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model bedrock/2023-04-20 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "135 successful calls",
+        "201 calls refused with an error (4 distinct error codes, message templates kept)",
+        "271 calls denied (AccessDenied or UnauthorizedOperation)",
+        "59 operations CloudTrail logs only in part",
+        "5 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-cloudformation",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "cloudformation.json"
+      ],
+      "summary": "API run spec for cloudformation.amazonaws.com: 95 operations, 188 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model cloudformation/2010-05-15 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "110 successful calls",
+        "49 calls refused with an error (12 distinct error codes, message templates kept)",
+        "29 calls denied (AccessDenied or UnauthorizedOperation)",
+        "2 operations CloudTrail logs only in part"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-cloudtrail",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "cloudtrail.json"
+      ],
+      "summary": "API run spec for cloudtrail.amazonaws.com: 60 operations, 114 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-19",
+      "format_version": "AWS API model cloudtrail/2013-11-01 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "51 successful calls",
+        "48 calls refused with an error (18 distinct error codes, message templates kept)",
+        "15 calls denied (AccessDenied or UnauthorizedOperation)",
+        "1 operations CloudTrail logs only in part"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-cloudwatch",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "cloudwatch.json"
+      ],
+      "summary": "API run spec for monitoring.amazonaws.com: 59 operations, 151 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model cloudwatch/2010-08-01 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "96 successful calls",
+        "28 calls refused with an error (8 distinct error codes, message templates kept)",
+        "27 calls denied (AccessDenied or UnauthorizedOperation)",
+        "1 operations CloudTrail logs only in part"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-config",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "config.json"
+      ],
+      "summary": "API run spec for config.amazonaws.com: 102 operations, 213 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model config/2014-11-12 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "124 successful calls",
+        "46 calls refused with an error (19 distinct error codes, message templates kept)",
+        "43 calls denied (AccessDenied or UnauthorizedOperation)",
+        "2 operations CloudTrail logs only in part",
+        "6 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-dynamodb",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "dynamodb.json"
+      ],
+      "summary": "API run spec for dynamodb.amazonaws.com: 66 operations, 177 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model dynamodb/2012-08-10 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "104 successful calls",
+        "33 calls refused with an error (14 distinct error codes, message templates kept)",
+        "40 calls denied (AccessDenied or UnauthorizedOperation)",
+        "5 operations CloudTrail logs only in part"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-ec2-instance-connect",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "ec2-instance-connect.json"
+      ],
+      "summary": "API run spec for ec2-instance-connect.amazonaws.com: 9 operations, 48 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model ec2-instance-connect/2018-04-02 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "18 successful calls",
+        "19 calls refused with an error (10 distinct error codes, message templates kept)",
+        "11 calls denied (AccessDenied or UnauthorizedOperation)"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-ec2",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "ec2.json"
+      ],
+      "summary": "API run spec for ec2.amazonaws.com: 263 operations, 395 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model ec2/2016-11-15 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "316 successful calls",
+        "50 calls refused with an error (21 distinct error codes, message templates kept)",
+        "29 calls denied (AccessDenied or UnauthorizedOperation)",
+        "2 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-ecr",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "ecr.json"
+      ],
+      "summary": "API run spec for ecr.amazonaws.com: 62 operations, 196 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model ecr/2015-09-21 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "130 successful calls",
+        "36 calls refused with an error (21 distinct error codes, message templates kept)",
+        "30 calls denied (AccessDenied or UnauthorizedOperation)"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-ecs",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "ecs.json"
+      ],
+      "summary": "API run spec for ecs.amazonaws.com: 88 operations, 145 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model ecs/2014-11-13 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "69 successful calls",
+        "45 calls refused with an error (9 distinct error codes, message templates kept)",
+        "31 calls denied (AccessDenied or UnauthorizedOperation)"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-eks",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "eks.json"
+      ],
+      "summary": "API run spec for eks.amazonaws.com: 70 operations, 164 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model eks/2017-11-01 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "67 successful calls",
+        "65 calls refused with an error (6 distinct error codes, message templates kept)",
+        "32 calls denied (AccessDenied or UnauthorizedOperation)"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-events",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "events.json"
+      ],
+      "summary": "API run spec for events.amazonaws.com: 57 operations, 119 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model events/2015-10-07 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "81 successful calls",
+        "18 calls refused with an error (4 distinct error codes, message templates kept)",
+        "20 calls denied (AccessDenied or UnauthorizedOperation)",
+        "1 operations CloudTrail logs only in part",
+        "1 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-guardduty",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "guardduty.json"
+      ],
+      "summary": "API run spec for guardduty.amazonaws.com: 103 operations, 179 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model guardduty/2017-11-28 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "97 successful calls",
+        "52 calls refused with an error (5 distinct error codes, message templates kept)",
+        "30 calls denied (AccessDenied or UnauthorizedOperation)",
+        "1 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-iam",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "iam.json"
+      ],
+      "summary": "API run spec for iam.amazonaws.com: 158 operations, 243 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model iam/2010-05-08 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "189 successful calls",
+        "32 calls refused with an error (14 distinct error codes, message templates kept)",
+        "22 calls denied (AccessDenied or UnauthorizedOperation)",
+        "2 operations CloudTrail logs only in part"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-identitycenter",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "identitycenter.json"
+      ],
+      "summary": "API run spec for sso.amazonaws.com: 105 operations, 198 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model sso-admin/2020-07-20 identitystore/2020-06-15 sso-oidc/2019-06-10 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "79 successful calls",
+        "59 calls refused with an error (7 distinct error codes, message templates kept)",
+        "60 calls denied (AccessDenied or UnauthorizedOperation)",
+        "3 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-kms",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "kms.json"
+      ],
+      "summary": "API run spec for kms.amazonaws.com: 56 operations, 123 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model kms/2014-11-01 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "84 successful calls",
+        "24 calls refused with an error (15 distinct error codes, message templates kept)",
+        "15 calls denied (AccessDenied or UnauthorizedOperation)",
+        "2 operations CloudTrail logs only in part",
+        "1 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-lambda",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "lambda.json"
+      ],
+      "summary": "API run spec for lambda.amazonaws.com: 99 operations, 179 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model lambda/2015-03-31 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "122 successful calls",
+        "34 calls refused with an error (6 distinct error codes, message templates kept)",
+        "23 calls denied (AccessDenied or UnauthorizedOperation)",
+        "5 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-logs",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "logs.json"
+      ],
+      "summary": "API run spec for logs.amazonaws.com: 118 operations, 270 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model logs/2014-03-28 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "159 successful calls",
+        "73 calls refused with an error (6 distinct error codes, message templates kept)",
+        "38 calls denied (AccessDenied or UnauthorizedOperation)",
+        "3 operations CloudTrail logs only in part",
+        "3 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-organizations",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "organizations.json"
+      ],
+      "summary": "API run spec for organizations.amazonaws.com: 60 operations, 61 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model organizations/2016-11-28 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "2 successful calls",
+        "11 calls refused with an error (4 distinct error codes, message templates kept)",
+        "48 calls denied (AccessDenied or UnauthorizedOperation)",
+        "4 operations CloudTrail logs only in part",
+        "4 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-rds",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "rds.json"
+      ],
+      "summary": "API run spec for rds.amazonaws.com: 193 operations, 292 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model rds/2014-10-31 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "148 successful calls",
+        "116 calls refused with an error (37 distinct error codes, message templates kept)",
+        "28 calls denied (AccessDenied or UnauthorizedOperation)",
+        "6 operations CloudTrail logs only in part"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-route53",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "route53.json"
+      ],
+      "summary": "API run spec for route53.amazonaws.com: 83 operations, 168 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model route53/2013-04-01 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "90 successful calls",
+        "40 calls refused with an error (16 distinct error codes, message templates kept)",
+        "38 calls denied (AccessDenied or UnauthorizedOperation)",
+        "7 operations CloudTrail logs only in part",
+        "6 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-route53domains",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "route53domains.json"
+      ],
+      "summary": "API run spec for route53domains.amazonaws.com: 36 operations, 51 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model route53domains/2014-05-15 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "9 successful calls",
+        "27 calls refused with an error (3 distinct error codes, message templates kept)",
+        "15 calls denied (AccessDenied or UnauthorizedOperation)"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-route53resolver",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "route53resolver.json"
+      ],
+      "summary": "API run spec for route53resolver.amazonaws.com: 73 operations, 134 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model route53resolver/2018-04-01 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "80 successful calls",
+        "24 calls refused with an error (7 distinct error codes, message templates kept)",
+        "30 calls denied (AccessDenied or UnauthorizedOperation)"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-s3",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "s3.json"
+      ],
+      "summary": "API run spec for s3.amazonaws.com: 112 operations, 234 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model s3/2006-03-01 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "173 successful calls",
+        "33 calls refused with an error (20 distinct error codes, message templates kept)",
+        "28 calls denied (AccessDenied or UnauthorizedOperation)",
+        "1 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-secretsmanager",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "secretsmanager.json"
+      ],
+      "summary": "API run spec for secretsmanager.amazonaws.com: 26 operations, 111 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model secretsmanager/2017-10-17 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "73 successful calls",
+        "19 calls refused with an error (7 distinct error codes, message templates kept)",
+        "19 calls denied (AccessDenied or UnauthorizedOperation)",
+        "4 operations CloudTrail logs only in part"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-securityhub",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "securityhub.json"
+      ],
+      "summary": "API run spec for securityhub.amazonaws.com: 127 operations, 191 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model securityhub/2018-10-26 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "87 successful calls",
+        "47 calls refused with an error (8 distinct error codes, message templates kept)",
+        "57 calls denied (AccessDenied or UnauthorizedOperation)"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-signin",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "signin.json"
+      ],
+      "summary": "API run spec for signin.amazonaws.com: 12 operations, 21 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-19",
+      "format_version": "AWS API model signin/2023-01-01 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "8 successful calls",
+        "9 calls refused with an error (2 distinct error codes, message templates kept)",
+        "4 calls denied (AccessDenied or UnauthorizedOperation)",
+        "3 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-sns",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "sns.json"
+      ],
+      "summary": "API run spec for sns.amazonaws.com: 42 operations, 93 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model sns/2010-03-31 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "54 successful calls",
+        "23 calls refused with an error (4 distinct error codes, message templates kept)",
+        "16 calls denied (AccessDenied or UnauthorizedOperation)",
+        "2 operations CloudTrail logs only in part",
+        "4 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-sqs",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "sqs.json"
+      ],
+      "summary": "API run spec for sqs.amazonaws.com: 23 operations, 82 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model sqs/2012-11-05 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "54 successful calls",
+        "15 calls refused with an error (10 distinct error codes, message templates kept)",
+        "13 calls denied (AccessDenied or UnauthorizedOperation)",
+        "4 operations CloudTrail logs only in part"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-ssm",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "ssm.json"
+      ],
+      "summary": "API run spec for ssm.amazonaws.com: 154 operations, 279 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model ssm/2014-11-06 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "209 successful calls",
+        "46 calls refused with an error (23 distinct error codes, message templates kept)",
+        "24 calls denied (AccessDenied or UnauthorizedOperation)",
+        "2 operations CloudTrail logs only in part",
+        "3 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-sts",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "sts.json"
+      ],
+      "summary": "API run spec for sts.amazonaws.com: 15 operations, 48 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-19",
+      "format_version": "AWS API model sts/2011-06-15 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "25 successful calls",
+        "6 calls refused with an error (6 distinct error codes, message templates kept)",
+        "17 calls denied (AccessDenied or UnauthorizedOperation)",
+        "1 operations CloudTrail logs only in part",
+        "4 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "aws-api-run-vpc",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "vpc.json"
+      ],
+      "summary": "API run spec for ec2.amazonaws.com: 377 operations, 784 calls in order with the shape of each call's CloudTrail record; replayed by aws.events.api_run.",
+      "tenant": "The maintainer's dedicated AWS test account. Account, Regions, names and ids are placeholders in the spec.",
+      "recipe": "One coverage run that calls every operation of the service's API once, in order, as the CI job's session and as a role without permissions; the CloudTrail records of the run were matched to the calls and reduced to a replay spec by `go run ./cmd/corpus-tools api-spec` (see corpus/SOURCES.md).",
+      "captured": "2026-12-20",
+      "format_version": "AWS API model ec2/2016-11-15 (botocore); CloudTrail record shapes as logged on the capture date",
+      "outcomes": [
+        "162 successful calls",
+        "571 calls refused with an error (108 distinct error codes, message templates kept)",
+        "51 calls denied (AccessDenied or UnauthorizedOperation)",
+        "2 operations CloudTrail does not log"
+      ],
+      "scrub": "Every string and number of the capture is placed by api-spec: names, ids, accounts, Regions and times become placeholders, and only reviewed public constants (enum values, parameter names, message templates) stay. The output is scanned for account ids, UUIDs, addresses and capture names before it is written; the capture and the review file stay private.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    }
+  ]
+}

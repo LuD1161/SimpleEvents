@@ -66,6 +66,7 @@ Never regenerate to make a failure go away without understanding it. Resolve reb
 | `internal/noevent` | Label-only records for real changes that leave no audit event |
 | `internal/poison` | The injector behind `--poison`: deliberately broken records |
 | `internal/fixtures` | Exporter for the curated ground-truth fixture set (`cmd/export-fixtures`) |
+| `internal/provenance` | The `PROVENANCE.json` records of every fixture directory: parser, checks, review dates |
 | `internal/config` | The configuration file: the embedded `default.yaml`, strict loading, validation and the generated reference |
 | `internal/world` | The fictional company built from the configuration, and its Terraform state |
 | `sdk`, `sdk/...` | The public, experimental API a source is written against: types, registration hooks, configuration, cadence, sanity and conformance helpers, test helpers |
@@ -110,6 +111,10 @@ git diff --stat corpus                               # explain every change in t
 ```
 
 Upstream docs and datasets change, so a rebuild can legitimately differ. Say what moved and why in the PR. `go test ./internal/corpus` fails if any committed corpus file contains an IP, account id, ARN, access key or email.
+
+## Fixture provenance
+
+Every fixture directory (`sources/<name>/testdata/`, `sources/<name>/apidata/`, `corpus/`) has a `PROVENANCE.json` that says where each file came from and when it is next due for review. When you add, rebuild or re-capture a fixture, add or update its record in the same change; `go test ./internal/provenance` names any file without one. The fields, the review cadence and the re-capture steps are in [docs/fixture-provenance.md](docs/fixture-provenance.md).
 
 ## Evidence
 

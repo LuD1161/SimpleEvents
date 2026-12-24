@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "fixtures": [
+    {
+      "id": "okta-system-log-capture",
+      "kind": "capture",
+      "source": "okta",
+      "files": [
+        "real/records.json"
+      ],
+      "summary": "73 Okta System Log records, one per event type and outcome (one per factor for user.authentication.auth_via_mfa), compared with generated records by realism_test.go.",
+      "tenant": "A dedicated Okta developer org created for capturing logs; no real users or data. Users, groups, apps and OAuth clients were created by the capture runs.",
+      "recipe": "Two runs: admin actions through the Management API (users, groups, apps, OAuth clients, admin roles, factor resets), then interactive browser and Okta Verify sign-ins (password, passkey and push factors; an approved, a denied and an unanswered push; wrong passwords; sign-out; OAuth token grants). Records pulled from the System Log API and reduced to one per event type and outcome.",
+      "captured": "2026-12-23",
+      "format_version": "Okta System Log API /api/v1/logs, LogEvent records with version \"0\"",
+      "outcomes": [
+        "outcome.result SUCCESS",
+        "outcome.result FAILURE",
+        "outcome.result ALLOW",
+        "outcome.result CHALLENGE",
+        "outcome.result UNANSWERED (Okta Verify push nobody answered)"
+      ],
+      "scrub": "Values replaced by deterministic placeholders (the same original value always maps to the same placeholder, so references between fields line up): ids, uuids, session, transaction and request ids, hashes, tokens and fingerprints; names and emails become Example User N and userN@example.com; the org becomes example.okta.com; addresses move to the documentation ranges; places, AS numbers and network owners are invented; user agents are generic. Structure, key names, value types and enumerated fields are kept as sent. See real/README.md.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    }
+  ]
+}

@@ -57,7 +57,7 @@ func TestGitHubTokenPatternMatches(t *testing.T) {
 }
 
 func TestCommittedCorpusHasNoValues(t *testing.T) {
-	files, _ := filepath.Glob("../../corpus/*.json")
+	files, _ := filepath.Glob("../../corpus/[a-z]*.json") // the data files; PROVENANCE.json is checked by internal/provenance
 	if len(files) != 5 {
 		t.Fatalf("want 5 corpus files, found %v", files)
 	}

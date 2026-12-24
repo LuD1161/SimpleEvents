@@ -319,7 +319,7 @@ func TestWeeklyChangeCounts(t *testing.T) {
 // embedded specs: a run under way in a generated week has got at least that far.
 func apiRunLengths(t *testing.T) map[string]int {
 	t.Helper()
-	files, err := filepath.Glob(filepath.Join("..", "aws", "apidata", "*.json"))
+	files, err := filepath.Glob(filepath.Join("..", "aws", "apidata", "[a-z]*.json"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no captured API run: %v", err)
 	}

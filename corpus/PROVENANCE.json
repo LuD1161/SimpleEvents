@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "fixtures": [
+    {
+      "id": "corpus-aws-cloudtrail-shapes",
+      "kind": "public",
+      "source": "aws",
+      "files": [
+        "aws_cloudtrail_shapes.json"
+      ],
+      "summary": "Shapes (keys, JSON types, nesting) of 7,453 public CloudTrail records; no values.",
+      "recipe": "`GH_TOKEN=... go run ./cmd/corpus-tools shapes` over Stratus Red Team raw detonation logs (github.com/DataDog/stratus-red-team) and Splunk attack_data CloudTrail datasets (github.com/splunk/attack_data).",
+      "captured": "2026-11-17",
+      "format_version": "CloudTrail eventVersion 1.05, 1.08, 1.09, 1.10 and 1.11 as published in the datasets",
+      "outcomes": [
+        "successful and failed calls as published (errorCode present or absent)",
+        "console and API sessions"
+      ],
+      "scrub": "Shapes only: no value from any record is stored. The datasets were already anonymized by their publishers.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 365,
+      "next_review_due": "2027-12-24"
+    },
+    {
+      "id": "corpus-api-input-members",
+      "kind": "public",
+      "source": "aws",
+      "files": [
+        "api_input_members.json"
+      ],
+      "summary": "Input member names per operation from the botocore service models.",
+      "recipe": "`go run ./cmd/corpus-tools api-params` over the botocore service models (github.com/boto/botocore).",
+      "captured": "2026-12-20",
+      "format_version": "botocore service models as of the build date (one API version per service)",
+      "outcomes": [
+        "not applicable: API model, not log records"
+      ],
+      "scrub": "No log data: member names from published API models only.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 365,
+      "next_review_due": "2027-12-24"
+    },
+    {
+      "id": "corpus-flaws-stats",
+      "kind": "public",
+      "source": "aws",
+      "files": [
+        "flaws_stats.json"
+      ],
+      "summary": "Aggregate statistics of the flaws.cloud public CloudTrail dataset (1,939,207 events); used as a reference for older trails only.",
+      "recipe": "`go run ./cmd/corpus-tools flaws-stats` streaming the published archive (Summit Route, 2020).",
+      "captured": "2026-11-17",
+      "format_version": "CloudTrail eventVersion mix of the 2020 dataset (98% 1.05 or older)",
+      "outcomes": [
+        "read-only and write calls",
+        "error responses (top error codes kept as counts)"
+      ],
+      "scrub": "Aggregate counts and percentages only; the dataset has no explicit license, so no record or value is kept.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 365,
+      "next_review_due": "2027-12-24"
+    },
+    {
+      "id": "corpus-aws-test-account-shapes",
+      "kind": "capture",
+      "source": "aws",
+      "files": [
+        "real_test_account_shapes.json"
+      ],
+      "summary": "Shapes of 3,095 CloudTrail records from a dedicated test account's 90-day event history, plus one approved web-identity capture.",
+      "tenant": "The maintainer's dedicated AWS test account; for the second batch, a throwaway GitHub OIDC provider, role and repository, all deleted afterwards.",
+      "recipe": "Read-only `aws cloudtrail lookup-events` over the account's 90-day history (2026-11-17), paginated, one lookup attribute per query (the account has no trails, so only its event history was read); then one AssumeRoleWithWebIdentity run with its follow-on calls and one empty S3 bucket created and deleted (2026-11-18). A one-off capture; corpus-tools does not rebuild it.",
+      "captured": "2026-11-18",
+      "format_version": "CloudTrail event history (LookupEvents) records, eventVersion as logged on the capture dates",
+      "outcomes": [
+        "successful calls",
+        "web-identity AssumeRoleWithWebIdentity and follow-on AssumedRole sessions",
+        "console sessions (sessionCredentialFromConsole)"
+      ],
+      "scrub": "Shapes only: keys, JSON types and nesting. No name, IP, account id, ARN, key, token or timestamp is stored.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    },
+    {
+      "id": "corpus-github-audit-shapes",
+      "kind": "capture",
+      "source": "github",
+      "files": [
+        "github_real_shapes.json"
+      ],
+      "summary": "Shapes of 228 GitHub Enterprise Cloud organization audit-log entries, per action and kind of caller.",
+      "tenant": "A throwaway organization in a GitHub Enterprise Cloud trial holding only test data.",
+      "recipe": "Actions driven over REST, the gh CLI, curl, Octokit, PyGithub, go-github, the Terraform GitHub provider, GraphQL and the web UI, with classic and fine-grained personal access tokens; entries pulled with `GET /orgs/{org}/audit-log?include=all`. API request and git events are only available through audit-log streaming and are not in the capture.",
+      "captured": "2026-12-13",
+      "format_version": "GitHub REST API organization audit log as returned on the capture date (include=all; keys sorted, @timestamp and created_at in epoch milliseconds)",
+      "outcomes": [
+        "successful actions; calls with a removed member's or a revoked token are not logged",
+        "actions by classic_pat, fine_grained_pat, web_ui, system and other token types",
+        "low-cardinality outcome fields kept as values (such as conclusion and operation_type)"
+      ],
+      "scrub": "Key order, JSON types, nested key sets and the values of a short allowlist of low-cardinality fields only; no names, ids, IPs, tokens, hashes, titles or timestamps.",
+      "reviewed": "2026-12-24",
+      "review_every_days": 90,
+      "next_review_due": "2027-03-24"
+    }
+  ]
+}

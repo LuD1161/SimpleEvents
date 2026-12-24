@@ -1,0 +1,22 @@
+name: fixture provenance
+# Checks every fixture set's next review date against today's date. The regular CI dates the same check by the
+# latest review in the repository, so it stays deterministic; this run is the one that notices time passing.
+# A red run means a set is due for review (docs/fixture-provenance.md). It blocks nothing.
+on:
+  schedule:
+    - cron: "0 14 * * 1" # Mondays, 14:00 UTC
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  review-dates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Fixture sets past their review date
+        env:
+          SIMPLE_EVENTS_PROVENANCE_ASOF: today
+        run: go test -count=1 -v -run TestFixtureProvenance ./internal/provenance

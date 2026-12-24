@@ -32,7 +32,9 @@ import (
 // service-linked role) come as the capture shows them, before the first call and after each. Names are the
 // same in every run of a seed (the job reuses its resource names); ids are new in each run.
 
-//go:embed apidata/*.json
+// The pattern takes the lower-case spec files only, so the folder's PROVENANCE.json is not embedded.
+//
+//go:embed apidata/[a-z]*.json
 var apiSpecFiles embed.FS
 
 // apiSpecSet is the embedded API run specs, loaded once.

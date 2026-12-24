@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "fixtures": [
+    {
+      "id": "aws-attribution-shapes",
+      "kind": "synthetic",
+      "source": "aws",
+      "files": [
+        "attribution_shapes.json"
+      ],
+      "summary": "Pin of every allowed attribution label shape (key:type pairs) per AWS scenario, checked by aws_test.go.",
+      "recipe": "Generated from the source's own labels and updated by hand when a scenario's label shape changes on purpose.",
+      "captured": "2026-12-15",
+      "reviewed": "2026-12-24",
+      "review_every_days": 180,
+      "next_review_due": "2027-06-22"
+    },
+    {
+      "id": "aws-drift-scenarios",
+      "kind": "synthetic",
+      "source": "aws",
+      "files": [
+        "drift/*.scenario.yaml"
+      ],
+      "summary": "Scenario files for change-timeline drift cases (a policy attached then detached, a trail gap), run by drift_test.go and the CLI truth tests.",
+      "recipe": "Written by hand in the scenario language; every record they produce comes from the generator.",
+      "captured": "2026-12-17",
+      "reviewed": "2026-12-24",
+      "review_every_days": 180,
+      "next_review_due": "2027-06-22"
+    }
+  ]
+}

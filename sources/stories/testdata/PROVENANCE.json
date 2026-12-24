@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "fixtures": [
+    {
+      "id": "stories-scenario-files",
+      "kind": "synthetic",
+      "source": "stories",
+      "files": [
+        "files/*.scenario.yaml"
+      ],
+      "summary": "Cross-source scenario files (GitHub, Okta, Workspace) used by the scenario-file tests.",
+      "recipe": "Written by hand in the scenario language; every record they produce comes from the generator.",
+      "captured": "2026-12-17",
+      "reviewed": "2026-12-24",
+      "review_every_days": 180,
+      "next_review_due": "2027-06-22"
+    }
+  ]
+}
