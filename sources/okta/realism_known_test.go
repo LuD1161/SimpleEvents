@@ -411,6 +411,7 @@ var realismKnown = []knownDiff{
 // that date has passed. The review date is read against time.Now at test time; this is deliberate
 // and affects only this test, never generated records or their determinism.
 type knownReason struct {
+	Count     int    // number of realismKnown rows that must reference this reason (the reviewed size)
 	FirstSeen string // YYYY-MM-DD: when the gap was first catalogued
 	Review    string // YYYY-MM-DD: re-confirm the gap still holds by this date
 	Text      string // why the gap is understood and accepted for now
@@ -425,19 +426,19 @@ type knownDiff struct {
 // reasonCatalog holds one entry per distinct reason a gap is accepted. A key with no referencing
 // entry, or a malformed/expired date, fails TestRealismKnownHygiene.
 var reasonCatalog = map[string]knownReason{
-	"actor-type-superset":             {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source can act as an OAuth client app (actor.type PublicClientApp) as well as a user; the capture holds only user-driven records for this type."},
-	"api-origin-client-null":          {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "In the capture the admin role grant/revoke event has no client at all (null userAgent/address/geo/device/zone, no request ipChain, no requestId/requestUri/url); the source emits a browser admin client. See WS-37 (API-origin client variant)."},
-	"api-token-admin-session":         {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "Admin actions in the capture were performed with an API token (Unknown device, UNKNOWN browser, null credentialType/authenticationProvider, transaction.detail.*ApiTokenId); the source models them as an admin at a browser with a PASSWORD session."},
-	"auth-issuer-unmodeled":           {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "authenticationContext.issuer is populated in the capture but not modelled by the source."},
-	"browser-enum-superset":           {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source's client.userAgent.browser enumeration is wider than the single-browser capture (the capture used Chrome only; the source's Windows users sign in with Firefox)."},
-	"client-id-differ":                {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "client.id (the acting app) differs from the capture for this event type; the source does not yet populate it to match."},
-	"debug-data-source-only":          {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source emits debugContext.debugData keys (e.g. behaviors, risk) that the captured records for this type do not carry."},
-	"debug-data-unmodeled":            {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "Event-specific debugContext.debugData keys the captured records carry (SSO, sign-on-policy or token-grant detail) that the source does not model yet."},
-	"device-object-populated":         {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source attaches a populated device object where the captured record's device is null or has only device_integrator set."},
-	"group-rule-runs-source-only":     {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source also emits group-rule runs for group membership adds (actor SystemPrincipal, triggeredByGroupRuleId, null client) which the capture does not contain."},
-	"schema-unmodeled-keys":           {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "Real records carry keys outside the published Okta LogEvent schema and okta-sdk-golang (gatewayContext, securityContext.ipDetails/tlsFingerprint, request.ipChain[].ipDetails, debugData.dtHash); the strict conformance check rejects them, so the source cannot emit them."},
-	"security-context-risk-unmodeled": {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "Okta's risk and behaviour evaluation (securityContext.risk, securityContext.userBehaviors) is not modelled by the source yet."},
-	"string-value-diff":               {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "A human-readable string field (displayMessage, legacyEventType or outcome.reason) differs in wording or casing from the capture; cosmetic, not yet matched."},
-	"targets-differ":                  {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The generated target set for this event type differs from the capture's (missing, extra or reordered target objects and targetTypes)."},
-	"threat-suspected-source-only":    {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source sets debugContext.debugData.threatSuspected on event types whose captured records carry no such key."},
+	"actor-type-superset":             {Count: 1, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source can act as an OAuth client app (actor.type PublicClientApp) as well as a user; the capture holds only user-driven records for this type."},
+	"api-origin-client-null":          {Count: 36, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "In the capture the admin role grant/revoke event has no client at all (null userAgent/address/geo/device/zone, no request ipChain, no requestId/requestUri/url); the source emits a browser admin client. See WS-37 (API-origin client variant)."},
+	"api-token-admin-session":         {Count: 50, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "Admin actions in the capture were performed with an API token (Unknown device, UNKNOWN browser, null credentialType/authenticationProvider, transaction.detail.*ApiTokenId); the source models them as an admin at a browser with a PASSWORD session."},
+	"auth-issuer-unmodeled":           {Count: 2, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "authenticationContext.issuer is populated in the capture but not modelled by the source."},
+	"browser-enum-superset":           {Count: 8, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source's client.userAgent.browser enumeration is wider than the single-browser capture (the capture used Chrome only; the source's Windows users sign in with Firefox)."},
+	"client-id-differ":                {Count: 2, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "client.id (the acting app) differs from the capture for this event type; the source does not yet populate it to match."},
+	"debug-data-source-only":          {Count: 2, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source emits debugContext.debugData keys (e.g. behaviors, risk) that the captured records for this type do not carry."},
+	"debug-data-unmodeled":            {Count: 33, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "Event-specific debugContext.debugData keys the captured records carry (SSO, sign-on-policy or token-grant detail) that the source does not model yet."},
+	"device-object-populated":         {Count: 51, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source attaches a populated device object where the captured record's device is null or has only device_integrator set."},
+	"group-rule-runs-source-only":     {Count: 15, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source also emits group-rule runs for group membership adds (actor SystemPrincipal, triggeredByGroupRuleId, null client) which the capture does not contain."},
+	"schema-unmodeled-keys":           {Count: 78, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "Real records carry keys outside the published Okta LogEvent schema and okta-sdk-golang (gatewayContext, securityContext.ipDetails/tlsFingerprint, request.ipChain[].ipDetails, debugData.dtHash); the strict conformance check rejects them, so the source cannot emit them."},
+	"security-context-risk-unmodeled": {Count: 8, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "Okta's risk and behaviour evaluation (securityContext.risk, securityContext.userBehaviors) is not modelled by the source yet."},
+	"string-value-diff":               {Count: 10, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "A human-readable string field (displayMessage, legacyEventType or outcome.reason) differs in wording or casing from the capture; cosmetic, not yet matched."},
+	"targets-differ":                  {Count: 21, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The generated target set for this event type differs from the capture's (missing, extra or reordered target objects and targetTypes)."},
+	"threat-suspected-source-only":    {Count: 16, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source sets debugContext.debugData.threatSuspected on event types whose captured records carry no such key."},
 }

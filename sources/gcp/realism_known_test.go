@@ -257,6 +257,7 @@ var realismKnown = []knownDiff{
 // that date has passed. The review date is read against time.Now at test time; this is deliberate
 // and affects only this test, never generated records or their determinism.
 type knownReason struct {
+	Count     int    // number of realismKnown rows that must reference this reason (the reviewed size)
 	FirstSeen string // YYYY-MM-DD: when the gap was first catalogued
 	Review    string // YYYY-MM-DD: re-confirm the gap still holds by this date
 	Text      string // why the gap is understood and accepted for now
@@ -271,18 +272,18 @@ type knownDiff struct {
 // reasonCatalog holds one entry per distinct reason a gap is accepted. A key with no referencing
 // entry, or a malformed/expired date, fails TestRealismKnownHygiene.
 var reasonCatalog = map[string]knownReason{
-	"auth-info-unmodeled":          {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.authenticationInfo.oauthInfo and principalSubject are present in the capture but not modelled by the source."},
-	"authorization-info-unmodeled": {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.authorizationInfo[] detail (permissionType, resourceAttributes, granted) is thinner in the source than in the capture."},
-	"compute-operation-envelope":   {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "Compute v1 records carry a top-level operation/labels envelope and protoPayload.apiVersionIdentifier that the source does not emit."},
-	"metadata-unmodeled":           {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.metadata (VPC-SC and security-policy detail) is present in the capture but not modelled by the source."},
-	"request-metadata-differ":      {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.requestMetadata.requestAttributes (auth, time) appears in the source but not in the captured records for this method."},
-	"request-unmodeled":            {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.request body fields differ from the capture (the source models a thinner or differently-typed request)."},
-	"resource-labels-differ":       {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "resource.labels and resource.type differ from the capture for this method."},
-	"resource-location-unmodeled":  {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.resourceLocation is present in the capture but not emitted by the source."},
-	"response-unmodeled":           {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.response is present in the capture but not modelled by the source."},
-	"sa-delegation-source-only":    {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source emits authenticationInfo.serviceAccountDelegationInfo/serviceAccountKeyName that the captured records for this method do not carry."},
-	"service-data-unmodeled":       {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.serviceData differs from the capture; the source does not model the captured serviceData."},
-	"service-name-superset":        {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source emits this method under more serviceName values than the single-service capture."},
-	"severity-superset":            {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source's severity enumeration differs from the capture (the capture recorded fewer outcomes)."},
-	"status-unmodeled":             {FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.status (code, message, details) differs from the capture; the source does not model the captured status detail."},
+	"auth-info-unmodeled":          {Count: 28, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.authenticationInfo.oauthInfo and principalSubject are present in the capture but not modelled by the source."},
+	"authorization-info-unmodeled": {Count: 60, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.authorizationInfo[] detail (permissionType, resourceAttributes, granted) is thinner in the source than in the capture."},
+	"compute-operation-envelope":   {Count: 12, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "Compute v1 records carry a top-level operation/labels envelope and protoPayload.apiVersionIdentifier that the source does not emit."},
+	"metadata-unmodeled":           {Count: 11, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.metadata (VPC-SC and security-policy detail) is present in the capture but not modelled by the source."},
+	"request-metadata-differ":      {Count: 4, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.requestMetadata.requestAttributes (auth, time) appears in the source but not in the captured records for this method."},
+	"request-unmodeled":            {Count: 30, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.request body fields differ from the capture (the source models a thinner or differently-typed request)."},
+	"resource-labels-differ":       {Count: 11, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "resource.labels and resource.type differ from the capture for this method."},
+	"resource-location-unmodeled":  {Count: 8, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.resourceLocation is present in the capture but not emitted by the source."},
+	"response-unmodeled":           {Count: 19, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.response is present in the capture but not modelled by the source."},
+	"sa-delegation-source-only":    {Count: 8, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source emits authenticationInfo.serviceAccountDelegationInfo/serviceAccountKeyName that the captured records for this method do not carry."},
+	"service-data-unmodeled":       {Count: 3, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.serviceData differs from the capture; the source does not model the captured serviceData."},
+	"service-name-superset":        {Count: 1, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source emits this method under more serviceName values than the single-service capture."},
+	"severity-superset":            {Count: 5, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "The source's severity enumeration differs from the capture (the capture recorded fewer outcomes)."},
+	"status-unmodeled":             {Count: 17, FirstSeen: "2026-12-23", Review: "2027-03-24", Text: "protoPayload.status (code, message, details) differs from the capture; the source does not model the captured status detail."},
 }

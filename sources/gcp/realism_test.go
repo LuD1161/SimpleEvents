@@ -334,20 +334,26 @@ func TestRealismAgainstCapturedRecords(t *testing.T) {
 	}
 }
 
-// TestRealismKnownHygiene keeps the realismKnown allowlist honest: every accepted gap must name a reason
-// in reasonCatalog, and every reason must carry a first-seen date, an explanation, and a review date that
-// has not yet passed. A gap cannot be added without a dated, written justification, and once a reason's
-// review date is in the past the test fails until someone re-confirms the gap still holds (and bumps the
-// date) or closes it. The time comparison is read against time.Now and affects only this test, never the
-// generated records or their byte-for-byte determinism.
+// TestRealismKnownHygiene keeps the realismKnown allowlist honest. Every accepted gap must name a reason in
+// reasonCatalog, and every reason carries a reviewed size (Count), a first-seen date, an explanation, and a
+// review date. The Count is the growth gate: a reason's actual number of referencing rows must equal its
+// declared Count, and the Counts must sum to the total number of rows. So a new row cannot slip in by reusing
+// an existing broad reason — its reason's Count has to be bumped too, which is a reviewed catalog edit — and a
+// new reason brings its own reviewed Count/FirstSeen/Review. Expiry is a calendar-date check: a reason is
+// expired only once the current UTC day is strictly past its Review day, so the Review date itself is the last
+// valid day. The date comparison is deliberately wall-clock and confined to this test — generated records and
+// their byte-for-byte determinism are unaffected.
 func TestRealismKnownHygiene(t *testing.T) {
 	const dateFmt = "2006-01-02"
-	today := time.Now().UTC()
-	used := map[string]bool{}
+	todayDay := time.Now().UTC().Truncate(24 * time.Hour)
+	counts := map[string]int{}
 	expired := map[string]bool{}
 	for _, c := range reasonCatalog {
 		if strings.TrimSpace(c.Text) == "" {
 			t.Errorf("reasonCatalog has an entry with empty Text")
+		}
+		if c.Count <= 0 {
+			t.Errorf("reasonCatalog has an entry with non-positive Count %d", c.Count)
 		}
 		fs, err := time.Parse(dateFmt, c.FirstSeen)
 		if err != nil {
@@ -361,21 +367,29 @@ func TestRealismKnownHygiene(t *testing.T) {
 			t.Errorf("reasonCatalog Review %q is before FirstSeen %q", c.Review, c.FirstSeen)
 		}
 	}
+	total := 0
 	for _, d := range realismKnown {
 		c, ok := reasonCatalog[d.Reason]
 		if !ok {
 			t.Errorf("realismKnown entry %v names reason %q, which is not in reasonCatalog", d.realismDiff, d.Reason)
 			continue
 		}
-		used[d.Reason] = true
-		if rv, err := time.Parse(dateFmt, c.Review); err == nil && rv.Before(today) && !expired[d.Reason] {
+		counts[d.Reason]++
+		total++
+		if rv, err := time.Parse(dateFmt, c.Review); err == nil && rv.Before(todayDay) && !expired[d.Reason] {
 			expired[d.Reason] = true
 			t.Errorf("known-gap reason %q review date %s has passed; re-confirm the gap still holds and bump Review, or close it", d.Reason, c.Review)
 		}
 	}
-	for r := range reasonCatalog {
-		if !used[r] {
-			t.Errorf("reasonCatalog has unused reason %q; remove it or reference it from a realismKnown entry", r)
+	sum := 0
+	for r, c := range reasonCatalog {
+		sum += c.Count
+		if counts[r] != c.Count {
+			t.Errorf("reason %q is referenced by %d realismKnown rows but its reviewed Count is %d; when you add or "+
+				"remove rows, bump the Count in reasonCatalog (the growth gate) or fix the rows", r, counts[r], c.Count)
 		}
+	}
+	if total != sum {
+		t.Errorf("realismKnown has %d rows but the reasonCatalog Counts sum to %d", total, sum)
 	}
 }
