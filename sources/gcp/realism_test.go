@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The realism test: what this source emits, compared with real Cloud Audit Log records captured from a dedicated
@@ -304,10 +305,10 @@ func TestRealismAgainstCapturedRecords(t *testing.T) {
 
 	known := map[realismDiff]bool{}
 	for _, d := range realismKnown {
-		if known[d] {
-			t.Errorf("realismKnown lists %v twice", d)
+		if known[d.realismDiff] {
+			t.Errorf("realismKnown lists %v twice", d.realismDiff)
 		}
-		known[d] = true
+		known[d.realismDiff] = true
 	}
 	var found []realismDiff
 	for _, typ := range overlap {
@@ -327,8 +328,54 @@ func TestRealismAgainstCapturedRecords(t *testing.T) {
 			"realismKnown if they are understood:\n%s", len(fresh), strings.Join(fresh, "\n"))
 	}
 	for _, d := range realismKnown {
-		if !seen[d] {
-			t.Errorf("realismKnown entry no longer occurs (the gap is closed or changed; remove or update it): %v", d)
+		if !seen[d.realismDiff] {
+			t.Errorf("realismKnown entry no longer occurs (the gap is closed or changed; remove or update it): %v", d.realismDiff)
+		}
+	}
+}
+
+// TestRealismKnownHygiene keeps the realismKnown allowlist honest: every accepted gap must name a reason
+// in reasonCatalog, and every reason must carry a first-seen date, an explanation, and a review date that
+// has not yet passed. A gap cannot be added without a dated, written justification, and once a reason's
+// review date is in the past the test fails until someone re-confirms the gap still holds (and bumps the
+// date) or closes it. The time comparison is read against time.Now and affects only this test, never the
+// generated records or their byte-for-byte determinism.
+func TestRealismKnownHygiene(t *testing.T) {
+	const dateFmt = "2006-01-02"
+	today := time.Now().UTC()
+	used := map[string]bool{}
+	expired := map[string]bool{}
+	for _, c := range reasonCatalog {
+		if strings.TrimSpace(c.Text) == "" {
+			t.Errorf("reasonCatalog has an entry with empty Text")
+		}
+		fs, err := time.Parse(dateFmt, c.FirstSeen)
+		if err != nil {
+			t.Errorf("reasonCatalog FirstSeen %q is not %s: %v", c.FirstSeen, dateFmt, err)
+		}
+		rv, err := time.Parse(dateFmt, c.Review)
+		if err != nil {
+			t.Errorf("reasonCatalog Review %q is not %s: %v", c.Review, dateFmt, err)
+		}
+		if err == nil && rv.Before(fs) {
+			t.Errorf("reasonCatalog Review %q is before FirstSeen %q", c.Review, c.FirstSeen)
+		}
+	}
+	for _, d := range realismKnown {
+		c, ok := reasonCatalog[d.Reason]
+		if !ok {
+			t.Errorf("realismKnown entry %v names reason %q, which is not in reasonCatalog", d.realismDiff, d.Reason)
+			continue
+		}
+		used[d.Reason] = true
+		if rv, err := time.Parse(dateFmt, c.Review); err == nil && rv.Before(today) && !expired[d.Reason] {
+			expired[d.Reason] = true
+			t.Errorf("known-gap reason %q review date %s has passed; re-confirm the gap still holds and bump Review, or close it", d.Reason, c.Review)
+		}
+	}
+	for r := range reasonCatalog {
+		if !used[r] {
+			t.Errorf("reasonCatalog has unused reason %q; remove it or reference it from a realismKnown entry", r)
 		}
 	}
 }
