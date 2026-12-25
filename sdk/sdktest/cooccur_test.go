@@ -74,6 +74,22 @@ func TestCooccurDiffsChildOfMissingObject(t *testing.T) {
 	}
 }
 
+func TestCooccurDiffsThreeValues(t *testing.T) {
+	// Every pair of the three values occurs in some captured record, never all three together: only the triple
+	// check sees a generated record with all three.
+	e := func(a, b, c string) map[string]string { return map[string]string{"a": a, "b": b, "c": c} }
+	real := []sdktest.Facts{facts(e("1", "1", "0"), "id"), facts(e("1", "0", "1"), "id"), facts(e("0", "1", "1"), "id")}
+	gen := []sdktest.Facts{facts(e("1", "1", "1"), "id"), facts(e("1", "1", "0"), "id")}
+	got := sdktest.CooccurDiffs("t", real, gen)
+	want := []sdktest.Cooccur{{Type: "t", Check: "combo3", A: "a=1", B: "b=1", C: "c=1"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %v\nwant %v", got, want)
+	}
+	if s := want[0].String(); s != `{"t", "combo3", "a=1", "b=1", "c=1"},` {
+		t.Errorf("String() = %s", s)
+	}
+}
+
 func TestCooccurDiffsEmpty(t *testing.T) {
 	if got := sdktest.CooccurDiffs("t", nil, []sdktest.Facts{facts(nil, "a")}); got != nil {
 		t.Errorf("no captured records: got %v, want nothing", got)

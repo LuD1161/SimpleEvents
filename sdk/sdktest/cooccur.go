@@ -22,15 +22,20 @@ type Facts struct {
 //   - "exclusive": no captured record carries both A and B (each appears on its own), and a generated one
 //     carries both: the captured records hold A xor B;
 //   - "combo": enumeration A's value and enumeration B's value each occur in captured records, but never together
-//     in one, and a generated record has that pair. A and B are written path=value.
+//     in one, and a generated record has that pair. A and B are written path=value;
+//   - "combo3": three enumeration values, every pair of which occurs in some captured record, never all three in
+//     one, and a generated record has all three (A, B and C).
 //
 // A comparison of value and path sets (unions) cannot see these: each field and value is real on its own, only
 // their combination in one record is not.
 type Cooccur struct {
-	Type, Check, A, B string
+	Type, Check, A, B, C string
 }
 
 func (c Cooccur) String() string {
+	if c.C != "" {
+		return fmt.Sprintf("{%q, %q, %q, %q, %q},", c.Type, c.Check, c.A, c.B, c.C)
+	}
 	return fmt.Sprintf("{%q, %q, %q, %q},", c.Type, c.Check, c.A, c.B)
 }
 
@@ -65,7 +70,7 @@ func CooccurDiffs(typ string, real, gen []Facts) []Cooccur {
 		}
 		required[b] = true
 		if someLacks(gen, b) && !ancestorIn(b, func(p string) bool { return inAll(real, p) && someLacks(gen, p) }) {
-			add(Cooccur{typ, "required", "", b})
+			add(Cooccur{Type: typ, Check: "required", B: b})
 		}
 	}
 	violated := func(a, b string) bool { return implies(real, a, b) && someHasWithout(gen, a, b) }
@@ -82,7 +87,7 @@ func CooccurDiffs(typ string, real, gen []Facts) []Cooccur {
 			if !required[b] && violated(a, b) &&
 				!ancestorIn(a, func(p string) bool { return !required[p] && violated(p, b) }) &&
 				!ancestorIn(b, func(p string) bool { return !isUnder(a, p) && violated(a, p) }) {
-				add(Cooccur{typ, "implies", a, b})
+				add(Cooccur{Type: typ, Check: "implies", A: a, B: b})
 			}
 			if a < b && exclusive(real, a, b) && someHasBoth(gen, a, b) &&
 				!ancestorIn(a, func(p string) bool {
@@ -91,7 +96,7 @@ func CooccurDiffs(typ string, real, gen []Facts) []Cooccur {
 				!ancestorIn(b, func(p string) bool {
 					return p != a && !isUnder(a, p) && exclusive(real, a, p) && someHasBoth(gen, a, p)
 				}) {
-				add(Cooccur{typ, "exclusive", a, b})
+				add(Cooccur{Type: typ, Check: "exclusive", A: a, B: b})
 			}
 		}
 	}
@@ -105,7 +110,16 @@ func CooccurDiffs(typ string, real, gen []Facts) []Cooccur {
 		if enumPath(pair[0]) == enumPath(pair[1]) {
 			continue
 		}
-		add(Cooccur{typ, "combo", pair[0], pair[1]})
+		add(Cooccur{Type: typ, Check: "combo", A: pair[0], B: pair[1]})
+	}
+
+	// Three values whose every pair occurs in some captured record, but never all three in one: each pair passes
+	// the check above, only the triple is new.
+	realTriples := enumTriples(real, nil, nil)
+	for tri := range enumTriples(gen, realVals, realPairs) {
+		if !realTriples[tri] {
+			add(Cooccur{Type: typ, Check: "combo3", A: tri[0], B: tri[1], C: tri[2]})
+		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].String() < out[j].String() })
 	return out
@@ -217,6 +231,36 @@ func enumPairs(fs []Facts) (map[string]bool, map[[2]string]bool) {
 		}
 	}
 	return vals, pairs
+}
+
+// enumTriples are the sorted triples of path=value terms of three different enumerations that one record shows
+// together. With vals and pairs set, only triples whose terms each occur in vals and whose every pair occurs in
+// pairs are kept: the ones the pair check cannot tell from a captured record.
+func enumTriples(fs []Facts, vals map[string]bool, pairs map[[2]string]bool) map[[3]string]bool {
+	out := map[[3]string]bool{}
+	for _, f := range fs {
+		terms := make([]string, 0, len(f.Enums))
+		for p, v := range f.Enums {
+			if term := p + "=" + v; vals == nil || vals[term] {
+				terms = append(terms, term)
+			}
+		}
+		sort.Strings(terms)
+		for i := range terms {
+			for j := i + 1; j < len(terms); j++ {
+				if pairs != nil && !pairs[[2]string{terms[i], terms[j]}] {
+					continue
+				}
+				for k := j + 1; k < len(terms); k++ {
+					if pairs != nil && (!pairs[[2]string{terms[i], terms[k]}] || !pairs[[2]string{terms[j], terms[k]}]) {
+						continue
+					}
+					out[[3]string{terms[i], terms[j], terms[k]}] = true
+				}
+			}
+		}
+	}
+	return out
 }
 
 func enumPath(term string) string {
