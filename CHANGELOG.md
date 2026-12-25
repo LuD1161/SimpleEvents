@@ -4,6 +4,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+## v0.5.0 - 2026-12-25
+
+### TL;DR
+
+- Expand AWS API coverage to around thirty captured service runs — adding Config, CloudWatch, CloudFormation, CloudTrail, STS, ECR, CloudWatch Logs, S3, Sign-In, EventBridge, Organizations, EC2 Instance Connect, Bedrock, SNS, SQS, DynamoDB, IAM Identity Center, EKS, Route 53, Security Hub, VPC and ECS — and model services acting on other services' APIs (service-linked roles, cross-service `AssumeRole` as the service itself, and data events).
+- Make an Okta sign-in a sequence of events: a password check and a second factor (an Okta Verify push or a passkey) before `user.session.start`, with a new `okta_mfa_fatigue` (ATT&CK T1621) attack scenario, and fix the failed-session `legacyEventType` and sign-in `debugData`.
+- Record a source and a review date for every fixture set, enforced by `go test ./internal/provenance`.
+- Fix STS session credentials that expired as they were issued, and tighten scenario schemas so `create` and `delete` apply only to the noun each call creates or deletes.
+
 ### Added
 
 - **Every fixture set records its provenance and a review date.** Each `sources/<name>/testdata/`, `sources/aws/apidata/` and `corpus/` directory now has a `PROVENANCE.json`: the tenant a capture came from (in general terms), the recipe, the capture date, the vendor format version, the outcomes it exercises, how it was scrubbed, and when it is next due for review (90 days for captures, 365 for public datasets, 180 for synthetic sets). `go test ./internal/provenance` fails on a missing record, a missing field, a fixture file no record lists, a real-looking identifier, or a set past its review date. Normal runs date the check by the most recent review in the repository, so they stay deterministic; `SIMPLE_EVENTS_PROVENANCE_ASOF=today` and a weekly workflow check against the real date. See [docs/fixture-provenance.md](docs/fixture-provenance.md) and ADR-0005.
