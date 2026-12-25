@@ -240,14 +240,15 @@ func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy st
 	if legacy != "" {
 		e.LegacyEventType = &legacy
 	}
-	if o.apiOrigin {
+	switch {
+	case o.apiOrigin:
 		// Made with an API token: no client at all. The zero-value logClient makes userAgent, device, zone,
 		// address and geographicalContext null in the record; the session still stands behind the event, so its
 		// external/root session ids below are kept. The transaction is the API call, not a browser one: null
 		// type, id "unknown".
 		e.Client = logClient{}
 		e.Transaction.Type, e.Transaction.ID = nil, "unknown"
-	} else if sess != nil {
+	case sess != nil:
 		ct := sess.city
 		geo := logGeo{City: ct.Name, State: ct.Region, Country: ct.Country, PostalCode: ct.Postal,
 			Geolocation: logGeolocation{Lat: ct.Lat, Lon: ct.Lon}}
@@ -272,7 +273,7 @@ func ev(c *sdk.Ctx, ts float64, actor *sdk.Person, eventType, message, legacy st
 		if !sess.foreign && !o.deviceless {
 			e.Device = &dev
 		}
-	} else {
+	default:
 		e.Client = logClient{UserAgent: &logUserAgent{OS: "Unknown", Browser: "UNKNOWN"}, Zone: ptr("null"), Device: ptr("Unknown")}
 	}
 	if o.clientID != nil {
