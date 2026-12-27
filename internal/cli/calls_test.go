@@ -35,17 +35,19 @@ func TestCallsCommand(t *testing.T) {
 		t.Fatalf("exit %d: %s", j.code, j.err)
 	}
 	mix := map[string]string{}
+	type use struct {
+		Call, Scenario string
+		Mix            []string
+		Coverage       bool
+	}
 	for _, l := range strings.Split(strings.TrimSpace(j.out), "\n") {
-		var u struct {
-			Call, Mix, Scenario string
-			Coverage            bool
-		}
+		var u use
 		if err := json.Unmarshal([]byte(l), &u); err != nil {
 			t.Fatalf("%q: %v", l, err)
 		}
-		mix[u.Call] = u.Mix
+		mix[u.Call] = strings.Join(u.Mix, ",")
 	}
-	if mix["ec2:DescribeInstances"] != "reads" || mix["ecr:BatchGetImage"] != "captured" || mix["ecr:PutImage"] != "" {
+	if mix["ec2:DescribeInstances"] != "reads,captured" || mix["ecr:BatchGetImage"] != "captured" || mix["ecr:PutImage"] != "" {
 		t.Errorf("mix uses: DescribeInstances %q, BatchGetImage %q, PutImage %q", mix["ec2:DescribeInstances"], mix["ecr:BatchGetImage"], mix["ecr:PutImage"])
 	}
 

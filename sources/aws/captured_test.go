@@ -3,6 +3,7 @@ package aws
 import (
 	"io/fs"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -26,6 +27,24 @@ func TestCapturedCallsAreReadOnly(t *testing.T) {
 			t.Errorf("%s: not a successful read-only call of %s", n, cs.spec.Source)
 		}
 	}
+	// No offered call changes state, whatever the service logs as readOnly: checked against verbs of its own here.
+	stateful := regexp.MustCompile(`^(Batch)?(Put|Revoke|Stop|Start|Create|Delete|Update|Set|Modify|Attach|Detach|Associate|` +
+		`Disassociate|Enable|Disable|Register|Deregister|Tag|Untag|Add|Remove|Reset|Restore|Cancel|Send|Publish|Terminate|` +
+		`Reboot|Import|Copy|Accept|Reject|Rotate|Change|Allocate|Release|Apply|Run|Execute|Authorize|Grant|Retire|Upload)([A-Z]|$)`)
+	for _, n := range calls {
+		if _, name, _ := strings.Cut(n, ":"); stateful.MatchString(name) {
+			t.Errorf("%s changes state, yet is offered as a read", n)
+		}
+	}
+	for _, out := range []string{"ecr:PutAccountSetting", "signin:BatchRevokeSessions", "signin:RevokeOAuth2Token", "logs:StopQuery",
+		"logs:StartQuery", "iam:GenerateCredentialReport", "iam:GenerateServiceLastAccessedDetails"} {
+		if slices.Contains(calls, out) {
+			t.Errorf("%s is offered as a read", out)
+		}
+	}
+	if !mutating("BatchRevokeSessions") || mutating("BatchGetImage") || mutating("Settings") || !mutating("Put") {
+		t.Error("mutating misreads a verb")
+	}
 	for _, want := range []string{"ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ssm:GetParameter"} {
 		if !slices.Contains(calls, want) {
 			t.Errorf("%s is not offered", want)
@@ -38,6 +57,8 @@ func TestCapturedCallsAreReadOnly(t *testing.T) {
 func TestCapturedReadsInMix(t *testing.T) {
 	const n = 20000
 	evs := runWorld(t, n, func(c *cfg.Config) {
+		c.AWS.Baseline.CIReadsInDeploy = false // CI reads in sessions of their own, so every one is the CI role's
+		c.AWS.Baseline.Errors.Share = 0        // TestCapturedReadsFailAsCatalogReads covers failures
 		total := 0.0
 		for _, r := range c.AWS.Baseline.Reads {
 			total += r.Weight
@@ -115,6 +136,7 @@ func TestCapturedValidation(t *testing.T) {
 		"duplicate": {"[{call: ecr:ListImages, weight: 1, caller: ci}, {call: ecr:ListImages, weight: 1, caller: ci}]", "duplicate"},
 		"weight":    {"[{call: ecr:ListImages, weight: -1, caller: ci}]", "must be a number >= 0"},
 		"caller":    {"[{call: ecr:ListImages, weight: 1, caller: robot}]", "must be one of person, ci, workload"},
+		"in reads":  {"[{call: ec2:DescribeInstances, weight: 1, caller: ci}]", "also in aws.baseline.reads"},
 	} {
 		y := strings.Replace(base, anchor, anchor+"    captured: "+tc.yaml+"\n", 1)
 		err := sdktest.CheckConfig("captured.yaml", []byte(y))
@@ -211,16 +233,72 @@ func TestCallUses(t *testing.T) {
 	for _, u := range CallUses() {
 		uses[u.Call] = u
 	}
-	if u := uses["ec2:DescribeInstances"]; u.Mix != "reads" || u.Scenario == "" {
+	if u := uses["ec2:DescribeInstances"]; strings.Join(u.Mix, ",") != "reads,captured" || u.Scenario == "" {
 		t.Errorf("ec2:DescribeInstances: %+v", u)
 	}
-	if u := uses["ecr:BatchGetImage"]; u.Mix != "captured" || u.Scenario != "aws.ecr.BatchGetImage" || !u.Coverage {
+	if u := uses["ecr:BatchGetImage"]; strings.Join(u.Mix, ",") != "captured" || u.Scenario != "aws.ecr.BatchGetImage" || !u.Coverage {
 		t.Errorf("ecr:BatchGetImage: %+v", u)
 	}
-	if u := uses["ecr:PutImage"]; u.Mix != "" || u.Scenario != "" || !u.Coverage {
+	if u := uses["ecr:PutImage"]; len(u.Mix) > 0 || u.Scenario != "" || !u.Coverage {
 		t.Errorf("ecr:PutImage: %+v", u)
 	}
 	if u := uses["lambda:ListFunctions20150331"]; u.Scenario == "" {
 		t.Errorf("lambda:ListFunctions20150331 has no scenario action: %+v", u)
 	}
+}
+
+// A person whose read permission sets do not grant a captured call is denied, with no responseElements; any
+// captured read fails at aws.baseline.errors.share with its service's codes; and with ci_reads_only_in_deploys a
+// captured CI read outside a deploy is a workload's.
+func TestCapturedReadsFailAsCatalogReads(t *testing.T) {
+	evs := runWorld(t, 6000, func(c *cfg.Config) {
+		c.AWS.Baseline.PermissionSet.Reads = []string{"PowerUserAccess"} // no iam:* reads but ListRoles
+		c.AWS.Baseline.Errors.Share = 0.5
+		c.AWS.Baseline.Errors.Codes = append(c.AWS.Baseline.Errors.Codes,
+			cfg.AWSErrorCode{Call: "ecr", Code: "RepositoryNotFoundException", Message: "The repository does not exist", Weight: 1})
+		c.AWS.Baseline.CIReadsInDeploy = true
+		c.AWS.Baseline.Captured = []cfg.AWSCaptured{
+			{Call: "iam:ListUsers", Weight: 50, Caller: "person"},
+			{Call: "ecr:BatchGetImage", Weight: 50, Caller: "workload"},
+			{Call: "ssm:GetParametersByPath", Weight: 50, Caller: "ci"},
+		}
+	})
+	var users, denied, ecr, failed, ci, ciOther int
+	for _, e := range evs {
+		r := rec(e)
+		switch hostPrefix(str0(r, "eventSource")) + ":" + str0(r, "eventName") {
+		case "iam:ListUsers":
+			if !strings.Contains(str0(ident(e), "arn"), "AWSReservedSSO_") {
+				continue
+			}
+			users++
+			if authzError(str0(r, "errorCode")) && r["responseElements"] == nil {
+				denied++
+			}
+		case "ecr:BatchGetImage":
+			ecr++
+			if r["errorCode"] == "RepositoryNotFoundException" {
+				failed++
+				if r["responseElements"] != nil {
+					t.Fatalf("a failed read has responseElements: %v", r)
+				}
+			}
+		case "ssm:GetParametersByPath":
+			if strings.Contains(str0(ident(e), "arn"), ":assumed-role/"+sdktest.World().CIRole+"/") {
+				ci++
+			} else {
+				ciOther++
+			}
+		}
+	}
+	if users == 0 || denied != users {
+		t.Errorf("%d of %d person iam:ListUsers reads denied, want all", denied, users)
+	}
+	if ecr == 0 || failed == 0 || failed == ecr {
+		t.Errorf("%d of %d ecr:BatchGetImage reads failed, want about half", failed, ecr)
+	}
+	if ciOther == 0 {
+		t.Errorf("every captured CI read (%d) used a CI session; outside deploys they should be workloads'", ci)
+	}
+	t.Logf("person ListUsers %d (denied %d), ecr %d (failed %d), ci %d, outside deploys %d", users, denied, ecr, failed, ci, ciOther)
 }

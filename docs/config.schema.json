@@ -154,7 +154,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "call": {
-                        "description": "A service (its eventSource host prefix, ec2) or one read (service:Name, from aws.baseline.reads).",
+                        "description": "A service (its eventSource host prefix, ec2) or one read (service:Name, from aws.baseline.reads or the captured reads of aws.baseline.captured).",
                         "type": "string"
                       },
                       "code": {

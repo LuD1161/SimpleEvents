@@ -829,8 +829,7 @@ func (g *fileGen) render(e sdk.FileEvent, ts float64) sdk.Ev {
 	}
 	k.Scenario, k.Incident, k.Detections = g.cp.Name, inc, e.Detections
 	if e.Result == "access_denied" {
-		k.Err = &ErrInfo{Code: cmpOr(e.Error, "AccessDenied"), Message: "User is not authorized to perform this operation"}
-		k.Response = nil
+		capturedFailed(&k, &ErrInfo{Code: cmpOr(e.Error, "AccessDenied"), Message: "User is not authorized to perform this operation"})
 	}
 	// the schema's change effect, unless the action's own case above already wrote the truth
 	if changes == nil && k.Err == nil && e.Change != nil && e.Change.Ent >= 0 {

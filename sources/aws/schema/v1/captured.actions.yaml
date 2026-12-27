@@ -411,7 +411,6 @@ actions:
   aws.ecr.ListPullTimeUpdateExclusions: {catalog: AwsApiCall/ListPullTimeUpdateExclusions, group: A, doc: "captured read: replays the coverage run's record of ecr:ListPullTimeUpdateExclusions"}
   aws.ecr.ListReplicationBackfills: {catalog: AwsApiCall/ListReplicationBackfills, group: A, doc: "captured read: replays the coverage run's record of ecr:ListReplicationBackfills"}
   aws.ecr.ListTagsForResource: {catalog: AwsApiCall/ListTagsForResource, group: A, doc: "captured read: replays the coverage run's record of ecr:ListTagsForResource"}
-  aws.ecr.PutAccountSetting: {catalog: AwsApiCall/PutAccountSetting, group: A, doc: "captured read: replays the coverage run's record of ecr:PutAccountSetting"}
   aws.ecs.DescribeCapacityProviders: {catalog: AwsApiCall/DescribeCapacityProviders, group: A, doc: "captured read: replays the coverage run's record of ecs:DescribeCapacityProviders"}
   aws.ecs.DescribeClusters: {catalog: AwsApiCall/DescribeClusters, group: A, doc: "captured read: replays the coverage run's record of ecs:DescribeClusters"}
   aws.ecs.DescribeContainerInstances: {catalog: AwsApiCall/DescribeContainerInstances, group: A, doc: "captured read: replays the coverage run's record of ecs:DescribeContainerInstances"}
@@ -517,8 +516,6 @@ actions:
   aws.guardduty.ListThreatEntitySets: {catalog: AwsApiCall/ListThreatEntitySets, group: A, doc: "captured read: replays the coverage run's record of guardduty:ListThreatEntitySets"}
   aws.guardduty.ListThreatIntelSets: {catalog: AwsApiCall/ListThreatIntelSets, group: A, doc: "captured read: replays the coverage run's record of guardduty:ListThreatIntelSets"}
   aws.guardduty.ListTrustedEntitySets: {catalog: AwsApiCall/ListTrustedEntitySets, group: A, doc: "captured read: replays the coverage run's record of guardduty:ListTrustedEntitySets"}
-  aws.iam.GenerateCredentialReport: {catalog: AwsApiCall/GenerateCredentialReport, group: A, doc: "captured read: replays the coverage run's record of iam:GenerateCredentialReport"}
-  aws.iam.GenerateServiceLastAccessedDetails: {catalog: AwsApiCall/GenerateServiceLastAccessedDetails, group: A, doc: "captured read: replays the coverage run's record of iam:GenerateServiceLastAccessedDetails"}
   aws.iam.GetAccessKeyLastUsed: {catalog: AwsApiCall/GetAccessKeyLastUsed, group: A, doc: "captured read: replays the coverage run's record of iam:GetAccessKeyLastUsed"}
   aws.iam.GetAccountAuthorizationDetails: {catalog: AwsApiCall/GetAccountAuthorizationDetails, group: A, doc: "captured read: replays the coverage run's record of iam:GetAccountAuthorizationDetails"}
   aws.iam.GetAccountPasswordPolicy: {catalog: AwsApiCall/GetAccountPasswordPolicy, group: A, doc: "captured read: replays the coverage run's record of iam:GetAccountPasswordPolicy"}
@@ -672,9 +669,6 @@ actions:
   aws.logs.ListSyslogConfigurations: {catalog: AwsApiCall/ListSyslogConfigurations, group: A, doc: "captured read: replays the coverage run's record of logs:ListSyslogConfigurations"}
   aws.logs.ListTagsForResource: {catalog: AwsApiCall/ListTagsForResource, group: A, doc: "captured read: replays the coverage run's record of logs:ListTagsForResource"}
   aws.logs.ListTagsLogGroup: {catalog: AwsApiCall/ListTagsLogGroup, group: A, doc: "captured read: replays the coverage run's record of logs:ListTagsLogGroup"}
-  aws.logs.StartLiveTail: {catalog: AwsApiCall/StartLiveTail, group: A, doc: "captured read: replays the coverage run's record of logs:StartLiveTail"}
-  aws.logs.StartQuery: {catalog: AwsApiCall/StartQuery, group: A, doc: "captured read: replays the coverage run's record of logs:StartQuery"}
-  aws.logs.StopQuery: {catalog: AwsApiCall/StopQuery, group: A, doc: "captured read: replays the coverage run's record of logs:StopQuery"}
   aws.logs.TestMetricFilter: {catalog: AwsApiCall/TestMetricFilter, group: A, doc: "captured read: replays the coverage run's record of logs:TestMetricFilter"}
   aws.logs.TestTransformer: {catalog: AwsApiCall/TestTransformer, group: A, doc: "captured read: replays the coverage run's record of logs:TestTransformer"}
   aws.monitoring.DescribeAlarmHistory: {catalog: AwsApiCall/DescribeAlarmHistory, group: A, doc: "captured read: replays the coverage run's record of monitoring:DescribeAlarmHistory"}
@@ -876,9 +870,7 @@ actions:
   aws.securityhub.ListSecurityControlDefinitions: {catalog: AwsApiCall/ListSecurityControlDefinitions, group: A, doc: "captured read: replays the coverage run's record of securityhub:ListSecurityControlDefinitions"}
   aws.securityhub.ListStandardsControlAssociations: {catalog: AwsApiCall/ListStandardsControlAssociations, group: A, doc: "captured read: replays the coverage run's record of securityhub:ListStandardsControlAssociations"}
   aws.securityhub.ListTagsForResource: {catalog: AwsApiCall/ListTagsForResource, group: A, doc: "captured read: replays the coverage run's record of securityhub:ListTagsForResource"}
-  aws.signin.BatchRevokeSessions: {catalog: AwsApiCall/BatchRevokeSessions, group: A, doc: "captured read: replays the coverage run's record of signin:BatchRevokeSessions"}
   aws.signin.ListSessions: {catalog: AwsApiCall/ListSessions, group: A, doc: "captured read: replays the coverage run's record of signin:ListSessions"}
-  aws.signin.RevokeOAuth2Token: {catalog: AwsApiCall/RevokeOAuth2Token, group: A, doc: "captured read: replays the coverage run's record of signin:RevokeOAuth2Token"}
   aws.sns.CheckIfPhoneNumberIsOptedOut: {catalog: AwsApiCall/CheckIfPhoneNumberIsOptedOut, group: A, doc: "captured read: replays the coverage run's record of sns:CheckIfPhoneNumberIsOptedOut"}
   aws.sns.GetDataProtectionPolicy: {catalog: AwsApiCall/GetDataProtectionPolicy, group: A, doc: "captured read: replays the coverage run's record of sns:GetDataProtectionPolicy"}
   aws.sns.GetSMSAttributes: {catalog: AwsApiCall/GetSMSAttributes, group: A, doc: "captured read: replays the coverage run's record of sns:GetSMSAttributes"}

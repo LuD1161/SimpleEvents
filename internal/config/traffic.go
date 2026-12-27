@@ -292,7 +292,7 @@ type AWSErrors struct {
 
 // AWSErrorCode is one error a call or a service returns.
 type AWSErrorCode struct {
-	Call    string  `yaml:"call" req:"1" doc:"A service (its eventSource host prefix, ec2) or one read (service:Name, from aws.baseline.reads)."`
+	Call    string  `yaml:"call" req:"1" doc:"A service (its eventSource host prefix, ec2) or one read (service:Name, from aws.baseline.reads or the captured reads of aws.baseline.captured)."`
 	Code    string  `yaml:"code" req:"1" doc:"The errorCode CloudTrail records, for example AccessDenied or, for EC2, Client.UnauthorizedOperation."`
 	Message string  `yaml:"message" req:"1" doc:"The errorMessage. {caller} becomes the caller's ARN, {action} the IAM action (service:Name) and {p.<key>} the request parameter <key>."`
 	Denied  bool    `yaml:"denied,omitempty" doc:"true: an authorization failure; the code a call gets when the caller's permission set does not grant it."`
@@ -1081,10 +1081,15 @@ func (v *validator) mix(path string, ws []Weighted) {
 	}
 }
 
-// captured checks the captured calls of the read mix: known calls, each once, a weight >= 0 and a known caller.
-func (v *validator) captured(path string, cs []AWSCaptured) {
+// captured checks the captured calls of the read mix: known calls, each once and not also in reads (one call, one
+// weight), a weight >= 0 and a known caller.
+func (v *validator) captured(path string, cs []AWSCaptured, reads []Weighted) {
 	known := catalog(path)
 	seen := map[string]bool{}
+	inReads := map[string]bool{}
+	for _, r := range reads {
+		inReads[r.Call] = true
+	}
 	for i, x := range cs {
 		p := fmt.Sprintf("%s[%d]", path, i)
 		if bad(x.Weight) || x.Weight < 0 {
@@ -1094,6 +1099,9 @@ func (v *validator) captured(path string, cs []AWSCaptured) {
 			v.addf(p+".call", "duplicate %q", x.Call)
 		}
 		seen[x.Call] = true
+		if inReads[x.Call] {
+			v.addf(p+".call", "%q is also in aws.baseline.reads; give it one weight, in one of the two", x.Call)
+		}
 		if len(known) > 0 && !contains(known, x.Call) {
 			msg := fmt.Sprintf("%q is not a captured read-only call (simple-events calls --source aws lists them)", x.Call)
 			if s := Suggest(x.Call, known); s != "" {
@@ -1480,7 +1488,7 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 		v.addf(p+".workloads.credential_hours", "must be within [1, 12], got %v", h)
 	}
 	v.mix(p+".reads", b.Reads)
-	v.captured(p+".captured", b.Captured)
+	v.captured(p+".captured", b.Captured, b.Reads)
 	v.schedule("aws.schedule", a.Schedule)
 	ev := a.Events
 	v.deploy("aws.events.deploy", ev.Deploy, AWSChangeKinds)
@@ -1580,6 +1588,9 @@ func (v *validator) awsErrors(a *AWS) {
 			break
 		}
 	}
+	if len(known) > 0 { // the captured reads (aws.baseline.captured) fail and are denied as catalog reads are
+		known = append(append([]string(nil), known...), catalog("aws.baseline.captured")...)
+	}
 	services := map[string]bool{}
 	for _, k := range known {
 		svc, _, _ := strings.Cut(k, ":")
@@ -1590,7 +1601,7 @@ func (v *validator) awsErrors(a *AWS) {
 	for i, e := range a.Baseline.Errors.Codes {
 		ep := fmt.Sprintf("%s[%d]", p, i)
 		if len(known) > 0 && !services[e.Call] && !contains(known, e.Call) {
-			v.addf(ep+".call", "%q is neither a service nor a call of the read catalog", e.Call)
+			v.addf(ep+".call", "%q is neither a service nor a call of the read catalog or the captured reads", e.Call)
 		}
 		if strings.TrimSpace(e.Code) == "" || strings.TrimSpace(e.Message) == "" {
 			v.addf(ep, "needs a code and a message")
@@ -1606,7 +1617,7 @@ func (v *validator) awsErrors(a *AWS) {
 		for j, call := range ps.NotGranted {
 			np := fmt.Sprintf("aws.sso_permission_sets[%d].not_granted[%d]", i, j)
 			if len(known) > 0 && !contains(known, call) {
-				v.addf(np, "%q is not a call of the read catalog (aws.baseline.reads)", call)
+				v.addf(np, "%q is not a call of the read catalog (aws.baseline.reads) or the captured reads (aws.baseline.captured)", call)
 				continue
 			}
 			svc, _, _ := strings.Cut(call, ":")

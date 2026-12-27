@@ -27703,35 +27703,6 @@
               "if": {
                 "properties": {
                   "do": {
-                    "const": "aws.ecr.PutAccountSetting"
-                  }
-                },
-                "required": [
-                  "do"
-                ]
-              },
-              "then": {
-                "description": "captured read: replays the coverage run's record of ecr:PutAccountSetting",
-                "properties": {
-                  "expect": {
-                    "$ref": "#/$defs/expect:success,access_denied,auth_rejected,expired,derived"
-                  },
-                  "permission_set": {
-                    "$ref": "#/$defs/value:|permission_set||"
-                  },
-                  "via": {
-                    "$ref": "#/$defs/value:||cli,console|"
-                  }
-                },
-                "required": [
-                  "actor"
-                ]
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "do": {
                     "const": "aws.ecs.DescribeCapacityProviders"
                   }
                 },
@@ -31140,64 +31111,6 @@
                 "required": [
                   "actor",
                   "role"
-                ]
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "do": {
-                    "const": "aws.iam.GenerateCredentialReport"
-                  }
-                },
-                "required": [
-                  "do"
-                ]
-              },
-              "then": {
-                "description": "captured read: replays the coverage run's record of iam:GenerateCredentialReport",
-                "properties": {
-                  "expect": {
-                    "$ref": "#/$defs/expect:success,access_denied,auth_rejected,expired,derived"
-                  },
-                  "permission_set": {
-                    "$ref": "#/$defs/value:|permission_set||"
-                  },
-                  "via": {
-                    "$ref": "#/$defs/value:||cli,console|"
-                  }
-                },
-                "required": [
-                  "actor"
-                ]
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "do": {
-                    "const": "aws.iam.GenerateServiceLastAccessedDetails"
-                  }
-                },
-                "required": [
-                  "do"
-                ]
-              },
-              "then": {
-                "description": "captured read: replays the coverage run's record of iam:GenerateServiceLastAccessedDetails",
-                "properties": {
-                  "expect": {
-                    "$ref": "#/$defs/expect:success,access_denied,auth_rejected,expired,derived"
-                  },
-                  "permission_set": {
-                    "$ref": "#/$defs/value:|permission_set||"
-                  },
-                  "via": {
-                    "$ref": "#/$defs/value:||cli,console|"
-                  }
-                },
-                "required": [
-                  "actor"
                 ]
               }
             },
@@ -36403,93 +36316,6 @@
               },
               "then": {
                 "description": "captured read: replays the coverage run's record of logs:ListTagsLogGroup",
-                "properties": {
-                  "expect": {
-                    "$ref": "#/$defs/expect:success,access_denied,auth_rejected,expired,derived"
-                  },
-                  "permission_set": {
-                    "$ref": "#/$defs/value:|permission_set||"
-                  },
-                  "via": {
-                    "$ref": "#/$defs/value:||cli,console|"
-                  }
-                },
-                "required": [
-                  "actor"
-                ]
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "do": {
-                    "const": "aws.logs.StartLiveTail"
-                  }
-                },
-                "required": [
-                  "do"
-                ]
-              },
-              "then": {
-                "description": "captured read: replays the coverage run's record of logs:StartLiveTail",
-                "properties": {
-                  "expect": {
-                    "$ref": "#/$defs/expect:success,access_denied,auth_rejected,expired,derived"
-                  },
-                  "permission_set": {
-                    "$ref": "#/$defs/value:|permission_set||"
-                  },
-                  "via": {
-                    "$ref": "#/$defs/value:||cli,console|"
-                  }
-                },
-                "required": [
-                  "actor"
-                ]
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "do": {
-                    "const": "aws.logs.StartQuery"
-                  }
-                },
-                "required": [
-                  "do"
-                ]
-              },
-              "then": {
-                "description": "captured read: replays the coverage run's record of logs:StartQuery",
-                "properties": {
-                  "expect": {
-                    "$ref": "#/$defs/expect:success,access_denied,auth_rejected,expired,derived"
-                  },
-                  "permission_set": {
-                    "$ref": "#/$defs/value:|permission_set||"
-                  },
-                  "via": {
-                    "$ref": "#/$defs/value:||cli,console|"
-                  }
-                },
-                "required": [
-                  "actor"
-                ]
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "do": {
-                    "const": "aws.logs.StopQuery"
-                  }
-                },
-                "required": [
-                  "do"
-                ]
-              },
-              "then": {
-                "description": "captured read: replays the coverage run's record of logs:StopQuery",
                 "properties": {
                   "expect": {
                     "$ref": "#/$defs/expect:success,access_denied,auth_rejected,expired,derived"
@@ -43089,35 +42915,6 @@
               "if": {
                 "properties": {
                   "do": {
-                    "const": "aws.signin.BatchRevokeSessions"
-                  }
-                },
-                "required": [
-                  "do"
-                ]
-              },
-              "then": {
-                "description": "captured read: replays the coverage run's record of signin:BatchRevokeSessions",
-                "properties": {
-                  "expect": {
-                    "$ref": "#/$defs/expect:success,access_denied,auth_rejected,expired,derived"
-                  },
-                  "permission_set": {
-                    "$ref": "#/$defs/value:|permission_set||"
-                  },
-                  "via": {
-                    "$ref": "#/$defs/value:||cli,console|"
-                  }
-                },
-                "required": [
-                  "actor"
-                ]
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "do": {
                     "const": "aws.signin.ConsoleLogin"
                   }
                 },
@@ -43164,35 +42961,6 @@
               },
               "then": {
                 "description": "captured read: replays the coverage run's record of signin:ListSessions",
-                "properties": {
-                  "expect": {
-                    "$ref": "#/$defs/expect:success,access_denied,auth_rejected,expired,derived"
-                  },
-                  "permission_set": {
-                    "$ref": "#/$defs/value:|permission_set||"
-                  },
-                  "via": {
-                    "$ref": "#/$defs/value:||cli,console|"
-                  }
-                },
-                "required": [
-                  "actor"
-                ]
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "do": {
-                    "const": "aws.signin.RevokeOAuth2Token"
-                  }
-                },
-                "required": [
-                  "do"
-                ]
-              },
-              "then": {
-                "description": "captured read: replays the coverage run's record of signin:RevokeOAuth2Token",
                 "properties": {
                   "expect": {
                     "$ref": "#/$defs/expect:success,access_denied,auth_rejected,expired,derived"
@@ -50951,7 +50719,6 @@
                 "aws.ecr.ListPullTimeUpdateExclusions",
                 "aws.ecr.ListReplicationBackfills",
                 "aws.ecr.ListTagsForResource",
-                "aws.ecr.PutAccountSetting",
                 "aws.ecs.DescribeCapacityProviders",
                 "aws.ecs.DescribeClusters",
                 "aws.ecs.DescribeContainerInstances",
@@ -51067,8 +50834,6 @@
                 "aws.iam.DeletePolicyVersion",
                 "aws.iam.DeleteUser",
                 "aws.iam.DetachRolePolicy",
-                "aws.iam.GenerateCredentialReport",
-                "aws.iam.GenerateServiceLastAccessedDetails",
                 "aws.iam.GetAccessKeyLastUsed",
                 "aws.iam.GetAccountAuthorizationDetails",
                 "aws.iam.GetAccountPasswordPolicy",
@@ -51247,9 +51012,6 @@
                 "aws.logs.ListSyslogConfigurations",
                 "aws.logs.ListTagsForResource",
                 "aws.logs.ListTagsLogGroup",
-                "aws.logs.StartLiveTail",
-                "aws.logs.StartQuery",
-                "aws.logs.StopQuery",
                 "aws.logs.TestMetricFilter",
                 "aws.logs.TestTransformer",
                 "aws.monitoring.DescribeAlarmHistory",
@@ -51474,10 +51236,8 @@
                 "aws.securityhub.ListSecurityControlDefinitions",
                 "aws.securityhub.ListStandardsControlAssociations",
                 "aws.securityhub.ListTagsForResource",
-                "aws.signin.BatchRevokeSessions",
                 "aws.signin.ConsoleLogin",
                 "aws.signin.ListSessions",
-                "aws.signin.RevokeOAuth2Token",
                 "aws.sns.CheckIfPhoneNumberIsOptedOut",
                 "aws.sns.GetDataProtectionPolicy",
                 "aws.sns.GetSMSAttributes",
@@ -52295,7 +52055,6 @@
                 "aws.ecr.ListPullTimeUpdateExclusions",
                 "aws.ecr.ListReplicationBackfills",
                 "aws.ecr.ListTagsForResource",
-                "aws.ecr.PutAccountSetting",
                 "aws.ecs.DescribeCapacityProviders",
                 "aws.ecs.DescribeClusters",
                 "aws.ecs.DescribeContainerInstances",
@@ -52411,8 +52170,6 @@
                 "aws.iam.DeletePolicyVersion",
                 "aws.iam.DeleteUser",
                 "aws.iam.DetachRolePolicy",
-                "aws.iam.GenerateCredentialReport",
-                "aws.iam.GenerateServiceLastAccessedDetails",
                 "aws.iam.GetAccessKeyLastUsed",
                 "aws.iam.GetAccountAuthorizationDetails",
                 "aws.iam.GetAccountPasswordPolicy",
@@ -52591,9 +52348,6 @@
                 "aws.logs.ListSyslogConfigurations",
                 "aws.logs.ListTagsForResource",
                 "aws.logs.ListTagsLogGroup",
-                "aws.logs.StartLiveTail",
-                "aws.logs.StartQuery",
-                "aws.logs.StopQuery",
                 "aws.logs.TestMetricFilter",
                 "aws.logs.TestTransformer",
                 "aws.monitoring.DescribeAlarmHistory",
@@ -52818,10 +52572,8 @@
                 "aws.securityhub.ListSecurityControlDefinitions",
                 "aws.securityhub.ListStandardsControlAssociations",
                 "aws.securityhub.ListTagsForResource",
-                "aws.signin.BatchRevokeSessions",
                 "aws.signin.ConsoleLogin",
                 "aws.signin.ListSessions",
-                "aws.signin.RevokeOAuth2Token",
                 "aws.sns.CheckIfPhoneNumberIsOptedOut",
                 "aws.sns.GetDataProtectionPolicy",
                 "aws.sns.GetSMSAttributes",

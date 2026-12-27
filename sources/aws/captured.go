@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
 	"github.com/LuD1161/SimpleEvents/sdk/apispec"
@@ -33,7 +34,7 @@ var capturedSteps = sync.OnceValue(func() map[string]capturedStep {
 		spec := apiSpecSet()[svc]
 		for _, call := range spec.Calls {
 			st := call.Step
-			if !capturedEligible(st) {
+			if !capturedEligible(spec, st) {
 				continue
 			}
 			name := hostPrefix(spec.Source) + ":" + firstNonEmpty(st.Name, st.Op)
@@ -45,9 +46,40 @@ var capturedSteps = sync.OnceValue(func() map[string]capturedStep {
 	return out
 })
 
+// mutatingVerbs are the verbs of calls that change state. The captured readOnly flag is the service's word, and
+// some services log a state change as read only (ECR's PutAccountSetting, Sign-In's RevokeOAuth2Token, Logs'
+// StopQuery), so a call whose verb (after a Batch prefix) is one of these is never offered as a read.
+var mutatingVerbs = []string{"Accept", "Activate", "Add", "Allocate", "Apply", "Archive", "Associate", "Attach", "Authorize",
+	"Cancel", "Change", "Close", "Copy", "Create", "Deactivate", "Delete", "Deregister", "Detach", "Disable", "Disassociate",
+	"Enable", "Execute", "Grant", "Import", "Merge", "Modify", "Move", "Open", "Promote", "Publish", "Purge", "Put", "Reboot",
+	"Register", "Reject", "Release", "Remove", "Rename", "Replace", "Request", "Reset", "Restore", "Retire", "Revoke", "Rotate",
+	"Run", "Schedule", "Send", "Set", "Start", "Stop", "Tag", "Terminate", "Untag", "Update", "Upload"}
+
+// capturedDenied are captured read-only calls whose verb reads as a read but that start work or keep state, each
+// with the reason: never offered as a read.
+var capturedDenied = map[string]string{
+	"iam:GenerateCredentialReport":           "starts generating the account's credential report, which IAM keeps",
+	"iam:GenerateServiceLastAccessedDetails": "starts a job whose report IAM keeps",
+}
+
+// mutating says whether the event name names a state change by its verb.
+func mutating(name string) bool {
+	verb := strings.TrimPrefix(name, "Batch")
+	for _, v := range mutatingVerbs {
+		if rest, ok := strings.CutPrefix(verb, v); ok && (rest == "" || unicode.IsUpper(rune(rest[0]))) {
+			return true
+		}
+	}
+	return false
+}
+
 // capturedEligible says whether a captured call can join the read mix: a successful read-only call the run's own
-// caller made in its session, to the service's own API, logged as an ordinary API call.
-func capturedEligible(st apispec.Step) bool {
+// caller made in its session, to the service's own API, logged as an ordinary API call, whose verb changes nothing.
+func capturedEligible(spec *apispec.Spec, st apispec.Step) bool {
+	name := firstNonEmpty(st.Name, st.Op)
+	if mutating(name) || capturedDenied[hostPrefix(spec.Source)+":"+name] != "" {
+		return false
+	}
 	return st.ReadOnly && st.Error == "" && st.Message == nil && (st.Caller == "" || st.Caller == "ci") &&
 		st.Service == "" && st.Api == "" && st.Identity == "" && st.Source == "" && st.Issuer == nil &&
 		st.Via == "" && st.Event == "" && st.Agent == "" && st.Region == "" && st.RequestID == nil && !st.Data &&
@@ -67,28 +99,63 @@ func CapturedCalls() []string {
 
 func init() { cfg.RegisterCatalog("aws.baseline.captured", CapturedCalls()) }
 
-// capturedRead is one captured call of the read mix, made by its configured caller in account.
+// capturedRead is one captured call of the read mix, made by its configured caller in account. A person reads with
+// a permission set of aws.baseline.permission_sets.reads that grants the call, and is denied when none does; any
+// read fails at aws.baseline.errors.share, as a catalog read does (readPermissionSet, readError). CI reads only in
+// a live deploy's session when aws.baseline.ci_reads_only_in_deploys is set; with no deploy running the slot is a
+// workload's read, as a catalog CI read becomes a services read.
 func capturedRead(c *sdk.Ctx, ts float64, account, call, caller string) sdk.Ev {
 	cs := capturedSteps()[call]
 	w := c.World
 	var a *Actor
+	notGranted := false
 	switch caller {
 	case "person":
-		a = baselineSSO(c, ts, sdk.PersonAt(c, ts), account, capturedPermissionSet(c, call), false)
+		var set string
+		set, notGranted = readPermissionSet(c, call)
+		a = baselineSSO(c, ts, sdk.PersonAt(c, ts), account, set, false)
 	case "ci":
 		if a = liveCI(c, ts, account); a == nil {
-			_, a = ciSession(c, ts, account, sdk.Pick(c, w.CIRepos), w.AWS.Events.Deploy.SessionMinutes*60)
+			if w.AWSBaseline.CIReadsInDeploy {
+				a = capturedWorkload(c, ts, account)
+			} else {
+				_, a = ciSession(c, ts, account, sdk.Pick(c, w.CIRepos), w.AWS.Events.Deploy.SessionMinutes*60)
+			}
 		}
 	default: // workload
-		kind := "lambda"
-		if s := w.AWS.Baseline.Services; cfg.ChooseWeighted(c.Float(), s.Lambda, s.ECSTask) == 1 {
-			kind = "ecs_task"
-		}
-		a = workload(c, ts, kind, account)
+		a = capturedWorkload(c, ts, account)
 	}
 	names, ids := capturedFill(c, cs.spec)
 	region := sdk.Pick(c, w.AWSRegions)
-	return apiRecord(c, ts, cs.spec, apiStep{Step: cs.step, call: true}, a, account, region, ts, names, ids, "", apiSessionName(a), nil)
+	k, a := apiRecordCall(c, ts, cs.spec, apiStep{Step: cs.step, call: true}, a, account, region, ts, names, ids, "", apiSessionName(a), nil)
+	if e := readError(c, a, read{source: k.Source, name: k.Name}, k.Params, notGranted); e != nil {
+		capturedFailed(&k, e)
+	}
+	return Event(c, ts, a, k)
+}
+
+// capturedFailed makes a captured successful call fail with e: no responseElements, and the error keys added to
+// the captured record's keys, which a successful call's lack.
+func capturedFailed(k *Call, e *ErrInfo) {
+	k.Err, k.Response = e, nil
+	if k.Keyset != nil {
+		keys := append([]string(nil), k.Keyset...)
+		for _, key := range []string{"errorCode", "errorMessage"} {
+			if !slices.Contains(keys, key) {
+				keys = append(keys, key)
+			}
+		}
+		k.Keyset = keys
+	}
+}
+
+// capturedWorkload is a Lambda function or an ECS task, by aws.baseline.services.
+func capturedWorkload(c *sdk.Ctx, ts float64, account string) *Actor {
+	kind := "lambda"
+	if s := c.World.AWS.Baseline.Services; cfg.ChooseWeighted(c.Float(), s.Lambda, s.ECSTask) == 1 {
+		kind = "ecs_task"
+	}
+	return workload(c, ts, kind, account)
 }
 
 // capturedFill is the names and ids a captured read names: the names of the service's run (the same in every
@@ -101,24 +168,6 @@ func capturedFill(c *sdk.Ctx, spec *apispec.Spec) (names, ids map[string]string)
 		c.Sessions[key] = names
 	}
 	return names, apiIDs(c, spec)
-}
-
-// capturedPermissionSet is the permission set of a person's captured read: one of aws.baseline.permission_sets.reads
-// whose policy grants the call, else the console set (aws.baseline.permission_sets.console), so a captured read
-// always succeeds as captured. A set grants a call its configured not_granted list leaves out and, for the AWS
-// managed ReadOnlyAccess and PowerUserAccess sets, one their policy grants (the aws.permission_set_grants rule).
-func capturedPermissionSet(c *sdk.Ctx, call string) string {
-	ps := c.World.AWSBaseline.PermissionSet
-	var ok []string
-	for _, n := range ps.Reads {
-		if permissionSetGrants(c, n, call) {
-			ok = append(ok, n)
-		}
-	}
-	if len(ok) == 0 {
-		return ps.Console
-	}
-	return sdk.Pick(c, ok)
 }
 
 // permissionSetGrants says whether the permission set named set grants call (service:eventName).

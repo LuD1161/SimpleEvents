@@ -2,7 +2,6 @@ package aws
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -400,18 +399,13 @@ func baselineRead(c *sdk.Ctx, ts float64, account string) sdk.Ev {
 }
 
 // readPermissionSet picks the permission set of a person's read of call: one of aws.baseline.permission_sets.reads
-// whose policy grants it (aws.sso_permission_sets not_granted). When none grants it, any of them, and denied true.
+// whose policy grants it (aws.sso_permission_sets not_granted, and the AWS managed ReadOnlyAccess and
+// PowerUserAccess policies: permissionSetGrants). When none grants it, any of them, and denied true.
 func readPermissionSet(c *sdk.Ctx, call string) (set string, denied bool) {
 	reads := c.World.AWSBaseline.PermissionSet.Reads
 	var ok []string
 	for _, n := range reads {
-		granted := true
-		for _, ps := range c.World.AWS.SSOPermissionSets {
-			if ps.Name == n && slices.Contains(ps.NotGranted, call) {
-				granted = false
-			}
-		}
-		if granted {
+		if permissionSetGrants(c, n, call) {
 			ok = append(ok, n)
 		}
 	}

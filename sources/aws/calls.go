@@ -9,13 +9,13 @@ import (
 )
 
 // CallUse is where one AWS call can be used: in the read mix (Mix: reads, the hand-built catalog of
-// aws.baseline.reads, or captured, aws.baseline.captured), as a scenario file action (Scenario, its action id), and
+// aws.baseline.reads, and captured, aws.baseline.captured; a call can be both, configured in one of them), as a scenario file action (Scenario, its action id), and
 // in the API coverage runs (Coverage: a call some capture made).
 type CallUse struct {
-	Call     string `json:"call"`
-	Mix      string `json:"mix,omitempty"`
-	Scenario string `json:"scenario,omitempty"`
-	Coverage bool   `json:"coverage"`
+	Call     string   `json:"call"`
+	Mix      []string `json:"mix,omitempty"`
+	Scenario string   `json:"scenario,omitempty"`
+	Coverage bool     `json:"coverage"`
 }
 
 // CallUses lists every AWS call the source can emit somewhere, by name (service:eventName), sorted.
@@ -33,11 +33,13 @@ func CallUses() []CallUse {
 			use(hostPrefix(apiStepSource(spec, apiStep{Step: call.Step})) + ":" + firstNonEmpty(call.Name, call.Op)).Coverage = true
 		}
 	}
-	for n := range capturedSteps() {
-		use(n).Mix = "captured"
-	}
 	for _, r := range reads {
-		use(readName(r)).Mix = "reads"
+		u := use(readName(r))
+		u.Mix = append(u.Mix, "reads")
+	}
+	for _, n := range CapturedCalls() {
+		u := use(n)
+		u.Mix = append(u.Mix, "captured")
 	}
 	for action, call := range scenarioActionCalls() {
 		u := use(call)

@@ -301,7 +301,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.baseline.errors` | mapping | yes | none | Reads that fail, and with which error codes. |
 | `aws.baseline.errors.share` | number | yes | `0.03` | Share of reads that fail, in [0, 1], among reads with at least one error code below. |
 | `aws.baseline.errors.codes` | list of mappings | yes | none | Error codes by call or service, relative weights: a failing read draws among the rows of its call and its service. sts:GetCallerIdentity is never denied (it needs no permission), whatever the rows say. |
-| `aws.baseline.errors.codes[].call` | string | yes | none | A service (its eventSource host prefix, ec2) or one read (service:Name, from aws.baseline.reads). |
+| `aws.baseline.errors.codes[].call` | string | yes | none | A service (its eventSource host prefix, ec2) or one read (service:Name, from aws.baseline.reads or the captured reads of aws.baseline.captured). |
 | `aws.baseline.errors.codes[].code` | string | yes | none | The errorCode CloudTrail records, for example AccessDenied or, for EC2, Client.UnauthorizedOperation. |
 | `aws.baseline.errors.codes[].message` | string | yes | none | The errorMessage. {caller} becomes the caller's ARN, {action} the IAM action (service:Name) and {p.<key>} the request parameter <key>. |
 | `aws.baseline.errors.codes[].denied` | boolean | no | none | true: an authorization failure; the code a call gets when the caller's permission set does not grant it. |

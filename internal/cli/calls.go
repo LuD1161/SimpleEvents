@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/pflag"
@@ -34,7 +35,7 @@ func newCalls() *Command {
 			}
 			keep := map[string]func(aws.CallUse) bool{
 				"":         func(aws.CallUse) bool { return true },
-				"mix":      func(u aws.CallUse) bool { return u.Mix != "" },
+				"mix":      func(u aws.CallUse) bool { return len(u.Mix) > 0 },
 				"scenario": func(u aws.CallUse) bool { return u.Scenario != "" },
 				"coverage": func(u aws.CallUse) bool { return u.Coverage },
 			}[where]
@@ -64,18 +65,18 @@ func newCalls() *Command {
 				if u.Coverage {
 					c, cov = "yes", cov+1
 				}
-				if u.Mix != "" {
+				if len(u.Mix) > 0 {
 					mix++
 				}
 				if u.Scenario != "" {
 					scen++
 				}
-				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", u.Call, orDash(u.Mix), orDash(u.Scenario), c)
+				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", u.Call, orDash(strings.Join(u.Mix, ",")), orDash(u.Scenario), c)
 			}
 			if err := tw.Flush(); err != nil {
 				return err
 			}
-			env.log().Info(fmt.Sprintf("%d calls: %d in the mix (reads: aws.baseline.reads; captured: aws.baseline.captured), %d scenario actions, %d in the coverage runs",
+			env.log().Info(fmt.Sprintf("%d calls: %d in the mix (reads: aws.baseline.reads; captured: aws.baseline.captured; a call in both may be configured in one only), %d scenario actions, %d in the coverage runs",
 				len(uses), mix, scen, cov))
 			return nil
 		}}
