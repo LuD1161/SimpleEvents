@@ -26,9 +26,10 @@ import (
 // event, which Observe takes as the run streams them out. All times are whole seconds, as CloudTrail records them.
 //
 // Gaps also keeps, for each entity whose lifetime began before the log (core.LifetimePreWindow), the first
-// successful write the stream delivered on it. Ordinary traffic writes to resources without timeline truth (a
-// Terraform apply, a hand change), so such an entity's first change in the log can come before its first truth
-// row, and the lifetime is named by that first change (unknown-start, ADR-0002). See FirstWrite.
+// successful write the stream delivered on it that has no timeline truth of its own. Most AWS writes carry their
+// own rows now (a Terraform apply, a hand change), and fillBefore chains those like any other row; a write
+// without truth (a key-set API-run call, a call exempt from truth) can still come before the entity's first truth
+// row, and then the lifetime is named by that first change (unknown-start, ADR-0002). See FirstWrite.
 type Gaps struct {
 	windows []*gapWindow
 	byAcct  map[string][]*gapWindow
@@ -232,8 +233,8 @@ func (g *Gaps) PriorWrite(id string) (string, int64, bool) {
 }
 
 // observeWrite records e as a write on a watched entity when it is one: a successful, non-read-only CloudTrail
-// management event of ordinary traffic (no timeline truth of its own) naming the entity's ARN in resources. Most
-// events are reads, so readOnly is checked first.
+// management event without timeline truth of its own (a write with truth is already a row) naming the entity's
+// ARN in resources. Most events are reads, so readOnly is checked first.
 func (g *Gaps) observeWrite(e *core.Ev) {
 	rec, _ := e.Record.(map[string]any)
 	if ro, _ := rec["readOnly"].(bool); ro || e.Label.Duplicate || len(e.Changes) > 0 {

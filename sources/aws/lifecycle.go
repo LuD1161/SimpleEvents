@@ -215,7 +215,7 @@ func (source) PreWindow(l *sdk.LifecyclePlan, start float64) []sdk.TimelineRow {
 			out = append(out, sdk.TimelineRow{Source: Kind, SourceEventID: "fact:" + sdk.FactCleanupMissed + ":" + arn, Subject: arn,
 				EntityKey: "aws:" + arn, OccurredAt: sdk.ISO(float64(due)/usPerSecond, false), Action: "delete", SourceAction: "DeleteUser",
 				Actor: sdk.TimelineActor{RawIdentity: arn}, Cause: "offboarding", PreWindow: due < s, Fact: sdk.FactCleanupMissed,
-				TruthFormat: sdk.TruthFormat})
+				Kind: sdk.KindCredentialPlan, TruthFormat: sdk.TruthFormat})
 		}
 		first, n := l.View.Creds(sdk.PrincipalID(p))
 		for i := 0; i < n; i++ {
@@ -228,7 +228,8 @@ func (source) PreWindow(l *sdk.LifecyclePlan, start float64) []sdk.TimelineRow {
 			row := func(at int64, action, sourceAction string, ch []sdk.TimelineChanged) sdk.TimelineRow {
 				return sdk.TimelineRow{Source: Kind, SourceEventID: "pre-window:" + ext + ":" + action, Subject: ext, EntityKey: keyEntity(ext),
 					OccurredAt: sdk.ISO(float64(at)/usPerSecond, false), Action: action, SourceAction: sourceAction,
-					Changed: ch, Actor: sdk.TimelineActor{RawIdentity: arn}, Related: []string{arn}, PreWindow: true, TruthFormat: sdk.TruthFormat}
+					Changed: ch, Actor: sdk.TimelineActor{RawIdentity: arn}, Related: []string{arn}, PreWindow: true, Kind: sdk.KindCredentialPlan,
+					TruthFormat: sdk.TruthFormat}
 			}
 			out = append(out, row(created, "create", "CreateAccessKey", nil))
 			if disabled < s {

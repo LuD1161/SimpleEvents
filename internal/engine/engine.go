@@ -405,14 +405,31 @@ func Generate(reg *core.Registry, c *core.Ctx, p Plan) (iter.Seq2[float64, *core
 }
 
 // truthOnly is the part of a routine event the truth builder reads (timeline.RowsWithGaps and timeline.Gaps): time,
-// source, account, the label's event id, incident, scenario and duplicate flag, and the changes. A CloudTrail record
-// is kept as well, since the builder reads its account and Identity Center context; every other record is dropped.
-// A long run then holds a few fields per routine change until the stream is out, not the whole event.
+// source, account, the label's event id, incident, scenario, lookalike and duplicate flag, and the changes. Of a
+// CloudTrail record it keeps the fields the builder reads (cloudTrailTruthFields: the account, the trail calls
+// and the Identity Center context of the caller); every other record is dropped. A long run then holds a few
+// fields per routine change until the stream is out, not the whole event.
 func truthOnly(e *core.Ev) *core.Ev {
 	s := &core.Ev{TS: e.TS, Source: e.Source, Account: e.Account, Changes: e.Changes,
-		Label: core.Label{EventID: e.Label.EventID, Incident: e.Label.Incident, Scenario: e.Label.Scenario, Duplicate: e.Label.Duplicate}}
-	if e.Source == "aws.cloudtrail" {
-		s.Record = e.Record
+		Label: core.Label{EventID: e.Label.EventID, Incident: e.Label.Incident, Scenario: e.Label.Scenario, Duplicate: e.Label.Duplicate,
+			Lookalike: e.Label.Lookalike}}
+	if rec, ok := e.Record.(map[string]any); ok && e.Source == "aws.cloudtrail" {
+		slim := map[string]any{}
+		for _, k := range cloudTrailTruthFields {
+			if v, ok := rec[k]; ok {
+				slim[k] = v
+			}
+		}
+		if p, ok := rec["requestParameters"].(map[string]any); ok && p["name"] != nil {
+			slim["requestParameters"] = map[string]any{"name": p["name"]} // the trail a CloudTrail control call names
+		}
+		if ui, ok := rec["userIdentity"].(map[string]any); ok && ui["onBehalfOf"] != nil {
+			slim["userIdentity"] = map[string]any{"onBehalfOf": ui["onBehalfOf"]} // the evidence of a person link
+		}
+		s.Record = slim
 	}
 	return s
 }
+
+// cloudTrailTruthFields are the top-level CloudTrail fields the truth builder reads (timeline.Gaps, linkEvidenced).
+var cloudTrailTruthFields = []string{"eventName", "eventID", "recipientAccountId", "readOnly", "errorCode", "managementEvent", "resources"}

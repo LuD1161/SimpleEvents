@@ -323,7 +323,14 @@ func Event(c *sdk.Ctx, ts float64, a *Actor, k Call) sdk.Ev {
 		Scenario: k.Scenario, Incident: k.Incident, Write: write, Attribution: a.Attribution,
 		Story: k.Story, Person: k.Person,
 		Managed: k.Res != nil && k.Res.Managed, CI: a.Kind == "ci", Console: a.Console, Platform: a.Kind == "platform", Detections: det})
-	return sdk.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: k.Account, Region: k.Region}
+	e := sdk.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: k.Account, Region: k.Region}
+	// Every successful write carries its timeline truth (truth.go). A writer that knows more (a change story, the
+	// credential plan, a scenario file) sets Ev.Changes itself afterwards. An API run's writes are not covered yet:
+	// their records replay captures whose entities the table does not read (docs/timeline-truth.md).
+	if write && k.Keyset == nil {
+		e.Changes = autoChanges(c, a, &k, rec["eventID"].(string))
+	}
+	return e
 }
 
 func consoleLogin(c *sdk.Ctx, ts float64, a *Actor, account, scenario, incident string, det ...string) sdk.Ev {

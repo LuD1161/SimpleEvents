@@ -4,6 +4,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Added
+
+- **Timeline truth for every successful AWS write.** `generate --timeline-truth` used to write AWS rows only for the change stories, the credential plan and scenario files; a default week with every scenario had 409 successful AWS writes and 37 rows. Every successful AWS write now carries its row: deploy steps, hand changes, Auto Scaling launches, EC2 service events, benign lookalikes and every planted scenario's writes, from one table of verbs and paths in `sources/aws/truth.go`. Three kinds of write still have no row, each listed with its reason in docs/timeline-truth.md: `SharedSnapshotVolumeCreated` (its record does not name the volume), the credential calls that change no resource, and the API coverage runs' writes (not covered yet). `TestEveryAWSWriteHasTruth` fails on any other write without a row.
+- **Truth rows say what made the change.** A new `kind` field on each truth row: `story`, `scenario`, `lookalike`, `credential_plan`, `deploy`, `hand_change`, `scale_out`, `service_event` or `routine`, so a score can be split by it. The truth format stays `timeline-truth/2`.
+
 ### Changed
 
 - **AWS console sign-ins and EC2 service events follow the clock, not `-n`.** `ConsoleLogin` was 2% of AWS events and the EC2 service events (`AutomatedDefaultVpcCreation`, `SharedSnapshotVolumeCreated`) 0.2% of reads, so a bigger run had more of them for the same company: about 6,000 sign-ins and 560 service events in a default week at `-n 300000`, 20,000 and 2,000 at `-n 1000000`. They are now planned objects: `aws.events.console_login` (`per_workday: 1` per active person, 81 a default week whatever `-n` is) and `aws.events.service_event` (`per_month: 1` per account). The share keys `aws.baseline.events.console_logins` and `aws.baseline.readers.service_events` still load from an older configuration and are 0 by default. Default output changes; see docs/decisions.md.

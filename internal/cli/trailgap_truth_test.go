@@ -27,7 +27,7 @@ func TestTrailGapBefore(t *testing.T) {
 		known := map[string]bool{}
 		from := map[string]string{}
 		for _, row := range truthRows(t, truth) {
-			if row.SourceAction == "PutBucketPolicy" {
+			if row.SourceAction == "PutBucketPolicy" && row.Scenario == "trail_gap_policy" { // a routine policy write has its own row
 				writes = append(writes, row.SourceEventID)
 				known[row.SourceEventID], from[row.SourceEventID] = *row.Changed[0].BeforeKnown, row.Changed[0].BeforeFrom
 			}

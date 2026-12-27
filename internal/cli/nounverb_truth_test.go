@@ -29,6 +29,11 @@ var nouns = map[string]struct {
 	"DeleteRole":      {"delete", `^arn:aws:iam::\d{12}:role/.+$`},
 	"CreateBucket":    {"create", `^arn:aws:s3:::[^/]+$`},
 	"DeleteBucket":    {"delete", `^arn:aws:s3:::[^/]+$`},
+	// AWS writes the source derives (sources/aws/truth.go): the instance, VPC or trail the call begins or ends
+	"RunInstances":                {"create", `^arn:aws:ec2:[a-z0-9-]+:\d{12}:instance/i-[0-9a-f]+$`},
+	"AutomatedDefaultVpcCreation": {"create", `^arn:aws:ec2:[a-z0-9-]+:\d{12}:vpc/vpc-[0-9a-f]+$`},
+	"CreateTrail":                 {"create", `^arn:aws:cloudtrail:[a-z0-9-]+:\d{12}:trail/[^/]+$`},
+	"DeleteTrail":                 {"delete", `^arn:aws:cloudtrail:[a-z0-9-]+:\d{12}:trail/[^/]+$`},
 	// Okta and Google Workspace: the user
 	"user.lifecycle.create":           {"create", `^00u`},
 	"user.lifecycle.delete.initiated": {"delete", `^00u`},
@@ -155,6 +160,7 @@ func TestTruthFollowsNounAndVerb(t *testing.T) {
 		"aws.cloudtrail CreateAccessKey", "aws.cloudtrail UpdateAccessKey", "aws.cloudtrail DeleteAccessKey", // plan, revoked_key_used
 		"aws.cloudtrail CreateBucket", "aws.cloudtrail DeleteBucket", "aws.cloudtrail CreateRole", "aws.cloudtrail DeleteRole", // change stories, files
 		"aws.cloudtrail CreateUser", "aws.cloudtrail AttachRolePolicy", "aws.cloudtrail PutBucketPolicy", // scenario files
+		"aws.cloudtrail RunInstances", "aws.cloudtrail CreateTrail", "aws.cloudtrail DeleteTrail", // routine writes, lookalikes
 		"gcp.audit storage.buckets.create", "gcp.audit google.iam.admin.v1.CreateServiceAccountKey", // GCP method table
 		"okta.system_log user.lifecycle.create", "okta.system_log group.user_membership.add", // Okta
 		"google.workspace CREATE_USER", "google.workspace DELETE_USER", "github.audit team.add_member", // Workspace, GitHub

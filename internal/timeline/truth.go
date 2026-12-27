@@ -115,7 +115,7 @@ func RowsWithGaps(evs []*core.Ev, g *Gaps) []core.TimelineRow {
 		r := core.TimelineRow{Source: s.e.Source, SourceEventID: *s.e.Label.EventID, Subject: s.ch.Subject, EntityKey: s.ch.Entity,
 			OccurredAt: OccurredAt(s.e), Action: s.ch.Action, SourceAction: s.ch.SourceAction,
 			Actor:    core.TimelineActor{RawIdentity: s.ch.ActorRaw, EntityKey: link, MustNotLink: s.ch.ActorNot},
-			Scenario: s.e.Label.Scenario, Incident: inc, Cause: s.ch.Cause, TruthFormat: core.TruthFormat}
+			Scenario: s.e.Label.Scenario, Incident: inc, Cause: s.ch.Cause, Kind: rowKind(s.e, s.ch), TruthFormat: core.TruthFormat}
 		preWindow := false
 		switch s.ch.Lifetime {
 		case "":
@@ -182,6 +182,24 @@ func RowsWithGaps(evs []*core.Ev, g *Gaps) []core.TimelineRow {
 	flagAmbiguous(rows)
 	fillBefore(rows, accts, g)
 	return rows
+}
+
+// rowKind is what made a change: the label says when it is planted (a story or another scenario), a lookalike or
+// the credential plan; otherwise the source's own kind, or routine.
+func rowKind(e *core.Ev, ch core.Change) string {
+	switch sc := e.Label.Scenario; {
+	case strings.HasPrefix(sc, "change."):
+		return core.KindStory
+	case sc != "" && sc != "baseline":
+		return core.KindScenario
+	case ch.Cause != "":
+		return core.KindCredentialPlan
+	case e.Label.Lookalike != "":
+		return core.KindLookalike
+	case ch.Kind != "":
+		return ch.Kind
+	}
+	return core.KindRoutine
 }
 
 // linkEvidenced reports whether e's record carries evidence ADR-0002 accepts for a high-confidence person link.

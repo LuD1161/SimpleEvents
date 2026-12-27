@@ -31,7 +31,7 @@ func truthRun(t *testing.T, extra ...string) map[string][]core.TimelineRow {
 	}
 	out := map[string][]core.TimelineRow{}
 	for _, row := range rows {
-		if row.Scenario != "" && !row.PreWindow && row.Fact == "" {
+		if row.Scenario != "" && row.Scenario != "baseline" && !row.PreWindow && row.Fact == "" { // planted rows only, not routine writes
 			out[row.Incident] = append(out[row.Incident], row)
 		}
 	}

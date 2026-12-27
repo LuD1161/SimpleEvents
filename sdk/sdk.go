@@ -102,6 +102,19 @@ const (
 // TruthFormat is the truth_format of every timeline truth row SimpleEvents writes.
 const TruthFormat = core.TruthFormat
 
+// Row kinds (TimelineRow.Kind, Change.Kind): what made a change.
+const (
+	KindStory          = core.KindStory
+	KindScenario       = core.KindScenario
+	KindLookalike      = core.KindLookalike
+	KindCredentialPlan = core.KindCredentialPlan
+	KindDeploy         = core.KindDeploy
+	KindHandChange     = core.KindHandChange
+	KindScaleOut       = core.KindScaleOut
+	KindServiceEvent   = core.KindServiceEvent
+	KindRoutine        = core.KindRoutine
+)
+
 // The world a source generates against.
 type (
 	World    = world.World

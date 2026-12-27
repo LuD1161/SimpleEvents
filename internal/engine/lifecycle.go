@@ -109,7 +109,8 @@ func factRows(w *world.World, v *lifecycle.View, rendered map[lifecycle.PersonID
 		row := func(at int64, fact, sourceAction string) core.TimelineRow {
 			return core.TimelineRow{Source: core.FactSource, SourceEventID: "fact:" + fact + ":" + person.Email(), Subject: person.Email(),
 				EntityKey: core.PersonKey(person.Email()), OccurredAt: core.ISO(float64(at)/usPerSecond, true), Action: "update",
-				SourceAction: sourceAction, Incident: f.Incident, Cause: cause, PreWindow: at < start, Fact: fact, TruthFormat: core.TruthFormat}
+				SourceAction: sourceAction, Incident: f.Incident, Cause: cause, PreWindow: at < start, Fact: fact, Kind: core.KindCredentialPlan,
+				TruthFormat: core.TruthFormat}
 		}
 		if f.LeftAt <= end {
 			out = append(out, row(f.LeftAt, core.FactLeft, "left_at"))

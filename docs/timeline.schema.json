@@ -138,6 +138,21 @@
       "type": "string",
       "description": "Truth only: why a planned credential change happened, for example rotation. Absent on change story rows."
     },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "story",
+        "scenario",
+        "lookalike",
+        "credential_plan",
+        "deploy",
+        "hand_change",
+        "scale_out",
+        "service_event",
+        "routine"
+      ],
+      "description": "Truth only: what made the change, so a score can be split by it. story: a change story (scenario named change.*). scenario: another planted scenario. lookalike: a benign lookalike sequence. credential_plan: the planned credential lifecycle. deploy: a CI deploy. hand_change: a person's change outside a deploy. scale_out: an Auto Scaling launch. service_event: the cloud provider's own service event. routine: any other routine change. Absent on rows written by v0.5.0 and before, and in predictions."
+    },
     "pre_window": {
       "type": "boolean",
       "description": "Truth only: the row states a fact that held before the window (a key created before it). No event in the output carries it: source_event_id is fixed (pre-window:\u003ckey\u003e:\u003caction\u003e), and tools are not expected to write such rows."

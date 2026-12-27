@@ -261,3 +261,39 @@ func TestPriorWriteTakesTheCounterpartCall(t *testing.T) {
 		}
 	}
 }
+
+// A routine AWS write carries its own truth row now. When it changes a pre-window bucket before a planted change,
+// the planted row's before comes from the routine row through the row chain, the lifetime is named by the routine
+// row, and the routine write is not taken a second time as a write without truth.
+func TestRoutineRowGivesPlantedBefore(t *testing.T) {
+	routine := unplanned("r1", t0+500, "PutBucketAcl", nil)
+	routine.Label.Scenario = "baseline"
+	ch := aclChange()
+	ch.Kind = core.KindHandChange
+	routine.Changes = []core.Change{ch}
+	planted := write("p1", t0+1000, aclChange())
+	truth := []*core.Ev{routine, planted}
+	g := NewGaps(truth)
+	for _, e := range truth {
+		g.Observe(e)
+	}
+	if g.Rebuild() {
+		t.Error("the routine write has its own row: nothing to rebuild")
+	}
+	rows := RowsWithGaps(truth, g)
+	if len(rows) != 2 {
+		t.Fatalf("%d rows, want 2", len(rows))
+	}
+	want := UnknownStartPrefix + OccurredAt(routine)
+	for _, r := range rows {
+		if r.Incarnation != want {
+			t.Errorf("%s: incarnation %s, want %s (the routine row)", r.SourceEventID, r.Incarnation, want)
+		}
+	}
+	if b := before(t, rows, "p1"); !*b.BeforeKnown || b.BeforeFrom != "r1" {
+		t.Errorf("p1 before = known %v from %q, want the routine row r1", *b.BeforeKnown, b.BeforeFrom)
+	}
+	if rows[0].Kind != core.KindHandChange || rows[1].Kind != core.KindStory {
+		t.Errorf("kinds %q, %q, want %q, %q", rows[0].Kind, rows[1].Kind, core.KindHandChange, core.KindStory)
+	}
+}

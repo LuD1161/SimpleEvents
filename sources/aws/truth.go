@@ -1,0 +1,360 @@
+package aws
+
+import (
+	"sort"
+	"strings"
+
+	"github.com/LuD1161/SimpleEvents/sdk"
+)
+
+// Timeline truth for every successful AWS write (docs/timeline-truth.md, hub ADR-0002: every successful change is
+// a row). The change stories, the credential plan and scenario files write their own rows; every other write, a
+// deploy step, a hand change, an Auto Scaling launch, a lookalike or a planted scenario's change, gets its row
+// here, from the table below: the verb and, for an update, the changed path, read from the call the record logs.
+// Event attaches the row; a writer that sets Ev.Changes itself replaces it.
+
+// awsWrite is what one successful write call does to the entity it names.
+type awsWrite struct {
+	action string // create, update or delete (ADR-0002 "Noun and verb")
+	path   string // update: the changed part, as the request names it; "" for create and delete
+	op     string // update: set (default), add or remove
+	known  bool   // the record carries the new value of path
+	// entities names what the call changed: subject (as the record names it) and canonical entity key. nil: the
+	// ARNs the record lists in resources.
+	entities func(k *Call) []entityRef
+	// paths, when set, reads the changed paths from the request (an UpdateFunctionConfiguration names only what
+	// it changes).
+	paths func(k *Call) []string
+}
+
+// entityRef is one entity a call changed.
+type entityRef struct{ subject, entity string }
+
+// awsWrites are the write calls whose truth the source derives. A write the source can emit that is neither here,
+// nor written by its own builder, nor in truthExempt is a test failure (TestEveryAWSWriteHasTruth).
+var awsWrites = map[string]awsWrite{
+	// EC2
+	"RunInstances":                  {action: "create", path: "instanceType", known: true, entities: runInstances},
+	"AutomatedDefaultVpcCreation":   {action: "create"},
+	"AuthorizeSecurityGroupIngress": {action: "update", path: "ipPermissions", op: "add", known: true},
+	"RevokeSecurityGroupIngress":    {action: "update", path: "ipPermissions", op: "remove", known: true},
+	"CreateTags":                    {action: "update", path: "tags", op: "add", known: true, entities: ec2TagEntities},
+	"DeleteTags":                    {action: "update", path: "tags", op: "remove", known: true, entities: ec2TagEntities},
+	"ModifyInstanceAttribute":       {action: "update", known: true, paths: paramsBut("instanceId")},
+	// S3: the paths the schema and the change stories write
+	"CreateBucket":                  {action: "create"},
+	"DeleteBucket":                  {action: "delete"},
+	"PutBucketPolicy":               {action: "update", path: "bucketPolicy", known: true},
+	"DeleteBucketPolicy":            {action: "update", path: "bucketPolicy"},
+	"PutBucketAcl":                  {action: "update", path: "AccessControlPolicy", known: true},
+	"PutBucketLifecycle":            {action: "update", path: "LifecycleConfiguration", known: true},
+	"PutBucketTagging":              {action: "update", path: "Tagging", known: true},
+	"PutBucketVersioning":           {action: "update", path: "VersioningConfiguration", known: true},
+	"PutBucketPublicAccessBlock":    {action: "update", path: "PublicAccessBlockConfiguration", known: true},
+	"DeleteBucketPublicAccessBlock": {action: "update", path: "PublicAccessBlockConfiguration"},
+	// IAM: a role is keyed without its path (role names are unique per account), as the change stories key it
+	"AttachRolePolicy":   {action: "update", path: "attachedPolicies", op: "add", known: true, entities: iamRole},
+	"DetachRolePolicy":   {action: "update", path: "attachedPolicies", op: "remove", known: true, entities: iamRole},
+	"PutRolePolicy":      {action: "update", path: "inlinePolicies", op: "add", known: true, entities: iamRole},
+	"DeleteRolePolicy":   {action: "update", path: "inlinePolicies", op: "remove", known: true, entities: iamRole},
+	"CreateRole":         {action: "create", entities: iamRole},
+	"DeleteRole":         {action: "delete", entities: iamRole},
+	"CreateUser":         {action: "create", entities: iamUser},
+	"DeleteUser":         {action: "delete", entities: iamUser},
+	"AttachUserPolicy":   {action: "update", path: "attachedPolicies", op: "add", known: true, entities: iamUser},
+	"DetachUserPolicy":   {action: "update", path: "attachedPolicies", op: "remove", known: true, entities: iamUser},
+	"PutUserPolicy":      {action: "update", path: "inlinePolicies", op: "add", known: true, entities: iamUser},
+	"CreateLoginProfile": {action: "update", path: "loginProfile", entities: iamUser},
+	// Lambda and SSM
+	"UpdateFunctionCode20150331v2":          {action: "update", path: "code", known: true},
+	"UpdateFunctionConfiguration20150331v2": {action: "update", known: true, paths: paramsBut("functionName")},
+	"PutParameter":                          {action: "update", path: "value"}, // a SecureString's value is never logged
+	// CloudTrail
+	"CreateTrail":  {action: "create"},
+	"DeleteTrail":  {action: "delete"},
+	"UpdateTrail":  {action: "update", known: true, paths: paramsBut("name")},
+	"StartLogging": {action: "update", path: "isLogging", known: true},
+	"StopLogging":  {action: "update", path: "isLogging", known: true},
+}
+
+// truthExempt are the successful writes that change no entity a timeline keeps, or whose record does not name
+// the entity they change, each with the reason. TestEveryAWSWriteHasTruth reads this list.
+var truthExempt = map[string]string{
+	"SharedSnapshotVolumeCreated": "the record names the shared snapshot it copied, not the volume EC2 created, so no entity can be keyed",
+	"GetSessionToken":             "issues temporary credentials; changes no resource",
+	"GetFederationToken":          "issues temporary credentials; changes no resource",
+	"GetScopedCredentials":        "issues temporary credentials; changes no resource",
+}
+
+// autoChanges is the timeline truth of the successful write k by a, or nil when the table has no row for it
+// (an access key call, which keyChanges handles, or an exempt call).
+func autoChanges(c *sdk.Ctx, a *Actor, k *Call, eventID string) []sdk.Change {
+	switch k.Name {
+	case "CreateAccessKey", "UpdateAccessKey", "DeleteAccessKey":
+		return accessKeyChanges(c, a, k)
+	}
+	w, ok := awsWrites[k.Name]
+	if !ok {
+		return nil
+	}
+	ents := resourceEntities(k)
+	if w.entities != nil {
+		ents = w.entities(k)
+	}
+	if len(ents) == 0 {
+		return nil
+	}
+	var paths []sdk.ChangePath
+	if w.action == "update" {
+		names := []string{w.path}
+		if w.paths != nil {
+			names = w.paths(k)
+		}
+		for _, p := range names {
+			cp := sdk.ChangePath{Path: p, Known: w.known, Op: w.op}
+			if k.Name == "StartLogging" || k.Name == "StopLogging" {
+				cp.After = map[string]string{"StartLogging": "true", "StopLogging": "false"}[k.Name]
+			}
+			paths = append(paths, cp)
+		}
+	} else if w.path != "" {
+		paths = []sdk.ChangePath{{Path: w.path, Known: w.known}}
+	}
+	out := make([]sdk.Change, 0, len(ents))
+	for _, en := range ents {
+		out = append(out, sdk.Change{Subject: en.subject, Entity: en.entity, Action: w.action, SourceAction: k.Name,
+			Paths: paths, ActorRaw: changeActor(a), ActorEntity: actorPerson(a),
+			Lifetime: lifetime(c, en.entity, w.action, eventID), Kind: changeKind(a, k)})
+	}
+	return out
+}
+
+// accessKeyChanges is the truth of an access key call the credential plan did not write (a service user's first
+// key, a key a scenario creates or disables). The key's owner is the user the request or response names, the
+// caller when an IAM user or the root user manages its own keys, or the owner this run created the key for.
+func accessKeyChanges(c *sdk.Ctx, a *Actor, k *Call) []sdk.Change {
+	st := state(c)
+	user, _ := k.Params["userName"].(string)
+	id, _ := k.Params["accessKeyId"].(string)
+	status, _ := k.Params["status"].(string)
+	if k.Name == "CreateAccessKey" {
+		ak, _ := k.Response["accessKey"].(map[string]any)
+		id, _ = ak["accessKeyId"].(string)
+		if u, _ := ak["userName"].(string); user == "" {
+			user = u
+		}
+	}
+	if id == "" {
+		return nil
+	}
+	owner := ""
+	switch {
+	case user != "":
+		owner = userARN(k.Account, user)
+	case a.Identity["type"] == "Root":
+		owner = "arn:aws:iam::" + k.Account + ":root" // the root user's own key
+	case a.Identity["type"] == "IAMUser":
+		if u, _ := a.Identity["userName"].(string); u != "" {
+			owner = userARN(k.Account, u)
+		}
+	}
+	created, ok := st.keyOwner[keyEntity(id)]
+	if owner == "" {
+		owner = created
+	}
+	life := sdk.LifetimeByID + id
+	if k.Name == "CreateAccessKey" {
+		st.keyOwner[keyEntity(id)] = owner
+	} else if !ok {
+		life = sdk.LifetimePreWindow // a key this run never created was made before the window
+	}
+	ch := keyChange(a, k.Account, user, id, k.Name, status, life, "")
+	ch[0].Related = nil
+	if owner != "" {
+		ch[0].Related = []string{owner}
+	}
+	ch[0].ActorEntity, ch[0].Kind = actorPerson(a), changeKind(a, k)
+	return ch
+}
+
+// lifetime names the incarnation of entity a change belongs to. A create starts a lifetime named by its event id
+// (unique in the run); a later change of the entity belongs to it until a delete ends it. A change of an entity
+// this run never created belongs to the lifetime that began before the window.
+func lifetime(c *sdk.Ctx, entity, action, eventID string) string {
+	st := state(c)
+	switch action {
+	case "create":
+		t := sdk.LifetimeByID + eventID
+		st.lifetimes[entity] = t
+		return t
+	case "delete":
+		t, ok := st.lifetimes[entity]
+		delete(st.lifetimes, entity)
+		if ok {
+			return t
+		}
+		return sdk.LifetimePreWindow
+	}
+	if t, ok := st.lifetimes[entity]; ok {
+		return t
+	}
+	return sdk.LifetimePreWindow
+}
+
+// changeActor is how a timeline names the actor: the identity ARN, or the service a typeless service identity
+// names (invokedBy).
+func changeActor(a *Actor) string {
+	if s := actorRaw(a); s != "" {
+		return s
+	}
+	s, _ := a.Identity["invokedBy"].(string)
+	return s
+}
+
+// actorPerson is the person a person's session names (the truth builder keeps the link only when the record
+// carries the Identity Center evidence ADR-0002 accepts).
+func actorPerson(a *Actor) string {
+	if a.Attribution.Kind == "person" && a.Attribution.Value != "" {
+		return sdk.PersonKey(a.Attribution.Value)
+	}
+	return ""
+}
+
+// changeKind is where a routine change came from, for the truth row's kind: a CI deploy, a person's hand change,
+// an Auto Scaling launch or an EC2 service event. The truth builder sets story, scenario, lookalike and
+// credential_plan from the label, which take precedence.
+func changeKind(a *Actor, k *Call) string {
+	switch {
+	case k.EventType == "AwsServiceEvent":
+		return sdk.KindServiceEvent
+	case k.Name == "RunInstances" && a.Attribution.Value == "autoscaling.amazonaws.com":
+		return sdk.KindScaleOut
+	case a.Attribution.Kind == "repo" || a.Attribution.Kind == "ci_role":
+		return sdk.KindDeploy
+	case a.Attribution.Kind == "person":
+		return sdk.KindHandChange
+	}
+	return ""
+}
+
+// resourceEntities are the ARNs the call lists in resources.
+func resourceEntities(k *Call) []entityRef {
+	var out []entityRef
+	if k.Res != nil && k.Res.ARN != "" {
+		return []entityRef{{k.Res.ARN, "aws:" + k.Res.ARN}}
+	}
+	for _, r := range k.Resources {
+		m, _ := r.(map[string]any)
+		if arn, _ := m["ARN"].(string); arn != "" {
+			out = append(out, entityRef{arn, "aws:" + arn})
+		}
+	}
+	if len(out) == 0 {
+		// a call that lists no resources names its entity in the request
+		if b, _ := k.Params["bucketName"].(string); b != "" {
+			arn := "arn:aws:s3:::" + b
+			return []entityRef{{arn, "aws:" + arn}}
+		}
+		if n, _ := k.Params["name"].(string); n != "" && k.Source == "cloudtrail.amazonaws.com" {
+			arn := n
+			if !strings.HasPrefix(n, "arn:") {
+				arn = "arn:aws:cloudtrail:" + k.Region + ":" + k.Account + ":trail/" + n
+			}
+			return []entityRef{{arn, "aws:" + arn}}
+		}
+	}
+	return out
+}
+
+// ec2ARNTypes maps an EC2 resource id's prefix to the resource type in its ARN.
+var ec2ARNTypes = map[string]string{"i-": "instance", "sg-": "security-group", "vpc-": "vpc", "subnet-": "subnet", "vol-": "volume"}
+
+// ec2TagEntities are the resources a CreateTags or DeleteTags request names in resourcesSet, one per resource:
+// the call's resource keeps its ARN, another is keyed by the ARN its id prefix gives. An id of another kind is
+// left out; a request that names none falls back to the call's resources.
+func ec2TagEntities(k *Call) []entityRef {
+	set, _ := k.Params["resourcesSet"].(map[string]any)
+	items, _ := set["items"].([]any)
+	var out []entityRef
+	for _, it := range items {
+		m, _ := it.(map[string]any)
+		id, _ := m["resourceId"].(string)
+		if id == "" {
+			continue
+		}
+		if k.Res != nil && k.Res.ARN != "" && k.Res.Name == id {
+			out = append(out, entityRef{k.Res.ARN, "aws:" + k.Res.ARN})
+			continue
+		}
+		for prefix, typ := range ec2ARNTypes {
+			if strings.HasPrefix(id, prefix) {
+				arn := "arn:aws:ec2:" + k.Region + ":" + k.Account + ":" + typ + "/" + id
+				out = append(out, entityRef{arn, "aws:" + arn})
+				break
+			}
+		}
+	}
+	if len(out) == 0 {
+		return resourceEntities(k)
+	}
+	return out
+}
+
+// runInstances are the instances a RunInstances response names.
+func runInstances(k *Call) []entityRef {
+	set, _ := k.Response["instancesSet"].(map[string]any)
+	items, _ := set["items"].([]any)
+	var out []entityRef
+	for _, it := range items {
+		m, _ := it.(map[string]any)
+		if id, _ := m["instanceId"].(string); id != "" {
+			arn := "arn:aws:ec2:" + k.Region + ":" + k.Account + ":instance/" + id
+			out = append(out, entityRef{arn, "aws:" + arn})
+		}
+	}
+	return out
+}
+
+// iamRole is the role a call names: the subject as the record lists it (path included), the entity without the
+// path, as role names are unique per account.
+func iamRole(k *Call) []entityRef {
+	name, _ := k.Params["roleName"].(string)
+	subject := ""
+	if k.Res != nil && k.Res.Kind == "aws_iam_role" {
+		subject = k.Res.ARN
+		if name == "" {
+			name = k.Res.Name
+		}
+	}
+	if name == "" {
+		return nil
+	}
+	if subject == "" {
+		subject = "arn:aws:iam::" + k.Account + ":role/" + name
+	}
+	return []entityRef{{subject, "aws:arn:aws:iam::" + k.Account + ":role/" + name}}
+}
+
+// iamUser is the user a call names.
+func iamUser(k *Call) []entityRef {
+	name, _ := k.Params["userName"].(string)
+	if name == "" {
+		return nil
+	}
+	arn := userARN(k.Account, name)
+	return []entityRef{{arn, "aws:" + arn}}
+}
+
+// paramsBut reads the changed paths of an update from the request: every parameter but the entity's name.
+func paramsBut(skip string) func(k *Call) []string {
+	return func(k *Call) []string {
+		var out []string
+		for p := range k.Params {
+			if p != skip {
+				out = append(out, p)
+			}
+		}
+		sort.Strings(out)
+		return out
+	}
+}

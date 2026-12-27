@@ -378,13 +378,17 @@ type resState struct {
 type awsState struct {
 	res  map[string]*resState
 	live []liveSession
+	// lifetimes is the open lifetime of each entity a write of this run created (truth.go); keyOwner the owner
+	// of each access key it created.
+	lifetimes map[string]string
+	keyOwner  map[string]string
 }
 
 func state(c *sdk.Ctx) *awsState {
 	if s, ok := c.Sessions["aws.state"].(*awsState); ok {
 		return s
 	}
-	s := &awsState{res: map[string]*resState{}}
+	s := &awsState{res: map[string]*resState{}, lifetimes: map[string]string{}, keyOwner: map[string]string{}}
 	c.Sessions["aws.state"] = s
 	return s
 }

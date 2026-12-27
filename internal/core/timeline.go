@@ -89,7 +89,27 @@ type Change struct {
 	// Cause says why a planned credential change happened (rotation; later offboarding, cleanup or an incident
 	// id). "" on every change story row.
 	Cause string
+	// Kind says which routine work made the change (KindDeploy, KindHandChange, KindScaleOut, KindServiceEvent),
+	// for the row's kind; "" when the source does not say. The truth builder derives the other kinds from the
+	// label (a story, a scenario, a lookalike, the credential plan), and those take precedence.
+	Kind string
 }
+
+// Row kinds (TimelineRow.Kind): what made the change, so a score can be split by it.
+const (
+	KindStory          = "story"           // a change story (a scenario named change.*)
+	KindScenario       = "scenario"        // another planted scenario, Go or file
+	KindLookalike      = "lookalike"       // a benign lookalike sequence of the routine traffic
+	KindCredentialPlan = "credential_plan" // the planned credential lifecycle (rotations, cleanups, offboarding facts)
+	KindDeploy         = "deploy"          // a CI deploy (terraform apply)
+	KindHandChange     = "hand_change"     // a person's change by hand, outside a deploy
+	KindScaleOut       = "scale_out"       // an Auto Scaling launch
+	KindServiceEvent   = "service_event"   // a cloud provider's service event in the account
+	KindRoutine        = "routine"         // any other routine change
+)
+
+// RowKinds is the closed vocabulary of TimelineRow.Kind.
+var RowKinds = []string{KindStory, KindScenario, KindLookalike, KindCredentialPlan, KindDeploy, KindHandChange, KindScaleOut, KindServiceEvent, KindRoutine}
 
 // PersonKey is the canonical key of a person in timeline truth: person:<uuid>, the uuid derived from seed so the
 // same person gets the same key in every run.
@@ -137,6 +157,7 @@ type TimelineRow struct {
 	Scenario      string            `json:"scenario,omitempty" desc:"Truth only: the change story that planted the row."`
 	Incident      string            `json:"incident,omitempty" desc:"Truth only: the incident of the story."`
 	Cause         string            `json:"cause,omitempty" desc:"Truth only: why a planned credential change happened, for example rotation. Absent on change story rows."`
+	Kind          string            `json:"kind,omitempty" enum:"story,scenario,lookalike,credential_plan,deploy,hand_change,scale_out,service_event,routine" desc:"Truth only: what made the change, so a score can be split by it. story: a change story (scenario named change.*). scenario: another planted scenario. lookalike: a benign lookalike sequence. credential_plan: the planned credential lifecycle. deploy: a CI deploy. hand_change: a person's change outside a deploy. scale_out: an Auto Scaling launch. service_event: the cloud provider's own service event. routine: any other routine change. Absent on rows written by v0.5.0 and before, and in predictions."`
 	PreWindow     bool              `json:"pre_window,omitempty" desc:"Truth only: the row states a fact that held before the window (a key created before it). No event in the output carries it: source_event_id is fixed (pre-window:<key>:<action>), and tools are not expected to write such rows."`
 	Fact          string            `json:"fact,omitempty" enum:"left,deactivated,cleanup_missed" desc:"Truth only: a planned fact no record shows. left: the person left the company at occurred_at. deactivated: the identity provider deactivated the person at occurred_at, in a run whose output has no record of it. cleanup_missed: the offboarding cleanup of the entity was due at occurred_at and never happened, so its credentials stay active. source_event_id is fixed (fact:<fact>:<subject>), score-timeline ignores these rows, and tools are not expected to write them."`
 	TruthFormat   string            `json:"truth_format,omitempty" desc:"Truth only: the truth rules the row follows. timeline-truth/2 on every row SimpleEvents writes now; absent means format 1 (v0.2.0 and before: pre-window incarnations, links from role and session names, a known before on same-second ties)."`
