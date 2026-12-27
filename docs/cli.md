@@ -16,6 +16,7 @@ simple-events --version
 | [`config`](#config) | print, show or check the configuration (the fictional company) |
 | [`score`](#score) | score predictions against a ground-truth labels file |
 | [`score-timeline`](#score-timeline) | score a change timeline against the timeline truth of the change stories |
+| [`calls`](#calls) | list every call a source can emit and where each can be used: the traffic mix, scenario files or the coverage runs |
 | [`update`](#update) | update this binary to the latest release, verified against its checksums; --check only reports |
 | [`completion`](#completion) | print a shell completion script for bash, zsh, fish or powershell |
 
@@ -190,6 +191,20 @@ simple-events score-timeline --truth FILE --predictions FILE [flags]
 | `--json` | none | print machine-readable JSON instead of a table |
 | `--fail-under METRIC=VALUE` | none | exit 1 if METRIC is below VALUE, e.g. row_recall=1 (repeatable). METRIC is one of: row_precision, row_recall, row_f1, action_accuracy, incarnation_accuracy, before_accuracy, actor_link_accuracy, missed, extra, action_errors, wrong_merges, wrong_splits, incarnation_errors, before_errors, before_from_errors, op_errors, flag_errors, actor_links_missing, actor_links_wrong, self_asserted_links |
 | `--fail-over METRIC=VALUE` | none | exit 1 if METRIC is above VALUE, e.g. wrong_merges=0 (repeatable); same metric names as --fail-under |
+
+## calls
+
+List every call a source can emit and where each can be used: the traffic mix, scenario files or the coverage runs.
+
+```
+simple-events calls [--source aws] [--where mix|scenario|coverage] [--json]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--source NAME` | `aws` | the source whose calls to list (values: aws) |
+| `--where USE` | none | list only calls usable there: mix (aws.baseline.reads or aws.baseline.captured), scenario (a scenario file action) or coverage (a call the API coverage runs make) |
+| `--json` | none | print machine-readable JSON, one object per call, instead of a table |
 
 ## update
 

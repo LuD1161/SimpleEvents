@@ -204,3 +204,23 @@ func TestCapturedScenarioActions(t *testing.T) {
 		t.Error("the schema's own aws.ssm.GetParameter is taken for a captured action")
 	}
 }
+
+// CallUses names each call's uses: a catalog read, a captured read and a captured write.
+func TestCallUses(t *testing.T) {
+	uses := map[string]CallUse{}
+	for _, u := range CallUses() {
+		uses[u.Call] = u
+	}
+	if u := uses["ec2:DescribeInstances"]; u.Mix != "reads" || u.Scenario == "" {
+		t.Errorf("ec2:DescribeInstances: %+v", u)
+	}
+	if u := uses["ecr:BatchGetImage"]; u.Mix != "captured" || u.Scenario != "aws.ecr.BatchGetImage" || !u.Coverage {
+		t.Errorf("ecr:BatchGetImage: %+v", u)
+	}
+	if u := uses["ecr:PutImage"]; u.Mix != "" || u.Scenario != "" || !u.Coverage {
+		t.Errorf("ecr:PutImage: %+v", u)
+	}
+	if u := uses["lambda:ListFunctions20150331"]; u.Scenario == "" {
+		t.Errorf("lambda:ListFunctions20150331 has no scenario action: %+v", u)
+	}
+}

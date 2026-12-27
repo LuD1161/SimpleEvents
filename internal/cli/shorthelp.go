@@ -62,6 +62,8 @@ var shortHelp = map[string]string{
 	"timeline-truth":             "write the timeline truth of the run's changes (JSONL) here",
 	"score-timeline.truth":       "timeline truth from `generate --timeline-truth` (required)",
 	"score-timeline.predictions": "the change-timeline tool's rows (JSONL, required)",
+	"calls.source":               "the source whose calls to list (aws)",
+	"calls.where":                "only calls usable there: mix, scenario or coverage",
 	"check":                      "only report; exit 10 when a newer release exists",
 	"timeout":                    "the longest the whole update may take",
 }
