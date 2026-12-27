@@ -89,6 +89,123 @@ func TestFileScenariosRender(t *testing.T) {
 	}
 }
 
+// A regional scenario resource's record always carries that resource's region: bind: {region: ...} selects the
+// world resource in that region, and the record, its truth subject and its ARN all agree. A region value the
+// schema does not know, or a bind key the entity type does not have, is rejected by the checker.
+func TestFileScenarioRegion(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, src string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	const regionScenarioSrc = `language: 1
+scenario: region_bound
+summary: A regional resource is changed in the region its bind names.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person: {eng: {bind: {active: true}}}
+  aws.lambda.function: {fn: {bind: {account: prod, region: us-west-2}}}
+times: {t0: start}
+events:
+  - {id: change, do: aws.lambda.UpdateFunctionConfiguration, at: t0, actor: person.eng, function: aws.lambda.function.fn}
+`
+	good := write("region.scenario.yaml", regionScenarioSrc)
+	cp, err := sdk.CompileScenarioFile(good, map[string]fs.FS{"aws": awsschema.FS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, _, err := FileScenario(cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evs := sdk.GenerateIncident(sdktest.Ctx(3), sc, end-30*86400, sc.Name+"-1")
+	if len(evs) == 0 {
+		t.Fatal("no event rendered")
+	}
+	rec := rec(evs[0])
+	if got := str(rec, "awsRegion"); got != "us-west-2" {
+		t.Errorf("record awsRegion %q, want us-west-2", got)
+	}
+	if len(evs[0].Changes) == 0 || !strings.HasPrefix(evs[0].Changes[0].Subject, "arn:aws:lambda:us-west-2:") {
+		t.Errorf("truth subject %v does not name the bound region", evs[0].Changes)
+	}
+	for _, tc := range []struct{ name, src, want string }{
+		{"unknown region", strings.ReplaceAll(regionScenarioSrc, "us-west-2", "mars-1"), "region"},
+		{"bucket has no region bind", `language: 1
+scenario: bad_bind
+summary: A bucket cannot bind a region.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person: {eng: {bind: {active: true}}}
+  aws.s3.bucket: {b: {bind: {account: prod, region: us-east-1}}}
+times: {t0: start}
+events:
+  - {id: list, do: aws.s3.ListBuckets, at: t0, actor: person.eng}
+`, "no bind key"},
+	} {
+		path := write(strings.ReplaceAll(tc.name, " ", "_")+".scenario.yaml", tc.src)
+		if _, err := sdk.CompileScenarioFile(path, map[string]fs.FS{"aws": awsschema.FS}); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err %v, want it rejected mentioning %q", tc.name, err, tc.want)
+		}
+	}
+}
+
+// PutRolePolicy's request has the fields AWS requires (roleName, policyName, policyDocument, the document a JSON
+// policy string) and none of the scenario-only policy/iam_policy fields.
+func TestFilePutRolePolicyShape(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "put_role_policy.scenario.yaml")
+	src := `language: 1
+scenario: inline_policy_put
+summary: An inline policy is put on a role.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person: {eng: {bind: {active: true}}}
+  aws.iam.role: {role: {bind: {account: prod}}}
+times: {t0: start}
+events:
+  - {id: put, do: aws.iam.PutRolePolicy, at: t0, actor: person.eng, role: aws.iam.role.role, policy: admin}
+`
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cp, err := sdk.CompileScenarioFile(path, map[string]fs.FS{"aws": awsschema.FS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, _, err := FileScenario(cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evs := sdk.GenerateIncident(sdktest.Ctx(3), sc, end-30*86400, sc.Name+"-1")
+	if len(evs) != 1 {
+		t.Fatalf("%d events", len(evs))
+	}
+	rec := rec(evs[0])
+	if name := str(rec, "eventName"); name != "PutRolePolicy" {
+		t.Fatalf("eventName %q", name)
+	}
+	p := sub(rec, "requestParameters")
+	if str(p, "roleName") == "" || str(p, "policyName") == "" || str(p, "policyDocument") == "" {
+		t.Errorf("request missing a required field: %v", p)
+	}
+	for _, absent := range []string{"policy", "policyArn", "policy_arn", "iam_policy"} {
+		if _, ok := p[absent]; ok {
+			t.Errorf("request carries %q: %v", absent, p)
+		}
+	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(str(p, "policyDocument")), &doc); err != nil || doc["Version"] != "2012-10-17" {
+		t.Errorf("policyDocument is not a policy JSON string: %q (%v)", str(p, "policyDocument"), err)
+	}
+}
+
 func mustJSON(t *testing.T, v any) []byte {
 	t.Helper()
 	b, err := json.Marshal(v)
@@ -156,7 +273,7 @@ func TestFileHelpers(t *testing.T) {
 		t.Fatal("camel")
 	}
 	for _, typ := range []string{"aws.s3.bucket", "aws.iam.role", "aws.iam.policy", "aws.cloudtrail.trail", "aws.lambda.function", "aws.kms.key"} {
-		if !strings.HasPrefix(fileARN(typ, "111111111111", "x"), "arn:aws:") {
+		if !strings.HasPrefix(fileARN(typ, "111111111111", "us-east-1", "x"), "arn:aws:") {
 			t.Fatalf("fileARN %s", typ)
 		}
 	}

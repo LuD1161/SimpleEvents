@@ -18,6 +18,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ### Fixed
 
+- **A scenario file's regional records carry their resource's region.** A bound `aws.lambda.function`, `aws.ec2.security_group`, `aws.ec2.instance`, `aws.ssm.parameter`, `aws.kms.key` or `aws.secretsmanager.secret` now writes the resource's own region in `awsRegion` and its ARN, and `bind: {region: ...}` selects a resource in that region (unknown region values and bind keys an entity type does not have are rejected by the checker).
+- **Scenario file AWS requests now carry the fields the real API requires.** `aws.iam.PutRolePolicy` sends `roleName`, `policyName` and a JSON `policyDocument` (no scenario-only `policy` field); `PutBucketLifecycle`, `PutBucketPublicAccessBlock`, `DeleteBucketPublicAccessBlock`, `RunInstances`, `ModifyInstanceAttribute`, `CreateTags`, `PutParameter`, `UpdateFunctionCode`, `AttachRolePolicy`/`DetachRolePolicy` with a policy template and `CreateTrail` now build their real request shapes too.
 - **The timeline truth line no longer claims a change story that was not planted.** `generate --timeline-truth` used to log `... from 1 change stories` for a run with no `change.*` scenario, counting the credential plan's rows as a story. It now counts change stories only when some were planted, says how many rows came from other scenarios and from routine changes and the credential plan, and uses the singular for one row, entity or story.
 
 ## v0.5.0 - 2026-12-25

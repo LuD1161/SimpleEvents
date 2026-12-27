@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -177,8 +178,9 @@ func fileName(c *sdk.Ctx, t string) string {
 	}
 }
 
-// fileARN is the ARN of a resource of type typ named name in account.
-func fileARN(typ, account, name string) string {
+// fileARN is the ARN of a resource of type typ named name in account and region. Global types (S3 buckets,
+// IAM roles and policies) carry no region in their ARN; every other type does, as the world's own ARNs do.
+func fileARN(typ, account, region, name string) string {
 	switch typ {
 	case "aws.s3.bucket":
 		return "arn:aws:s3:::" + name
@@ -187,12 +189,15 @@ func fileARN(typ, account, name string) string {
 	case "aws.iam.policy":
 		return "arn:aws:iam::" + account + ":policy/" + name
 	case "aws.cloudtrail.trail":
-		return "arn:aws:cloudtrail:us-east-1:" + account + ":trail/" + name
+		return "arn:aws:cloudtrail:" + region + ":" + account + ":trail/" + name
 	case "aws.lambda.function":
-		return "arn:aws:lambda:us-east-1:" + account + ":function:" + name
+		return "arn:aws:lambda:" + region + ":" + account + ":function:" + name
 	}
-	return "arn:aws:" + strings.Split(typ, ".")[1] + ":us-east-1:" + account + ":" + name
+	return "arn:aws:" + strings.Split(typ, ".")[1] + ":" + region + ":" + account + ":" + name
 }
+
+// fileDefaultRegion is the region of a resource a scenario file creates or binds without naming a region.
+const fileDefaultRegion = "us-east-1"
 
 func planFile(file *sdk.ScenarioFile, p *sdk.Planner, sl sdk.Slot) (*filePlan, error) {
 	c := p.C
@@ -280,7 +285,7 @@ func planFile(file *sdk.ScenarioFile, p *sdk.Planner, sl sdk.Slot) (*filePlan, e
 		default:
 			h.ents[i].account = acct
 			kind := fileKinds[e.Type]
-			q := sdk.Query{Account: acct}
+			q := sdk.Query{Account: acct, Region: e.Bind["region"]}
 			if m, ok := e.Bind["managed"]; ok {
 				q.Managed = sdk.Managed(m == "true")
 			}
@@ -294,9 +299,10 @@ func planFile(file *sdk.ScenarioFile, p *sdk.Planner, sl sdk.Slot) (*filePlan, e
 			if len(pool) > 0 {
 				r = sdk.Pick(c, pool)
 			} else {
-				// a type the world does not model yet: a synthetic subject of its own
+				// a type the world does not model yet: a synthetic subject of its own, in the bound region
+				region := cmpOr(e.Bind["region"], fileDefaultRegion)
 				name := cmpOr(e.Bind["name"], strings.ReplaceAll(e.Name, "_", "-")+"-"+c.Hex(6))
-				r = sdk.Resource{Kind: kind, Name: name, ARN: fileARN(e.Type, acct, name), Region: "us-east-1", Account: acct}
+				r = sdk.Resource{Kind: kind, Name: name, ARN: fileARN(e.Type, acct, region, name), Region: region, Account: acct}
 			}
 			used[kind+"/"+r.Name] = true
 			h.ents[i].res = &r
@@ -698,7 +704,8 @@ func (g *fileGen) created(e sdk.FileEvent, acct string) {
 			continue
 		}
 		name := fileName(g.c, cmpOr(x.NameT, strings.ReplaceAll(x.Name, "_", "-")+"-{hex:6}"))
-		g.ents[f.Ent].res = &sdk.Resource{Kind: kind, Name: name, ARN: fileARN(x.Type, acct, name), Region: "us-east-1", Account: acct}
+		region := cmpOr(x.Bind["region"], fileDefaultRegion)
+		g.ents[f.Ent].res = &sdk.Resource{Kind: kind, Name: name, ARN: fileARN(x.Type, acct, region, name), Region: region, Account: acct}
 		g.ents[f.Ent].account = acct
 	}
 }
@@ -719,7 +726,10 @@ func (g *fileGen) render(e sdk.FileEvent, ts float64) sdk.Ev {
 	g.created(e, acct)
 	a := g.actor(e, acct)
 	source, name, _ := fileCall(e)
-	k := Call{Source: source, Name: name, Region: "us-east-1", Account: acct, Res: g.res(e), Params: g.params(e)}
+	k := Call{Source: source, Name: name, Region: fileDefaultRegion, Account: acct, Res: g.res(e), Params: g.params(e)}
+	if res := k.Res; res != nil && res.Region != "" && !fileGlobalSource(source) {
+		k.Region = res.Region
+	}
 	var changes []sdk.Change
 	switch e.Action {
 	case "aws.iam.CreateAccessKey":
@@ -790,12 +800,26 @@ func (g *fileGen) render(e sdk.FileEvent, ts float64) sdk.Ev {
 		policy := map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{
 			"Effect": "Allow", "Principal": principal, "Action": "s3:GetObject", "Resource": "arn:aws:s3:::" + b.Name + "/*"}}}
 		k.Params = map[string]any{"bucketName": b.Name, "Host": b.Name + ".s3.amazonaws.com", "bucketPolicy": policy, "policy": ""}
-	case "aws.s3.DeleteBucketPublicAccessBlock", "aws.s3.PutBucketPublicAccessBlock":
+	case "aws.s3.DeleteBucketPublicAccessBlock":
 		b := k.Res
 		k.Params = map[string]any{"bucketName": b.Name, "Host": b.Name + ".s3.amazonaws.com", "publicAccessBlock": ""}
+	case "aws.s3.PutBucketPublicAccessBlock":
+		b := k.Res
+		k.Params = map[string]any{"bucketName": b.Name, "Host": b.Name + ".s3.amazonaws.com",
+			"PublicAccessBlockConfiguration": map[string]any{"BlockPublicAcls": true, "IgnorePublicAcls": true, "BlockPublicPolicy": true, "RestrictPublicBuckets": true}}
 	case "aws.s3.PutBucketVersioning":
 		b := k.Res
 		k.Params = map[string]any{"bucketName": b.Name, "VersioningConfiguration": map[string]any{"Status": fileValue(e, "status")}}
+	case "aws.s3.PutBucketLifecycle":
+		b := k.Res
+		days, _ := strconv.Atoi(cmpOr(fileValue(e, "expire_days"), "30"))
+		if days < 1 {
+			days = 30
+		}
+		k.Params = map[string]any{"bucketName": b.Name, "Host": b.Name + ".s3.amazonaws.com",
+			"lifecycle": "", "LifecycleConfiguration": map[string]any{"xmlns": "http://s3.amazonaws.com/doc/2006-03-01/",
+				"Rule": map[string]any{"ID": "archive-old-objects", "Status": "Enabled", "Filter": map[string]any{"Prefix": ""},
+					"Transition": map[string]any{"StorageClass": "GLACIER", "Days": days}}}}
 	case "aws.s3.PutBucketTagging":
 		// CloudTrail logs the tag set as S3's Tagging document, the shape the Go stories write, never a flat string
 		b := k.Res
@@ -816,13 +840,67 @@ func (g *fileGen) render(e sdk.FileEvent, ts float64) sdk.Ev {
 		if e.Action == "aws.ec2.AuthorizeSecurityGroupIngress" {
 			k.Response = authorizeIngressResponse(c, acct, sg.Name, port, cidr, "")
 		}
+	case "aws.iam.PutRolePolicy":
+		role := k.Res
+		tmpl := cmpOr(fileValue(e, "policy"), "admin")
+		name := cmpOr(fileValue(e, "policy_name"), "inline-"+tmpl)
+		k.Params = map[string]any{"roleName": role.Name, "policyName": name, "policyDocument": fileIAMPolicyDoc(tmpl)}
+	case "aws.iam.AttachRolePolicy", "aws.iam.DetachRolePolicy":
+		if _, ok := k.Params["policyArn"]; !ok {
+			if tmpl := fileValue(e, "policy"); tmpl != "" {
+				k.Params["policyArn"] = fileIAMManagedPolicyARN(tmpl)
+			}
+		}
+	case "aws.ec2.RunInstances":
+		image := "ami-" + c.Hex(17)
+		itype := cmpOr(fileValue(e, "instance_type"), "m7g.large")
+		k.Params = map[string]any{"instancesSet": map[string]any{"items": []any{map[string]any{"imageId": image, "minCount": 1, "maxCount": 1}}},
+			"instanceType": itype, "subnetId": "subnet-" + c.Hex(17)}
+	case "aws.ec2.ModifyInstanceAttribute":
+		inst := k.Res
+		itype := cmpOr(fileValue(e, "instance_type"), "m7g.large")
+		k.Params = map[string]any{"instanceId": inst.Name, "instanceType": map[string]any{"value": itype}}
+	case "aws.ec2.CreateTags":
+		var resources []any
+		for _, key := range []string{"instance", "group"} {
+			if i := fileEntOf(e, key); i >= 0 && g.ents[i].res != nil {
+				resources = append(resources, map[string]any{"resourceId": g.ents[i].res.Name})
+			}
+		}
+		var tags []any
+		for _, t := range strings.Split(cmpOr(fileValue(e, "tags"), "owner=platform"), ",") {
+			k, v, ok := strings.Cut(strings.TrimSpace(t), "=")
+			if k = strings.TrimSpace(k); k == "" {
+				continue
+			}
+			if !ok {
+				v = "platform"
+			}
+			tags = append(tags, map[string]any{"key": k, "value": strings.TrimSpace(v)})
+		}
+		if len(tags) == 0 {
+			tags = append(tags, map[string]any{"key": "owner", "value": "platform"})
+		}
+		k.Params = map[string]any{"resourcesSet": map[string]any{"items": resources}, "tagSet": map[string]any{"items": tags}}
+		k.Response = map[string]any{"_return": true}
+	case "aws.ssm.PutParameter":
+		prm := k.Res
+		k.Params = map[string]any{"name": prm.Name, "type": "SecureString", "overwrite": true}
+		k.Response = map[string]any{"version": 2, "tier": "Standard"}
+	case "aws.lambda.UpdateFunctionCode":
+		fn := k.Res
+		k.Params = map[string]any{"functionName": fn.Name, "s3Bucket": artifactBucket(c, acct), "s3Key": fn.Name + "/" + c.Hex(12) + ".zip", "publish": true}
+	case "aws.cloudtrail.CreateTrail":
+		tr := k.Res
+		k.Params = map[string]any{"name": tr.Name, "s3BucketName": artifactBucket(c, acct), "isMultiRegionTrail": true, "includeGlobalServiceEvents": true}
+		k.Response = map[string]any{"trailARN": tr.ARN}
 	default:
 		if cs, ok := capturedAction(e.Action); ok {
 			k, a = capturedFileCall(c, ts, cs, a, acct, k.Region)
 			break
 		}
 		if r, ok := fileRead(e.Catalog); ok && len(k.Params) == 0 {
-			k.Params = r.params(c, acct, "us-east-1")
+			k.Params = r.params(c, acct, k.Region)
 			k.Source = r.source
 		}
 		k.ReadOnly = !g.write(e)
@@ -936,6 +1014,53 @@ func genFile(cp *sdk.ScenarioFile, c *sdk.Ctx, sl sdk.Slot, h *filePlan) []sdk.E
 		}
 	}
 	return out
+}
+
+// fileGlobalSource reports whether a service's CloudTrail records are logged in the global endpoint's region
+// (us-east-1), whatever region the resource is in: IAM, STS and sign-in. Every other service is regional.
+func fileGlobalSource(source string) bool {
+	return source == "iam.amazonaws.com" || source == "sts.amazonaws.com" || source == "signin.amazonaws.com"
+}
+
+// fileIAMPolicyDoc is the policyDocument string of an inline policy template from the scenario schema's iam_policy
+// named list. Each is a valid IAM policy document; the templates are synthetic and deterministic.
+func fileIAMPolicyDoc(tmpl string) string {
+	stmt := func(actions []string, resource string) map[string]any {
+		return map[string]any{"Effect": "Allow", "Action": actions, "Resource": resource}
+	}
+	var st []any
+	switch tmpl {
+	case "read_one_bucket":
+		st = []any{stmt([]string{"s3:GetObject"}, "arn:aws:s3:::example-bucket/*")}
+	case "read_all_s3":
+		st = []any{stmt([]string{"s3:GetObject", "s3:ListAllMyBuckets"}, "*")}
+	case "read_write_s3":
+		st = []any{stmt([]string{"s3:GetObject", "s3:PutObject", "s3:ListBucket"}, "*")}
+	case "read_all":
+		st = []any{stmt([]string{"ec2:Describe*", "s3:Get*", "s3:List*", "iam:Get*", "iam:List*"}, "*")}
+	case "pass_role":
+		st = []any{stmt([]string{"iam:PassRole"}, "*")}
+	case "admin":
+		st = []any{stmt([]string{"*"}, "*")}
+	default:
+		st = []any{stmt([]string{"s3:GetObject"}, "arn:aws:s3:::example-bucket/*")}
+	}
+	b, _ := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": st})
+	return string(b)
+}
+
+// fileIAMManagedPolicyARN maps an iam_policy template name used where AWS takes a managed policy ARN (Attach/
+// DetachRolePolicy) to the closest AWS managed policy. The dedicated policy_arn field names one directly.
+func fileIAMManagedPolicyARN(tmpl string) string {
+	name := map[string]string{
+		"read_one_bucket": "AmazonS3ReadOnlyAccess", "read_all_s3": "AmazonS3ReadOnlyAccess",
+		"read_write_s3": "AmazonS3FullAccess", "read_all": "ReadOnlyAccess",
+		"pass_role": "IAMFullAccess", "admin": "AdministratorAccess",
+	}[tmpl]
+	if name == "" {
+		name = "ReadOnlyAccess"
+	}
+	return "arn:aws:iam::aws:policy/" + name
 }
 
 // fileTags turns a scenario's tags field (comma-separated key or key=value) into S3's TagSet list; a key alone gets

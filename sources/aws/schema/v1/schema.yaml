@@ -128,31 +128,31 @@ entity_types:
   aws.ec2.security_group:
     states: [exists]
     live: [exists]
-    bind_keys: {account: account, region: string, name: string, managed: bool}
+    bind_keys: {account: account, region: {template: region}, name: string, managed: bool}
   aws.ec2.instance:
     doc: An EC2 instance. Its id comes from AWS, so a created one takes no name.
     states: [absent, exists]
     live: [exists]
-    bind_keys: {account: account, region: string, name: string, managed: bool}
+    bind_keys: {account: account, region: {template: region}, name: string, managed: bool}
   aws.ssm.parameter:
     states: [exists]
     live: [exists]
-    bind_keys: {account: account, region: string, name: string, managed: bool}
+    bind_keys: {account: account, region: {template: region}, name: string, managed: bool}
   aws.kms.key:
     doc: Needs a world kind before it can be bound.
     states: [exists]
     live: [exists]
-    bind_keys: {account: account, region: string, name: string, managed: bool}
+    bind_keys: {account: account, region: {template: region}, name: string, managed: bool}
   aws.secretsmanager.secret:
     doc: Needs a world kind before it can be bound.
     states: [exists]
     live: [exists]
-    bind_keys: {account: account, region: string, name: string, managed: bool}
+    bind_keys: {account: account, region: {template: region}, name: string, managed: bool}
   aws.lambda.function:
     states: [absent, exists]
     live: [exists]
     named: true
-    bind_keys: {account: account, region: string, name: string, managed: bool}
+    bind_keys: {account: account, region: {template: region}, name: string, managed: bool}
 
 # Results every action offers, and what each one means.
 default_results: [success, access_denied, auth_rejected, expired]
@@ -266,7 +266,7 @@ actions:
      change: {entity: role, action: update, path: attachedPolicies, op: remove}}
   aws.iam.PutRolePolicy:
     {catalog: AwsApiCall/PutRolePolicy, group: A, write: true,
-     fields: {role: {type: aws.iam.role, required: true}, policy_arn: {template: policy_arn}, iam_policy: {type: aws.iam.policy}, policy: {template: iam_policy}}}
+     fields: {role: {type: aws.iam.role, required: true}, policy: {template: iam_policy, required: true}, policy_name: {type: string}}}
   aws.iam.GetRole: {catalog: AwsApiCall/GetRole, group: A, fields: {role: {type: aws.iam.role}}}
   aws.iam.GetRolePolicy: {catalog: AwsApiCall/GetRolePolicy, group: A, fields: {role: {type: aws.iam.role}}}
   aws.iam.ListRoles: {catalog: AwsApiCall/ListRoles, group: A}
