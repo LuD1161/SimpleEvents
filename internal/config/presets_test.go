@@ -1,0 +1,90 @@
+package config
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The preset parses and validates, carries the bulk keys, and the copy in docs/examples is the generated one.
+func TestLargeCompanyPreset(t *testing.T) {
+	t.Parallel()
+	b, err := LargeCompanyYAML()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := Parse("large-company.yaml", b, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.AWS.GenerateResources) == 0 || c.AWS.WorkloadRoles == 0 || c.AWS.ResourceSkew == 0 {
+		t.Errorf("the preset should turn on generate_resources, workload_roles and resource_skew: %+v", c.AWS)
+	}
+	onDisk, err := os.ReadFile(filepath.Join("..", "..", "docs", "examples", "large-company.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(onDisk, b) {
+		t.Error("docs/examples/large-company.yaml is stale: run go generate ./...")
+	}
+	if Default().AWS.GenerateResources != nil || Default().AWS.WorkloadRoles != 0 || Default().AWS.ResourceSkew != 0 {
+		t.Error("the default must leave the bulk keys off")
+	}
+}
+
+func TestLargeCompanyNeedsAnchor(t *testing.T) {
+	saved := defaultYAML
+	defer func() { defaultYAML = saved }()
+	defaultYAML = []byte("version: 1\n")
+	if _, err := LargeCompanyYAML(); err == nil || !strings.Contains(err.Error(), "no line") {
+		t.Errorf("want a missing-anchor error, got %v", err)
+	}
+}
+
+func TestValidateGeneratedKeys(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		edit func(c *Config)
+		want []string
+	}{
+		{"same type in two accounts is fine", func(c *Config) {
+			c.AWS.GenerateResources = []AWSGenerated{{Account: "prod", Type: "instance", Count: 2}, {Account: "staging", Type: "instance", Count: 2}}
+		}, nil},
+		{"account", func(c *Config) {
+			c.AWS.GenerateResources = []AWSGenerated{{Account: "dev", Type: "iam_role", Count: 1}}
+		}, []string{`aws.generate_resources[0].account: "dev" is not an env in aws.accounts`}},
+		{"type", func(c *Config) {
+			c.AWS.GenerateResources = []AWSGenerated{{Account: "prod", Type: "bucket", Count: 1}}
+		}, []string{`aws.generate_resources[0].type: "bucket" is not one of iam_role, instance, security_group`}},
+		{"count", func(c *Config) {
+			c.AWS.GenerateResources = []AWSGenerated{{Account: "prod", Type: "instance", Count: 0}}
+		}, []string{"aws.generate_resources[0].count: must be within [1, 10000], got 0"}},
+		{"share", func(c *Config) {
+			c.AWS.GenerateResources = []AWSGenerated{{Account: "prod", Type: "instance", Count: 3, ManagedShare: 1.5}}
+		}, []string{"aws.generate_resources[0].managed_share: must be within [0, 1], got 1.5"}},
+		{"repeated pair", func(c *Config) {
+			c.AWS.GenerateResources = []AWSGenerated{{Account: "prod", Type: "instance", Count: 2}, {Account: "prod", Type: "instance", Count: 3}}
+		}, []string{`aws.generate_resources[1]: repeats account "prod" and type "instance" of aws.generate_resources[0]`}},
+		{"role name clash", func(c *Config) {
+			c.AWS.GenerateResources = []AWSGenerated{{Account: "prod", Type: "iam_role", Count: 2}}
+			c.AWS.Resources[0].IAMRoles = append(c.AWS.Resources[0].IAMRoles, AWSResource{Name: "billing-api-role"})
+		}, []string{`aws.resources[0].iam_roles[3].name: "billing-api-role" is also a name aws.generate_resources gives a generated role in prod`}},
+		{"workload roles", func(c *Config) { c.AWS.WorkloadRoles = 1001 }, []string{"aws.workload_roles: must be within [0, 1000], got 1001"}},
+		{"skew", func(c *Config) { c.AWS.ResourceSkew = -1 }, []string{"aws.resource_skew: must be within [0, 4], got -1"}},
+	} {
+		c := Default()
+		tc.edit(c)
+		msg := validateStruct(c, Options{})
+		if tc.want == nil && msg != "" {
+			t.Errorf("%s: want valid, got:\n%s", tc.name, msg)
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(msg, w) {
+				t.Errorf("%s: want %q in:\n%s", tc.name, w, msg)
+			}
+		}
+	}
+}

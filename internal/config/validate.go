@@ -376,6 +376,53 @@ func (v *validator) validateAWS() {
 			v.addf("aws.iam_users", "needs %s", need.what)
 		}
 	}
+	type genKey struct{ account, typ string }
+	genSeen := map[genKey]int{}
+	genRoles := map[string]int{} // account env -> generated iam_role count
+	for i, g := range a.GenerateResources {
+		path := fmt.Sprintf("aws.generate_resources[%d]", i)
+		if j, dup := genSeen[genKey{g.Account, g.Type}]; dup {
+			v.addf(path, "repeats account %q and type %q of aws.generate_resources[%d]; give one entry a larger count instead", g.Account, g.Type, j)
+		} else {
+			genSeen[genKey{g.Account, g.Type}] = i
+		}
+		if g.Type == "iam_role" && g.Count > 0 && g.Count <= MaxGenerated {
+			genRoles[g.Account] = g.Count
+		}
+		if !accountEnvs[g.Account] || !contains(envs, g.Account) {
+			v.addf(path+".account", "%q is not an env in aws.accounts", g.Account)
+		}
+		if !contains(GeneratedTypes, g.Type) {
+			v.addf(path+".type", "%q is not one of %s", g.Type, strings.Join(GeneratedTypes, ", "))
+		}
+		if g.Count < 1 || g.Count > MaxGenerated {
+			v.addf(path+".count", "must be within [1, %d], got %d", MaxGenerated, g.Count)
+		}
+		if bad(g.ManagedShare) || g.ManagedShare < 0 || g.ManagedShare > 1 {
+			v.addf(path+".managed_share", "must be within [0, 1], got %v", g.ManagedShare)
+		}
+	}
+	if a.WorkloadRoles < 0 || a.WorkloadRoles > MaxWorkloadRoles {
+		v.addf("aws.workload_roles", "must be within [0, %d], got %d", MaxWorkloadRoles, a.WorkloadRoles)
+	}
+	if s := a.ResourceSkew; bad(s) || s < 0 || s > MaxResourceSkew {
+		v.addf("aws.resource_skew", "must be within [0, %d], got %v", MaxResourceSkew, s)
+	}
+	for i, r := range a.Resources {
+		n := genRoles[r.Account]
+		if n == 0 {
+			continue
+		}
+		generated := make(map[string]bool, n)
+		for k := range n {
+			generated[GeneratedBase(k)+"-role"] = true
+		}
+		for j, x := range r.IAMRoles {
+			if generated[x.Name] {
+				v.addf(fmt.Sprintf("aws.resources[%d].iam_roles[%d].name", i, j), "%q is also a name aws.generate_resources gives a generated role in %s; rename it", x.Name, r.Account)
+			}
+		}
+	}
 	seenEnv := map[string]bool{}
 	for i, r := range a.Resources {
 		path := fmt.Sprintf("aws.resources[%d]", i)

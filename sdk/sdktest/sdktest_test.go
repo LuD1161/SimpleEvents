@@ -157,3 +157,13 @@ func TestNewWorldIsPrivate(t *testing.T) {
 		t.Fatalf("NewWorld must build a separate world from the edited config: %q %q", edited.Domain, sdktest.World().Domain)
 	}
 }
+
+func TestLargeCompanyWorld(t *testing.T) {
+	w, err := sdktest.LargeCompanyWorld()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(w.Resources) <= len(sdktest.World().Resources) || len(w.AWSWorkloadRoles) == 0 {
+		t.Error("the large-company world should add resources and workload roles")
+	}
+}

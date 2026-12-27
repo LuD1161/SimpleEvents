@@ -2,6 +2,19 @@
 
 Short records of choices that are not obvious from the code: the options, the decision, and why. Newest last.
 
+## Bulk resources, workload roles and resource skew (2026-12-26)
+
+Date: 2026-12-26. Decision: three optional `aws` keys let a configuration describe a larger company without listing every resource. `generate_resources` adds `count` IAM roles, instances or security groups to an account, `managed_share` of them in Terraform; names and ids come from the account, type and index (`orders-api-role`, `i-0` and `sg-0` plus 16 hex digits), not from the run seed, because the world is unseeded so its Terraform state stays the same across runs. `workload_roles: N` gives each account N Lambda functions with their own execution role (`<function>-role-<8 hex>`, as the Lambda console names one); Lambda and ECS calls pick one of them instead of the single `baseline.workloads` role. Workload roles and functions are always managed in Terraform, with no share key: that is mechanics, not realism, because a function's execution role is created by the same deploy that creates the function. `generate_resources` takes each (account, type) once, and a configured `iam_roles` name that equals a generated role name is rejected, so no two resources share a name, id or Terraform name. `resource_skew` is a Zipf exponent for which resource a read touches and which workload makes a call: rank k (configured resources first, then generated ones) has weight 1/k^s. All three default to off, and with the skew at 0 a pick draws the same random number as before, so default output is byte-identical (seeds 1 and 7, two days, all sources; and `-n 100000 --seed 1 --sources aws=1`). `docs/examples/large-company.yaml` is the default plus these keys (`go generate` rebuilds it from `internal/config/large_company.yaml`). Changes (deploys and hand changes) still pick uniformly; only reads and workload calls are skewed. Why: with the default company every AWS run touches about a hundred resources through 16 calling roles, so a tool's per-resource or per-role baselines never meet a long tail. Evidence: `generate -n 1000000 --seed 1 --sources aws=1 --end 2026-11-08T00:00:00Z`, counted by scanning each record for `sg-`/`i-` ids and role ARNs or names, and the session issuer of each record:
+
+| | default | large-company preset |
+|---|---|---|
+| distinct calling roles (sessionIssuer) | 16 | 132 |
+| distinct resources named in records | 112 | 2,482 |
+| distinct calls (eventSource:eventName) | 88 | 82 |
+| run time, 2 runs each, `-o /dev/null` | 13.9 s, 14.4 s | 14.1 s, 14.0 s |
+
+Calls drop by six because deploys and hand changes now spread over many more instances, security groups and roles, so six rare writes (PutBucketLifecycle, PutBucketVersioning, PutParameter, PutBucketTagging, RevokeSecurityGroupIngress, DetachRolePolicy; 3 to 14 each in the default run) did not occur in this run. In the preset run the top three of 120 workload roles make 29% of workload calls. Run time stays level because hot reads pick from a per-query list built once (`World.ResShared`) instead of rebuilding it on every read; before that change the preset took 28 s against 18 s for the default on the same machine. `TestEveryAWSWriteHasTruthLargeCompany` checks every successful write in four weeks of the preset has a truth row; `TestGeneratedResources`, `TestWorkloadRolesSpread` and `TestSkewIndexUniformMatchesPick` pin the rest. Measured on commit 00a39ba plus this change, one 16-core Linux machine under shared load.
+
 ## HTTP output request limits (rate, size, retries)
 
 Context: `generate` and `replay` can POST to Splunk HEC, the Elasticsearch bulk API, or any collector (`--http-format raw|splunk-hec|elastic-bulk`). Until now nothing bounded the request rate or the body size, and only 5xx and network errors were retried, on a fixed schedule. A run could exceed what the receiving service accepts.

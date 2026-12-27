@@ -35,6 +35,20 @@ func NewWorld(edit func(*cfg.Config)) (*sdk.World, error) {
 	return world.New(c)
 }
 
+// LargeCompanyWorld builds a private world from the large-company preset (docs/examples/large-company.yaml):
+// the default plus bulk resources, workload roles and resource skew.
+func LargeCompanyWorld() (*sdk.World, error) {
+	b, err := config.LargeCompanyYAML()
+	if err != nil {
+		return nil, err
+	}
+	c, err := config.Parse("large-company.yaml", b, config.Options{})
+	if err != nil {
+		return nil, err
+	}
+	return world.New(c)
+}
+
 // World returns the built-in default world.
 func World() *sdk.World { return world.Default() }
 

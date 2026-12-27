@@ -250,6 +250,13 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.resources[].instances[].name` | string | yes | none | Resource name or id. |
 | `aws.resources[].instances[].region` | string | no | none | Region; default home_region. |
 | `aws.resources[].instances[].terraform` | string | no | none | Resource name in Terraform state; left out, the resource is not managed in Terraform. |
+| `aws.generate_resources` | list of mappings | no | none | Bulk resources added to resources, for a company with hundreds or thousands of roles, instances and security groups. Their names and ids are derived from the account, type and index, in the style of the listed ones, and stay the same across seeds (like the rest of the world). Left out: none. |
+| `aws.generate_resources[].account` | string | yes | none | Env of the account the resources live in. |
+| `aws.generate_resources[].type` | string | yes | none | iam_role, instance or security_group. |
+| `aws.generate_resources[].count` | integer | yes | none | How many, 1 to 10000. |
+| `aws.generate_resources[].managed_share` | number | yes | none | Share managed in Terraform, in [0, 1]; which ones is derived from the name, so it is stable across seeds. |
+| `aws.workload_roles` | integer | no | none | Workloads per account, each a Lambda function with its own execution role, 0 to 1000. 0 (the default): every Lambda and ECS call uses baseline.workloads.lambda_role and ecs_task_role. Above 0, the generator adds that many roles (and their functions) to every account, and Lambda and ECS calls pick one with resource_skew; each role's ECS tasks number baseline.workloads.ecs_tasks. |
+| `aws.resource_skew` | number | no | none | Zipf exponent of which resource a read touches and which workload role makes a call, 0 to 4: the resource at rank k (configured ones first, then generated ones, in order) is picked with weight 1/k^s. 0 (the default): uniform. Around 1 matches the long tail of real accounts, where a few resources take most of the traffic. |
 | `aws.baseline` | mapping | yes | none | Routine CloudTrail traffic: what fills the slots -n gives the aws source. |
 | `aws.baseline.prod_share` | number | yes | `0.7` | Share of events in the prod account; the rest go to staging. In [0, 1]. |
 | `aws.baseline.session_hours` | number | yes | `8` | How long a person's IAM Identity Center session keeps its access key, in hours (AWS allows 1 to 12). |
@@ -1565,6 +1572,10 @@ aws:
       instances:
         - {name: i-020f00dbabe123456, region: us-east-1, terraform: worker_0}
         - {name: i-021f00dbabe123456, region: us-west-2, terraform: worker_1}
+  # Bulk resources and workloads for a larger company; all off here, docs/examples/large-company.yaml turns them on.
+  # generate_resources: []         # list of {account, type: iam_role|instance|security_group, count, managed_share}
+  # workload_roles: 0              # workloads per account, each with its own role (0: the baseline.workloads roles)
+  # resource_skew: 0               # Zipf exponent of which resource a read touches (0: uniform)
   # Routine CloudTrail traffic: what fills the slots -n gives the aws source. Groups marked "sum to 1" are shares of
   # one choice and must add up to 1; "weights" are relative.
   baseline:

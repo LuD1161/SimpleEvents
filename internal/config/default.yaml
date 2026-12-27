@@ -310,6 +310,10 @@ aws:
       instances:
         - {name: i-020f00dbabe123456, region: us-east-1, terraform: worker_0}
         - {name: i-021f00dbabe123456, region: us-west-2, terraform: worker_1}
+  # Bulk resources and workloads for a larger company; all off here, docs/examples/large-company.yaml turns them on.
+  # generate_resources: []         # list of {account, type: iam_role|instance|security_group, count, managed_share}
+  # workload_roles: 0              # workloads per account, each with its own role (0: the baseline.workloads roles)
+  # resource_skew: 0               # Zipf exponent of which resource a read touches (0: uniform)
   # Routine CloudTrail traffic: what fills the slots -n gives the aws source. Groups marked "sum to 1" are shares of
   # one choice and must add up to 1; "weights" are relative.
   baseline:

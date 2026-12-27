@@ -1,0 +1,13 @@
+  # Large company: bulk resources and many workloads (docs/examples/large-company.yaml adds this block to the
+  # built-in default; every other key is the default's). A few hundred people's worth of AWS: thousands of
+  # instances and security groups, hundreds of roles, 60 workloads each with its own role, and reads that
+  # touch a few resources often and the long tail rarely.
+  generate_resources:
+    - {account: prod, type: iam_role, count: 400, managed_share: 0.8}
+    - {account: prod, type: security_group, count: 600, managed_share: 0.7}
+    - {account: prod, type: instance, count: 1500, managed_share: 0.6}
+    - {account: staging, type: iam_role, count: 150, managed_share: 0.8}
+    - {account: staging, type: security_group, count: 200, managed_share: 0.7}
+    - {account: staging, type: instance, count: 400, managed_share: 0.6}
+  workload_roles: 60               # Lambda functions per account, each with its own execution role
+  resource_skew: 1                 # Zipf exponent of which resource a read touches (0: uniform)

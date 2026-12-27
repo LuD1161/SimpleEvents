@@ -14,10 +14,24 @@ import (
 // weeks of routine traffic with every AWS scenario and change story, so deploys, hand changes, scale-outs,
 // lookalikes and planted writes all occur. The exceptions are the calls in truthExempt, each with its reason, and
 // the API coverage runs' writes, which are not covered yet. A write that is neither is a missing row.
-func TestEveryAWSWriteHasTruth(t *testing.T) {
+func TestEveryAWSWriteHasTruth(t *testing.T) { everyWriteHasTruth(t, sdktest.Ctx(5)) }
+
+// The large-company preset (bulk resources, workload roles, resource skew) keeps every write in the answer key.
+func TestEveryAWSWriteHasTruthLargeCompany(t *testing.T) {
+	w, err := sdktest.LargeCompanyWorld()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := sdktest.Ctx(5)
+	c.World = w
+	everyWriteHasTruth(t, c)
+}
+
+func everyWriteHasTruth(t *testing.T, c *sdk.Ctx) {
+	t.Helper()
 	plan := sdktest.Plan{Count: 200000, Start: end - 28*86400, End: end, Mix: []sdktest.Weighted{{Name: "aws", Weight: 1}},
 		Scenarios: append(sdktest.Selectable(map[string]bool{"aws": true}), optIn()...), PerScenario: 2}
-	it, err := sdktest.Generate(sdktest.Ctx(5), plan)
+	it, err := sdktest.Generate(c, plan)
 	if err != nil {
 		t.Fatal(err)
 	}

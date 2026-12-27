@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
 )
@@ -266,7 +267,17 @@ const ecsExecEnv = "AWS_ECS_FARGATE"
 func workload(c *sdk.Ctx, ts float64, svc, account string) *Actor {
 	wl := c.World.AWS.Baseline.Workloads
 	role, session, env := wl.ECSTaskRole, "", ecsExecEnv
-	if svc == "lambda" {
+	if roles := c.World.AWSWorkloadRoles[account]; len(roles) > 0 {
+		// aws.workload_roles: one of many workloads, each with its own role. A Lambda session is the role's
+		// function (the role name less its -role-<suffix>); an ECS task's id is stable per role and task.
+		role = roles[skewIndex(c, len(roles))]
+		if svc == "lambda" {
+			env, session = "", role[:strings.LastIndex(role, "-role-")]
+		} else {
+			task := strconv.Itoa(c.Intn(max(1, wl.ECSTasks)))
+			session = fmt.Sprintf("%016x%016x", c.Stable("ecs-task", account, role, task), c.Stable("ecs-task-2", account, role, task))
+		}
+	} else if svc == "lambda" {
 		role, env = wl.LambdaRole, ""
 		session = resName(c, "aws_lambda_function", account, "app")
 	} else {

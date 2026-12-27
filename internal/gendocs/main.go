@@ -93,6 +93,16 @@ func run(root string) error {
 	if err := os.WriteFile(filepath.Join(root, "docs", "config.md"), []byte(config.Reference()), 0o644); err != nil {
 		return err
 	}
+	large, err := config.LargeCompanyYAML()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(root, "docs", "examples"), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(root, "docs", "examples", "large-company.yaml"), large, 0o644); err != nil {
+		return err
+	}
 	if err := replaceInFile(filepath.Join(root, "docs", "scenarios.md"), begin, end, ScenarioTable(reg)); err != nil {
 		return err
 	}

@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"sync"
 	"time"
 
@@ -163,6 +164,9 @@ type AWS struct {
 	RemediationRole   string           `yaml:"remediation_role" req:"1" doc:"Role the remediation tool under test uses for its own changes (actor_is_platform in the labels)."`
 	IAMUsers          []IAMUser        `yaml:"iam_users" req:"1" doc:"Long-lived IAM users."`
 	Resources         []AWSAccountRes  `yaml:"resources" req:"1" doc:"Resources per account."`
+	GenerateResources []AWSGenerated   `yaml:"generate_resources,omitempty" doc:"Bulk resources added to resources, for a company with hundreds or thousands of roles, instances and security groups. Their names and ids are derived from the account, type and index, in the style of the listed ones, and stay the same across seeds (like the rest of the world). Left out: none."`
+	WorkloadRoles     int              `yaml:"workload_roles,omitempty" doc:"Workloads per account, each a Lambda function with its own execution role, 0 to 1000. 0 (the default): every Lambda and ECS call uses baseline.workloads.lambda_role and ecs_task_role. Above 0, the generator adds that many roles (and their functions) to every account, and Lambda and ECS calls pick one with resource_skew; each role's ECS tasks number baseline.workloads.ecs_tasks."`
+	ResourceSkew      float64          `yaml:"resource_skew,omitempty" doc:"Zipf exponent of which resource a read touches and which workload role makes a call, 0 to 4: the resource at rank k (configured ones first, then generated ones, in order) is picked with weight 1/k^s. 0 (the default): uniform. Around 1 matches the long tail of real accounts, where a few resources take most of the traffic."`
 	Baseline          AWSBaseline      `yaml:"baseline" req:"1" doc:"Routine CloudTrail traffic: what fills the slots -n gives the aws source."`
 	Schedule          Schedule         `yaml:"schedule" req:"1" doc:"How planned AWS objects fit into the event count."`
 	Events            AWSEventsPlanned `yaml:"events" req:"1" doc:"Planned AWS objects; they follow the clock, not -n."`
@@ -211,6 +215,44 @@ type IAMUser struct {
 	Name        string `yaml:"name" req:"1" doc:"IAM user name."`
 	Owner       string `yaml:"owner,omitempty" doc:"Handle of the person in the user's owner tag; left out, the user is untagged."`
 	DisplayName string `yaml:"display_name,omitempty" doc:"The display-name tag."`
+}
+
+// GeneratedTypes are the resource types aws.generate_resources can add.
+var GeneratedTypes = []string{"iam_role", "instance", "security_group"}
+
+// Words generated IAM roles and workload functions are named from: a service and what it does, as teams name
+// their roles (orders-api-role, billing-worker-role). Index i takes service i mod len and job (i / len) mod len;
+// past every pair a numeric suffix keeps names unique.
+var (
+	genServices = []string{"orders", "billing", "search", "ingest", "reports", "notify", "auth", "catalog",
+		"payments", "ledger", "media", "export", "audit", "metrics", "inventory", "checkout"}
+	genJobs = []string{"api", "worker", "sync", "batch", "etl", "cron", "gateway", "processor"}
+)
+
+// GeneratedBase is the service-job name of generated index i (generated roles are GeneratedBase(i)+"-role"),
+// with a numeric suffix once every pair is used.
+func GeneratedBase(i int) string {
+	n := len(genServices) * len(genJobs)
+	b := genServices[i%len(genServices)] + "-" + genJobs[(i/len(genServices))%len(genJobs)]
+	if i >= n {
+		b += "-" + strconv.Itoa(i/n+1)
+	}
+	return b
+}
+
+// Bounds of the bulk-resource keys: they keep a world small enough to build and pick from quickly.
+const (
+	MaxGenerated     = 10000
+	MaxWorkloadRoles = 1000
+	MaxResourceSkew  = 4
+)
+
+// AWSGenerated asks for count resources of one type in one account.
+type AWSGenerated struct {
+	Account      string  `yaml:"account" req:"1" doc:"Env of the account the resources live in."`
+	Type         string  `yaml:"type" req:"1" doc:"iam_role, instance or security_group."`
+	Count        int     `yaml:"count" req:"1" doc:"How many, 1 to 10000."`
+	ManagedShare float64 `yaml:"managed_share" req:"1" doc:"Share managed in Terraform, in [0, 1]; which ones is derived from the name, so it is stable across seeds."`
 }
 
 // AWSAccountRes lists the resources of one account.

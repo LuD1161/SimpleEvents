@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"math/big"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/LuD1161/SimpleEvents/internal/config"
@@ -140,6 +142,9 @@ type World struct {
 	CIRole             string
 	RemediationRole    string
 	IamUsers           []IamUser
+	// AWSWorkloadRoles lists, per account id, the execution roles of the aws.workload_roles workloads, in
+	// configuration order; nil when workload_roles is 0 (workloads use baseline.workloads).
+	AWSWorkloadRoles map[string][]string
 
 	// GCP. GCPProjects maps project id to project number.
 	HasGCP        bool
@@ -185,6 +190,9 @@ type World struct {
 
 	// ChangeStories shapes the opt-in change stories (the file's section, or the built-in default's).
 	ChangeStories config.ChangeStories
+
+	// idx indexes Resources by kind for Res and ResShared; it is rebuilt when Resources is replaced (tests do).
+	idx atomic.Pointer[resIndex]
 }
 
 var (
@@ -275,6 +283,15 @@ func New(c *config.Config) (*World, error) {
 			w.IamUsers = append(w.IamUsers, IamUser{u.Name, owner, u.DisplayName})
 		}
 		w.Resources = append(w.Resources, awsResources(a, envIDs)...)
+		w.Resources = append(w.Resources, generatedResources(a, envIDs)...)
+		if a.WorkloadRoles > 0 {
+			w.AWSWorkloadRoles = map[string][]string{}
+			for _, id := range w.AWSAccountIDs {
+				roles, res := workloadSet(a, id)
+				w.AWSWorkloadRoles[id] = roles
+				w.Resources = append(w.Resources, res...)
+			}
+		}
 		w.AWSBaseline = a.Baseline
 	}
 	if g := c.GCP; g != nil {
@@ -476,13 +493,65 @@ type Query struct {
 	Managed *bool
 }
 
+// resIndex is Resources by kind, and the ResShared lists built so far, for one Resources slice.
+type resIndex struct {
+	first  *Resource // &Resources[0] when it was built (nil when empty), to notice a replaced slice
+	n      int
+	byKind map[string][]Resource
+	shared sync.Map // sharedKey -> []Resource
+}
+
+// index returns the index of the current Resources, building it on first use or after Resources changed.
+func (w *World) index() *resIndex {
+	var first *Resource
+	if len(w.Resources) > 0 {
+		first = &w.Resources[0]
+	}
+	if x := w.idx.Load(); x != nil && x.first == first && x.n == len(w.Resources) {
+		return x
+	}
+	x := &resIndex{first: first, n: len(w.Resources), byKind: map[string][]Resource{}}
+	for _, r := range w.Resources {
+		x.byKind[r.Kind] = append(x.byKind[r.Kind], r)
+	}
+	w.idx.Store(x)
+	return x
+}
+
+// sharedKey is one ResShared query.
+type sharedKey struct {
+	kind, account, region string
+	managed               int8 // 0 any, 1 managed, 2 not managed
+}
+
+// ResShared is Res for hot paths that pick from the result and never change it: the slice is built once per
+// query and shared, clipped so an append copies it. With thousands of generated resources, building a fresh
+// list on every read would dominate generation time.
+func (w *World) ResShared(kind string, q Query) []Resource {
+	k := sharedKey{kind: kind, account: q.Account, region: q.Region}
+	if q.Managed != nil {
+		k.managed = 2
+		if *q.Managed {
+			k.managed = 1
+		}
+	}
+	x := w.index()
+	if v, ok := x.shared.Load(k); ok {
+		return v.([]Resource)
+	}
+	v, _ := x.shared.LoadOrStore(k, slices.Clip(res(x, kind, q)))
+	return v.([]Resource)
+}
+
 // Managed returns a pointer for Query.Managed.
 func Managed(b bool) *bool { return &b }
 
 // Res lists the resources of a kind that match q.
-func (w *World) Res(kind string, q Query) []Resource {
+func (w *World) Res(kind string, q Query) []Resource { return res(w.index(), kind, q) }
+
+func res(x *resIndex, kind string, q Query) []Resource {
 	var out []Resource
-	for _, r := range w.Resources {
+	for _, r := range x.byKind[kind] {
 		if r.Kind == kind && (q.Account == "" || r.Account == q.Account) && (q.Region == "" || r.Region == q.Region) &&
 			(q.Managed == nil || r.Managed == *q.Managed) {
 			out = append(out, r)

@@ -91,11 +91,11 @@ func fixed(m map[string]any) func(*sdk.Ctx, string, string) map[string]any {
 }
 
 func pickRes(c *sdk.Ctx, kind, account string) (sdk.Resource, bool) {
-	rs := c.World.Res(kind, sdk.Query{Account: account})
+	rs := c.World.ResShared(kind, sdk.Query{Account: account})
 	if len(rs) == 0 {
 		return sdk.Resource{}, false
 	}
-	return sdk.Pick(c, rs), true
+	return rs[skewIndex(c, len(rs))], true
 }
 
 func resName(c *sdk.Ctx, kind, account, fallback string) string {
@@ -306,11 +306,11 @@ func kmsKeyARN(c *sdk.Ctx, account, region string) string {
 
 // managedRoleName is a Terraform-managed role of the account (never the break-glass role), for reads.
 func managedRoleName(c *sdk.Ctx, account string) string {
-	rs := c.World.Res("aws_iam_role", sdk.Query{Account: account, Managed: sdk.Managed(true)})
+	rs := c.World.ResShared("aws_iam_role", sdk.Query{Account: account, Managed: sdk.Managed(true)})
 	if len(rs) == 0 {
 		return "app-role"
 	}
-	return sdk.Pick(c, rs).Name
+	return rs[skewIndex(c, len(rs))].Name
 }
 
 // Baseline is one everyday CloudTrail event, shaped by aws.baseline in the configuration. A planned change (a
