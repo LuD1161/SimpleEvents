@@ -13,6 +13,12 @@ import (
 // is the label schema's (LabelSchemaVersion).
 const TimelineSchemaVersion = 1
 
+// TimelineScoreSchemaVersion is the version of the `score-timeline --json` document ("schema_version"). It is
+// separate from the row format: a minor release may add keys, and a change to what an existing key counts raises
+// it. Version 2: a predicted path under the truth path matches it (docs/timeline-truth.md, Paths), so
+// before_errors, before_accuracy and op_errors can count differently for the same files than under version 1.
+const TimelineScoreSchemaVersion = 2
+
 // TruthFormat is the truth_format every truth row carries: which truth rules the file follows. "timeline-truth/2"
 // follows ADR-0002 (actor links only on Identity Center evidence, unknown-start incarnations, same-second ties
 // with before_candidates). A file whose rows carry no truth_format is format 1 (SimpleEvents v0.2.0 and before).

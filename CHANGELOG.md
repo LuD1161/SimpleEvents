@@ -11,6 +11,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ### Changed
 
+- **`score-timeline` accepts a more specific path.** A predicted path under the truth's (`code/s3Key` for `code`) now matches it; all such paths must agree with the truth path, and the report counts them as `paths_more_specific`. A parent or a sibling path (`code2`) still does not match. Before, every such path was counted as missing and its before as wrong. `score-timeline --json` now carries its own `schema_version`, 2 (it printed the row format's 1), because `before_errors`, `before_accuracy` and `op_errors` can count differently for the same files.
+- **Inline policies are named in the truth path.** `PutRolePolicy`, `DeleteRolePolicy` and `PutUserPolicy` rows now write `inlinePolicies/<policy name>` instead of `inlinePolicies`, so each inline policy keeps its own before; a Put sets the policy (op `set`), a Delete removes it.
 - **AWS console sign-ins and EC2 service events follow the clock, not `-n`.** `ConsoleLogin` was 2% of AWS events and the EC2 service events (`AutomatedDefaultVpcCreation`, `SharedSnapshotVolumeCreated`) 0.2% of reads, so a bigger run had more of them for the same company: about 6,000 sign-ins and 560 service events in a default week at `-n 300000`, 20,000 and 2,000 at `-n 1000000`. They are now planned objects: `aws.events.console_login` (`per_workday: 1` per active person, 81 a default week whatever `-n` is) and `aws.events.service_event` (`per_month: 1` per account). The share keys `aws.baseline.events.console_logins` and `aws.baseline.readers.service_events` still load from an older configuration and are 0 by default. Default output changes; see docs/decisions.md.
 
 ### Fixed

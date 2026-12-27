@@ -115,7 +115,7 @@ func newScoreTimeline() *Command {
 			}
 			fails := timeline.CheckGates(r, under, over)
 			if asJSON {
-				b, err := json.MarshalIndent(map[string]any{"schema_version": core.TimelineSchemaVersion, "report": r,
+				b, err := json.MarshalIndent(map[string]any{"schema_version": core.TimelineScoreSchemaVersion, "report": r,
 					"gates": map[string]any{"passed": len(fails) == 0, "failures": append([]string{}, fails...)}}, "", "  ")
 				if err != nil {
 					return fail("%v", err)

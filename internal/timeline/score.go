@@ -33,6 +33,7 @@ type Report struct {
 	BeforeErrors   int    `json:"before_errors"`        // of those: before_known differs, or the path is missing
 	BeforeFromErrs int    `json:"before_from_errors"`   // before_known true on both sides, before_from given and not an accepted row
 	OpErrors       int    `json:"op_errors"`            // matched paths whose op (set, add, remove; absent is set) differs
+	MoreSpecific   int    `json:"paths_more_specific"`  // truth paths the prediction names only by paths under them (code as code/s3Key)
 	FlagErrors     int    `json:"flag_errors"`          // per matched row, each flag one side has and the other lacks
 	ActorRows      int    `json:"actor_rows"`           // matched rows
 	ActorLinked    int    `json:"actor_links_expected"` // matched rows whose truth links the actor to a person
@@ -278,26 +279,35 @@ func Score(truth, preds []core.TimelineRow) Report {
 				continue
 			}
 			r.Befores++
-			i := slices.IndexFunc(p.Changed, func(pc core.TimelineChanged) bool { return pc.Path == tc.Path })
-			if i < 0 || p.Changed[i].BeforeKnown == nil || *p.Changed[i].BeforeKnown != *tc.BeforeKnown {
+			pcs := predictedPaths(p.Changed, tc.Path)
+			if len(pcs) == 0 || slices.ContainsFunc(pcs, func(pc core.TimelineChanged) bool {
+				return pc.BeforeKnown == nil || *pc.BeforeKnown != *tc.BeforeKnown
+			}) {
 				r.BeforeErrors++
 				errs++
 				continue
 			}
-			if *tc.BeforeKnown && p.Changed[i].BeforeFrom != "" && !slices.Contains(accepted(t, tc), p.Changed[i].BeforeFrom) {
+			if *tc.BeforeKnown && slices.ContainsFunc(pcs, func(pc core.TimelineChanged) bool {
+				return pc.BeforeFrom != "" && !slices.Contains(accepted(t, tc), pc.BeforeFrom)
+			}) {
 				r.BeforeFromErrs++
 				errs++
 			}
 			// A same-second tie (format 2): a prediction that names candidates must name the same set.
-			if pc := p.Changed[i].BeforeCandidates; !*tc.BeforeKnown && len(tc.BeforeCandidates) > 0 && len(pc) > 0 &&
-				!slices.Equal(slices.Sorted(slices.Values(pc)), slices.Sorted(slices.Values(tc.BeforeCandidates))) {
+			if !*tc.BeforeKnown && len(tc.BeforeCandidates) > 0 && slices.ContainsFunc(pcs, func(pc core.TimelineChanged) bool {
+				return len(pc.BeforeCandidates) > 0 &&
+					!slices.Equal(slices.Sorted(slices.Values(pc.BeforeCandidates)), slices.Sorted(slices.Values(tc.BeforeCandidates)))
+			}) {
 				r.BeforeFromErrs++
 				errs++
 			}
 		}
 		for _, tc := range t.Changed {
-			i := slices.IndexFunc(p.Changed, func(pc core.TimelineChanged) bool { return pc.Path == tc.Path })
-			if i >= 0 && opOf(p.Changed[i].Op) != opOf(tc.Op) {
+			pcs := predictedPaths(p.Changed, tc.Path)
+			if len(pcs) > 0 && pcs[0].Path != tc.Path {
+				r.MoreSpecific++
+			}
+			if slices.ContainsFunc(pcs, func(pc core.TimelineChanged) bool { return opOf(pc.Op) != opOf(tc.Op) }) {
 				r.OpErrors++
 				errs++
 			}
@@ -370,6 +380,29 @@ func (r *Report) metrics() {
 	}
 }
 
+// predictedPaths are the predicted paths that stand for truth path want: the path itself when the prediction
+// names it, otherwise every path under it (want/...), so a tool that names the changed part more precisely than
+// the truth (code/s3Key for code) is not counted wrong. A path above want, or beside it (code2), does not stand
+// for it. Each one stands for the truth path on its own: all must agree with it.
+//
+// A truth row never holds a path and a path under it at once (a call names one level per changed part), so one
+// predicted path cannot stand for two truth paths of a row; TestScoreMoreSpecificPaths pins what happens if it did.
+func predictedPaths(pcs []core.TimelineChanged, want string) []core.TimelineChanged {
+	if want == "" {
+		return nil
+	}
+	if i := slices.IndexFunc(pcs, func(pc core.TimelineChanged) bool { return pc.Path == want }); i >= 0 {
+		return pcs[i : i+1]
+	}
+	var out []core.TimelineChanged
+	for _, pc := range pcs {
+		if rest, ok := strings.CutPrefix(pc.Path, want+"/"); ok && rest != "" {
+			out = append(out, pc)
+		}
+	}
+	return out
+}
+
 // opOf is a path's op, absent read as set.
 func opOf(op string) string {
 	if op == "" {
@@ -403,7 +436,8 @@ func Render(r Report) string {
 	fmt.Fprintf(&b, "INCARNATIONS\n  %d rows, %d errors, accuracy %s\n", r.Incarnations, r.IncarnationErr, f("incarnation_accuracy"))
 	fmt.Fprintf(&b, "BEFORE (known or unknown)\n  %d paths, %d errors, accuracy %s; before_from errors %d\n",
 		r.Befores, r.BeforeErrors, f("before_accuracy"), r.BeforeFromErrs)
-	fmt.Fprintf(&b, "PATHS AND FLAGS\n  op errors %d  flag errors %d (order_ambiguous, recycled_identity)\n", r.OpErrors, r.FlagErrors)
+	fmt.Fprintf(&b, "PATHS AND FLAGS\n  op errors %d  flag errors %d (order_ambiguous, recycled_identity)  paths named more specifically %d\n",
+		r.OpErrors, r.FlagErrors, r.MoreSpecific)
 	fmt.Fprintf(&b, "ACTORS\n  %d rows: %d links expected, %d correct, %d missing, %d wrong; self-asserted links %d; accuracy %s\n",
 		r.ActorRows, r.ActorLinked, r.ActorCorrect, r.ActorMissing, r.ActorWrong, r.SelfAsserted, f("actor_link_accuracy"))
 	fmt.Fprintf(&b, "BY STORY\n")

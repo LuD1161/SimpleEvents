@@ -45,6 +45,9 @@ func scoreJSON(t *testing.T, truth, preds string, gates ...string) (map[string]a
 	if err := json.Unmarshal([]byte(res.out), &doc); err != nil {
 		t.Fatalf("%v: %+v", err, res)
 	}
+	if doc["schema_version"] != float64(core.TimelineScoreSchemaVersion) {
+		t.Fatalf("score-timeline --json schema_version %v, want %d", doc["schema_version"], core.TimelineScoreSchemaVersion)
+	}
 	return doc["report"].(map[string]any), res
 }
 

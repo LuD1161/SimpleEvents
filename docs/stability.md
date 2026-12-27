@@ -11,7 +11,7 @@ Stable:
 - **Label rows** ([docs/label.schema.json](label.schema.json), label schema version 1, recorded in the run manifest): field names, types and meanings, and the closed vocabularies `attribution.kind`, `attribution.confidence` and `class`. Growth rule: a minor release may add optional fields, so the schema is open (no `additionalProperties: false`) and a reader must ignore fields it does not know. Renaming or removing a field, changing its meaning, or adding a value to a closed vocabulary raises the label schema version.
 - **The run manifest** (`<labels>.manifest.json`), under the same rule.
 - **The prediction row**: `event_id`, `attribution` (`kind`, `value`), `clickops`, `detections`, `actor_is_platform`.
-- **`score --json`** (`schema_version` 1) and the metric names `--fail-under` and `--fail-over` accept (listed in [docs/cli.md](cli.md)).
+- **`score --json`** (`schema_version` 1), **`score-timeline --json`** (`schema_version` 2) and the metric names `--fail-under` and `--fail-over` accept (listed in [docs/cli.md](cli.md)).
 - **Names**: detection ids, scenario names, scenario classes, source kind strings (`aws.cloudtrail`, `gcp.audit`, `okta.system_log`, `github.audit`, `google.workspace`), `--sources` names, and the incident id format `<scenario>-<n>` (unique within one run).
 - **The CLI**: commands, flags and their defaults, and exit codes (0 success, 1 a failed run or gate, 2 a usage error, 10 `update --check` found a newer release).
 

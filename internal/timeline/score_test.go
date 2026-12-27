@@ -192,3 +192,51 @@ func TestSameIncarnation(t *testing.T) {
 		}
 	}
 }
+
+// TestScoreMoreSpecificPaths: a prediction that names the changed part under the truth's path (code/s3Key for
+// code) matches it and is counted as more specific; a parent path or a sibling with the same prefix does not.
+func TestScoreMoreSpecificPaths(t *testing.T) {
+	yes, no := true, false
+	row := func(ch ...core.TimelineChanged) core.TimelineRow {
+		return core.TimelineRow{Source: "aws.cloudtrail", SourceEventID: "e1", Subject: "fn", EntityKey: "aws:fn", Action: "update", Changed: ch}
+	}
+	truth := []core.TimelineRow{row(core.TimelineChanged{Path: "code", Known: true, BeforeKnown: &yes, BeforeFrom: "e0"})}
+	for _, tc := range []struct {
+		name               string
+		pred               []core.TimelineChanged
+		beforeErr, opErr   int
+		moreSpecific, from int
+	}{
+		{"exact", []core.TimelineChanged{{Path: "code", BeforeKnown: &yes}}, 0, 0, 0, 0},
+		{"descendant", []core.TimelineChanged{{Path: "code/s3Key", BeforeKnown: &yes}}, 0, 0, 1, 0},
+		{"two descendants", []core.TimelineChanged{{Path: "code/s3Key", BeforeKnown: &yes}, {Path: "code/s3Bucket", BeforeKnown: &yes}}, 0, 0, 1, 0},
+		{"descendant disagrees", []core.TimelineChanged{{Path: "code/s3Key", BeforeKnown: &yes}, {Path: "code/s3Bucket", BeforeKnown: &no}}, 1, 0, 1, 0},
+		{"descendant wrong row", []core.TimelineChanged{{Path: "code/s3Key", BeforeKnown: &yes, BeforeFrom: "zz"}}, 0, 0, 1, 1},
+		{"descendant wrong op", []core.TimelineChanged{{Path: "code/s3Key", BeforeKnown: &yes, Op: "add"}}, 0, 1, 1, 0},
+		{"sibling", []core.TimelineChanged{{Path: "code2", BeforeKnown: &yes}}, 1, 0, 0, 0},
+		{"parent", []core.TimelineChanged{{Path: "co", BeforeKnown: &yes}}, 1, 0, 0, 0},
+		{"empty remainder", []core.TimelineChanged{{Path: "code/", BeforeKnown: &yes}}, 1, 0, 0, 0},
+	} {
+		r := Score(truth, []core.TimelineRow{row(tc.pred...)})
+		if r.BeforeErrors != tc.beforeErr || r.OpErrors != tc.opErr || r.MoreSpecific != tc.moreSpecific || r.BeforeFromErrs != tc.from {
+			t.Errorf("%s: before %d op %d more specific %d before_from %d", tc.name, r.BeforeErrors, r.OpErrors, r.MoreSpecific, r.BeforeFromErrs)
+		}
+	}
+	// the truth's child path is not matched by a prediction of its parent
+	child := []core.TimelineRow{row(core.TimelineChanged{Path: "code/s3Key", BeforeKnown: &yes})}
+	if r := Score(child, []core.TimelineRow{row(core.TimelineChanged{Path: "code", BeforeKnown: &yes})}); r.BeforeErrors != 1 || r.MoreSpecific != 0 {
+		t.Errorf("parent for child: %+v", r)
+	}
+	// an empty truth path matches nothing, not every predicted path
+	if got := predictedPaths([]core.TimelineChanged{{Path: "code"}, {Path: "/x"}}, ""); got != nil {
+		t.Errorf("empty path: %+v", got)
+	}
+	// a row holding a path and a path under it (which no writer produces): one predicted path stands for both
+	nested := []core.TimelineRow{row(core.TimelineChanged{Path: "code", BeforeKnown: &yes}, core.TimelineChanged{Path: "code/s3Key", BeforeKnown: &yes})}
+	if r := Score(nested, []core.TimelineRow{row(core.TimelineChanged{Path: "code/s3Key", BeforeKnown: &yes})}); r.BeforeErrors != 0 || r.MoreSpecific != 1 {
+		t.Errorf("nested truth paths: %+v", r)
+	}
+	if !strings.Contains(Render(Score(truth, []core.TimelineRow{row(core.TimelineChanged{Path: "code/s3Key", BeforeKnown: &yes})})), "paths named more specifically 1") {
+		t.Error("render misses the more-specific count")
+	}
+}
