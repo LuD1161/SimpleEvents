@@ -109,6 +109,33 @@
           "additionalProperties": false,
           "description": "Routine CloudTrail traffic: what fills the slots -n gives the aws source.",
           "properties": {
+            "captured": {
+              "description": "More reads, from the calls the API coverage runs captured (simple-events calls --source aws lists them): each call, its weight in the same pool as reads, and who makes it. Empty by default.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "call": {
+                    "description": "The call: service:Name (ecr:DescribeImages), from the captured read-only calls the aws source knows.",
+                    "type": "string"
+                  },
+                  "caller": {
+                    "description": "Who makes the call: person (an IAM Identity Center session with a reads permission set), ci (a CI job's session) or workload (a Lambda function's or ECS task's role, by aws.baseline.services).",
+                    "type": "string"
+                  },
+                  "weight": {
+                    "description": "Relative weight, >= 0, in the same pool as aws.baseline.reads.",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "call",
+                  "weight",
+                  "caller"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
             "ci_reads_only_in_deploys": {
               "description": "true: CI reads happen only while a deploy's session is live (otherwise the slot is a service read). false: a CI read outside a deploy uses a session of its own.",
               "type": "boolean"

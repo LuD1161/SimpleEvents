@@ -271,7 +271,18 @@ type AWSBaseline struct {
 	CIReadsInDeploy  bool             `yaml:"ci_reads_only_in_deploys" req:"1" doc:"true: CI reads happen only while a deploy's session is live (otherwise the slot is a service read). false: a CI read outside a deploy uses a session of its own."`
 	Errors           AWSErrors        `yaml:"errors" req:"1" doc:"Reads that fail, and with which error codes."`
 	Reads            []Weighted       `yaml:"reads" req:"1" doc:"The read API mix: each call (service:Name, from the catalog the aws source knows) and its relative weight. At least one weight above 0."`
+	Captured         []AWSCaptured    `yaml:"captured,omitempty" doc:"More reads, from the calls the API coverage runs captured (simple-events calls --source aws lists them): each call, its weight in the same pool as reads, and who makes it. Empty by default."`
 }
+
+// AWSCaptured is one captured call in the read mix: its record keeps the captured request and response shape.
+type AWSCaptured struct {
+	Call   string  `yaml:"call" req:"1" doc:"The call: service:Name (ecr:DescribeImages), from the captured read-only calls the aws source knows."`
+	Weight float64 `yaml:"weight" req:"1" doc:"Relative weight, >= 0, in the same pool as aws.baseline.reads."`
+	Caller string  `yaml:"caller" req:"1" doc:"Who makes the call: person (an IAM Identity Center session with a reads permission set), ci (a CI job's session) or workload (a Lambda function's or ECS task's role, by aws.baseline.services)."`
+}
+
+// AWSCapturedCallers are the callers a captured call in the read mix may have.
+var AWSCapturedCallers = []string{"person", "ci", "workload"}
 
 // AWSErrors are the failed reads: how many fail, and the error codes and messages each service returns.
 type AWSErrors struct {
@@ -1070,6 +1081,32 @@ func (v *validator) mix(path string, ws []Weighted) {
 	}
 }
 
+// captured checks the captured calls of the read mix: known calls, each once, a weight >= 0 and a known caller.
+func (v *validator) captured(path string, cs []AWSCaptured) {
+	known := catalog(path)
+	seen := map[string]bool{}
+	for i, x := range cs {
+		p := fmt.Sprintf("%s[%d]", path, i)
+		if bad(x.Weight) || x.Weight < 0 {
+			v.addf(p+".weight", "must be a number >= 0, got %v", x.Weight)
+		}
+		if seen[x.Call] {
+			v.addf(p+".call", "duplicate %q", x.Call)
+		}
+		seen[x.Call] = true
+		if len(known) > 0 && !contains(known, x.Call) {
+			msg := fmt.Sprintf("%q is not a captured read-only call (simple-events calls --source aws lists them)", x.Call)
+			if s := Suggest(x.Call, known); s != "" {
+				msg += fmt.Sprintf(" (did you mean %q?)", s)
+			}
+			v.addf(p+".call", "%s", msg)
+		}
+		if !contains(AWSCapturedCallers, x.Caller) {
+			v.addf(p+".caller", "must be one of %s, got %q", strings.Join(AWSCapturedCallers, ", "), x.Caller)
+		}
+	}
+}
+
 func (v *validator) deploy(path string, d Deploy, kinds []string) {
 	v.rate(path, d.Rate)
 	v.irng(path+".resources", d.Resources, 50)
@@ -1443,6 +1480,7 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 		v.addf(p+".workloads.credential_hours", "must be within [1, 12], got %v", h)
 	}
 	v.mix(p+".reads", b.Reads)
+	v.captured(p+".captured", b.Captured)
 	v.schedule("aws.schedule", a.Schedule)
 	ev := a.Events
 	v.deploy("aws.events.deploy", ev.Deploy, AWSChangeKinds)

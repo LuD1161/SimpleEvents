@@ -272,8 +272,9 @@ func init() {
 
 // readMix is the configured read mix resolved against the catalog, built once per run.
 type readMix struct {
-	reads   []read
-	weights []float64
+	reads    []read
+	weights  []float64
+	captured []cfg.AWSCaptured // aws.baseline.captured, after the reads in weights
 }
 
 func mix(c *sdk.Ctx) *readMix {
@@ -288,13 +289,23 @@ func mix(c *sdk.Ctx) *readMix {
 			}
 		}
 	}
+	for _, x := range c.World.AWS.Baseline.Captured {
+		if _, ok := capturedSteps()[x.Call]; ok {
+			m.captured, m.weights = append(m.captured, x), append(m.weights, x.Weight)
+		}
+	}
 	c.Sessions["aws.reads"] = m
 	return m
 }
 
-func pickRead(c *sdk.Ctx) read {
+// pickRead draws a read of the mix: a catalog read, or a captured call (ok true) when one is configured.
+func pickRead(c *sdk.Ctx) (r read, captured cfg.AWSCaptured, ok bool) {
 	m := mix(c)
-	return m.reads[cfg.ChooseWeighted(c.Float(), m.weights...)]
+	i := cfg.ChooseWeighted(c.Float(), m.weights...)
+	if i >= len(m.reads) {
+		return read{}, m.captured[i-len(m.reads)], true
+	}
+	return m.reads[i], cfg.AWSCaptured{}, false
 }
 
 // kmsKeyARN is the account's application key in region: one stable key per account and region.
@@ -343,7 +354,10 @@ func plannedConsoleLogin(c *sdk.Ctx, ts float64, person sdk.Person, account stri
 func baselineRead(c *sdk.Ctx, ts float64, account string) sdk.Ev {
 	w := c.World
 	b := w.AWSBaseline
-	r := pickRead(c)
+	r, cr, captured := pickRead(c)
+	if captured {
+		return capturedRead(c, ts, account, cr.Call, cr.Caller)
+	}
 	var actor *Actor
 	notGranted := false
 	rd := b.Readers

@@ -110,6 +110,7 @@ type (
 	TokenRequest           = config.TokenRequest
 	Travel                 = config.Travel
 	Weighted               = config.Weighted
+	AWSCaptured            = config.AWSCaptured
 	WorkingHours           = config.WorkingHours
 	Workspace              = config.Workspace
 	WorkspaceAdmin         = config.WorkspaceAdmin
@@ -128,10 +129,11 @@ const (
 
 // Shared vocabularies. Treat them as read-only.
 var (
-	AWSChangeKinds = config.AWSChangeKinds
-	GCPChangeKinds = config.GCPChangeKinds
-	CountModels    = config.CountModels
-	NetworkNames   = config.NetworkNames
+	AWSChangeKinds     = config.AWSChangeKinds
+	AWSCapturedCallers = config.AWSCapturedCallers
+	GCPChangeKinds     = config.GCPChangeKinds
+	CountModels        = config.CountModels
+	NetworkNames       = config.NetworkNames
 	// TwoStepMethodNames are the login_challenge_method values of TwoStepMethods.List, in order.
 	TwoStepMethodNames = config.TwoStepMethodNames
 	Weekdays           = config.Weekdays

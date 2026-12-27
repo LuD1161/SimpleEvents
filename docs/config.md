@@ -309,6 +309,10 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.baseline.reads` | list of mappings | yes | none | The read API mix: each call (service:Name, from the catalog the aws source knows) and its relative weight. At least one weight above 0. |
 | `aws.baseline.reads[].call` | string | yes | none | The call: service:Name for AWS (ec2:DescribeInstances), the method name for GCP. |
 | `aws.baseline.reads[].weight` | number | yes | none | Relative weight, >= 0. |
+| `aws.baseline.captured` | list of mappings | no | none | More reads, from the calls the API coverage runs captured (simple-events calls --source aws lists them): each call, its weight in the same pool as reads, and who makes it. Empty by default. |
+| `aws.baseline.captured[].call` | string | yes | none | The call: service:Name (ecr:DescribeImages), from the captured read-only calls the aws source knows. |
+| `aws.baseline.captured[].weight` | number | yes | none | Relative weight, >= 0, in the same pool as aws.baseline.reads. |
+| `aws.baseline.captured[].caller` | string | yes | none | Who makes the call: person (an IAM Identity Center session with a reads permission set), ci (a CI job's session) or workload (a Lambda function's or ECS task's role, by aws.baseline.services). |
 | `aws.schedule` | mapping | yes | none | How planned AWS objects fit into the event count. |
 | `aws.schedule.max_share` | number | yes | `0.1` | Most of the source's slots planned events may take, in [0, 1]. 1 lets planned events take every slot; lower keeps routine traffic on a tiny -n. |
 | `aws.schedule.max_wait_minutes` | number | yes | `120` | How long a planned sequence waits for a slot before it is dropped, in minutes, > 0. A sequence that has started always finishes. |
