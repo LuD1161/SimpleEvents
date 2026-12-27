@@ -55,15 +55,15 @@ var awsWrites = map[string]awsWrite{
 	// IAM: a role is keyed without its path (role names are unique per account), as the change stories key it
 	"AttachRolePolicy":   {action: "update", path: "attachedPolicies", op: "add", known: true, entities: iamRole},
 	"DetachRolePolicy":   {action: "update", path: "attachedPolicies", op: "remove", known: true, entities: iamRole},
-	"PutRolePolicy":      {action: "update", path: "inlinePolicies", op: "add", known: true, entities: iamRole},
-	"DeleteRolePolicy":   {action: "update", path: "inlinePolicies", op: "remove", known: true, entities: iamRole},
+	"PutRolePolicy":      {action: "update", path: "inlinePolicies", known: true, entities: iamRole, paths: inlinePolicyPath},
+	"DeleteRolePolicy":   {action: "update", path: "inlinePolicies", op: "remove", known: true, entities: iamRole, paths: inlinePolicyPath},
 	"CreateRole":         {action: "create", entities: iamRole},
 	"DeleteRole":         {action: "delete", entities: iamRole},
 	"CreateUser":         {action: "create", entities: iamUser},
 	"DeleteUser":         {action: "delete", entities: iamUser},
 	"AttachUserPolicy":   {action: "update", path: "attachedPolicies", op: "add", known: true, entities: iamUser},
 	"DetachUserPolicy":   {action: "update", path: "attachedPolicies", op: "remove", known: true, entities: iamUser},
-	"PutUserPolicy":      {action: "update", path: "inlinePolicies", op: "add", known: true, entities: iamUser},
+	"PutUserPolicy":      {action: "update", path: "inlinePolicies", known: true, entities: iamUser, paths: inlinePolicyPath},
 	"CreateLoginProfile": {action: "update", path: "loginProfile", entities: iamUser},
 	// Lambda and SSM
 	"UpdateFunctionCode20150331v2":          {action: "update", path: "code", known: true},
@@ -346,6 +346,17 @@ func iamUser(k *Call) []entityRef {
 }
 
 // paramsBut reads the changed paths of an update from the request: every parameter but the entity's name.
+// inlinePolicyPath is the path of the inline policy a PutRolePolicy, DeleteRolePolicy or PutUserPolicy request names:
+// inlinePolicies/<policyName>. An inline policy is a named part of its role or user with its own document, so
+// each policy keeps its own before and after value; a request without a name falls back to inlinePolicies. A Put
+// sets the policy's document (it creates or replaces it), so its op is set; a Delete removes the policy.
+func inlinePolicyPath(k *Call) []string {
+	if n, _ := k.Params["policyName"].(string); n != "" {
+		return []string{"inlinePolicies/" + n}
+	}
+	return []string{"inlinePolicies"}
+}
+
 func paramsBut(skip string) func(k *Call) []string {
 	return func(k *Call) []string {
 		var out []string

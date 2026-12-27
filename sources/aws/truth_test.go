@@ -159,11 +159,20 @@ func TestAutoChanges(t *testing.T) {
 			t.Errorf("%s entities %v, want %v", name, got, want)
 		}
 	}
-	// PutRolePolicy and PutUserPolicy add an inline policy, the counterpart of the Delete calls' remove
-	for name, op := range map[string]string{"PutRolePolicy": "add", "DeleteRolePolicy": "remove", "PutUserPolicy": "add"} {
+	// the path names the inline policy, so each policy keeps its own before and after: a Put sets that policy's
+	// document (op set, written as no op), a Delete removes it
+	for name, op := range map[string]string{"PutRolePolicy": "", "DeleteRolePolicy": "remove", "PutUserPolicy": ""} {
 		if w, ok := awsWrites[name]; !ok || w.path != "inlinePolicies" || w.op != op {
-			t.Errorf("%s: %+v, want inlinePolicies op %s", name, w, op)
+			t.Errorf("%s: %+v, want inlinePolicies op %q", name, w, op)
 		}
+		params := map[string]any{"roleName": "app", "userName": "app", "policyName": "s3-read"}
+		chs := autoChanges(c, a, &Call{Name: name, Account: "111111111111", Params: params}, "ip-"+name)
+		if len(chs) != 1 || len(chs[0].Paths) != 1 || chs[0].Paths[0].Path != "inlinePolicies/s3-read" || chs[0].Paths[0].Op != op {
+			t.Errorf("%s paths: %+v", name, chs)
+		}
+	}
+	if got := inlinePolicyPath(&Call{Params: map[string]any{}}); !slices.Equal(got, []string{"inlinePolicies"}) {
+		t.Errorf("inlinePolicyPath without a name: %v", got)
 	}
 	// RunInstances names its instances from the response; an Auto Scaling launch is a scale-out
 	asg := &Actor{Identity: map[string]any{"arn": "arn:aws:sts::111111111111:assumed-role/AWSServiceRoleForAutoScaling/AutoScaling"},
