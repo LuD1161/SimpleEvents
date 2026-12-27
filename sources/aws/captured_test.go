@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"io/fs"
 	"math"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/LuD1161/SimpleEvents/sdk/cfg"
 	"github.com/LuD1161/SimpleEvents/sdk/sanity"
 	"github.com/LuD1161/SimpleEvents/sdk/sdktest"
+	awsschema "github.com/LuD1161/SimpleEvents/sources/aws/schema"
 )
 
 // Every call offered for the read mix is a captured, successful, read-only call of the service's own API.
@@ -167,5 +169,38 @@ func TestCapturedReadsPassSanity(t *testing.T) {
 	}
 	if missing > len(CapturedCalls())/10 {
 		t.Errorf("%d of %d captured calls never emitted", missing, len(CapturedCalls()))
+	}
+}
+
+// A scenario file's captured actions render their captured shape with the file's actor, and pass every AWS
+// sanity rule.
+func TestCapturedScenarioActions(t *testing.T) {
+	awsRuleSet(t)
+	const p = "../../internal/cli/testdata/scenariofiles/captured_reads.scenario.yaml"
+	cp, err := sdk.CompileScenarioFile(p, map[string]fs.FS{"aws": awsschema.FS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, _, err := FileScenario(cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evs := sdk.GenerateIncident(sdktest.Ctx(5), sc, end-30*86400, sc.Name+"-1")
+	got := map[string]string{}
+	for _, e := range evs {
+		r := rec(e)
+		got[hostPrefix(str0(r, "eventSource"))+":"+str0(r, "eventName")] = str0(ident(e), "type")
+	}
+	want := map[string]string{"ecr:DescribeImages": "AssumedRole", "ssm:GetParametersByPath": "AssumedRole", "ecr:BatchGetImage": "IAMUser"}
+	for call, typ := range want {
+		if got[call] != typ {
+			t.Errorf("%s by %q, want %s (%v)", call, got[call], typ, got)
+		}
+	}
+	if msgs := checkAll(t, sanity.NewEnv(sdktest.World(), end-31*86400, end, false), decode(t, evs)); len(msgs) > 0 {
+		t.Fatalf("%d violations, first: %s", len(msgs), strings.Join(msgs[:min(5, len(msgs))], "\n"))
+	}
+	if _, ok := capturedAction("aws.ssm.GetParameter"); ok {
+		t.Error("the schema's own aws.ssm.GetParameter is taken for a captured action")
 	}
 }

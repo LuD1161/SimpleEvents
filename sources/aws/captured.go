@@ -9,6 +9,8 @@ import (
 	"github.com/LuD1161/SimpleEvents/sdk"
 	"github.com/LuD1161/SimpleEvents/sdk/apispec"
 	"github.com/LuD1161/SimpleEvents/sdk/cfg"
+	"github.com/LuD1161/SimpleEvents/sources/aws/schema"
+	yaml "go.yaml.in/yaml/v3"
 )
 
 // Captured reads (aws.baseline.captured) put calls the API coverage runs captured into the everyday read mix. A
@@ -48,7 +50,9 @@ var capturedSteps = sync.OnceValue(func() map[string]capturedStep {
 func capturedEligible(st apispec.Step) bool {
 	return st.ReadOnly && st.Error == "" && st.Message == nil && (st.Caller == "" || st.Caller == "ci") &&
 		st.Service == "" && st.Api == "" && st.Identity == "" && st.Source == "" && st.Issuer == nil &&
-		st.Via == "" && st.Event == "" && st.Agent == "" && st.Region == "" && st.RequestID == nil && !st.Data
+		st.Via == "" && st.Event == "" && st.Agent == "" && st.Region == "" && st.RequestID == nil && !st.Data &&
+		// an IAM user has no session to name: a call whose record names the caller's session is left out
+		!slices.Contains(apispec.Refs([]any{st.Params, st.Response, st.Resources}), apispec.Ref("caller-session"))
 }
 
 // CapturedCalls lists the captured read-only calls the read mix may name (aws.baseline.captured), sorted.
@@ -136,4 +140,42 @@ func permissionSetGrants(c *sdk.Ctx, set, call string) bool {
 		return !powerUserAccessLacks(action)
 	}
 	return true
+}
+
+// capturedActions are the scenario actions of schema/v1/captured.actions.yaml by name: the captured calls the
+// schema's own actions do not already make.
+var capturedActions = sync.OnceValue(func() map[string]bool {
+	b, err := schema.FS.ReadFile("v1/captured.actions.yaml")
+	if err != nil {
+		panic(err)
+	}
+	var f struct {
+		Actions map[string]any `yaml:"actions"`
+	}
+	if err := yaml.Unmarshal(b, &f); err != nil {
+		panic("aws: schema/v1/captured.actions.yaml: " + err.Error())
+	}
+	out := make(map[string]bool, len(f.Actions))
+	for n := range f.Actions {
+		out[n] = true
+	}
+	return out
+})
+
+// capturedAction is the captured call a scenario action of captured.actions.yaml names (aws.<service>.<eventName>),
+// or false for any other action.
+func capturedAction(action string) (capturedStep, bool) {
+	if !capturedActions()[action] {
+		return capturedStep{}, false
+	}
+	parts := strings.SplitN(action, ".", 3)
+	cs, ok := capturedSteps()[parts[1]+":"+parts[2]]
+	return cs, ok
+}
+
+// capturedFileCall is the call a scenario file's captured action makes, by actor a in account and region: the
+// captured step's record with the file's caller.
+func capturedFileCall(c *sdk.Ctx, ts float64, cs capturedStep, a *Actor, account, region string) (Call, *Actor) {
+	names, ids := capturedFill(c, cs.spec)
+	return apiRecordCall(c, ts, cs.spec, apiStep{Step: cs.step, call: true}, a, account, region, ts, names, ids, "", apiSessionName(a), nil)
 }

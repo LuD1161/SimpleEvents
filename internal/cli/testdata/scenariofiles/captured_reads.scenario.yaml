@@ -1,0 +1,19 @@
+language: 1
+scenario: captured_reads
+summary: An engineer lists container images and reads a parameter path; a service user pulls an image. Each call
+  replays its captured record shape with the file's actor.
+schema: {aws: 1}
+labels: {class: benign_control}
+entities:
+  person:
+    eng: {bind: {team: platform, active: true}}
+  aws.iam.user:
+    svc: {bind: {account: prod}}
+times:
+  t0:   start
+  read: t0 + 30s..5m
+  pull: read + 1m..30m
+events:
+  - {id: list_images, do: aws.ecr.DescribeImages, at: t0, actor: person.eng}
+  - {id: read_params, do: aws.ssm.GetParametersByPath, at: read, actor: person.eng}
+  - {id: pull_image, do: aws.ecr.BatchGetImage, at: pull, actor: aws.iam.user.svc}

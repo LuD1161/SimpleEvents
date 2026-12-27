@@ -591,6 +591,13 @@ func (times apiEKSTimes) keepFirst(fields map[string]any, member, id string) {
 // callerSession is the name of the caller's session, which {caller-session} becomes; account is the run's, for a
 // record whose userIdentity names none or names the AWSAccount anonymous (S3's request with no credentials).
 func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor, account, region string, began float64, names, ids map[string]string, callID, callerSession string, eksTimes apiEKSTimes) sdk.Ev {
+	k, a := apiRecordCall(c, ts, spec, st, a, account, region, began, names, ids, callID, callerSession, eksTimes)
+	return Event(c, ts, a, k)
+}
+
+// apiRecordCall is the call apiRecord records and the actor whose record it is, for a caller that adds to the call
+// before it is recorded (a scenario file names its scenario and incident).
+func apiRecordCall(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor, account, region string, began float64, names, ids map[string]string, callID, callerSession string, eksTimes apiEKSTimes) (Call, *Actor) {
 	src := apiStepSource(spec, st)
 	// The service acting as itself names no account in userIdentity, nor does a SAML user, and an anonymous request
 	// names anonymous: the record is the run's account's (the actor's own when it carries one).
@@ -662,7 +669,7 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 	if st.Resources != nil {
 		k.Resources, _ = apiValue(st.Resources, f, c, "resources").([]any)
 	}
-	return Event(c, ts, a, k)
+	return k, a
 }
 
 // apiStepSource is the eventSource of a step's record: another service's API when it went to one (api), the one

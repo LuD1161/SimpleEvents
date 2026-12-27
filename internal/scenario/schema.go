@@ -307,6 +307,10 @@ func NewRegistry(providers map[string]fs.FS) (*Registry, error) {
 				errs = append(errs, fmt.Errorf("schema %s/%s: says provider %q version %d", p, file, s.Provider, s.Version))
 				continue
 			}
+			if err := addActionFiles(providers[p], d.Name(), s); err != nil {
+				errs = append(errs, fmt.Errorf("schema %s: %w", p, err))
+				continue
+			}
 			if r.schemas[p] == nil {
 				r.schemas[p] = map[int]*Schema{}
 			}
@@ -359,6 +363,48 @@ func parseSchema(name string, b []byte) (*Schema, error) {
 		a.family = parts[1]
 	}
 	return &s, nil
+}
+
+// addActionFiles adds the actions of every <dir>/*.actions.yaml to s: a file of more actions only (a provider
+// generates one from data it ships, as aws lists its captured calls), checked like the schema's own. An action
+// that the schema or another such file already has is an error.
+func addActionFiles(fsys fs.FS, dir string, s *Schema) error {
+	files, err := fs.Glob(fsys, path.Join(dir, "*.actions.yaml"))
+	if err != nil {
+		return err
+	}
+	sort.Strings(files)
+	for _, file := range files {
+		b, err := fs.ReadFile(fsys, file)
+		if err != nil {
+			return err
+		}
+		var more struct {
+			Actions map[string]*Action `yaml:"actions"`
+		}
+		dec := yaml.NewDecoder(bytes.NewReader(b))
+		dec.KnownFields(true)
+		if err := dec.Decode(&more); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+		for _, n := range sortedKeys(more.Actions) {
+			if _, dup := s.Actions[n]; dup {
+				return fmt.Errorf("%s: action %q is already in the schema", file, n)
+			}
+			a := more.Actions[n]
+			a.name, a.provider = n, s.Provider
+			parts := strings.SplitN(n, ".", 3)
+			if len(parts) < 2 || parts[0] != s.Provider {
+				return fmt.Errorf("%s: action %q must be %s.<name>", file, n, s.Provider)
+			}
+			a.family = parts[1]
+			if s.Actions == nil {
+				s.Actions = map[string]*Action{}
+			}
+			s.Actions[n] = a
+		}
+	}
+	return nil
 }
 
 // Providers lists the loaded providers and their versions, sorted.

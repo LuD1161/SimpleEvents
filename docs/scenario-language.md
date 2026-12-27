@@ -302,6 +302,12 @@ events:
 a common field below is a field of that action. `--list` prints each action's fields; `*` marks a required one,
 and `(creates)` the field that names the entity the event creates.
 
+**Captured AWS calls.** Besides the actions the AWS schema writes by hand, a file may make any read-only call
+the API coverage runs captured, as `aws.<service>.<eventName>` (`aws.ecr.BatchGetImage`,
+`aws.ssm.GetParametersByPath`). `sources/aws/schema/v1/captured.actions.yaml` lists them; `go generate` writes it
+from `sources/aws/apidata`. Such an action takes no fields of its own: the record replays the call's captured
+request and response, with the file's actor, account and time. Captured writes are not offered yet.
+
 **Common fields:**
 
 | Field | Required | Meaning |

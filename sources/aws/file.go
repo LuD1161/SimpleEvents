@@ -61,6 +61,9 @@ func fileCall(e sdk.FileEvent) (source, name string, ok bool) {
 	}
 	source, ok = fileHosts[parts[1]]
 	name = parts[2]
+	if cs, captured := capturedAction(e.Action); captured {
+		return cs.spec.Source, firstNonEmpty(cs.step.Name, cs.step.Op), true
+	}
 	if _, n, found := strings.Cut(e.Catalog, "/"); found {
 		name = n
 	}
@@ -814,6 +817,10 @@ func (g *fileGen) render(e sdk.FileEvent, ts float64) sdk.Ev {
 			k.Response = authorizeIngressResponse(c, acct, sg.Name, port, cidr, "")
 		}
 	default:
+		if cs, ok := capturedAction(e.Action); ok {
+			k, a = capturedFileCall(c, ts, cs, a, acct, k.Region)
+			break
+		}
 		if r, ok := fileRead(e.Catalog); ok && len(k.Params) == 0 {
 			k.Params = r.params(c, acct, "us-east-1")
 			k.Source = r.source
