@@ -69,6 +69,8 @@ var awsWrites = map[string]awsWrite{
 	"UpdateFunctionCode20150331v2":          {action: "update", path: "code", known: true},
 	"UpdateFunctionConfiguration20150331v2": {action: "update", known: true, paths: paramsBut("functionName")},
 	"PutParameter":                          {action: "update", path: "value"}, // a SecureString's value is never logged
+	// ECR: an image push points a tag at a new digest (the response names it), an update of the repository
+	"PutImage": {action: "update", known: true, paths: ecrImagePath},
 	// CloudTrail
 	"CreateTrail":  {action: "create"},
 	"DeleteTrail":  {action: "delete"},
@@ -84,6 +86,10 @@ var truthExempt = map[string]string{
 	"GetSessionToken":             "issues temporary credentials; changes no resource",
 	"GetFederationToken":          "issues temporary credentials; changes no resource",
 	"GetScopedCredentials":        "issues temporary credentials; changes no resource",
+	"UpdateInstanceInformation":   "the SSM Agent's heartbeat: reports the agent's version and ping status; changes no configuration",
+	"InitiateLayerUpload":         "one step of uploading an image layer; the image a push publishes is PutImage's row",
+	"UploadLayerPart":             "one part of an image layer; the image a push publishes is PutImage's row",
+	"CompleteLayerUpload":         "the last step of uploading an image layer; the image a push publishes is PutImage's row",
 }
 
 // autoChanges is the timeline truth of the successful write k by a, or nil when the table has no row for it
@@ -114,6 +120,12 @@ func autoChanges(c *sdk.Ctx, a *Actor, k *Call, eventID string) []sdk.Change {
 			cp := sdk.ChangePath{Path: p, Known: w.known, Op: w.op}
 			if k.Name == "StartLogging" || k.Name == "StopLogging" {
 				cp.After = map[string]string{"StartLogging": "true", "StopLogging": "false"}[k.Name]
+			}
+			if k.Name == "PutImage" {
+				cp.After = str(sub(sub(k.Response, "image"), "imageId"), "imageDigest")
+				if p == "images" {
+					cp.Op = "add" // an untagged push adds an image without moving a tag
+				}
 			}
 			paths = append(paths, cp)
 		}
@@ -368,4 +380,13 @@ func paramsBut(skip string) func(k *Call) []string {
 		sort.Strings(out)
 		return out
 	}
+}
+
+// ecrImagePath is the part of a repository an image push changes: the tag it points at the new digest
+// (imageTags/<tag>), or, for an untagged push, the repository's images.
+func ecrImagePath(k *Call) []string {
+	if tag, _ := k.Params["imageTag"].(string); tag != "" {
+		return []string{"imageTags/" + tag}
+	}
+	return []string{"images"}
 }

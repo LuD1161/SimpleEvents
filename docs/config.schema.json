@@ -611,6 +611,68 @@
               ],
               "type": "object"
             },
+            "machine_noise": {
+              "additionalProperties": false,
+              "description": "Routine machine writes, replayed from captured records (apidata) by the clock: agents reporting in and CI pushing images. Optional: left out, none is planned.",
+              "properties": {
+                "ecr_push": {
+                  "additionalProperties": false,
+                  "description": "Per account with an ECR repository managed in Terraform (aws.resources ecr_repositories): a CI job pushing one image to one of them, drawn per push, in the repository's Region: the captured docker push (GetAuthorizationToken, BatchCheckLayerAvailability, then InitiateLayerUpload, UploadLayerPart and CompleteLayerUpload per layer, then PutImage) in a CI OIDC session, tagged with a short commit id drawn per push. The layer uploads change nothing on their own; PutImage points the tag at a new digest, an update of the repository with its answer-key row. An account without such a repository has none.",
+                  "properties": {
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "ssm_heartbeat": {
+                  "additionalProperties": false,
+                  "description": "Per account with instances: one of its instances (aws.resources instances, and the generated ones), drawn per burst, its SSM Agent reporting in: the captured burst of heartbeats (UpdateInstanceInformation, nine records over about six minutes) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none.",
+                  "properties": {
+                    "instance_role": {
+                      "description": "The role of the instances' instance profile, the role the agent's session is in: an iam_roles entry of every account with instances.",
+                      "type": "string"
+                    },
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "instance_role"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
             "scale_out": {
               "additionalProperties": false,
               "description": "Auto Scaling launching one instance (RunInstances by its service-linked role).",
@@ -990,6 +1052,31 @@
               "account": {
                 "description": "Env of the account these resources live in.",
                 "type": "string"
+              },
+              "ecr_repositories": {
+                "description": "aws_ecr_repository resources; name is the repository name. Optional: CI pushes images to the ones managed in Terraform (aws.events.machine_noise.ecr_push).",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Resource name or id.",
+                      "type": "string"
+                    },
+                    "region": {
+                      "description": "Region; default home_region.",
+                      "type": "string"
+                    },
+                    "terraform": {
+                      "description": "Resource name in Terraform state; left out, the resource is not managed in Terraform.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
               },
               "iam_roles": {
                 "description": "aws_iam_role resources.",

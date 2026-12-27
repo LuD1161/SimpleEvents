@@ -22,6 +22,8 @@ type (
 	AWSErrors           = config.AWSErrors
 	AWSEvents           = config.AWSEvents
 	AWSEventsPlanned    = config.AWSEventsPlanned
+	AWSMachineNoise     = config.AWSMachineNoise
+	SSMHeartbeat        = config.SSMHeartbeat
 	AWSLookalikes       = config.AWSLookalikes
 	AWSPermissionSet    = config.AWSPermissionSet
 	AWSReaders          = config.AWSReaders

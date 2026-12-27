@@ -356,6 +356,21 @@ type AWSEventsPlanned struct {
 	ConsoleLogin *Planned `yaml:"console_login,omitempty" doc:"A console sign-in through IAM Identity Center, per active person (ConsoleLogin, eventType AwsConsoleSignIn): each person signs in at this rate. By the clock, so the number of sign-ins follows the number of people and the window, not -n. Optional: left out, none is planned. Set together with baseline.events.console_logins, the two add up: the share draws sign-ins on top of the planned ones."`
 	ServiceEvent *Planned `yaml:"service_event,omitempty" doc:"An EC2 service event, per account: a default VPC created for a newly enabled Region (AutomatedDefaultVpcCreation) or a volume created from a snapshot another account shared (SharedSnapshotVolumeCreated), each equally likely; userIdentity has accountId and invokedBy and no type. Optional: left out, none is planned. Set together with baseline.readers.service_events, the two add up: the share draws events on top of the planned ones."`
 	APIRun       *Planned `yaml:"api_run,omitempty" doc:"API coverage runs: each one replays the captured coverage run of one AWS service, drawn among the services with a captured run (apidata): a CI job that calls every API the capture called, in order, so each call's CloudTrail record is in the timeline; the calls a role without permissions made follow an AssumeRole into <service>-smoke-denied. A run is a background sequence: it never delays another planned change and takes only the slots the routine changes leave, outside schedule.max_share. Optional: left out (a configuration written before the aws source had API runs), no API run is planned."`
+	// MachineNoise is optional and empty by default, so every configuration written before it loads and plans
+	// the same events.
+	MachineNoise *AWSMachineNoise `yaml:"machine_noise,omitempty" doc:"Routine machine writes, replayed from captured records (apidata) by the clock: agents reporting in and CI pushing images. Optional: left out, none is planned."`
+}
+
+// AWSMachineNoise are the machine writes of aws.events.machine_noise. Each is optional: left out, none is planned.
+type AWSMachineNoise struct {
+	SSMHeartbeat *SSMHeartbeat `yaml:"ssm_heartbeat,omitempty" doc:"Per account with instances: one of its instances (aws.resources instances, and the generated ones), drawn per burst, its SSM Agent reporting in: the captured burst of heartbeats (UpdateInstanceInformation, nine records over about six minutes) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none."`
+	ECRPush      *Planned      `yaml:"ecr_push,omitempty" doc:"Per account with an ECR repository managed in Terraform (aws.resources ecr_repositories): a CI job pushing one image to one of them, drawn per push, in the repository's Region: the captured docker push (GetAuthorizationToken, BatchCheckLayerAvailability, then InitiateLayerUpload, UploadLayerPart and CompleteLayerUpload per layer, then PutImage) in a CI OIDC session, tagged with a short commit id drawn per push. The layer uploads change nothing on their own; PutImage points the tag at a new digest, an update of the repository with its answer-key row. An account without such a repository has none."`
+}
+
+// SSMHeartbeat shapes aws.events.machine_noise.ssm_heartbeat.
+type SSMHeartbeat struct {
+	Rate         `yaml:",inline"`
+	InstanceRole string `yaml:"instance_role" req:"1" doc:"The role of the instances' instance profile, the role the agent's session is in: an iam_roles entry of every account with instances."`
 }
 
 // Planned is a planned object with nothing to tune but its rate.
@@ -1453,6 +1468,23 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 	}
 	if ev.ServiceEvent != nil {
 		v.rate("aws.events.service_event", ev.ServiceEvent.Rate)
+	}
+	if n := ev.MachineNoise; n != nil {
+		if h := n.SSMHeartbeat; h != nil {
+			v.rate("aws.events.machine_noise.ssm_heartbeat", h.Rate)
+			for _, set := range a.Resources {
+				found := len(set.Instances) == 0 // an account without listed instances needs no role (generated ones are checked at run time)
+				for _, rr := range set.IAMRoles {
+					found = found || rr.Name == h.InstanceRole
+				}
+				if !found {
+					v.addf("aws.events.machine_noise.ssm_heartbeat.instance_role", "%q is not an iam_roles entry of the %s account", h.InstanceRole, set.Account)
+				}
+			}
+		}
+		if n.ECRPush != nil {
+			v.rate("aws.events.machine_noise.ecr_push", n.ECRPush.Rate)
+		}
 	}
 	w := a.Writes
 	v.weights("aws.writes.s3_bucket", share{"versioning", w.S3Bucket.Versioning}, share{"lifecycle", w.S3Bucket.Lifecycle}, share{"tagging", w.S3Bucket.Tagging})

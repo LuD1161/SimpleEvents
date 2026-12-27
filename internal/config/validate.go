@@ -438,7 +438,7 @@ func (v *validator) validateAWS() {
 			items []AWSResource
 		}{{"s3_buckets", r.S3Buckets}, {"security_groups", r.SecurityGroups}, {"iam_roles", r.IAMRoles},
 			{"lambda_functions", r.LambdaFunctions}, {"ssm_parameters", r.SSMParameters}, {"trails", r.Trails},
-			{"instances", r.Instances}} {
+			{"instances", r.Instances}, {"ecr_repositories", r.ECRRepositories}} {
 			kp := path + "." + kind.key
 			unique(v, kp, kind.items, func(x AWSResource) string { return x.Name })
 			for j, x := range kind.items {

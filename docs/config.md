@@ -250,6 +250,10 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.resources[].instances[].name` | string | yes | none | Resource name or id. |
 | `aws.resources[].instances[].region` | string | no | none | Region; default home_region. |
 | `aws.resources[].instances[].terraform` | string | no | none | Resource name in Terraform state; left out, the resource is not managed in Terraform. |
+| `aws.resources[].ecr_repositories` | list of mappings | no | none | aws_ecr_repository resources; name is the repository name. Optional: CI pushes images to the ones managed in Terraform (aws.events.machine_noise.ecr_push). |
+| `aws.resources[].ecr_repositories[].name` | string | yes | none | Resource name or id. |
+| `aws.resources[].ecr_repositories[].region` | string | no | none | Region; default home_region. |
+| `aws.resources[].ecr_repositories[].terraform` | string | no | none | Resource name in Terraform state; left out, the resource is not managed in Terraform. |
 | `aws.generate_resources` | list of mappings | no | none | Bulk resources added to resources, for a company with hundreds or thousands of roles, instances and security groups. Their names and ids are derived from the account, type and index, in the style of the listed ones, and stay the same across seeds (like the rest of the world). Left out: none. |
 | `aws.generate_resources[].account` | string | yes | none | Env of the account the resources live in. |
 | `aws.generate_resources[].type` | string | yes | none | iam_role, instance or security_group. |
@@ -357,6 +361,18 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.api_run.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.api_run.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.api_run.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.events.machine_noise` | mapping | no | none | Routine machine writes, replayed from captured records (apidata) by the clock: agents reporting in and CI pushing images. Optional: left out, none is planned. |
+| `aws.events.machine_noise.ssm_heartbeat` | mapping | no | none | Per account with instances: one of its instances (aws.resources instances, and the generated ones), drawn per burst, its SSM Agent reporting in: the captured burst of heartbeats (UpdateInstanceInformation, nine records over about six minutes) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none. |
+| `aws.events.machine_noise.ssm_heartbeat.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.events.machine_noise.ssm_heartbeat.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.events.machine_noise.ssm_heartbeat.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.events.machine_noise.ssm_heartbeat.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.events.machine_noise.ssm_heartbeat.instance_role` | string | yes | none | The role of the instances' instance profile, the role the agent's session is in: an iam_roles entry of every account with instances. |
+| `aws.events.machine_noise.ecr_push` | mapping | no | none | Per account with an ECR repository managed in Terraform (aws.resources ecr_repositories): a CI job pushing one image to one of them, drawn per push, in the repository's Region: the captured docker push (GetAuthorizationToken, BatchCheckLayerAvailability, then InitiateLayerUpload, UploadLayerPart and CompleteLayerUpload per layer, then PutImage) in a CI OIDC session, tagged with a short commit id drawn per push. The layer uploads change nothing on their own; PutImage points the tag at a new digest, an update of the repository with its answer-key row. An account without such a repository has none. |
+| `aws.events.machine_noise.ecr_push.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.events.machine_noise.ecr_push.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.events.machine_noise.ecr_push.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.events.machine_noise.ecr_push.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
 | `aws.writes` | mapping | yes | none | What a write does to a resource. |
 | `aws.writes.repeat_identical` | boolean | yes | `false` | false: every write moves the resource to a new state (a policy is attached only while detached, a rule opened only while closed), so an identical write never follows itself. true: writes are drawn from the mix regardless of the resource's state. |
 | `aws.writes.s3_bucket` | mapping | yes | none | Writes to a bucket, relative weights among those possible in its state. |

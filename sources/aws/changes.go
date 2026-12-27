@@ -121,7 +121,8 @@ func plan(w *sdk.World) []cadence.Spec {
 				return &cadence.Seq{Next: func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) { return ec2ServiceEvent(c, ts, account), 0, true }}
 			}})
 	}
-	return specs
+	// Machine noise comes last, so adding it left the draws of every object above unchanged.
+	return append(specs, noisePlan(w)...)
 }
 
 // owner is the index of the CI repository whose Terraform manages r: each managed resource belongs to one.

@@ -36,6 +36,7 @@ type Call struct {
 	Extra                         map[string]any
 	RequestID                     string   // a requestID the service composed (a batch call's children carry its own): used as it is; empty, one is drawn
 	Keyset                        []string // the keys the captured record had (an API run's spec): the record is shaped to them; nil, as record builds it
+	Truth                         bool     // a captured record (Keyset) that still gets its timeline truth from the table (machine noise)
 	Endpoint                      string   // the vpcEndpointId and vpcEndpointAccountId a record of an API run logs, when the capture's are not the service it came through (AWS Internal)
 	APIVersion                    string   // the apiVersion a record of an API run logs when its keyset has one (CloudWatch Logs: 20140328; EventBridge: 2015-10-07)
 	Host                          string   // the clientProvidedHostHeader of a record of an API run when the capture's is not the eventSource's own endpoint (an instance's agent on SSM's message gateway); empty, the service's own
@@ -326,8 +327,9 @@ func Event(c *sdk.Ctx, ts float64, a *Actor, k Call) sdk.Ev {
 	e := sdk.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: k.Account, Region: k.Region}
 	// Every successful write carries its timeline truth (truth.go). A writer that knows more (a change story, the
 	// credential plan, a scenario file) sets Ev.Changes itself afterwards. An API run's writes are not covered yet:
-	// their records replay captures whose entities the table does not read (docs/timeline-truth.md).
-	if write && k.Keyset == nil {
+	// their records replay captures whose entities the table does not read (docs/timeline-truth.md). Machine
+	// noise replays captured records too, of calls the table reads (Truth).
+	if write && (k.Keyset == nil || k.Truth) {
 		e.Changes = autoChanges(c, a, &k, rec["eventID"].(string))
 	}
 	return e

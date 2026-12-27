@@ -365,6 +365,9 @@ func awsResources(a *config.AWS, envIDs map[string]string) []Resource {
 		add("aws_instance", set.Instances, func(r config.AWSResource, region string) string {
 			return fmt.Sprintf("arn:aws:ec2:%s:%s:instance/%s", region, acct, r.Name)
 		})
+		add("aws_ecr_repository", set.ECRRepositories, func(r config.AWSResource, region string) string {
+			return fmt.Sprintf("arn:aws:ecr:%s:%s:repository/%s", region, acct, r.Name)
+		})
 	}
 	return out
 }

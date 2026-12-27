@@ -265,6 +265,7 @@ type AWSAccountRes struct {
 	SSMParameters   []AWSResource `yaml:"ssm_parameters,omitempty" doc:"aws_ssm_parameter resources; name is the parameter path."`
 	Trails          []AWSResource `yaml:"trails,omitempty" doc:"aws_cloudtrail resources."`
 	Instances       []AWSResource `yaml:"instances,omitempty" doc:"aws_instance resources; name is the instance id."`
+	ECRRepositories []AWSResource `yaml:"ecr_repositories,omitempty" doc:"aws_ecr_repository resources; name is the repository name. Optional: CI pushes images to the ones managed in Terraform (aws.events.machine_noise.ecr_push)."`
 }
 
 // AWSResource is one AWS resource.

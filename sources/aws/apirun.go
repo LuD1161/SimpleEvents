@@ -627,7 +627,7 @@ func apiRecord(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Actor,
 	}
 	k := Call{Source: src, Name: name, Region: recRegion, Account: f.account, ReadOnly: st.ReadOnly, EventType: st.Event, Keyset: spec.Keysets[st.Keys],
 		Endpoint: st.Endpoint, Host: apiMessage(st.Host, f, c), // the host the capture's tlsDetails named, when not the service's own
-		Data: st.Data}
+		Data: st.Data, Truth: st.truth}
 	if src == spec.Source { // the API version a record of the service's own API logs: its model's date without hyphens
 		if _, date, ok := strings.Cut(spec.Model, "/"); ok {
 			k.APIVersion = date
@@ -730,6 +730,7 @@ type apiStep struct {
 	apispec.Step
 	call  bool // the call's own record, else one logged after a call
 	asked bool // a record after the call carries the call's requestID ({call}): the run draws it before the call's record
+	truth bool // a successful write gets its timeline truth from the table (apiReplay)
 }
 
 // apiSteps lists the records of a spec in order: those logged before the first call (the managed instance's
@@ -1013,6 +1014,9 @@ func apiRef(v, account string, names, ids map[string]string, callerSession strin
 // (arn:aws:sts::<account>:assumed-role/<role>/<session>): what {caller-session} becomes in the records of the
 // call it made; "" for a caller without a session (an IAM user).
 func apiSessionName(a *Actor) string {
+	if a == nil { // a machine's replay has no CI caller (apiReplay without CI)
+		return ""
+	}
 	_, rest, ok := strings.Cut(str(a.Identity, "arn"), ":assumed-role/")
 	if !ok {
 		return ""
@@ -1094,8 +1098,26 @@ func apiUser(ci *Actor, account string, u apispec.User, names, ids map[string]st
 // renewal meets a job that has just signed in, and a run whose every slot is late would otherwise renew its
 // session forever and never move.
 func apiRun(service string, repo int, account, region string) cadence.Next {
-	spec := apiSpecSet()[service]
+	return apiReplay(apiSpecSet()[service], service, repo, account, region, apiReplayOpts{ci: true})
+}
+
+// apiReplayOpts shape a replay. ci false is a replay whose records the CI job makes none of (a machine's own
+// records, aws.events.machine_noise): it opens no CI session, and its first slot emits its first record. truth:
+// every successful write gets its timeline truth from the table (truth.go), as a built record does; a whole
+// capture's writes are not covered yet, so apiRun leaves it false. bind, when set, is called once the run has
+// drawn its names and ids, to name what the replay is about (a world resource in place of a drawn name).
+type apiReplayOpts struct {
+	ci, truth bool
+	bind      func(c *sdk.Ctx, names, ids map[string]string)
+}
+
+// apiReplay replays the records of spec, as apiRun does a service's whole capture.
+func apiReplay(spec *apispec.Spec, service string, repo int, account, region string, o apiReplayOpts) cadence.Next {
+	withCI := o.ci
 	steps := apiSteps(spec)
+	for i := range steps {
+		steps[i].truth = o.truth
+	}
 	var ci, denied *Actor
 	var began, session float64 // the start of the run, and of its current session
 	renewed := false           // the session was renewed since the last record
@@ -1120,19 +1142,28 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 			ci, denied = a, nil
 			return wrapAssume(rec, a, ts, account, scn{}), 0, false
 		}
-		if ci == nil {
+		if names == nil {
 			began, session = ts, ts
-			rec, a := ciSession(c, ts, account, ciRepo(c, repo), apiSessionSeconds)
-			a.UA = sdkUA
-			ci = a
+			var raw map[string]any
+			if withCI {
+				var a *Actor
+				raw, a = ciSession(c, ts, account, ciRepo(c, repo), apiSessionSeconds)
+				a.UA = sdkUA
+				ci = a
+			}
 			names, ids = apiNames(c, spec), apiIDs(c, spec)
+			if o.bind != nil {
+				o.bind(c, names, ids)
+			}
 			roleNames = apiAssumedRoles(steps)
 			for _, ref := range slices.Sorted(maps.Keys(roleNames)) {
 				if _, seen := roleIDOf[roleNames[ref]]; !seen && ids[string(ref)] != "" {
 					roleIDOf[roleNames[ref]] = ids[string(ref)]
 				}
 			}
-			return wrapAssume(rec, a, ts, account, scn{}), 0, false
+			if withCI {
+				return wrapAssume(raw, ci, ts, account, scn{}), 0, false
+			}
 		}
 		if pos >= len(steps) {
 			return sdk.Ev{}, 0, true
