@@ -264,3 +264,28 @@ func eventLine(t *testing.T, events, id string) string {
 	t.Fatalf("no event %s", id)
 	return ""
 }
+
+// The summary line counts change stories only when some were planted, and says where the other rows came from.
+func TestTimelineSummary(t *testing.T) {
+	row := func(entity, scenario string) core.TimelineRow {
+		return core.TimelineRow{EntityKey: entity, Scenario: scenario}
+	}
+	cases := []struct {
+		name string
+		rows []core.TimelineRow
+		want string
+	}{
+		{"credential plan only", []core.TimelineRow{row("aws:AKIA1", ""), row("aws:AKIA1", ""), row("aws:u", "")},
+			"timeline truth: 3 rows on 2 entities (3 rows from routine changes and the credential plan) written to t.jsonl"},
+		{"one story", []core.TimelineRow{row("aws:b", "change.s3_bucket_recreated")},
+			"timeline truth: 1 row on 1 entity (1 row from 1 change story) written to t.jsonl"},
+		{"mixed", []core.TimelineRow{row("aws:b", "change.a"), row("aws:c", "change.b"), row("gcp:x", "gcs_bucket_made_public"), row("gcp:y", "baseline")},
+			"timeline truth: 4 rows on 4 entities (2 rows from 2 change stories, 1 row from 1 other scenario, 1 row from routine changes and the credential plan) written to t.jsonl"},
+		{"empty", nil, "timeline truth: 0 rows on 0 entities written to t.jsonl"},
+	}
+	for _, c := range cases {
+		if got := timelineSummary(c.rows, "t.jsonl"); got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", c.name, got, c.want)
+		}
+	}
+}

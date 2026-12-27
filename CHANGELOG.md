@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Fixed
+
+- **The timeline truth line no longer claims a change story that was not planted.** `generate --timeline-truth` used to log `... from 1 change stories` for a run with no `change.*` scenario, counting the credential plan's rows as a story. It now counts change stories only when some were planted, says how many rows came from other scenarios and from routine changes and the credential plan, and uses the singular for one row, entity or story.
+
 ## v0.5.0 - 2026-12-25
 
 ### TL;DR

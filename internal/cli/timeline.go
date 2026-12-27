@@ -13,14 +13,52 @@ import (
 )
 
 // timelineSummary is the one info line generate writes about the timeline truth it wrote: rows, entities and
-// stories, so a run's log says what the file holds.
+// where the rows came from, so a run's log says what the file holds. Change stories (scenarios named change.*)
+// are counted only when some were planted: a run without them still writes rows, for routine writes and the
+// credential plan, and the line must not read as if a story had been planted.
 func timelineSummary(rows []core.TimelineRow, path string) string {
-	entities, stories := map[string]bool{}, map[string]bool{}
+	entities := map[string]bool{}
+	stories, scenarios := map[string]bool{}, map[string]bool{}
+	var storyRows, scenarioRows, routineRows int
 	for _, r := range rows {
 		entities[r.EntityKey] = true
-		stories[r.Scenario] = true
+		switch {
+		case strings.HasPrefix(r.Scenario, "change."):
+			stories[r.Scenario] = true
+			storyRows++
+		case r.Scenario != "" && r.Scenario != "baseline":
+			scenarios[r.Scenario] = true
+			scenarioRows++
+		default: // routine traffic and the credential plan
+			routineRows++
+		}
 	}
-	return fmt.Sprintf("timeline truth: %d rows on %d entities from %d change stories written to %s", len(rows), len(entities), len(stories), path)
+	var parts []string
+	if storyRows > 0 {
+		parts = append(parts, plural(storyRows, "row")+" from "+plural(len(stories), "change story"))
+	}
+	if scenarioRows > 0 {
+		parts = append(parts, plural(scenarioRows, "row")+" from "+plural(len(scenarios), "other scenario"))
+	}
+	if routineRows > 0 {
+		parts = append(parts, plural(routineRows, "row")+" from routine changes and the credential plan")
+	}
+	detail := ""
+	if len(parts) > 0 {
+		detail = " (" + strings.Join(parts, ", ") + ")"
+	}
+	return fmt.Sprintf("timeline truth: %s on %s%s written to %s", plural(len(rows), "row"), plural(len(entities), "entity"), detail, path)
+}
+
+// plural writes n and the noun, in the plural unless n is 1 (row/rows, story/stories, entity/entities).
+func plural(n int, noun string) string {
+	switch {
+	case n == 1:
+		return fmt.Sprintf("%d %s", n, noun)
+	case strings.HasSuffix(noun, "y"):
+		return fmt.Sprintf("%d %sies", n, strings.TrimSuffix(noun, "y"))
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }
 
 type timelineGates []timeline.Gate
