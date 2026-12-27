@@ -330,7 +330,12 @@ func (source) Baseline(c *sdk.Ctx, ts float64) sdk.Ev {
 	if sdk.Choose(c, e.Reads, e.ConsoleLogins) == 0 {
 		return baselineRead(c, ts, account)
 	}
-	return consoleLogin(c, ts, baselineSSO(c, ts, sdk.PersonAt(c, ts), account, b.PermissionSet.Console, true), account, "", "")
+	return plannedConsoleLogin(c, ts, sdk.PersonAt(c, ts), account)
+}
+
+// plannedConsoleLogin is a routine console sign-in through IAM Identity Center by person.
+func plannedConsoleLogin(c *sdk.Ctx, ts float64, person sdk.Person, account string) sdk.Ev {
+	return consoleLogin(c, ts, baselineSSO(c, ts, person, account, c.World.AWSBaseline.PermissionSet.Console, true), account, "", "")
 }
 
 // baselineRead is one read by a service, a person, a running deploy or a script's IAM user. A person reads with

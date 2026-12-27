@@ -297,7 +297,7 @@ type Weighted struct {
 // AWSEvents are the shares of each kind of routine AWS event.
 type AWSEvents struct {
 	Reads         float64 `yaml:"reads" req:"1" doc:"Read-only API calls (real CloudTrail is read-heavy)."`
-	ConsoleLogins float64 `yaml:"console_logins" req:"1" doc:"Console sign-ins through IAM Identity Center."`
+	ConsoleLogins float64 `yaml:"console_logins,omitempty" doc:"Console sign-ins through IAM Identity Center, as a share of routine events. 0 by default: aws.events.console_login plans sign-ins by the clock, per active person, so their number does not grow with -n. Kept for configurations written before that key; left out, 0. Set together with aws.events.console_login, the two add up."`
 }
 
 // AWSReaders are the shares of each kind of caller of an AWS read.
@@ -311,7 +311,7 @@ type AWSReaders struct {
 	ServiceCalls  float64 `yaml:"service_calls" req:"1" doc:"An AWS service principal calling in its own name (userIdentity type AWSService); which call is service_calls."`
 	OnBehalf      float64 `yaml:"on_behalf" req:"1" doc:"Lambda calling kms:Decrypt for a person or script reading a function: the caller's identity plus invokedBy, the service as address and user agent, no tlsDetails."`
 	CrossAccount  float64 `yaml:"cross_account" req:"1" doc:"The staging account assuming cross_account_role in prod: userIdentity type AWSAccount."`
-	ServiceEvents float64 `yaml:"service_events" req:"1" doc:"EC2 service events (eventType AwsServiceEvent) whose userIdentity has accountId and invokedBy and no type."`
+	ServiceEvents float64 `yaml:"service_events,omitempty" doc:"EC2 service events (eventType AwsServiceEvent) whose userIdentity has accountId and invokedBy and no type, as a share of reads. 0 by default: aws.events.service_event plans them by the clock, per account. Kept for configurations written before that key; left out, 0. Set together with aws.events.service_event, the two add up."`
 }
 
 // AWSServiceCalls weighs the calls an AWS service principal makes in its own name (type AWSService, invokedBy).
@@ -351,7 +351,11 @@ type AWSEventsPlanned struct {
 	Deploy     Deploy     `yaml:"deploy" req:"1" doc:"terraform apply by CI, per CI repository (ci_repos): an OIDC session (AssumeRoleWithWebIdentity), then for each changed resource a refresh read and a write."`
 	HandChange HandChange `yaml:"hand_change" req:"1" doc:"A person changing a resource from the CLI, per active person: a read to look, then the write."`
 	ScaleOut   Planned    `yaml:"scale_out" req:"1" doc:"Auto Scaling launching one instance (RunInstances by its service-linked role)."`
-	APIRun     *Planned   `yaml:"api_run,omitempty" doc:"API coverage runs: each one replays the captured coverage run of one AWS service, drawn among the services with a captured run (apidata): a CI job that calls every API the capture called, in order, so each call's CloudTrail record is in the timeline; the calls a role without permissions made follow an AssumeRole into <service>-smoke-denied. A run is a background sequence: it never delays another planned change and takes only the slots the routine changes leave, outside schedule.max_share. Optional: left out (a configuration written before the aws source had API runs), no API run is planned."`
+	// ConsoleLogin and ServiceEvent are optional so a configuration written before them still loads; left out,
+	// none is planned and the routine shares (baseline.events.console_logins, baseline.readers.service_events) apply.
+	ConsoleLogin *Planned `yaml:"console_login,omitempty" doc:"A console sign-in through IAM Identity Center, per active person (ConsoleLogin, eventType AwsConsoleSignIn): each person signs in at this rate. By the clock, so the number of sign-ins follows the number of people and the window, not -n. Optional: left out, none is planned. Set together with baseline.events.console_logins, the two add up: the share draws sign-ins on top of the planned ones."`
+	ServiceEvent *Planned `yaml:"service_event,omitempty" doc:"An EC2 service event, per account: a default VPC created for a newly enabled Region (AutomatedDefaultVpcCreation) or a volume created from a snapshot another account shared (SharedSnapshotVolumeCreated), each equally likely; userIdentity has accountId and invokedBy and no type. Optional: left out, none is planned. Set together with baseline.readers.service_events, the two add up: the share draws events on top of the planned ones."`
+	APIRun       *Planned `yaml:"api_run,omitempty" doc:"API coverage runs: each one replays the captured coverage run of one AWS service, drawn among the services with a captured run (apidata): a CI job that calls every API the capture called, in order, so each call's CloudTrail record is in the timeline; the calls a role without permissions made follow an AssumeRole into <service>-smoke-denied. A run is a background sequence: it never delays another planned change and takes only the slots the routine changes leave, outside schedule.max_share. Optional: left out (a configuration written before the aws source had API runs), no API run is planned."`
 }
 
 // Planned is a planned object with nothing to tune but its rate.
@@ -1443,6 +1447,12 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 	v.rate("aws.events.scale_out", ev.ScaleOut.Rate)
 	if ev.APIRun != nil {
 		v.rate("aws.events.api_run", ev.APIRun.Rate)
+	}
+	if ev.ConsoleLogin != nil {
+		v.rate("aws.events.console_login", ev.ConsoleLogin.Rate)
+	}
+	if ev.ServiceEvent != nil {
+		v.rate("aws.events.service_event", ev.ServiceEvent.Rate)
 	}
 	w := a.Writes
 	v.weights("aws.writes.s3_bucket", share{"versioning", w.S3Bucket.Versioning}, share{"lifecycle", w.S3Bucket.Lifecycle}, share{"tagging", w.S3Bucket.Tagging})

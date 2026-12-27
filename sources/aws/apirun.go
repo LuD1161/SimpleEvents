@@ -1327,9 +1327,14 @@ func apiSessionRecord(rec map[string]any, service string) bool {
 
 // Sweep emits every record of every service's API run, for the documentation sweep (docs/events.md): the queue
 // spreads a run over as many slots as it has records, more than the sweep can spare at the planned share, so the
-// replay is driven directly, a slot every twelve seconds as in a default run.
+// replay is driven directly, a slot every twelve seconds as in a default run. The EC2 service events follow the
+// clock at a rate of about one a month per account, too rare for the sweep's sixteen weeks to reach each kind, so
+// one of each is emitted too.
 func (source) Sweep(c *sdk.Ctx, emit func(sdk.Ev)) {
 	ts := float64(apiSweepStart)
+	for _, name := range ec2ServiceEventNames {
+		emit(ec2ServiceEventOf(c, ts, c.World.AWSProd, c.World.AWSRegions[0], name))
+	}
 	for _, service := range apiServices() {
 		next := apiRun(service, 0, c.World.AWSStaging, c.World.AWSRegions[0])
 		for i := 0; i < 10000; i++ {

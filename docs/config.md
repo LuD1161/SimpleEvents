@@ -254,17 +254,17 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.baseline.prod_share` | number | yes | `0.7` | Share of events in the prod account; the rest go to staging. In [0, 1]. |
 | `aws.baseline.session_hours` | number | yes | `8` | How long a person's IAM Identity Center session keeps its access key, in hours (AWS allows 1 to 12). |
 | `aws.baseline.events` | mapping | yes | none | What a routine event is. Shares that must sum to 1. |
-| `aws.baseline.events.reads` | number | yes | `0.98` | Read-only API calls (real CloudTrail is read-heavy). |
-| `aws.baseline.events.console_logins` | number | yes | `0.02` | Console sign-ins through IAM Identity Center. |
+| `aws.baseline.events.reads` | number | yes | `1` | Read-only API calls (real CloudTrail is read-heavy). |
+| `aws.baseline.events.console_logins` | number | no | none | Console sign-ins through IAM Identity Center, as a share of routine events. 0 by default: aws.events.console_login plans sign-ins by the clock, per active person, so their number does not grow with -n. Kept for configurations written before that key; left out, 0. Set together with aws.events.console_login, the two add up. |
 | `aws.baseline.readers` | mapping | yes | none | Who makes a read. Shares that must sum to 1. |
-| `aws.baseline.readers.services` | number | yes | `0.328` | AWS services and workloads acting for the account (see services). |
+| `aws.baseline.readers.services` | number | yes | `0.33` | AWS services and workloads acting for the account (see services). |
 | `aws.baseline.readers.people` | number | yes | `0.35` | People through IAM Identity Center. |
 | `aws.baseline.readers.ci` | number | yes | `0.17` | CI sessions (Terraform refreshing state); see ci_reads_only_in_deploys. |
 | `aws.baseline.readers.iam_users` | number | yes | `0.08` | The long-lived IAM user owned by an active person (a script with an access key). |
 | `aws.baseline.readers.service_calls` | number | yes | `0.04` | An AWS service principal calling in its own name (userIdentity type AWSService); which call is service_calls. |
 | `aws.baseline.readers.on_behalf` | number | yes | `0.02` | Lambda calling kms:Decrypt for a person or script reading a function: the caller's identity plus invokedBy, the service as address and user agent, no tlsDetails. |
 | `aws.baseline.readers.cross_account` | number | yes | `0.01` | The staging account assuming cross_account_role in prod: userIdentity type AWSAccount. |
-| `aws.baseline.readers.service_events` | number | yes | `0.002` | EC2 service events (eventType AwsServiceEvent) whose userIdentity has accountId and invokedBy and no type. |
+| `aws.baseline.readers.service_events` | number | no | none | EC2 service events (eventType AwsServiceEvent) whose userIdentity has accountId and invokedBy and no type, as a share of reads. 0 by default: aws.events.service_event plans them by the clock, per account. Kept for configurations written before that key; left out, 0. Set together with aws.events.service_event, the two add up. |
 | `aws.baseline.services` | mapping | yes | none | Which AWS service or workload makes a services read, relative weights. |
 | `aws.baseline.services.lambda` | number | yes | `1` | A Lambda function's code, with its execution role (AssumedRole, session named after the function). |
 | `aws.baseline.services.ecs_task` | number | yes | `1` | An ECS task's code, with its task role (AssumedRole, session named by the task). |
@@ -335,6 +335,16 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.scale_out.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.scale_out.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.scale_out.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.events.console_login` | mapping | no | none | A console sign-in through IAM Identity Center, per active person (ConsoleLogin, eventType AwsConsoleSignIn): each person signs in at this rate. By the clock, so the number of sign-ins follows the number of people and the window, not -n. Optional: left out, none is planned. Set together with baseline.events.console_logins, the two add up: the share draws sign-ins on top of the planned ones. |
+| `aws.events.console_login.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.events.console_login.per_workday` | number | no | `1` | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.events.console_login.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.events.console_login.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.events.service_event` | mapping | no | none | An EC2 service event, per account: a default VPC created for a newly enabled Region (AutomatedDefaultVpcCreation) or a volume created from a snapshot another account shared (SharedSnapshotVolumeCreated), each equally likely; userIdentity has accountId and invokedBy and no type. Optional: left out, none is planned. Set together with baseline.readers.service_events, the two add up: the share draws events on top of the planned ones. |
+| `aws.events.service_event.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.events.service_event.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.events.service_event.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.events.service_event.per_month` | number | no | `1` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
 | `aws.events.api_run` | mapping | no | none | API coverage runs: each one replays the captured coverage run of one AWS service, drawn among the services with a captured run (apidata): a CI job that calls every API the capture called, in order, so each call's CloudTrail record is in the timeline; the calls a role without permissions made follow an AssumeRole into <service>-smoke-denied. A run is a background sequence: it never delays another planned change and takes only the slots the routine changes leave, outside schedule.max_share. Optional: left out (a configuration written before the aws source had API runs), no API run is planned. |
 | `aws.events.api_run.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
 | `aws.events.api_run.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
@@ -1561,10 +1571,10 @@ aws:
     prod_share: 0.7                # share of events in the prod account; the rest go to staging
     session_hours: 8               # a person's IAM Identity Center session keeps its access key this long (1 to 12)
     events:                        # what a routine event is (sum to 1)
-      reads: 0.98                  # read-only calls; real CloudTrail is read-heavy
-      console_logins: 0.02         # console sign-in through IAM Identity Center
+      reads: 1                     # read-only calls; real CloudTrail is read-heavy
+      # console_logins: 0          # console sign-ins as a share of events; events.console_login plans them by the clock instead
     readers:                       # who makes a read (sum to 1)
-      services: 0.328              # workloads and Auto Scaling acting for the account (services below)
+      services: 0.33               # workloads and Auto Scaling acting for the account (services below)
       people: 0.35                 # people through IAM Identity Center
       ci: 0.17                     # CI sessions (see ci_reads_only_in_deploys)
       iam_users: 0.08              # the IAM user owned by an active person (a script with an access key)
@@ -1573,7 +1583,7 @@ aws:
       service_calls: 0.04          # an AWS service principal in its own name (service_calls below)
       on_behalf: 0.02              # Lambda decrypting a function's environment for its reader (invokedBy)
       cross_account: 0.01          # staging assuming cross_account_role in prod (type AWSAccount)
-      service_events: 0.002        # EC2 service events with no userIdentity type
+      # service_events: 0          # EC2 service events as a share of reads; events.service_event plans them by the clock instead
     services:                      # which service or workload makes a services read (weights)
       lambda: 1                    # Lambda function code, as its execution role (AssumedRole)
       ecs_task: 1                  # ECS task code, as its task role (AssumedRole)
@@ -1702,6 +1712,10 @@ aws:
       look_seconds: {min: 20, max: 300}  # from the read to the write
     scale_out:                     # Auto Scaling launching an instance
       per_day: 6  # instances launched per day
+    console_login:                 # a console sign-in through IAM Identity Center, per active person
+      per_workday: 1  # sign-ins per active person per working day (one browser session, session_hours long, a day)
+    service_event:                 # an EC2 service event (a default VPC for a new Region, a volume from a shared snapshot), per account
+      per_month: 1  # per account per month: Regions are enabled and snapshots shared now and then, not daily
     api_run:                       # API coverage runs: each replays the captured run of one service, drawn at random
       per_week: 1  # runs a week, each of one service drawn among those with a captured run
                     # A run is a background sequence: 20 to 890 records, none to a hundred and sixty successful writes

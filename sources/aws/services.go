@@ -146,11 +146,19 @@ func crossAccountAssume(c *sdk.Ctx, ts float64) sdk.Ev {
 // from a snapshot another account shared. userIdentity has accountId and invokedBy and no type; parsers that
 // assume a type exists break on these.
 func ec2ServiceEvent(c *sdk.Ctx, ts float64, account string) sdk.Ev {
+	region := sdk.Pick(c, c.World.AWSRegions)
+	return ec2ServiceEventOf(c, ts, account, region, sdk.Pick(c, ec2ServiceEventNames))
+}
+
+// ec2ServiceEventNames are the EC2 service events the source emits, equally likely.
+var ec2ServiceEventNames = []string{"AutomatedDefaultVpcCreation", "SharedSnapshotVolumeCreated"}
+
+// ec2ServiceEventOf is the EC2 service event name in region of account.
+func ec2ServiceEventOf(c *sdk.Ctx, ts float64, account, region, name string) sdk.Ev {
 	const svc = "ec2.amazonaws.com"
 	a := &Actor{Kind: "service", Identity: map[string]any{"accountId": account, "invokedBy": svc}, IP: svc, UA: svc,
 		Attribution: sdk.Attribution{Kind: "aws_service", Value: svc, Confidence: "high"}}
-	region := sdk.Pick(c, c.World.AWSRegions)
-	if sdk.Pick(c, []string{"AutomatedDefaultVpcCreation", "SharedSnapshotVolumeCreated"}) == "AutomatedDefaultVpcCreation" {
+	if name == "AutomatedDefaultVpcCreation" {
 		vpc := "vpc-0" + c.Hex(16)
 		return Event(c, ts, a, Call{Source: svc, Name: "AutomatedDefaultVpcCreation", Region: region, Account: account, EventType: "AwsServiceEvent",
 			Resources: []any{map[string]any{"accountId": account, "type": "AWS::EC2::VPC", "ARN": "arn:aws:ec2:" + region + ":" + account + ":vpc/" + vpc}},

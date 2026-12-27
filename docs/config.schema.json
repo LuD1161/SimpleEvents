@@ -173,7 +173,7 @@
               "description": "What a routine event is. Shares that must sum to 1.",
               "properties": {
                 "console_logins": {
-                  "description": "Console sign-ins through IAM Identity Center.",
+                  "description": "Console sign-ins through IAM Identity Center, as a share of routine events. 0 by default: aws.events.console_login plans sign-ins by the clock, per active person, so their number does not grow with -n. Kept for configurations written before that key; left out, 0. Set together with aws.events.console_login, the two add up.",
                   "type": "number"
                 },
                 "reads": {
@@ -182,8 +182,7 @@
                 }
               },
               "required": [
-                "reads",
-                "console_logins"
+                "reads"
               ],
               "type": "object"
             },
@@ -247,7 +246,7 @@
                   "type": "number"
                 },
                 "service_events": {
-                  "description": "EC2 service events (eventType AwsServiceEvent) whose userIdentity has accountId and invokedBy and no type.",
+                  "description": "EC2 service events (eventType AwsServiceEvent) whose userIdentity has accountId and invokedBy and no type, as a share of reads. 0 by default: aws.events.service_event plans them by the clock, per account. Kept for configurations written before that key; left out, 0. Set together with aws.events.service_event, the two add up.",
                   "type": "number"
                 },
                 "services": {
@@ -262,8 +261,7 @@
                 "iam_users",
                 "service_calls",
                 "on_behalf",
-                "cross_account",
-                "service_events"
+                "cross_account"
               ],
               "type": "object"
             },
@@ -413,6 +411,30 @@
             "api_run": {
               "additionalProperties": false,
               "description": "API coverage runs: each one replays the captured coverage run of one AWS service, drawn among the services with a captured run (apidata): a CI job that calls every API the capture called, in order, so each call's CloudTrail record is in the timeline; the calls a role without permissions made follow an AssumeRole into <service>-smoke-denied. A run is a background sequence: it never delays another planned change and takes only the slots the routine changes leave, outside schedule.max_share. Optional: left out (a configuration written before the aws source had API runs), no API run is planned.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "console_login": {
+              "additionalProperties": false,
+              "description": "A console sign-in through IAM Identity Center, per active person (ConsoleLogin, eventType AwsConsoleSignIn): each person signs in at this rate. By the clock, so the number of sign-ins follows the number of people and the window, not -n. Optional: left out, none is planned. Set together with baseline.events.console_logins, the two add up: the share draws sign-ins on top of the planned ones.",
               "properties": {
                 "per_day": {
                   "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
@@ -592,6 +614,30 @@
             "scale_out": {
               "additionalProperties": false,
               "description": "Auto Scaling launching one instance (RunInstances by its service-linked role).",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "service_event": {
+              "additionalProperties": false,
+              "description": "An EC2 service event, per account: a default VPC created for a newly enabled Region (AutomatedDefaultVpcCreation) or a volume created from a snapshot another account shared (SharedSnapshotVolumeCreated), each equally likely; userIdentity has accountId and invokedBy and no type. Optional: left out, none is planned. Set together with baseline.readers.service_events, the two add up: the share draws events on top of the planned ones.",
               "properties": {
                 "per_day": {
                   "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",

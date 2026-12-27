@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Changed
+
+- **AWS console sign-ins and EC2 service events follow the clock, not `-n`.** `ConsoleLogin` was 2% of AWS events and the EC2 service events (`AutomatedDefaultVpcCreation`, `SharedSnapshotVolumeCreated`) 0.2% of reads, so a bigger run had more of them for the same company: about 6,000 sign-ins and 560 service events in a default week at `-n 300000`, 20,000 and 2,000 at `-n 1000000`. They are now planned objects: `aws.events.console_login` (`per_workday: 1` per active person, 81 a default week whatever `-n` is) and `aws.events.service_event` (`per_month: 1` per account). The share keys `aws.baseline.events.console_logins` and `aws.baseline.readers.service_events` still load from an older configuration and are 0 by default. Default output changes; see docs/decisions.md.
+
 ### Fixed
 
 - **The timeline truth line no longer claims a change story that was not planted.** `generate --timeline-truth` used to log `... from 1 change stories` for a run with no `change.*` scenario, counting the credential plan's rows as a story. It now counts change stories only when some were planted, says how many rows came from other scenarios and from routine changes and the credential plan, and uses the singular for one row, entity or story.

@@ -91,6 +91,36 @@ func plan(w *sdk.World) []cadence.Spec {
 			return &cadence.Seq{Next: cadence.Lookalike("api_run", apiRun(service, repo, w.AWSStaging, region))}
 		}})
 	}
+	// The clock-based console sign-ins and service events come after the API run, so adding them left the
+	// draws of every object above unchanged.
+	if ev.ConsoleLogin != nil {
+		// Each active person signs in to the console by the clock, one stream per person, so every person gets
+		// the configured rate and the total follows headcount and the window, not -n. A person who has left by
+		// the slot is replaced by whoever is at work then, as for a routine read.
+		specs = append(specs, cadence.Spec{Kind: "events.console_login", Rate: ev.ConsoleLogin.Rate, Units: len(w.ActivePeople),
+			Make: func(r *rand.Rand, _ float64, unit int) *cadence.Seq {
+				person := w.ActivePeople[unit]
+				account := pickAccount(r)
+				return &cadence.Seq{Next: func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
+					p := person
+					if c.Lifecycle.Left(p.Handle, ts) {
+						p = sdk.PersonAt(c, ts)
+					}
+					return plannedConsoleLogin(c, ts, p, account), 0, true
+				}}
+			}})
+	}
+	if ev.ServiceEvent != nil {
+		// An EC2 service event, per account: unit 0 is prod, unit 1 staging.
+		specs = append(specs, cadence.Spec{Kind: "events.service_event", Rate: ev.ServiceEvent.Rate, Units: 2,
+			Make: func(_ *rand.Rand, _ float64, unit int) *cadence.Seq {
+				account := w.AWSProd
+				if unit == 1 {
+					account = w.AWSStaging
+				}
+				return &cadence.Seq{Next: func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) { return ec2ServiceEvent(c, ts, account), 0, true }}
+			}})
+	}
 	return specs
 }
 

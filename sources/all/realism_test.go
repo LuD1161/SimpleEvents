@@ -361,7 +361,16 @@ func TestLookalikes(t *testing.T) {
 	lastSeen := map[string]seen{}
 	trips := map[string]bool{}
 	n := map[string]int{}
-	var prevFail = map[string]float64{}
+	type failure struct {
+		ts        float64
+		lookalike string
+	}
+	var prevFail = map[string]failure{}
+	// A mistyped_password sequence's success follows its last failure by gap_seconds when the okta source has a
+	// slot that soon; in a sparse run it waits for the next okta slot instead. A planned step waits for a slot at
+	// most schedule.max_wait_minutes, so that plus the largest gap bounds how far apart the two can be.
+	mistyped := w.Okta.Lookalikes.MistypedPassword
+	mistypedBound := mistyped.GapSeconds.Max + w.Okta.Schedule.MaxWaitMinutes*60
 	for _, e := range evs {
 		if e.Label.Scenario != "baseline" || apiRun(e) { // a replay of a capture, checked apart: see apiRun
 			continue
@@ -424,9 +433,15 @@ func TestLookalikes(t *testing.T) {
 				}
 			case "user.session.start":
 				if r["outcome"].(map[string]any)["result"] == "FAILURE" {
-					prevFail[email] = e.TS
-				} else if t0, ok := prevFail[email]; ok && e.TS-t0 < 300 {
-					n["failed then success"]++
+					prevFail[email] = failure{e.TS, e.Label.Lookalike}
+				} else if f, ok := prevFail[email]; ok {
+					// A labelled success counts only after a failure of the same sequence kind, within the bound
+					// above: a sequence that lost its failures leaves its success uncounted, and the count falls
+					// below the configured rate. An unlabelled pair still needs to be 300 s apart.
+					sameSeq := e.Label.Lookalike == "mistyped_password" && f.lookalike == e.Label.Lookalike
+					if (sameSeq && e.TS-f.ts <= mistypedBound) || (e.Label.Lookalike == "" && f.lookalike == "" && e.TS-f.ts < 300) {
+						n["failed then success"]++
+					}
 					delete(prevFail, email)
 				}
 			}

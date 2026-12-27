@@ -7,13 +7,13 @@ import (
 
 // A share group that does not sum to 1 is an error naming the group, its keys and the sum, at the group's line.
 func TestShareGroupsMustSumToOne(t *testing.T) {
-	src := edit(t, "      reads: 0.98                  # read-only calls", "      reads: 0.88                  # read-only calls")
+	src := edit(t, "      reads: 1                     # read-only calls", "      reads: 0.9                   # read-only calls")
 	msg := parseErr(t, src)
 	want := "aws.baseline.events: the shares reads + console_logins must sum to 1, got 0.9"
 	if !strings.Contains(msg, want) {
 		t.Fatalf("got %q, want %q", msg, want)
 	}
-	if line := lineOf(t, src, "    events:                        # what a routine event is (sum to 1)\n      reads: 0.88"); !strings.Contains(msg, ":"+itoa(line)+": ") {
+	if line := lineOf(t, src, "    events:                        # what a routine event is (sum to 1)\n      reads: 0.9"); !strings.Contains(msg, ":"+itoa(line)+": ") {
 		t.Fatalf("the error must point at line %d: %q", line, msg)
 	}
 	for _, tc := range []struct{ old, new, want string }{
