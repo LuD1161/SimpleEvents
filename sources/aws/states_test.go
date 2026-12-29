@@ -20,7 +20,12 @@ import (
 // statesWorld is the default world with two state machines in each account and both Step Functions streams
 // planned, a copy so the shared default is left as it is.
 func statesWorld() *sdk.World {
-	w := *sdktest.World()
+	// A fresh world, not a copy of the shared default: copying it would race with tests that draw from it.
+	fresh, err := sdktest.NewWorld(nil)
+	if err != nil {
+		panic(err)
+	}
+	w := fresh
 	a := *w.AWS
 	perDay := 24.0
 	a.Events.StartExecution = &cfg.Planned{Rate: cfg.Rate{PerDay: &perDay}}
@@ -33,7 +38,7 @@ func statesWorld() *sdk.World {
 				ARN: fmt.Sprintf("arn:aws:states:%s:%s:stateMachine:%s", m.region, acct, m.name)})
 		}
 	}
-	return &w
+	return w
 }
 
 // machineOf is the account's state machine whose ARN is arn, and whether it has one.
@@ -176,7 +181,11 @@ func TestStartExecutionStream(t *testing.T) {
 // instead of spreading evenly.
 func TestStartExecutionSkew(t *testing.T) {
 	t.Parallel()
-	w := *sdktest.World()
+	fresh, err := sdktest.NewWorld(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := *fresh
 	a := *w.AWS
 	perDay := 24.0
 	a.Events.StartExecution = &cfg.Planned{Rate: cfg.Rate{PerDay: &perDay}}
@@ -275,7 +284,11 @@ func TestStatesTaskNoise(t *testing.T) {
 // A world without state machines plans neither stream, however the configuration asks for them.
 func TestStatesStreamsNeedMachines(t *testing.T) {
 	t.Parallel()
-	w := *sdktest.World()
+	fresh, err := sdktest.NewWorld(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := *fresh
 	a := *w.AWS
 	perDay := 24.0
 	a.Events.StartExecution = &cfg.Planned{Rate: cfg.Rate{PerDay: &perDay}}
