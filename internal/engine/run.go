@@ -43,7 +43,27 @@ type Options struct {
 	Pace     bool       // sleep until each event's delivery time (stream mode)
 	Inject   Injector   // optional
 	Counters *telemetry.Counters
+	// Part, when set, writes only the records delivered inside one slice of the window (part N of M). Every event
+	// is still generated, rendered and injected in the same order, so the random stream and the shared resource
+	// state match the whole run exactly; records outside the slice are counted in Counters.PartSkipped and dropped.
+	Part *Part
 }
+
+// Part is the delivery-time slice [Lo, Hi) of one part of a run split with --part/--parts. The engine yields
+// records in non-decreasing delivery time, so the slices of parts 1..M are consecutive runs of the whole stream:
+// their outputs concatenated in part order are byte-identical to the unsplit run. Lo is -Inf for the first part
+// and Hi is +Inf for the last, so records delivered before the window or after it (late deliveries) belong to the
+// first or last part.
+type Part struct {
+	Lo, Hi float64
+	// StopAtHi ends the run at the first record delivered at or after Hi instead of generating the rest. Only safe
+	// when nothing read after the loop depends on the whole stream: the timeline truth is rebuilt once the stream
+	// is out, so a run that writes it must not stop early.
+	StopAtHi bool
+}
+
+// keep reports whether a record delivered at due belongs to the part; a nil part keeps everything.
+func (p *Part) keep(due float64) bool { return p == nil || (p.Lo <= due && due < p.Hi) }
 
 // Run generates plan and writes it to the sinks. It does not close them. The status is one of the Status
 // constants; a closed pipe or a cancelled ctx (also one that cut a sink write short) end the run early with a nil
@@ -82,7 +102,13 @@ func Run(ctx context.Context, reg *core.Registry, c *core.Ctx, plan Plan, o Opti
 		}
 		return StatusError, err
 	}
+	part := o.Part
 	for due, e := range events {
+		if part != nil && part.StopAtHi && due >= part.Hi {
+			cnt.PartStoppedEarly = true
+			break
+		}
+		keep := part.keep(due)
 		select {
 		case <-done:
 			cnt.Iterations.Store(iters)
@@ -93,6 +119,10 @@ func Run(ctx context.Context, reg *core.Registry, c *core.Ctx, plan Plan, o Opti
 			if o.Pace && !sleepUntil(due, done) {
 				cnt.Iterations.Store(iters)
 				return StatusInterrupted, nil
+			}
+			if !keep {
+				cnt.PartSkipped++
+				continue
 			}
 			if o.Labels != nil {
 				if err := o.Labels.Write(e, &e.Label); err != nil {
@@ -128,6 +158,14 @@ func Run(ctx context.Context, reg *core.Registry, c *core.Ctx, plan Plan, o Opti
 		}
 		if sampled {
 			t2 = telemetry.Now()
+		}
+		if !keep {
+			// Rendered and injected above all the same: both may draw from the run's random stream.
+			cnt.PartSkipped += int64(1 + len(extra))
+			if sampled {
+				pending = telemetry.Now()
+			}
+			continue
 		}
 		if err := write(o, cnt, e, rec); err != nil {
 			cnt.Iterations.Store(iters)

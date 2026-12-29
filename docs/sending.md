@@ -60,3 +60,21 @@ Splunk add-ons parse events by sourcetype, so the `splunk-hec` body sets the `so
 | `workspace` | `gws:reports:<application>` by the record's `applicationName` (for example `gws:reports:login`); none for an application the add-on lists no sourcetype for | [Splunk Add-on for Google Workspace, source types](https://splunk.github.io/splunk-add-on-for-google-workspace/Sourcetypes) |
 
 `delivery.http.splunk_hec.sourcetypes` in the configuration replaces the sourcetype per source. The `aws` sourcetype is the same for `--format eventbridge` and `lookup`, whose shapes the add-on's CloudTrail extractions may not read; send `--format raw` to Splunk. For `elastic-bulk`, every record goes to the one index the URL names: Elastic's integrations read their own data streams through ingest pipelines that expect their own input, so a per-source index name alone would not make the records parse.
+
+## A long run in parts
+
+`generate --parts M --part N` writes part N of a run split into M parts, so a long feed can be written (or sent) one slice at a time, by separate commands or machines. The window is cut into M equal spans of delivery time; part N writes the records delivered in its span, the first part also takes anything delivered before the window and the last part everything delivered after it (late deliveries). Run every part with the same seed and the same other flags:
+
+```sh
+for n in 1 2 3; do
+  simple-events generate --start 2026-12-01T00:00:00Z --end 2026-12-01T06:00:00Z -n 300000 --scenarios all \
+    --parts 3 --part $n -o part$n.jsonl --labels part$n.labels.jsonl --timeline-truth truth$n.jsonl
+done
+cat part1.jsonl part2.jsonl part3.jsonl > feed.jsonl          # byte-identical to the unsplit run
+cat part1.labels.jsonl part2.labels.jsonl part3.labels.jsonl > labels.jsonl
+```
+
+- **The parts add up to one run.** Every part generates the whole run from the seed, in the same order, and writes only its own span, so resource state, sessions and planted incidents are shared exactly. The engine delivers records in time order, so the parts' outputs and labels concatenated in part order are byte-identical to the run without `--parts`.
+- **One answer key.** With `--timeline-truth`, every part writes the whole truth file, the same in each; keep any one of them. The labels files concatenate like the output. Each part's labels manifest records its own `--part`.
+- **Cost.** A part without `--timeline-truth` stops at the end of its span; a part with it generates the rest of the run as well, because the truth is final only once the whole stream is out. Either way a part takes about as long as the run up to the end of its span, not a third of it.
+- **Limits.** `--parts` splits a backfill only (not `--rate`), and needs the jsonl layout or an `http(s)://` URL: `--layout bucket` places records by its own random lag, so its files would not add up. The run telemetry has a `part` section: `part`, `parts`, `from` and `to` (the span; `null` for an open end), `skipped_records` (generated, but in another part's span) and `stopped_early`. The rest of a part's telemetry counts what that part wrote, with two exceptions. `planned` counts the sequences the part generated: the whole run, or for a part that stopped early the run up to the end of its span. `lifecycle` describes the run's credential plan, built before any event and the same in every part, except `dead_uses` (calls signed with a key no longer active), which is counted as events are generated, so a part that stopped early counts only those up to the end of its span.

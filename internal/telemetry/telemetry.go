@@ -48,6 +48,11 @@ type Counters struct {
 	// Planted counts emitted scenario events (not baseline, not poison) as they are written, for the progress line.
 	// The summary and the document use ByScenario, read after the loop.
 	Planted atomic.Int64
+	// PartSkipped counts the records (events, duplicates, poison and label-only lines) a --part run generated but
+	// left to the other parts; PartStoppedEarly says it stopped at the end of its slice. Written by the loop only,
+	// read after it.
+	PartSkipped      int64
+	PartStoppedEarly bool
 
 	ByScenario  map[string]int64
 	BySource    map[string]int64
@@ -231,6 +236,21 @@ type Document struct {
 	Placement *PlacementDoc `json:"placement,omitempty"`
 	// ScenarioFiles is what --scenario-file loaded and rendered, one entry per file; absent when none was given.
 	ScenarioFiles []ScenarioFileDoc `json:"scenario_files,omitempty"`
+	// Part describes the slice a --part/--parts run wrote; absent for an unsplit run.
+	Part *PartDoc `json:"part,omitempty"`
+}
+
+// PartDoc is one part of a run split with --part N --parts M: which slice of the delivery times it wrote and how
+// many records it left to the other parts. Counts.Events holds what it wrote.
+type PartDoc struct {
+	Part  int `json:"part"`
+	Parts int `json:"parts"`
+	// From and To bound the delivery times the part wrote (RFC 3339, From inclusive, To exclusive). The first
+	// part has no From and the last no To: they also take records delivered before or after the window.
+	From           *string `json:"from"`
+	To             *string `json:"to"`
+	SkippedRecords int64   `json:"skipped_records"` // generated, but in another part's slice
+	StoppedEarly   bool    `json:"stopped_early"`   // ended at the end of its slice instead of generating the rest
 }
 
 // ScenarioFileDoc counts one scenario file: how long checking and compiling it took, how many events its

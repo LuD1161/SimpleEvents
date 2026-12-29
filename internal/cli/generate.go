@@ -52,6 +52,7 @@ type genOpts struct {
 	config                   string
 	allowReal                bool
 	progress                 string
+	part, parts              int
 	// set reports whether a flag was given; --sources and the delivery flags default to the configuration in effect
 	set func(name string) bool
 }
@@ -109,6 +110,8 @@ func newGenerate(env *Env) *Command {
 		{"labels", "", "PATH", "", "write ground-truth labels (JSONL) here: one per emitted event, plus label-only no_event lines (event_id null) for changes that left no record. Join labels to events on event_id, never on line number: the no_event lines sit between them, and --layout bucket and http(s) outputs do not keep one file in emission order. See docs/scoring.md"},
 		{"scenario-file", "", "PATH", "", "plant the scenario written in this scenario file (repeatable). The file is checked first, as `scenarios check` does, and any error stops the run. Its incidents are planted --per-scenario times next to the --scenarios selection; one that finds no free subject is left out with a warning, and a file that plants none of them fails the run. See docs/scenario-files.md"},
 		{"timeline-truth", "", "PATH", "", "write the change-timeline ground truth here: one JSONL row per entity each change changes, for the change stories (scenarios named change.*), the other planted scenarios, the credential plan and every successful AWS and GCP write, for `simple-events score-timeline`. See docs/timeline-truth.md"},
+		{"parts", "", "M", "1", "split the run into M parts by delivery time, each written by its own run with --part; 1 = the whole run. Every part generates the same run from the same seed and arguments and writes only its slice of the window, so the parts' outputs and labels concatenated in part order are byte-identical to one unsplit run. With --timeline-truth, every part writes the whole truth file, identical in each. Backfill and the jsonl layout or an http(s) URL only. See docs/sending.md: A long run in parts"},
+		{"part", "", "N", "0", "which part of --parts to write, 1 to M"},
 		{"seed", "", "N", "1", "same seed and same arguments give byte-identical output; pin --end (--start with --rate); both default to now"},
 		{"telemetry", "", "PATH", "", "write the run telemetry document (inputs, timings, throughput, counts, bytes) as JSON at exit"},
 		{"cpuprofile", "", "PATH", "", "write a pprof CPU profile of the run"},
@@ -144,6 +147,8 @@ func newGenerate(env *Env) *Command {
 		fs.StringVar(&o.labels, "labels", "", "")
 		fs.StringVar(&o.timelineTruth, "timeline-truth", "", "")
 		fs.StringArrayVar(&o.scenarioFiles, "scenario-file", nil, "")
+		fs.IntVar(&o.parts, "parts", 1, "")
+		fs.IntVar(&o.part, "part", 0, "")
 		fs.Int64Var(&o.seed, "seed", 1, "")
 		fs.StringVar(&o.telemetry, "telemetry", "", "")
 		fs.StringVar(&o.cpuprofile, "cpuprofile", "", "")
@@ -733,6 +738,10 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	if o.timelineTruth != "" {
 		plan.Timeline = &truthRows
 	}
+	part := partOf(o, plan)
+	if part != nil {
+		lg.Debug("part", "part", o.part, "parts", o.parts, "from", partBound(part.Lo), "to", partBound(part.Hi), "stop_at_end", part.StopAtHi)
+	}
 	wall0, cpu0 := time.Now(), cpuTime()
 	memSampler := telemetry.StartMemSampler() // its own goroutine, nothing on the loop: the peaks for the summary and telemetry
 	started = true
@@ -740,7 +749,7 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	// The progress reporter only loads the atomic counters the loop keeps anyway, on its own goroutine.
 	rep := ps.start("events", int64(plan.Count), nScen > 0, func() (int64, int64) { return cnt.Events.Load(), cnt.Planted.Load() })
 	status, runErr := engine.Run(env.Ctx, cenv.Registry, c, plan, engine.Options{
-		Sink: sink, Labels: labels, Format: format, Pace: o.rate > 0, Inject: inject, Counters: cnt})
+		Sink: sink, Labels: labels, Format: format, Pace: o.rate > 0, Inject: inject, Counters: cnt, Part: part})
 	rep.Stop() // clears the live line before anything else is logged
 	// Close even after a failure: a reader that went away makes the final flush fail the same way.
 	closeErr := sink.Close()
@@ -783,6 +792,10 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		if hs, ok := sink.(*sinks.HTTP); ok {
 			doc.HTTP = httpTelemetry(hs, o.httpFormat)
 		}
+		if part != nil {
+			doc.Part = &telemetry.PartDoc{Part: o.part, Parts: o.parts, From: partTime(part.Lo), To: partTime(part.Hi),
+				SkippedRecords: cnt.PartSkipped, StoppedEarly: cnt.PartStoppedEarly}
+		}
 		if werr := telemetry.Write(o.telemetry, doc); werr != nil {
 			if runErr == nil {
 				runErr = werr // the telemetry was asked for: a run without it is a failed run
@@ -805,6 +818,10 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	s := cnt.Summary(wall, nScen, inject != nil) + "; " + mem.Summary()
 	if o.profile != "steady" {
 		s += "; profile=" + o.profile
+	}
+	if part != nil {
+		s += fmt.Sprintf("; part %d of %d (delivered %s to %s, %s records left to the other parts)", o.part, o.parts,
+			partBound(part.Lo), partBound(part.Hi), telemetry.Comma(cnt.PartSkipped))
 	}
 	lg.Info(s)
 	if nScen == 0 && o.scenarios == "none" {
@@ -936,6 +953,9 @@ func checkRanges(o *genOpts) error {
 	if o.rate == 0 && o.start == "" && o.days <= 0 { // --start fixes the window, so --days is unused
 		return usageErr("--days must be > 0 when --start is not set (backfill), got %v", o.days)
 	}
+	if err := checkParts(o); err != nil {
+		return err
+	}
 	if o.profile == "outage" && o.outageMinutes <= 0 {
 		return usageErr("--outage-minutes must be > 0 with --profile outage, got %v", o.outageMinutes)
 	}
@@ -976,3 +996,70 @@ const maxBackfillCount = 100_000_000
 
 // maxPerScenario bounds --per-scenario so planning cannot exhaust memory before the size check runs.
 const maxPerScenario = 1_000_000
+
+// maxParts bounds --parts: every part generates the whole run, so a split finer than this costs far more than it
+// saves.
+const maxParts = 1000
+
+// checkParts validates --part and --parts. A split needs a backfill (a paced stream would sleep through the other
+// parts' slices) and an output whose bytes depend only on the records written: the bucket layout spreads records
+// over files by its own random lag and disorder, so its files would not add up.
+func checkParts(o *genOpts) error {
+	if o.parts < 1 || o.parts > maxParts {
+		return usageErr("--parts must be between 1 and %d, got %d", maxParts, o.parts)
+	}
+	if o.parts == 1 {
+		if o.part != 0 && o.part != 1 {
+			return usageErr("--part %d needs --parts: give the number of parts with --parts M", o.part)
+		}
+		return nil
+	}
+	if o.part < 1 || o.part > o.parts {
+		return usageErr("--parts %d needs --part N, from 1 to %d, got %d", o.parts, o.parts, o.part)
+	}
+	if o.rate > 0 {
+		return usageErr("--parts splits a backfill: it cannot be used with --rate")
+	}
+	if o.layout == "bucket" {
+		return usageErr("--parts needs the jsonl layout or an http(s) URL: --layout bucket places records by its own random lag, so parts would not add up to one run")
+	}
+	return nil
+}
+
+// partOf is the delivery-time slice part --part of --parts writes, or nil for an unsplit run. The bounds split the
+// window into equal spans; each part computes them the same way, so neighbouring parts meet exactly. A part stops
+// at the end of its slice unless it writes the timeline truth, which needs the whole stream.
+func partOf(o *genOpts, plan engine.Plan) *engine.Part {
+	if o.parts <= 1 {
+		return nil
+	}
+	bound := func(k int) float64 { return plan.Start + (plan.End-plan.Start)*float64(k)/float64(o.parts) }
+	p := &engine.Part{Lo: math.Inf(-1), Hi: math.Inf(1), StopAtHi: o.timelineTruth == ""}
+	if o.part > 1 {
+		p.Lo = bound(o.part - 1)
+	}
+	if o.part < o.parts {
+		p.Hi = bound(o.part)
+	}
+	return p
+}
+
+// partTime renders a part bound for the telemetry: nil for an open end.
+func partTime(sec float64) *string {
+	if math.IsInf(sec, 0) {
+		return nil
+	}
+	s := unixTime(sec)
+	return &s
+}
+
+// partBound renders a part bound for the log: an open end as "the start" or "the end".
+func partBound(sec float64) string {
+	switch {
+	case math.IsInf(sec, -1):
+		return "the start"
+	case math.IsInf(sec, 1):
+		return "the end"
+	}
+	return unixTime(sec)
+}

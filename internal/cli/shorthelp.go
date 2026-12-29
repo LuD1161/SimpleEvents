@@ -32,6 +32,8 @@ var shortHelp = map[string]string{
 	"http-flush-interval":        "with --rate, longest wait before a partial batch is sent",
 	"labels":                     "write the ground-truth labels (JSONL) here",
 	"seed":                       "same seed and arguments give the same bytes",
+	"parts":                      "split the run into M parts by delivery time",
+	"part":                       "which part of --parts to write, 1 to M",
 	"telemetry":                  "write the run telemetry (JSON) here",
 	"list":                       "with check: print what a scenario file may name",
 	"allow-unverified-outcomes":  "with check: allow Assumed outcome rows",
