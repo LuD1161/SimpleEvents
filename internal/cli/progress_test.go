@@ -23,7 +23,7 @@ func fastProgress(t *testing.T) {
 var progressRun = []string{"generate", "-n", "2000", "--rate", "8000", "--sources", "example=1", "--seed", "1"}
 
 // summaryRE is the run summary line, whose format the website quotes: it must not change.
-var summaryRE = regexp.MustCompile(`^simple-events: [0-9,]+ events in [0-9]+\.[0-9]s \([0-9,]+/s\); [0-9,]+ from [0-9]+ scenarios$`)
+var summaryRE = regexp.MustCompile(`^simple-events: [0-9,]+ events in [0-9]+\.[0-9]s \([0-9,]+/s\); [0-9,]+ from [0-9]+ scenarios; peak heap [0-9]+ MB(, peak RSS [0-9]+ MB)?$`)
 
 func TestProgressLiveLineStaysOffStdoutAndClearsBeforeSummary(t *testing.T) {
 	fastProgress(t)

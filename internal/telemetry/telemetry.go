@@ -218,7 +218,9 @@ type Document struct {
 	Throughput       Throughput `json:"throughput"`
 	Counts           CountsDoc  `json:"counts"`
 	Bytes            BytesDoc   `json:"bytes"`
-	HTTP             *HTTPDoc   `json:"http,omitempty"` // only when --out is an http(s):// URL
+	// Memory is the run's peak heap and peak RSS (MemSampler), read once at the end.
+	Memory *MemoryDoc `json:"memory,omitempty"`
+	HTTP   *HTTPDoc   `json:"http,omitempty"` // only when --out is an http(s):// URL
 	// Planned is, per source, what the clock-driven planner planned inside the window, started, finished and
 	// dropped, per planned object (cadence.Stats). Counted once per sequence step, read once at the end.
 	Planned []cadence.Stats `json:"planned"`

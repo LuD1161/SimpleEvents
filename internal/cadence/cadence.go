@@ -346,6 +346,12 @@ func (q *Queue) planWeek(c *core.Ctx, wk int64) {
 					if c.End > c.Start && t < c.Start {
 						continue // before the window: not this run's to emit
 					}
+					if c.End > c.Start && t > c.End {
+						// After the window: no slot of this run reaches it. Make ran all the same, so the draws of
+						// every later occurrence stay the same; the sequence is not kept, so a run planning a week
+						// at a time holds only the window's sequences, not the rest of the week's.
+						continue
+					}
 					s.At, s.kind = t, k
 					s.background = sp.Background
 					s.inWindow = !(c.End > c.Start) || t < c.End

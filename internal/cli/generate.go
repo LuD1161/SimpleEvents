@@ -734,6 +734,7 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		plan.Timeline = &truthRows
 	}
 	wall0, cpu0 := time.Now(), cpuTime()
+	memSampler := telemetry.StartMemSampler() // its own goroutine, nothing on the loop: the peaks for the summary and telemetry
 	started = true
 	defer watchSecondSignal(env.Ctx)()
 	// The progress reporter only loads the atomic counters the loop keeps anyway, on its own goroutine.
@@ -759,10 +760,12 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 		}
 	}
 	wall, cpu := time.Since(wall0), cpuTime()-cpu0
+	mem := memSampler.Stop()
 	planned := cadence.Collect(c) // read once, after the loop
 	if o.telemetry != "" {
 		doc := cnt.Build(telemetry.NewInputs(o.seed, args), status, wall, cpu, sink.Bytes(), labelBytes(labels))
 		doc.Planned = planned
+		doc.Memory = &mem
 		if ls, ok := engine.StatsOf(c); ok {
 			doc.Lifecycle = &telemetry.LifecycleDoc{Principals: ls.Principals, Segments: ls.Segments, Transitions: ls.Transitions,
 				TableBytes: ls.TableBytes, BuildSeconds: ls.BuildTime.Seconds(), PinnedRecords: ls.Pinned, DeadUses: ls.DeadUses,
@@ -799,7 +802,7 @@ func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
 	if runErr != nil {
 		return fail("%v", runErr)
 	}
-	s := cnt.Summary(wall, nScen, inject != nil)
+	s := cnt.Summary(wall, nScen, inject != nil) + "; " + mem.Summary()
 	if o.profile != "steady" {
 		s += "; profile=" + o.profile
 	}

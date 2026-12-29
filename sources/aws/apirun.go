@@ -771,6 +771,18 @@ func apiSteps(spec *apispec.Spec) []apiStep {
 	return out
 }
 
+// apiStepsCache holds apiSteps per spec: specs are loaded once and never change, so their steps are built once.
+var apiStepsCache sync.Map // *apispec.Spec -> []apiStep
+
+// apiStepsOf is apiSteps(spec), built once per spec and shared: callers copy a step before changing it.
+func apiStepsOf(spec *apispec.Spec) []apiStep {
+	if v, ok := apiStepsCache.Load(spec); ok {
+		return v.([]apiStep)
+	}
+	v, _ := apiStepsCache.LoadOrStore(spec, apiSteps(spec))
+	return v.([]apiStep)
+}
+
 // apiRepeated is a record of the spec as many times as the replay keeps it: once at least, and up to
 // apispec.MaxRepeats when it repeated in a row in the capture.
 func apiRepeated(st apispec.Step) []apiStep {
@@ -1121,22 +1133,20 @@ type apiReplayOpts struct {
 // apiReplay replays the records of spec, as apiRun does a service's whole capture.
 func apiReplay(spec *apispec.Spec, service string, repo int, account, region string, o apiReplayOpts) cadence.Next {
 	withCI := o.ci
-	steps := apiSteps(spec)
-	for i := range steps {
-		steps[i].truth = o.truth
-	}
+	// The steps are a spec's, shared by every replay of it and never written: a copy per planned run held memory
+	// in proportion to the configured rate, not to what is running.
+	var steps []apiStep
 	var ci, denied *Actor
 	var began, session float64 // the start of the run, and of its current session
 	renewed := false           // the session was renewed since the last record
-	users := map[string]*Actor{}
-	assumed := map[string]*Actor{}       // a service's role in a session, by entry and session: the actor its records use now
+	// The run's state is made at its first record, not when it is planned: a planned run that has not started
+	// holds no maps.
+	var users map[string]*Actor
+	var assumed map[string]*Actor        // a service's role in a session, by entry and session: the actor its records use now
 	var roleNames map[apispec.Ref]string // the roles the service principals assume, by the id their AssumeRole responses name
-	roleIDOf := map[string]string{}      // the same roles' ids, by name: every record of the role carries it, before its first AssumeRole too
+	var roleIDOf map[string]string       // the same roles' ids, by name: every record of the role carries it, before its first AssumeRole too
 	var names, ids map[string]string
 	var eksTimes apiEKSTimes
-	if spec.Service == "eks" {
-		eksTimes = make(apiEKSTimes)
-	}
 	var callID string // the requestID drawn for the last call whose records name it ({call})
 	pos := 0
 	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
@@ -1150,6 +1160,11 @@ func apiReplay(spec *apispec.Spec, service string, repo int, account, region str
 			return wrapAssume(rec, a, ts, account, scn{}), 0, false
 		}
 		if names == nil {
+			steps = apiStepsOf(spec)
+			users, assumed, roleIDOf = map[string]*Actor{}, map[string]*Actor{}, map[string]string{}
+			if spec.Service == "eks" {
+				eksTimes = make(apiEKSTimes)
+			}
 			began, session = ts, ts
 			var raw map[string]any
 			if withCI {
@@ -1176,6 +1191,7 @@ func apiReplay(spec *apispec.Spec, service string, repo int, account, region str
 			return sdk.Ev{}, 0, true
 		}
 		st := steps[pos]
+		st.truth = o.truth
 		a := ci
 		if st.call && st.asked {
 			callID = requestID(c, apiStepSource(spec, st)) // the call's own requestID, which the records after it carry: S3's own form for S3
