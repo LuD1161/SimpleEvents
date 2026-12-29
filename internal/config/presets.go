@@ -1,38 +1,39 @@
 package config
 
 import (
-	"bytes"
 	_ "embed"
 	"fmt"
+	"strings"
 )
 
-// largeCompanyBlock is the aws block the large-company preset adds to the default.
+// largeCompanyBlocks are the blocks the large-company preset puts into the default. Each starts with a marker line,
+// "#@ before: " or "#@ replace: ", and the line of the default it goes before or replaces.
 //
 //go:embed large_company.yaml
-var largeCompanyBlock []byte
-
-// largeCompanyAnchor is the default's line the block goes before: right after aws.resources.
-const largeCompanyAnchor = "  # Routine CloudTrail traffic: what fills the slots -n gives the aws source."
+var largeCompanyBlocks string
 
 // largeCompanyHeader replaces the default's first line.
 const largeCompanyHeader = "# SimpleEvents configuration: the large-company preset (generated from the built-in default; do not edit).\n" +
 	"# Regenerate with go generate ./... after changing internal/config/default.yaml or internal/config/large_company.yaml.\n" +
-	"#   simple-events generate --config docs/examples/large-company.yaml\n"
+	"# Its rates are set for about 1.2 million AWS events a day; six busy hours of it:\n" +
+	"#   simple-events generate --config docs/examples/large-company.yaml --sources aws=1 -n 300000 --days 0.25\n"
 
-// LargeCompanyYAML is docs/examples/large-company.yaml: the built-in default with the large-company block (bulk
-// resources, workload roles, resource skew) added to its aws section. Generating it keeps the preset in step
-// with every change to the default.
+// LargeCompanyYAML is docs/examples/large-company.yaml: the built-in default with the blocks of large_company.yaml
+// (bulk resources, workload roles, EKS pods, more calls, machine writes) put into its aws section. Generating it
+// keeps the preset in step with every change to the default.
 func LargeCompanyYAML() ([]byte, error) {
-	d := DefaultYAML()
-	i := bytes.Index(d, []byte(largeCompanyAnchor))
-	if i < 0 {
-		return nil, fmt.Errorf("large-company preset: the default has no line %q to add the block before", largeCompanyAnchor)
+	d := string(DefaultYAML())
+	out := largeCompanyHeader + d[strings.IndexByte(d, '\n')+1:]
+	for _, b := range strings.Split(largeCompanyBlocks, "#@ ")[1:] {
+		marker, text, _ := strings.Cut(b, "\n")
+		how, line, _ := strings.Cut(marker, ": ")
+		if n := strings.Count(out, "\n"+line+"\n"); n != 1 {
+			return nil, fmt.Errorf("large-company preset: the default has the line %q %d times, want once", line, n)
+		}
+		if how == "before" {
+			text += line + "\n"
+		}
+		out = strings.Replace(out, "\n"+line+"\n", "\n"+text, 1)
 	}
-	first := bytes.IndexByte(d, '\n') + 1
-	var b bytes.Buffer
-	b.WriteString(largeCompanyHeader)
-	b.Write(d[first:i])
-	b.Write(largeCompanyBlock)
-	b.Write(d[i:])
-	return b.Bytes(), nil
+	return []byte(out), nil
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
+	"github.com/LuD1161/SimpleEvents/sdk/cfg"
 	"github.com/LuD1161/SimpleEvents/sdk/sdktest"
 )
 
@@ -16,9 +17,13 @@ import (
 // the API coverage runs' writes, which are not covered yet. A write that is neither is a missing row.
 func TestEveryAWSWriteHasTruth(t *testing.T) { everyWriteHasTruth(t, sdktest.Ctx(5)) }
 
-// The large-company preset (bulk resources, workload roles, resource skew) keeps every write in the answer key.
+// The large-company preset (bulk resources, workload roles, EKS pods) keeps every write in the answer key. Its
+// machine writes are off here: at this few events a day they would leave no slot for the week's rarer changes
+// (TestLargeCompanyShape has them).
 func TestEveryAWSWriteHasTruthLargeCompany(t *testing.T) {
-	w, err := sdktest.LargeCompanyWorld()
+	w, err := sdktest.LargeCompanyWorld(func(c *cfg.Config) {
+		c.AWS.Events.MachineNoise, c.AWS.Events.StartExecution = nil, nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

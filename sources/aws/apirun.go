@@ -217,59 +217,63 @@ func apiIDs(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
 	sort.Slice(keys, func(i, j int) bool { return apiPlaceholderNumber(keys[i]) < apiPlaceholderNumber(keys[j]) })
 	out := make(map[string]string, len(keys))
 	for _, ph := range keys {
-		id := spec.IDs[ph]
-		var s string
-		switch id.Kind {
-		case "hex":
-			s = c.Hex(id.N)
-		case "HEX":
-			s = strings.ToUpper(c.Hex(id.N))
-		case "base32":
-			s = c.B32(id.N)
-			if apiMarked(id) {
-				// An id of IAM (AKIA, AIDA, AROA, ANPA, ...) is visibly fake, as every key and role id of this
-				// source is: the EXAMPLE marker after the type.
-				s = "EXAMPLE" + c.B32(id.N-len("EXAMPLE"))
-			}
-		case "lower":
-			s = strings.ToLower(c.B32(id.N))
-		case "upper": // capitals and digits, as Route 53's ids are (a hosted zone's Z..., a change's C...)
-			for len(s) < id.N {
-				s += string(apiUpper[c.Intn(len(apiUpper))])
-			}
-		case "digits":
-			for len(s) < id.N {
-				s += string(apiDigits[c.Intn(len(apiDigits))])
-			}
-		case "uuid":
-			s = c.UUID()
-		case "b64":
-			n := id.N / 4 * 3 // the bytes whose base64 has N characters before the padding
-			switch id.N % 4 {
-			case 3:
-				n += 2
-			case 2:
-				n++
-			}
-			raw := make([]byte, n)
-			for i := range raw {
-				raw[i] = byte(c.RNG.IntN(256))
-			}
-			s = base64.StdEncoding.EncodeToString(raw)
-		case "b64url", "token": // a token S3 issues (an upload's or a version's id) is drawn from the same URL-safe alphabet
-			for len(s) < id.N {
-				s += string(apiB64URL[c.RNG.IntN(len(apiB64URL))])
-			}
-		case "hexpairs":
-			pairs := make([]string, id.N)
-			for i := range pairs {
-				pairs[i] = c.Hex(2)
-			}
-			s = strings.Join(pairs, ":")
-		}
-		out[ph] = id.Prefix + s
+		out[ph] = apiID(c, spec.IDs[ph])
 	}
 	return out
+}
+
+// apiID is one id drawn as apiIDs describes.
+func apiID(c *sdk.Ctx, id apispec.ID) string {
+	var s string
+	switch id.Kind {
+	case "hex":
+		s = c.Hex(id.N)
+	case "HEX":
+		s = strings.ToUpper(c.Hex(id.N))
+	case "base32":
+		s = c.B32(id.N)
+		if apiMarked(id) {
+			// An id of IAM (AKIA, AIDA, AROA, ANPA, ...) is visibly fake, as every key and role id of this
+			// source is: the EXAMPLE marker after the type.
+			s = "EXAMPLE" + c.B32(id.N-len("EXAMPLE"))
+		}
+	case "lower":
+		s = strings.ToLower(c.B32(id.N))
+	case "upper": // capitals and digits, as Route 53's ids are (a hosted zone's Z..., a change's C...)
+		for len(s) < id.N {
+			s += string(apiUpper[c.Intn(len(apiUpper))])
+		}
+	case "digits":
+		for len(s) < id.N {
+			s += string(apiDigits[c.Intn(len(apiDigits))])
+		}
+	case "uuid":
+		s = c.UUID()
+	case "b64":
+		n := id.N / 4 * 3 // the bytes whose base64 has N characters before the padding
+		switch id.N % 4 {
+		case 3:
+			n += 2
+		case 2:
+			n++
+		}
+		raw := make([]byte, n)
+		for i := range raw {
+			raw[i] = byte(c.RNG.IntN(256))
+		}
+		s = base64.StdEncoding.EncodeToString(raw)
+	case "b64url", "token": // a token S3 issues (an upload's or a version's id) is drawn from the same URL-safe alphabet
+		for len(s) < id.N {
+			s += string(apiB64URL[c.RNG.IntN(len(apiB64URL))])
+		}
+	case "hexpairs":
+		pairs := make([]string, id.N)
+		for i := range pairs {
+			pairs[i] = c.Hex(2)
+		}
+		s = strings.Join(pairs, ":")
+	}
+	return id.Prefix + s
 }
 
 // apiUpper is the alphabet of an upper-case id.
@@ -331,6 +335,7 @@ type apiFill struct {
 	callerSession   string // the name of the caller's session ({caller-session}: SSM names a service role's session and a session's id after it)
 	ts, began       float64
 	names, ids      map[string]string
+	idSpecs         map[string]apispec.ID // the ids of the service: one ids lacks is drawn when a record first names it
 }
 
 // otherAccount is the account {accountN} becomes, N from 2 on: the example accounts of the AWS documentation (a
@@ -361,7 +366,12 @@ func (f *apiFill) ref(r apispec.Ref, c *sdk.Ctx, key string) string {
 	case "r":
 		return f.names[string(r)]
 	case "i":
-		return f.ids[string(r)]
+		id, ok := f.ids[string(r)]
+		if spec, known := f.idSpecs[string(r)]; !ok && known {
+			id = apiID(c, spec)
+			f.ids[string(r)] = id
+		}
+		return id
 	case "account":
 		if n := apispec.AccountIndex(r); n > 0 {
 			return otherAccount(n)
@@ -611,7 +621,7 @@ func apiRecordCall(c *sdk.Ctx, ts float64, spec *apispec.Spec, st apiStep, a *Ac
 		action = iam
 	}
 	f := &apiFill{account: firstNonEmpty(identityAccount, firstNonEmpty(a.account, account)), region: callRegion(src, region), caller: str(a.Identity, "arn"), callerID: str(a.Identity, "principalId"),
-		action: action, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids}
+		action: action, call: callID, callerSession: callerSession, ts: ts, began: began, names: names, ids: ids, idSpecs: spec.IDs}
 	if st.Identity == apispec.IdentityScope {
 		a = apiScoped(a, src) // the scope alone as userIdentity, the user agent naming the service, no tlsDetails
 	}

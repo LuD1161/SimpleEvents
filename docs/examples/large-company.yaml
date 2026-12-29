@@ -1,6 +1,7 @@
 # SimpleEvents configuration: the large-company preset (generated from the built-in default; do not edit).
 # Regenerate with go generate ./... after changing internal/config/default.yaml or internal/config/large_company.yaml.
-#   simple-events generate --config docs/examples/large-company.yaml
+# Its rates are set for about 1.2 million AWS events a day; six busy hours of it:
+#   simple-events generate --config docs/examples/large-company.yaml --sources aws=1 -n 300000 --days 0.25
 #
 # This exact file is compiled into the binary. It is what loads when you pass no --config.
 #   simple-events config default              print this file, byte for byte
@@ -281,6 +282,10 @@ aws:
       ssm_parameters:              # aws_ssm_parameter
         - {name: /app/db/url, terraform: app_db_url}
         - {name: /app/feature-flags, terraform: app_feature_flags}
+      ecr_repositories:            # aws_ecr_repository (Large company: CI pushes images to them)
+        - {name: orders-api, region: us-east-1, terraform: orders_api}
+        - {name: billing-api, region: us-east-1, terraform: billing_api}
+        - {name: thumbnailer, region: us-west-2, terraform: thumbnailer}
       trails:                      # aws_cloudtrail
         - {name: org-trail, terraform: org_trail}
       instances:                   # aws_instance
@@ -307,6 +312,10 @@ aws:
       ssm_parameters:
         - {name: /app/db/url, terraform: app_db_url}
         - {name: /app/feature-flags, terraform: app_feature_flags}
+      ecr_repositories:            # aws_ecr_repository (Large company: CI pushes images to them)
+        - {name: orders-api, region: us-east-1, terraform: orders_api}
+        - {name: billing-api, region: us-east-1, terraform: billing_api}
+        - {name: thumbnailer, region: us-west-2, terraform: thumbnailer}
       trails:
         - {name: org-trail, terraform: org_trail}
       instances:
@@ -316,18 +325,21 @@ aws:
   # generate_resources: []         # list of {account, type: iam_role|instance|security_group|state_machine, count, managed_share}
   # workload_roles: 0              # workloads per account, each with its own role (0: the baseline.workloads roles)
   # resource_skew: 0               # Zipf exponent of which resource a read touches (0: uniform)
-  # Large company: bulk resources and many workloads (docs/examples/large-company.yaml adds this block to the
-  # built-in default; every other key is the default's). A few hundred people's worth of AWS: thousands of
-  # instances and security groups, hundreds of roles, 60 workloads each with its own role, and reads that
-  # touch a few resources often and the long tail rarely.
+  # Large company: bulk resources and many workloads (docs/examples/large-company.yaml adds this block and the
+  # ones marked "Large company" below to the built-in default; every other key is the default's). A few hundred
+  # people's worth of AWS: thousands of instances and security groups, hundreds of roles, Lambda functions and
+  # Kubernetes service accounts each with its own role, and traffic that touches a few resources often and the
+  # long tail rarely. The rates that follow the clock are set for about 1.2 million AWS events a day.
   generate_resources:
     - {account: prod, type: iam_role, count: 400, managed_share: 0.8}
     - {account: prod, type: security_group, count: 600, managed_share: 0.7}
     - {account: prod, type: instance, count: 1500, managed_share: 0.6}
+    - {account: prod, type: state_machine, count: 100, managed_share: 0.8}
     - {account: staging, type: iam_role, count: 150, managed_share: 0.8}
     - {account: staging, type: security_group, count: 200, managed_share: 0.7}
     - {account: staging, type: instance, count: 400, managed_share: 0.6}
-  workload_roles: 60               # Lambda functions per account, each with its own execution role
+    - {account: staging, type: state_machine, count: 40, managed_share: 0.8}
+  workload_roles: 100              # Lambda functions per account, each with its own execution role
   resource_skew: 1                 # Zipf exponent of which resource a read touches (0: uniform)
   # Routine CloudTrail traffic: what fills the slots -n gives the aws source. Groups marked "sum to 1" are shares of
   # one choice and must add up to 1; "weights" are relative.
@@ -335,7 +347,9 @@ aws:
     prod_share: 0.7                # share of events in the prod account; the rest go to staging
     session_hours: 8               # a person's IAM Identity Center session keeps its access key this long (1 to 12)
     events:                        # what a routine event is (sum to 1)
-      reads: 1                     # read-only calls; real CloudTrail is read-heavy
+      # Large company: reads are the rest once Kubernetes pods have their share.
+      reads: 0.88
+      eks: 0.12                    # calls by pods of an EKS cluster (eks below)
       # console_logins: 0          # console sign-ins as a share of events; events.console_login plans them by the clock instead
       # eks: 0                     # calls by pods of an EKS cluster (needs the eks block below), taken from reads
     readers:                       # who makes a read (sum to 1)
@@ -375,6 +389,15 @@ aws:
     #   write_share: 0.02          # share of their calls that change a resource
     #   write_kinds: [aws_s3_bucket, aws_ssm_parameter, aws_instance]
     #   started_before_window: 0.05  # share of pods whose first session began before the window: no actor link in the truth
+    eks:                           # Large company: pods calling through IAM roles for service accounts
+      workloads: 80                # service accounts per account, each with its own role
+      namespaces: 12               # namespaces they are spread over
+      pods: 2                      # pods per service account, each with its own sessions
+      session_minutes: 60          # a session lasts this long; the next call opens a new one
+      run_share: 0.05               # share of their calls that start a Step Functions execution
+      write_share: 0.015            # share of their calls that change a resource
+      write_kinds: [aws_s3_bucket, aws_ssm_parameter, aws_instance]
+      started_before_window: 0.05  # share of pods whose first session began before the window
     permission_sets:               # IAM Identity Center permission sets people use
       reads: [ReadOnlyAccess, PowerUserAccess]  # for reads, one at random per read
       console: AdministratorAccess # for console sign-ins
@@ -461,6 +484,369 @@ aws:
       - {call: kms:ListResourceTags, weight: 0.5}
       - {call: ssm:DescribeInstanceInformation, weight: 1}
       - {call: secretsmanager:ListSecrets, weight: 1}
+    # Large company: more read calls, in the shapes the API coverage runs captured. Weights share the pool of the
+    # reads above; they are our choice: a call every tool makes is common, a posture scanner's calls are each rare.
+    captured:
+      # ecr: container hosts pulling images
+      - {call: ecr:BatchGetImage, weight: 2, caller: workload}
+      - {call: ecr:GetDownloadUrlForLayer, weight: 2, caller: workload}
+      - {call: ecr:GetAuthorizationToken, weight: 2, caller: workload}
+      # ecr: image pipelines
+      - {call: ecr:BatchCheckLayerAvailability, weight: 0.2, caller: ci}
+      - {call: ecr:DescribeImages, weight: 0.2, caller: ci}
+      - {call: ecr:DescribeImageScanFindings, weight: 0.2, caller: ci}
+      - {call: ecr:DescribeRepositories, weight: 0.2, caller: ci}
+      - {call: ecr:GetLifecyclePolicy, weight: 0.2, caller: ci}
+      - {call: ecr:GetRepositoryPolicy, weight: 0.2, caller: ci}
+      - {call: ecr:ListImages, weight: 0.2, caller: ci}
+      - {call: ecr:ListTagsForResource, weight: 0.2, caller: ci}
+      # codeartifact: builds fetching packages
+      # tagging: inventory jobs
+      # inspector2: inventory jobs
+      # ecs: schedulers and service discovery
+      - {call: ecs:DescribeClusters, weight: 0.5, caller: workload}
+      - {call: ecs:DescribeContainerInstances, weight: 0.5, caller: workload}
+      - {call: ecs:DescribeServices, weight: 0.5, caller: workload}
+      - {call: ecs:DescribeTaskDefinition, weight: 0.5, caller: workload}
+      - {call: ecs:DescribeTasks, weight: 0.5, caller: workload}
+      - {call: ecs:DiscoverPollEndpoint, weight: 0.5, caller: workload}
+      - {call: ecs:ListClusters, weight: 0.5, caller: workload}
+      - {call: ecs:ListContainerInstances, weight: 0.5, caller: workload}
+      - {call: ecs:ListServices, weight: 0.5, caller: workload}
+      - {call: ecs:ListTagsForResource, weight: 0.5, caller: workload}
+      - {call: ecs:ListTaskDefinitions, weight: 0.5, caller: workload}
+      - {call: ecs:ListTasks, weight: 0.5, caller: workload}
+      # eks: cluster controllers
+      - {call: eks:DescribeAccessEntry, weight: 0.4, caller: workload}
+      - {call: eks:DescribeAddon, weight: 0.4, caller: workload}
+      - {call: eks:DescribeAddonVersions, weight: 0.4, caller: workload}
+      - {call: eks:DescribeCluster, weight: 0.4, caller: workload}
+      - {call: eks:DescribePodIdentityAssociation, weight: 0.4, caller: workload}
+      - {call: eks:ListAccessEntries, weight: 0.4, caller: workload}
+      - {call: eks:ListAddons, weight: 0.4, caller: workload}
+      - {call: eks:ListClusters, weight: 0.4, caller: workload}
+      - {call: eks:ListFargateProfiles, weight: 0.4, caller: workload}
+      - {call: eks:ListNodegroups, weight: 0.4, caller: workload}
+      - {call: eks:ListPodIdentityAssociations, weight: 0.4, caller: workload}
+      - {call: eks:ListTagsForResource, weight: 0.4, caller: workload}
+      - {call: eks:ListUpdates, weight: 0.4, caller: workload}
+      # dynamodb: applications and backup jobs
+      - {call: dynamodb:DescribeContinuousBackups, weight: 0.3, caller: workload}
+      - {call: dynamodb:DescribeEndpoints, weight: 0.3, caller: workload}
+      - {call: dynamodb:DescribeLimits, weight: 0.3, caller: workload}
+      - {call: dynamodb:DescribeStream, weight: 0.3, caller: workload}
+      - {call: dynamodb:DescribeTable, weight: 0.3, caller: workload}
+      - {call: dynamodb:DescribeTimeToLive, weight: 0.3, caller: workload}
+      - {call: dynamodb:ListBackups, weight: 0.3, caller: workload}
+      - {call: dynamodb:ListStreams, weight: 0.3, caller: workload}
+      - {call: dynamodb:ListTables, weight: 0.3, caller: workload}
+      - {call: dynamodb:ListTagsOfResource, weight: 0.3, caller: workload}
+      # rds: database monitoring
+      - {call: rds:DescribeCertificates, weight: 0.3, caller: workload}
+      - {call: rds:DescribeDBClusterParameterGroups, weight: 0.3, caller: workload}
+      - {call: rds:DescribeDBClusterParameters, weight: 0.3, caller: workload}
+      - {call: rds:DescribeDBClusterSnapshots, weight: 0.3, caller: workload}
+      - {call: rds:DescribeDBClusters, weight: 0.3, caller: workload}
+      - {call: rds:DescribeDBEngineVersions, weight: 0.3, caller: workload}
+      - {call: rds:DescribeDBInstanceAutomatedBackups, weight: 0.3, caller: workload}
+      - {call: rds:DescribeDBInstances, weight: 0.3, caller: workload}
+      - {call: rds:DescribeDBLogFiles, weight: 0.3, caller: workload}
+      - {call: rds:DescribeDBParameterGroups, weight: 0.3, caller: workload}
+      - {call: rds:DescribeDBParameters, weight: 0.3, caller: workload}
+      - {call: rds:DescribeDBSnapshotAttributes, weight: 0.3, caller: workload}
+      - {call: rds:DescribeDBSnapshots, weight: 0.3, caller: workload}
+      - {call: rds:DescribeDBSubnetGroups, weight: 0.3, caller: workload}
+      - {call: rds:DescribeEventSubscriptions, weight: 0.3, caller: workload}
+      - {call: rds:DescribeEvents, weight: 0.3, caller: workload}
+      - {call: rds:DescribeOptionGroups, weight: 0.3, caller: workload}
+      - {call: rds:DescribePendingMaintenanceActions, weight: 0.3, caller: workload}
+      - {call: rds:DownloadDBLogFilePortion, weight: 0.3, caller: workload}
+      - {call: rds:ListTagsForResource, weight: 0.3, caller: workload}
+      # monitoring: dashboards
+      - {call: monitoring:DescribeAlarmHistory, weight: 0.4, caller: person}
+      - {call: monitoring:DescribeAlarms, weight: 0.4, caller: person}
+      - {call: monitoring:DescribeAlarmsForMetric, weight: 0.4, caller: person}
+      - {call: monitoring:DescribeAnomalyDetectors, weight: 0.4, caller: person}
+      - {call: monitoring:DescribeInsightRules, weight: 0.4, caller: person}
+      - {call: monitoring:GetDashboard, weight: 0.4, caller: person}
+      - {call: monitoring:ListDashboards, weight: 0.4, caller: person}
+      - {call: monitoring:ListMetricStreams, weight: 0.4, caller: person}
+      - {call: monitoring:ListTagsForResource, weight: 0.4, caller: person}
+      # cloudformation: stack deploys
+      - {call: cloudformation:DescribeChangeSet, weight: 0.3, caller: ci}
+      - {call: cloudformation:DescribeStackEvents, weight: 0.3, caller: ci}
+      - {call: cloudformation:DescribeStackResource, weight: 0.3, caller: ci}
+      - {call: cloudformation:DescribeStackResources, weight: 0.3, caller: ci}
+      - {call: cloudformation:DescribeStacks, weight: 0.3, caller: ci}
+      - {call: cloudformation:DescribeType, weight: 0.3, caller: ci}
+      - {call: cloudformation:GetTemplate, weight: 0.3, caller: ci}
+      - {call: cloudformation:GetTemplateSummary, weight: 0.3, caller: ci}
+      - {call: cloudformation:ListChangeSets, weight: 0.3, caller: ci}
+      - {call: cloudformation:ListExports, weight: 0.3, caller: ci}
+      - {call: cloudformation:ListStackResources, weight: 0.3, caller: ci}
+      - {call: cloudformation:ListStacks, weight: 0.3, caller: ci}
+      - {call: cloudformation:ValidateTemplate, weight: 0.3, caller: ci}
+      # config: posture scanner
+      - {call: config:DescribeComplianceByConfigRule, weight: 0.15, caller: workload}
+      - {call: config:DescribeComplianceByResource, weight: 0.15, caller: workload}
+      - {call: config:DescribeConfigRuleEvaluationStatus, weight: 0.15, caller: workload}
+      - {call: config:DescribeConfigRules, weight: 0.15, caller: workload}
+      - {call: config:DescribeConfigurationRecorderStatus, weight: 0.15, caller: workload}
+      - {call: config:DescribeConfigurationRecorders, weight: 0.15, caller: workload}
+      - {call: config:DescribeConformancePacks, weight: 0.15, caller: workload}
+      - {call: config:DescribeDeliveryChannelStatus, weight: 0.15, caller: workload}
+      - {call: config:DescribeDeliveryChannels, weight: 0.15, caller: workload}
+      - {call: config:GetComplianceDetailsByConfigRule, weight: 0.15, caller: workload}
+      - {call: config:GetComplianceSummaryByConfigRule, weight: 0.15, caller: workload}
+      - {call: config:GetDiscoveredResourceCounts, weight: 0.15, caller: workload}
+      - {call: config:GetResourceConfigHistory, weight: 0.15, caller: workload}
+      - {call: config:ListDiscoveredResources, weight: 0.15, caller: workload}
+      - {call: config:SelectResourceConfig, weight: 0.15, caller: workload}
+      # cloudtrail: investigations
+      - {call: cloudtrail:GetEventSelectors, weight: 0.2, caller: person}
+      - {call: cloudtrail:GetInsightSelectors, weight: 0.2, caller: person}
+      - {call: cloudtrail:GetTrail, weight: 0.2, caller: person}
+      - {call: cloudtrail:ListEventDataStores, weight: 0.2, caller: person}
+      - {call: cloudtrail:ListTags, weight: 0.2, caller: person}
+      - {call: cloudtrail:ListTrails, weight: 0.2, caller: person}
+      - {call: cloudtrail:LookupEvents, weight: 0.2, caller: person}
+      # guardduty: posture scanner
+      - {call: guardduty:GetCoverageStatistics, weight: 0.15, caller: workload}
+      - {call: guardduty:GetDetector, weight: 0.15, caller: workload}
+      - {call: guardduty:GetFindings, weight: 0.15, caller: workload}
+      - {call: guardduty:GetFindingsStatistics, weight: 0.15, caller: workload}
+      - {call: guardduty:GetMasterAccount, weight: 0.15, caller: workload}
+      - {call: guardduty:ListDetectors, weight: 0.15, caller: workload}
+      - {call: guardduty:ListFilters, weight: 0.15, caller: workload}
+      - {call: guardduty:ListFindings, weight: 0.15, caller: workload}
+      - {call: guardduty:ListIPSets, weight: 0.15, caller: workload}
+      - {call: guardduty:ListMembers, weight: 0.15, caller: workload}
+      - {call: guardduty:ListPublishingDestinations, weight: 0.15, caller: workload}
+      # securityhub: posture scanner
+      - {call: securityhub:BatchGetSecurityControls, weight: 0.15, caller: workload}
+      - {call: securityhub:DescribeHub, weight: 0.15, caller: workload}
+      - {call: securityhub:DescribeStandards, weight: 0.15, caller: workload}
+      - {call: securityhub:DescribeStandardsControls, weight: 0.15, caller: workload}
+      - {call: securityhub:GetEnabledStandards, weight: 0.15, caller: workload}
+      - {call: securityhub:GetFindingAggregator, weight: 0.15, caller: workload}
+      - {call: securityhub:GetFindings, weight: 0.15, caller: workload}
+      - {call: securityhub:GetInsights, weight: 0.15, caller: workload}
+      - {call: securityhub:ListEnabledProductsForImport, weight: 0.15, caller: workload}
+      - {call: securityhub:ListSecurityControlDefinitions, weight: 0.15, caller: workload}
+      # access-analyzer: posture scanner
+      - {call: access-analyzer:GetAnalyzer, weight: 0.15, caller: workload}
+      - {call: access-analyzer:GetFindingV2, weight: 0.15, caller: workload}
+      - {call: access-analyzer:ListAnalyzers, weight: 0.15, caller: workload}
+      - {call: access-analyzer:ListArchiveRules, weight: 0.15, caller: workload}
+      - {call: access-analyzer:ListFindings, weight: 0.15, caller: workload}
+      - {call: access-analyzer:ListFindingsV2, weight: 0.15, caller: workload}
+      - {call: access-analyzer:ValidatePolicy, weight: 0.15, caller: workload}
+      # iam: posture scanner
+      - {call: iam:GetAccessKeyLastUsed, weight: 0.2, caller: workload}
+      - {call: iam:GetAccountAuthorizationDetails, weight: 0.2, caller: workload}
+      - {call: iam:GetAccountPasswordPolicy, weight: 0.2, caller: workload}
+      - {call: iam:GetAccountSummary, weight: 0.2, caller: workload}
+      - {call: iam:GetCredentialReport, weight: 0.2, caller: workload}
+      - {call: iam:GetGroup, weight: 0.2, caller: workload}
+      - {call: iam:GetInstanceProfile, weight: 0.2, caller: workload}
+      - {call: iam:GetLoginProfile, weight: 0.2, caller: workload}
+      - {call: iam:GetOpenIDConnectProvider, weight: 0.2, caller: workload}
+      - {call: iam:GetPolicy, weight: 0.2, caller: workload}
+      - {call: iam:GetPolicyVersion, weight: 0.2, caller: workload}
+      - {call: iam:GetServiceLastAccessedDetails, weight: 0.2, caller: workload}
+      - {call: iam:GetUser, weight: 0.2, caller: workload}
+      - {call: iam:GetUserPolicy, weight: 0.2, caller: workload}
+      - {call: iam:ListAccessKeys, weight: 0.2, caller: workload}
+      - {call: iam:ListAccountAliases, weight: 0.2, caller: workload}
+      - {call: iam:ListAttachedGroupPolicies, weight: 0.2, caller: workload}
+      - {call: iam:ListAttachedUserPolicies, weight: 0.2, caller: workload}
+      - {call: iam:ListEntitiesForPolicy, weight: 0.2, caller: workload}
+      - {call: iam:ListGroups, weight: 0.2, caller: workload}
+      - {call: iam:ListGroupsForUser, weight: 0.2, caller: workload}
+      - {call: iam:ListInstanceProfiles, weight: 0.2, caller: workload}
+      - {call: iam:ListInstanceProfilesForRole, weight: 0.2, caller: workload}
+      - {call: iam:ListMFADevices, weight: 0.2, caller: workload}
+      - {call: iam:ListOpenIDConnectProviders, weight: 0.2, caller: workload}
+      - {call: iam:ListPolicies, weight: 0.2, caller: workload}
+      - {call: iam:ListPolicyVersions, weight: 0.2, caller: workload}
+      - {call: iam:ListRolePolicies, weight: 0.2, caller: workload}
+      - {call: iam:ListRoleTags, weight: 0.2, caller: workload}
+      - {call: iam:ListSAMLProviders, weight: 0.2, caller: workload}
+      - {call: iam:ListServerCertificates, weight: 0.2, caller: workload}
+      - {call: iam:ListUserPolicies, weight: 0.2, caller: workload}
+      - {call: iam:ListUsers, weight: 0.2, caller: workload}
+      - {call: iam:ListVirtualMFADevices, weight: 0.2, caller: workload}
+      - {call: iam:SimulatePrincipalPolicy, weight: 0.2, caller: workload}
+      # ec2: inventory jobs and posture scanner
+      - {call: ec2:DescribeAccountAttributes, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeAvailabilityZones, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeCapacityReservations, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeCustomerGateways, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeEgressOnlyInternetGateways, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeFlowLogs, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeHosts, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeIamInstanceProfileAssociations, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeImageAttribute, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeInstanceAttribute, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeInstanceCreditSpecifications, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeInstanceTypeOfferings, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeInstanceTypes, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeLaunchTemplateVersions, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeLaunchTemplates, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeManagedPrefixLists, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeNatGateways, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeNetworkInterfaceAttribute, weight: 0.25, caller: workload}
+      - {call: ec2:DescribePlacementGroups, weight: 0.25, caller: workload}
+      - {call: ec2:DescribePrefixLists, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeReservedInstances, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeSecurityGroupRules, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeSnapshotAttribute, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeSpotInstanceRequests, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeSpotPriceHistory, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeTags, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeTransitGatewayAttachments, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeTransitGateways, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeVolumeStatus, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeVolumesModifications, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeVpcEndpointServices, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeVpcEndpoints, weight: 0.25, caller: workload}
+      - {call: ec2:DescribeVpnConnections, weight: 0.25, caller: workload}
+      - {call: ec2:GetEbsEncryptionByDefault, weight: 0.25, caller: workload}
+      # s3: posture scanner
+      - {call: s3:GetAccelerateConfiguration, weight: 0.2, caller: workload}
+      - {call: s3:GetAccountPublicAccessBlock, weight: 0.2, caller: workload}
+      - {call: s3:GetBucketCors, weight: 0.2, caller: workload}
+      - {call: s3:GetBucketInventoryConfiguration, weight: 0.2, caller: workload}
+      - {call: s3:GetBucketNotification, weight: 0.2, caller: workload}
+      - {call: s3:GetBucketObjectLockConfiguration, weight: 0.2, caller: workload}
+      - {call: s3:GetBucketOwnershipControls, weight: 0.2, caller: workload}
+      - {call: s3:GetBucketPolicyStatus, weight: 0.2, caller: workload}
+      - {call: s3:GetBucketPublicAccessBlock, weight: 0.2, caller: workload}
+      - {call: s3:GetBucketReplication, weight: 0.2, caller: workload}
+      - {call: s3:GetBucketRequestPayment, weight: 0.2, caller: workload}
+      - {call: s3:GetBucketTagging, weight: 0.2, caller: workload}
+      - {call: s3:GetBucketWebsite, weight: 0.2, caller: workload}
+      - {call: s3:ListAccessPoints, weight: 0.2, caller: workload}
+      # lambda: function deploys
+      - {call: lambda:GetAccountSettings20160819, weight: 0.2, caller: ci}
+      - {call: lambda:GetAlias20150331, weight: 0.2, caller: ci}
+      - {call: lambda:GetEventSourceMapping20150331, weight: 0.2, caller: ci}
+      - {call: lambda:GetFunctionCodeSigningConfig, weight: 0.2, caller: ci}
+      - {call: lambda:GetFunctionConcurrency, weight: 0.2, caller: ci}
+      - {call: lambda:GetFunctionEventInvokeConfig, weight: 0.2, caller: ci}
+      - {call: lambda:GetFunctionUrlConfig, weight: 0.2, caller: ci}
+      - {call: lambda:GetLayerVersion20181031, weight: 0.2, caller: ci}
+      - {call: lambda:GetPolicy20150331v2, weight: 0.2, caller: ci}
+      - {call: lambda:ListAliases20150331, weight: 0.2, caller: ci}
+      - {call: lambda:ListEventSourceMappings20150331, weight: 0.2, caller: ci}
+      - {call: lambda:ListLayerVersions20181031, weight: 0.2, caller: ci}
+      - {call: lambda:ListLayers20181031, weight: 0.2, caller: ci}
+      - {call: lambda:ListTags20170331, weight: 0.2, caller: ci}
+      - {call: lambda:ListVersionsByFunction20150331, weight: 0.2, caller: ci}
+      # logs: log searches
+      - {call: logs:DescribeMetricFilters, weight: 0.3, caller: person}
+      - {call: logs:DescribeQueries, weight: 0.3, caller: person}
+      - {call: logs:DescribeQueryDefinitions, weight: 0.3, caller: person}
+      - {call: logs:DescribeResourcePolicies, weight: 0.3, caller: person}
+      - {call: logs:DescribeSubscriptionFilters, weight: 0.3, caller: person}
+      - {call: logs:GetLogEvents, weight: 0.3, caller: person}
+      - {call: logs:GetLogGroupFields, weight: 0.3, caller: person}
+      - {call: logs:GetLogRecord, weight: 0.3, caller: person}
+      - {call: logs:GetQueryResults, weight: 0.3, caller: person}
+      - {call: logs:ListLogGroups, weight: 0.3, caller: person}
+      - {call: logs:ListTagsForResource, weight: 0.3, caller: person}
+      - {call: logs:ListTagsLogGroup, weight: 0.3, caller: person}
+      # kms: applications
+      - {call: kms:Encrypt, weight: 0.3, caller: workload}
+      - {call: kms:GenerateDataKeyWithoutPlaintext, weight: 0.3, caller: workload}
+      - {call: kms:GetPublicKey, weight: 0.3, caller: workload}
+      - {call: kms:ListGrants, weight: 0.3, caller: workload}
+      - {call: kms:ListKeyPolicies, weight: 0.3, caller: workload}
+      - {call: kms:ReEncrypt, weight: 0.3, caller: workload}
+      - {call: kms:Sign, weight: 0.3, caller: workload}
+      - {call: kms:Verify, weight: 0.3, caller: workload}
+      # ssm: fleet management
+      - {call: ssm:DescribeAutomationExecutions, weight: 0.2, caller: workload}
+      - {call: ssm:DescribeDocument, weight: 0.2, caller: workload}
+      - {call: ssm:DescribeInstanceAssociationsStatus, weight: 0.2, caller: workload}
+      - {call: ssm:DescribeInstancePatchStates, weight: 0.2, caller: workload}
+      - {call: ssm:DescribeInstancePatches, weight: 0.2, caller: workload}
+      - {call: ssm:DescribeMaintenanceWindows, weight: 0.2, caller: workload}
+      - {call: ssm:DescribeOpsItems, weight: 0.2, caller: workload}
+      - {call: ssm:DescribePatchBaselines, weight: 0.2, caller: workload}
+      - {call: ssm:DescribePatchGroups, weight: 0.2, caller: workload}
+      - {call: ssm:DescribeSessions, weight: 0.2, caller: workload}
+      - {call: ssm:GetCommandInvocation, weight: 0.2, caller: workload}
+      - {call: ssm:GetConnectionStatus, weight: 0.2, caller: workload}
+      - {call: ssm:GetDocument, weight: 0.2, caller: workload}
+      - {call: ssm:GetInventory, weight: 0.2, caller: workload}
+      - {call: ssm:GetParameterHistory, weight: 0.2, caller: workload}
+      - {call: ssm:GetParametersByPath, weight: 0.2, caller: workload}
+      - {call: ssm:GetPatchBaseline, weight: 0.2, caller: workload}
+      - {call: ssm:GetServiceSetting, weight: 0.2, caller: workload}
+      - {call: ssm:ListAssociations, weight: 0.2, caller: workload}
+      - {call: ssm:ListCommandInvocations, weight: 0.2, caller: workload}
+      - {call: ssm:ListCommands, weight: 0.2, caller: workload}
+      - {call: ssm:ListComplianceItems, weight: 0.2, caller: workload}
+      - {call: ssm:ListDocuments, weight: 0.2, caller: workload}
+      - {call: ssm:ListInventoryEntries, weight: 0.2, caller: workload}
+      - {call: ssm:ListTagsForResource, weight: 0.2, caller: workload}
+      # secretsmanager: applications
+      - {call: secretsmanager:BatchGetSecretValue, weight: 0.3, caller: workload}
+      - {call: secretsmanager:DescribeSecret, weight: 0.3, caller: workload}
+      - {call: secretsmanager:GetRandomPassword, weight: 0.3, caller: workload}
+      - {call: secretsmanager:GetResourcePolicy, weight: 0.3, caller: workload}
+      - {call: secretsmanager:ListSecretVersionIds, weight: 0.3, caller: workload}
+      # events: rule deploys
+      - {call: events:DescribeEventBus, weight: 0.2, caller: ci}
+      - {call: events:DescribeRule, weight: 0.2, caller: ci}
+      - {call: events:ListEventBuses, weight: 0.2, caller: ci}
+      - {call: events:ListRuleNamesByTarget, weight: 0.2, caller: ci}
+      - {call: events:ListRules, weight: 0.2, caller: ci}
+      - {call: events:ListTagsForResource, weight: 0.2, caller: ci}
+      - {call: events:ListTargetsByRule, weight: 0.2, caller: ci}
+      # sns: applications and posture scanner
+      - {call: sns:GetSubscriptionAttributes, weight: 0.2, caller: workload}
+      - {call: sns:GetTopicAttributes, weight: 0.2, caller: workload}
+      - {call: sns:ListSubscriptions, weight: 0.2, caller: workload}
+      - {call: sns:ListSubscriptionsByTopic, weight: 0.2, caller: workload}
+      - {call: sns:ListTagsForResource, weight: 0.2, caller: workload}
+      - {call: sns:ListTopics, weight: 0.2, caller: workload}
+      # route53: DNS deploys
+      - {call: route53:GetChange, weight: 0.2, caller: ci}
+      - {call: route53:GetHealthCheck, weight: 0.2, caller: ci}
+      - {call: route53:GetHostedZone, weight: 0.2, caller: ci}
+      - {call: route53:ListHealthChecks, weight: 0.2, caller: ci}
+      - {call: route53:ListHostedZones, weight: 0.2, caller: ci}
+      - {call: route53:ListHostedZonesByName, weight: 0.2, caller: ci}
+      - {call: route53:ListQueryLoggingConfigs, weight: 0.2, caller: ci}
+      - {call: route53:ListResourceRecordSets, weight: 0.2, caller: ci}
+      - {call: route53:ListTagsForResource, weight: 0.2, caller: ci}
+      # route53resolver: posture scanner
+      - {call: route53resolver:ListFirewallRuleGroups, weight: 0.1, caller: workload}
+      - {call: route53resolver:ListResolverEndpoints, weight: 0.1, caller: workload}
+      - {call: route53resolver:ListResolverQueryLogConfigs, weight: 0.1, caller: workload}
+      - {call: route53resolver:ListResolverRuleAssociations, weight: 0.1, caller: workload}
+      - {call: route53resolver:ListResolverRules, weight: 0.1, caller: workload}
+      # bedrock: applications using models
+      - {call: bedrock:Converse, weight: 0.3, caller: workload}
+      - {call: bedrock:InvokeModel, weight: 0.3, caller: workload}
+      - {call: bedrock:InvokeModelWithResponseStream, weight: 0.3, caller: workload}
+      # bedrock: people trying models
+      - {call: bedrock:GetFoundationModel, weight: 0.1, caller: person}
+      - {call: bedrock:GetFoundationModelAvailability, weight: 0.1, caller: person}
+      - {call: bedrock:ListFoundationModels, weight: 0.1, caller: person}
+      - {call: bedrock:ListGuardrails, weight: 0.1, caller: person}
+      - {call: bedrock:ListInferenceProfiles, weight: 0.1, caller: person}
+      # sso: administrators
+      - {call: sso:DescribeInstance, weight: 0.1, caller: person}
+      - {call: sso:ListApplications, weight: 0.1, caller: person}
+      - {call: sso:ListInstances, weight: 0.1, caller: person}
+      # organizations: administrators
+      - {call: organizations:DescribeOrganization, weight: 0.2, caller: person}
+      # sts: scripts
+      - {call: sts:DecodeAuthorizationMessage, weight: 0.2, caller: workload}
+      - {call: sts:GetAccessKeyInfo, weight: 0.2, caller: workload}
   # How planned objects fit into the event count. They take routine slots; when -n leaves too few, sequences are
   # dropped and a warning says how many (the run telemetry counts them per kind).
   schedule:
@@ -501,6 +887,17 @@ aws:
                     # baseline at a few hundred, where the realism tests bound them.
     # start_execution:              # a workload starting one Step Functions execution, per account with state machines
     #   per_day: 20                 # needs state machines (aws.generate_resources type state_machine); an account without any has none
+    start_execution:               # Large company: Lambda functions and ECS tasks starting executions
+      per_day: 200                 # per account
+    machine_noise:                 # Large company: agents and pipelines; rates are per account
+      ssm_heartbeat: {per_day: 400, instance_role: app-api-role}    # bursts of nine heartbeats
+      ssm_association: {per_day: 1700, instance_role: app-api-role}  # association status reports
+      ssm_inventory: {per_day: 1000, instance_role: app-api-role}  # inventory reports
+      states_task: {per_day: 2000}  # Step Functions task tokens reported back
+      ecr_push: {per_day: 40}       # image pushes: layer uploads, then the new image
+      ssm_command: {per_day: 120}  # Run Command scripts
+      kms_create_grant: {per_day: 80}
+      kms_retire_grant: {per_day: 60}
   # What a write does to a resource: relative weights among the writes possible in the resource's current state.
   writes:
     repeat_identical: false        # false: every write is a real change, so an identical write never follows itself
