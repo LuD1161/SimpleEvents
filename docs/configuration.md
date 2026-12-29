@@ -23,6 +23,36 @@ simple-events generate --config company.yaml -n 20000 --seed 1 > events.jsonl
 
 A file passed with `--config` replaces the default entirely: nothing is merged, and no file is ever read implicitly. Leaving a source's section out makes that source unavailable. Values must be synthetic (example domains, RFC 5737 addresses) unless `--allow-real-values` is given. Each run names the configuration and its SHA-256 on stderr. Every key, the rules and the full default are in the [configuration reference](config.md); the JSON Schema is [docs/config.schema.json](config.schema.json).
 
+### Recipe: many short role sessions
+
+A change-tracking tool has to join each change to the record that opened its session, so the number of sessions can cost it more than the number of events. This recipe writes three days with more than 50,000 pod sessions, one in ten of which makes a change. Start from `simple-events config default > sessions.yaml`. Add `generate_resources` under `aws`, and under `aws.baseline` replace `events` and add `eks`:
+
+<!-- recipe: role-sessions (internal/cli/recipe_test.go runs it) -->
+```yaml
+aws:
+  generate_resources:            # the state machines pods start
+    - {account: prod, type: state_machine, count: 100, managed_share: 1}
+    - {account: staging, type: state_machine, count: 100, managed_share: 1}
+  baseline:
+    events: {reads: 0.45, eks: 0.55}
+    eks:
+      workloads: 100
+      namespaces: 12
+      pods: 2
+      session_minutes: 15        # the shortest STS allows: a pod opens a new session every 15 minutes
+      run_share: 0.01            # calls that start a Step Functions execution
+      write_share: 0.02          # calls that change a resource
+      write_kinds: [aws_s3_bucket, aws_ssm_parameter, aws_instance]
+      started_before_window: 0.05
+```
+
+```bash
+simple-events generate --config sessions.yaml --sources aws=1 --seed 1 -n 600000 \
+  --start 2026-12-14T00:00:00Z --end 2026-12-17T00:00:00Z -o events.jsonl --timeline-truth truth.jsonl
+```
+
+That run took 15 seconds on a shared 16-core machine and wrote 78,577 `AssumeRoleWithWebIdentity` records, 8,108 of them (10.3%) for a session that changes something. For more sessions, raise `workloads` or `pods` and `-n` with them; for more sessions with a change, raise `run_share` or `write_share`.
+
 ### Logging
 
 stdout carries only data (events, JSON, tables, the score report); everything else goes to stderr as log lines such as `simple-events: 20,016 events in 0.7s (29,463/s); 312 from 30 scenarios`. Every command takes `--log-level error|warn|info|debug` (default `info`), `-q`/`--quiet` (same as `warn`), `-v`/`--verbose` (same as `debug`) and `--log-format text|json`. Giving two of `-q`, `-v` and `--log-level` is a usage error. Errors always show. The text format prefixes warnings with `warning:` and debug lines with `debug:`; the JSON format writes one object per line with `time`, `level` and `msg`, plus any fields. Debug detail is logged once per run, never per event, so it does not slow the generator.

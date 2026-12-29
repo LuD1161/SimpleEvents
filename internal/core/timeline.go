@@ -81,7 +81,10 @@ type Change struct {
 	SourceAction string // the source's own name for the change (eventName, eventType, action)
 	Paths        []ChangePath
 	ActorRaw     string // the actor exactly as the record states it (an ARN, an Okta user id, an email, a login)
-	ActorEntity  string // the person the actor resolves to at high confidence; "" when no automatic link is allowed
+	ActorEntity  string // the person or workload the actor resolves to at high confidence; "" when no automatic link is allowed
+	// ActorSession is the event id of the record that proves the link when the changing record does not name the
+	// actor itself: the AssumeRoleWithWebIdentity that issued the access key a pod signs with. "" otherwise.
+	ActorSession string
 	ActorNot     string // a person the actor must never be linked to (a self-asserted session name), or ""
 	// Related are other entities the change touches, as the record names them (ADR-0002 "related"): the user that
 	// owns an access key, the group a member joins. nil when there are none.
@@ -111,11 +114,12 @@ const (
 	KindHandChange     = "hand_change"     // a person's change by hand, outside a deploy
 	KindScaleOut       = "scale_out"       // an Auto Scaling launch
 	KindServiceEvent   = "service_event"   // a cloud provider's service event in the account
+	KindWorkload       = "workload"        // a pod's change through an IAM role for its service account
 	KindRoutine        = "routine"         // any other routine change
 )
 
 // RowKinds is the closed vocabulary of TimelineRow.Kind.
-var RowKinds = []string{KindStory, KindScenario, KindLookalike, KindCredentialPlan, KindDeploy, KindHandChange, KindScaleOut, KindServiceEvent, KindRoutine}
+var RowKinds = []string{KindStory, KindScenario, KindLookalike, KindCredentialPlan, KindDeploy, KindHandChange, KindScaleOut, KindServiceEvent, KindWorkload, KindRoutine}
 
 // PersonKey is the canonical key of a person in timeline truth: person:<uuid>, the uuid derived from seed so the
 // same person gets the same key in every run.
@@ -140,7 +144,7 @@ type TimelineChanged struct {
 // TimelineActor is who made a change.
 type TimelineActor struct {
 	RawIdentity string `json:"raw_identity" desc:"The actor exactly as the record states it: an ARN, an Okta user id, an email, a GitHub login."`
-	EntityKey   string `json:"entity_key,omitempty" desc:"The person (person:<id>) the actor is linked to. Absent when no automatic (high-confidence) link is possible. For AWS a link needs userIdentity.onBehalfOf.userId and identityStoreArn in the record (an IAM Identity Center user); a role or session name alone is never enough."`
+	EntityKey   string `json:"entity_key,omitempty" desc:"The person (person:<id>) or the Kubernetes service account (<cluster issuer>:system:serviceaccount:<namespace>:<name>) the actor is linked to. Absent when no automatic (high-confidence) link is possible. For AWS a person link needs userIdentity.onBehalfOf.userId and identityStoreArn in the record (an IAM Identity Center user), and a service account link the AssumeRoleWithWebIdentity record that issued the access key; a role or session name alone is never enough."`
 	MustNotLink string `json:"must_not_link,omitempty" desc:"Truth only: a person the actor must never be linked to, because the only evidence is self-asserted (an AssumeRole session name set by the caller)."`
 }
 

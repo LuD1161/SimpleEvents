@@ -193,6 +193,17 @@ func TestValidateRejectsEachRule(t *testing.T) {
 			[]string{"aws.baseline.permission_sets.reads: needs at least one permission set"}},
 		{"aws workloads", func(c *Config) { c.AWS.Baseline.Workloads.ECSTasks, c.AWS.Baseline.Workloads.CredentialHours = 0, 13 },
 			[]string{"aws.baseline.workloads.ecs_tasks: must be within [1, 64], got 0", "aws.baseline.workloads.credential_hours: must be within [1, 12], got 13"}},
+		{"aws eks share without the block", func(c *Config) { c.AWS.Baseline.Events = AWSEvents{Reads: 0.5, EKS: 0.5} },
+			[]string{"aws.baseline.eks: is required when events.eks is above 0"}},
+		{"aws eks", func(c *Config) {
+			c.AWS.Baseline.EKS = &AWSEKS{Namespaces: 501, Pods: 101, SessionMinutes: 5, RunShare: 0.5, WriteShare: 0.6, StartedBeforeWindow: 2}
+		}, []string{"aws.baseline.eks.workloads: must be within [1, 5000], got 0", "aws.baseline.eks.namespaces: must be within [1, 500], got 501",
+			"aws.baseline.eks.pods: must be within [1, 100], got 101", "aws.baseline.eks.session_minutes: must be within [15, 720]",
+			"aws.baseline.eks.started_before_window: must be within [0, 1], got 2", "run_share + write_share must be at most 1, got 1.1",
+			"aws.baseline.eks.write_kinds: needs at least one kind", "aws.baseline.eks.run_share: is above 0, so account prod needs state machines"}},
+		{"aws eks write kinds", func(c *Config) {
+			c.AWS.Baseline.EKS = &AWSEKS{Workloads: 1, Namespaces: 1, Pods: 1, SessionMinutes: 60, WriteKinds: []string{"nope"}}
+		}, []string{`aws.baseline.eks.write_kinds[0]: "nope" is not one of aws_s3_bucket`}},
 		{"aws reads mix", func(c *Config) {
 			c.AWS.Baseline.Reads = []Weighted{{Call: "s3:ListBuckets", Weight: 0}, {Call: "s3:ListBuckets", Weight: 0}}
 		}, []string{`aws.baseline.reads[1].call: duplicate "s3:ListBuckets"`, "aws.baseline.reads: needs at least one weight above 0"}},

@@ -1379,7 +1379,7 @@ func (source) Sweep(c *sdk.Ctx, emit func(sdk.Ev)) {
 	machine := sdk.Resource{Kind: "aws_states_state_machine", Name: "orders-api-workflow",
 		ARN:    fmt.Sprintf("arn:aws:states:%s:%s:stateMachine:orders-api-workflow", c.World.AWSRegions[0], c.World.AWSStaging),
 		Region: c.World.AWSRegions[0], Account: c.World.AWSStaging}
-	emit(startExecution(c, ts, machine.Account, []sdk.Resource{machine}))
+	emit(startExecution(c, ts, machine.Account, []sdk.Resource{machine}, func() *Actor { return executionStarter(c, ts, machine.Account) }))
 	ts += apiSweepGapSec
 	for _, name := range sendTaskNames {
 		emit(sendTask(c, ts, workload(c, ts, "lambda", machine.Account), name, machine))

@@ -9,7 +9,7 @@ import (
 func TestShareGroupsMustSumToOne(t *testing.T) {
 	src := edit(t, "      reads: 1                     # read-only calls", "      reads: 0.9                   # read-only calls")
 	msg := parseErr(t, src)
-	want := "aws.baseline.events: the shares reads + console_logins must sum to 1, got 0.9"
+	want := "aws.baseline.events: the shares reads + console_logins + eks must sum to 1, got 0.9"
 	if !strings.Contains(msg, want) {
 		t.Fatalf("got %q, want %q", msg, want)
 	}

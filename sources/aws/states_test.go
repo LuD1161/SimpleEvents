@@ -156,8 +156,8 @@ func TestStartExecutionStream(t *testing.T) {
 				t.Fatalf("record %d: %d changes", i, len(e.Changes))
 			}
 			ch := e.Changes[0]
-			if ch.Subject != arn || ch.Entity != "aws:"+sfnBase(arn) || ch.Action != "update" || ch.Kind != "" {
-				t.Errorf("record %d: change %+v, subject %q entity %q, want subject %q entity %q", i, ch, ch.Subject, ch.Entity, arn, "aws:"+sfnBase(arn))
+			if ch.Subject != sfnBase(arn) || ch.Entity != "aws:"+sfnBase(arn) || ch.Action != "update" || ch.Kind != "" {
+				t.Errorf("record %d: change %+v, subject %q entity %q, want subject %q entity %q", i, ch, ch.Subject, ch.Entity, sfnBase(arn), "aws:"+sfnBase(arn))
 			}
 			if ch.Lifetime != sdk.LifetimePreWindow {
 				t.Errorf("record %d: lifetime %q, want a machine the run never created", i, ch.Lifetime)
@@ -330,8 +330,7 @@ events:
 }
 
 // A file-rendered execution start carries the machine's ARN, its qualifier when the file names one, and the
-// truth row names the machine as the request did, with the entity the machine itself and the execution the
-// path's after value.
+// truth row names the machine itself, without the qualifier, and the execution as the path's after value.
 func TestStartExecutionFileTruth(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -362,7 +361,7 @@ func TestStartExecutionFileTruth(t *testing.T) {
 			t.Fatalf("qualifier %v: %d changes", tc.qualifier, len(e.Changes))
 		}
 		ch := e.Changes[0]
-		if ch.Subject != tc.arn || ch.Entity != "aws:"+machine || ch.Action != "update" {
+		if ch.Subject != machine || ch.Entity != "aws:"+machine || ch.Action != "update" {
 			t.Errorf("qualifier %v: change subject %q entity %q action %q", tc.qualifier, ch.Subject, ch.Entity, ch.Action)
 		}
 		if len(ch.Paths) != 1 || ch.Paths[0].Path != "executions" || ch.Paths[0].Op != "add" || ch.Paths[0].After != exec {

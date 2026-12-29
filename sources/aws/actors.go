@@ -34,6 +34,9 @@ type Actor struct {
 	account     string    // the account a caller works in when its identity names none (a SAML user of an API run, a service acting as itself)
 	dead        deadState // why the key is not active (credential plan), credValid when it is: a dead call leaves no record
 	named       bool      // a CI session whose name follows the gha@<owner>@<repo>@<commit> convention (githubSessionName)
+	// workload is the Kubernetes service account a pod's session belongs to, when session, the event id of the
+	// AssumeRoleWithWebIdentity record that issued its key, is in the log; both "" otherwise (eks.go).
+	workload, session string
 }
 
 // key returns a visibly fake access key id. AWS's documented example keys use the same EXAMPLE marker.

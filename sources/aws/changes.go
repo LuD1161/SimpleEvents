@@ -137,7 +137,8 @@ func plan(w *sdk.World) []cadence.Spec {
 				Make: func(_ *rand.Rand, _ float64, unit int) *cadence.Seq {
 					account := accounts[unit]
 					return &cadence.Seq{Next: func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
-						return startExecution(c, ts, account, machines[account]), 0, true
+						return startExecution(c, ts, account, machines[account],
+							func() *Actor { return executionStarter(c, ts, account) }), 0, true
 					}}
 				}})
 		}

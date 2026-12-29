@@ -910,15 +910,12 @@ func (g *fileGen) render(e sdk.FileEvent, ts float64) sdk.Ev {
 			execArn := "arn:aws:states:" + m.Region + ":" + acct + ":execution:" + m.Name + ":" + qname
 			k.Response = map[string]any{"executionArn": execArn, "startDate": sdk.ISO(ts, false)}
 			// the truth row: the execution is an add of the machine's executions, its After the executionArn.
-			// The subject names the machine as the request did (a qualifier included), the entity the machine.
+			// The row names the machine without the qualifier, as statesMachine does for routine executions.
 			if changes == nil && e.Change != nil && e.Change.Ent >= 0 {
 				changes = g.change(e, a, name)
 			}
 			if len(changes) == 1 {
-				if fileValue(e, "qualifier") != "" {
-					changes[0].Subject = arn
-				}
-				changes[0].Entity = "aws:" + sfnBase(m.ARN)
+				changes[0].Subject, changes[0].Entity = m.ARN, "aws:"+m.ARN
 				for i := range changes[0].Paths {
 					changes[0].Paths[i].After = execArn
 				}

@@ -112,6 +112,7 @@ const (
 	KindHandChange     = core.KindHandChange
 	KindScaleOut       = core.KindScaleOut
 	KindServiceEvent   = core.KindServiceEvent
+	KindWorkload       = core.KindWorkload
 	KindRoutine        = core.KindRoutine
 )
 

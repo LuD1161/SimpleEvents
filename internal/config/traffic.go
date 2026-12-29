@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -258,12 +259,14 @@ type Travel struct {
 
 // AWSBaseline shapes routine CloudTrail traffic: what fills the slots -n gives the aws source.
 type AWSBaseline struct {
-	ProdShare        float64          `yaml:"prod_share" req:"1" doc:"Share of events in the prod account; the rest go to staging. In [0, 1]."`
-	SessionHours     float64          `yaml:"session_hours" req:"1" doc:"How long a person's IAM Identity Center session keeps its access key, in hours (AWS allows 1 to 12)."`
-	Events           AWSEvents        `yaml:"events" req:"1" doc:"What a routine event is. Shares that must sum to 1."`
-	Readers          AWSReaders       `yaml:"readers" req:"1" doc:"Who makes a read. Shares that must sum to 1."`
-	Services         AWSServices      `yaml:"services" req:"1" doc:"Which AWS service or workload makes a services read, relative weights."`
-	Workloads        AWSWorkloads     `yaml:"workloads" req:"1" doc:"The IAM roles workloads call with."`
+	ProdShare    float64      `yaml:"prod_share" req:"1" doc:"Share of events in the prod account; the rest go to staging. In [0, 1]."`
+	SessionHours float64      `yaml:"session_hours" req:"1" doc:"How long a person's IAM Identity Center session keeps its access key, in hours (AWS allows 1 to 12)."`
+	Events       AWSEvents    `yaml:"events" req:"1" doc:"What a routine event is. Shares that must sum to 1."`
+	Readers      AWSReaders   `yaml:"readers" req:"1" doc:"Who makes a read. Shares that must sum to 1."`
+	Services     AWSServices  `yaml:"services" req:"1" doc:"Which AWS service or workload makes a services read, relative weights."`
+	Workloads    AWSWorkloads `yaml:"workloads" req:"1" doc:"The IAM roles workloads call with."`
+	// EKS is optional so a configuration written before it still loads and generates the same events.
+	EKS              *AWSEKS          `yaml:"eks,omitempty" doc:"Pods of an EKS cluster per account that call AWS through IAM roles for service accounts. Required when events.eks is above 0."`
 	ServiceCalls     AWSServiceCalls  `yaml:"service_calls" req:"1" doc:"Which call an AWS service principal makes in its own name (readers.service_calls), relative weights."`
 	CrossAccountRole string           `yaml:"cross_account_role" req:"1" doc:"The prod role the staging account assumes (readers.cross_account). Must be an iam_roles entry of the prod account."`
 	TrailBucket      string           `yaml:"trail_bucket" req:"1" doc:"Terraform name of the s3_buckets entry, in each account, that CloudTrail delivers logs to (service_calls.get_bucket_acl)."`
@@ -309,6 +312,20 @@ type Weighted struct {
 type AWSEvents struct {
 	Reads         float64 `yaml:"reads" req:"1" doc:"Read-only API calls (real CloudTrail is read-heavy)."`
 	ConsoleLogins float64 `yaml:"console_logins,omitempty" doc:"Console sign-ins through IAM Identity Center, as a share of routine events. 0 by default: aws.events.console_login plans sign-ins by the clock, per active person, so their number does not grow with -n. Kept for configurations written before that key; left out, 0. Set together with aws.events.console_login, the two add up."`
+	EKS           float64 `yaml:"eks,omitempty" doc:"Calls by pods of the account's EKS cluster (see eks), as a share of routine events. The AssumeRoleWithWebIdentity record that opens a session comes on top of the share. 0 when left out."`
+}
+
+// AWSEKS shapes the pods that call AWS through IAM roles for service accounts (IRSA). Each workload is one
+// Kubernetes service account with its own namespace and IAM role; the cluster's OIDC provider vouches for it.
+type AWSEKS struct {
+	Workloads           int      `yaml:"workloads" req:"1" doc:"Service accounts per account, each with its own IAM role, 1 to 5000. Which one calls follows aws.resource_skew, in an order drawn from the seed."`
+	Namespaces          int      `yaml:"namespaces" req:"1" doc:"Namespaces the service accounts are spread over, 1 to 500."`
+	Pods                int      `yaml:"pods" req:"1" doc:"Pods per service account, 1 to 100. Each pod opens role sessions of its own, with its own access keys."`
+	SessionMinutes      float64  `yaml:"session_minutes" req:"1" doc:"How long a session lasts, in minutes, 15 to 720. A pod that calls after its session expired opens a new one (AssumeRoleWithWebIdentity)."`
+	RunShare            float64  `yaml:"run_share" req:"1" doc:"Share of the pods' calls that start a Step Functions execution (states:StartExecution), in [0, 1]; needs state machines in every account (aws.generate_resources type state_machine)."`
+	WriteShare          float64  `yaml:"write_share" req:"1" doc:"Share of the pods' calls that change a resource of write_kinds, in [0, 1]. run_share and write_share add up to at most 1; the other calls are reads from the reads mix."`
+	WriteKinds          []string `yaml:"write_kinds,omitempty" doc:"Terraform kinds of the resources pods change. Required when write_share is above 0."`
+	StartedBeforeWindow float64  `yaml:"started_before_window" req:"1" doc:"Share of pods, in [0, 1], whose first session began before the run's window. Its AssumeRoleWithWebIdentity record is not in the output, so nothing in the log says which service account it is: the truth has no actor link for its changes, and a tool that names one is wrong. A run without a window has none."`
 }
 
 // AWSReaders are the shares of each kind of caller of an AWS read.
@@ -1428,7 +1445,8 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 		v.addf(p+".session_hours", "must be within [1, 12] (the session lengths IAM Identity Center allows), got %v", b.SessionHours)
 	}
 	e := b.Events
-	v.shares(p+".events", true, share{"reads", e.Reads}, share{"console_logins", e.ConsoleLogins})
+	v.shares(p+".events", true, share{"reads", e.Reads}, share{"console_logins", e.ConsoleLogins}, share{"eks", e.EKS})
+	v.awsEKS(a)
 	r := b.Readers
 	v.shares(p+".readers", true, share{"services", r.Services}, share{"people", r.People}, share{"ci", r.CI},
 		share{"iam_users", r.IAMUsers}, share{"service_calls", r.ServiceCalls}, share{"on_behalf", r.OnBehalf},
@@ -1584,6 +1602,53 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 	for i, pol := range l.Policies {
 		if !strings.HasPrefix(pol, "arn:aws:iam::") {
 			v.addf(fmt.Sprintf("%s.policies[%d]", lp, i), "%q is not an IAM policy ARN", pol)
+		}
+	}
+}
+
+// Bounds of aws.baseline.eks: they keep a world small enough to pick from quickly.
+const (
+	maxEKSWorkloads  = 5000
+	maxEKSNamespaces = 500
+	maxEKSPods       = 100
+)
+
+// awsEKS checks aws.baseline.eks, and that a share of pod calls has it.
+func (v *validator) awsEKS(a *AWS) {
+	const p = "aws.baseline.eks"
+	e := a.Baseline.EKS
+	if e == nil {
+		if a.Baseline.Events.EKS > 0 {
+			v.addf(p, "is required when events.eks is above 0")
+		}
+		return
+	}
+	for _, n := range []struct {
+		key       string
+		got, most int
+	}{{"workloads", e.Workloads, maxEKSWorkloads}, {"namespaces", e.Namespaces, maxEKSNamespaces}, {"pods", e.Pods, maxEKSPods}} {
+		if n.got < 1 || n.got > n.most {
+			v.addf(p+"."+n.key, "must be within [1, %d], got %d", n.most, n.got)
+		}
+	}
+	v.shares(p, false, share{"run_share", e.RunShare}, share{"write_share", e.WriteShare}, share{"started_before_window", e.StartedBeforeWindow})
+	if s := e.RunShare + e.WriteShare; s > 1+shareTolerance {
+		v.addf(p, "run_share + write_share must be at most 1, got %.4g", s)
+	}
+	if m := e.SessionMinutes; bad(m) || m < 15 || m > 720 {
+		v.addf(p+".session_minutes", "must be within [15, 720] (the session lengths STS allows for a role), got %v", m)
+	}
+	if e.WriteShare > 0 && len(e.WriteKinds) == 0 {
+		v.addf(p+".write_kinds", "needs at least one kind when write_share is above 0")
+	}
+	for i, k := range e.WriteKinds {
+		if !contains(AWSChangeKinds, k) {
+			v.addf(fmt.Sprintf("%s.write_kinds[%d]", p, i), "%q is not one of %s", k, strings.Join(AWSChangeKinds, ", "))
+		}
+	}
+	for _, acct := range a.Accounts {
+		if e.RunShare > 0 && !slices.ContainsFunc(a.GenerateResources, func(g AWSGenerated) bool { return g.Account == acct.Env && g.Type == "state_machine" }) {
+			v.addf(p+".run_share", "is above 0, so account %s needs state machines (aws.generate_resources type state_machine)", acct.Env)
 		}
 	}
 }

@@ -123,7 +123,7 @@ func TestAutoChanges(t *testing.T) {
 		{"execution of an alias", a, Call{Source: "states.amazonaws.com", Name: "StartExecution", Region: "us-east-1", Account: "111111111111",
 			Params:   map[string]any{"stateMachineArn": "arn:aws:states:us-east-1:111111111111:stateMachine:orders:live", "name": "run-2", "input": "{}"},
 			Response: map[string]any{"executionArn": "arn:aws:states:us-east-1:111111111111:execution:orders:run-2", "startDate": "2026-01-01T00:00:00Z"}},
-			"aws:arn:aws:states:us-east-1:111111111111:stateMachine:orders", "arn:aws:states:us-east-1:111111111111:stateMachine:orders:live", "update", []string{"executions"}, sdk.LifetimePreWindow, sdk.KindDeploy},
+			"aws:arn:aws:states:us-east-1:111111111111:stateMachine:orders", "arn:aws:states:us-east-1:111111111111:stateMachine:orders", "update", []string{"executions"}, sdk.LifetimePreWindow, sdk.KindDeploy},
 	}
 	var last string
 	for _, tc := range cases {

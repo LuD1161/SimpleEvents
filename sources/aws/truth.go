@@ -143,7 +143,7 @@ func autoChanges(c *sdk.Ctx, a *Actor, k *Call, eventID string) []sdk.Change {
 	out := make([]sdk.Change, 0, len(ents))
 	for _, en := range ents {
 		out = append(out, sdk.Change{Subject: en.subject, Entity: en.entity, Action: w.action, SourceAction: k.Name,
-			Paths: paths, ActorRaw: changeActor(a), ActorEntity: actorPerson(a),
+			Paths: paths, ActorRaw: changeActor(a), ActorEntity: actorLink(a), ActorSession: a.session,
 			Lifetime: lifetime(c, en.entity, w.action, eventID), Kind: changeKind(a, k)})
 	}
 	return out
@@ -193,7 +193,7 @@ func accessKeyChanges(c *sdk.Ctx, a *Actor, k *Call) []sdk.Change {
 	if owner != "" {
 		ch[0].Related = []string{owner}
 	}
-	ch[0].ActorEntity, ch[0].Kind = actorPerson(a), changeKind(a, k)
+	ch[0].ActorEntity, ch[0].ActorSession, ch[0].Kind = actorLink(a), a.session, changeKind(a, k)
 	return ch
 }
 
@@ -231,9 +231,13 @@ func changeActor(a *Actor) string {
 	return s
 }
 
-// actorPerson is the person a person's session names (the truth builder keeps the link only when the record
-// carries the Identity Center evidence ADR-0002 accepts).
-func actorPerson(a *Actor) string {
+// actorLink is who a change's actor links to: the service account of a pod whose session's start is in the log,
+// or the person a person's session names (the truth builder keeps that link only when the record carries the
+// Identity Center evidence ADR-0002 accepts).
+func actorLink(a *Actor) string {
+	if a.workload != "" {
+		return a.workload
+	}
 	if a.Attribution.Kind == "person" && a.Attribution.Value != "" {
 		return sdk.PersonKey(a.Attribution.Value)
 	}
@@ -247,6 +251,8 @@ func changeKind(a *Actor, k *Call) string {
 	switch {
 	case k.EventType == "AwsServiceEvent":
 		return sdk.KindServiceEvent
+	case a.Kind == "pod":
+		return sdk.KindWorkload
 	case k.Name == "RunInstances" && a.Attribution.Value == "autoscaling.amazonaws.com":
 		return sdk.KindScaleOut
 	case a.Attribution.Kind == "repo" || a.Attribution.Kind == "ci_role":
@@ -365,15 +371,15 @@ func iamUser(k *Call) []entityRef {
 	return []entityRef{{arn, "aws:" + arn}}
 }
 
-// statesMachine is the state machine a StartExecution request names: the subject is the ARN as the request
-// carries it (a version or alias qualifier included, so the row names what was run), the entity the machine
-// itself, as the change stories key it.
+// statesMachine is the state machine a StartExecution request names, without the version or alias it was started
+// through: those only select the definition that runs, and the execution belongs to the machine.
 func statesMachine(k *Call) []entityRef {
 	arn, _ := k.Params["stateMachineArn"].(string)
 	if arn == "" {
 		return nil
 	}
-	return []entityRef{{arn, "aws:" + sfnBase(arn)}}
+	arn = sfnBase(arn)
+	return []entityRef{{arn, "aws:" + arn}}
 }
 
 // sfnBase folds a state machine ARN to the machine it names: a qualified ARN (a version or alias after the

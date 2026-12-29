@@ -330,6 +330,9 @@ func (source) Baseline(c *sdk.Ctx, ts float64) sdk.Ev {
 	if e, ok := queue(c).Next(c, ts); ok {
 		return e
 	}
+	if e, ok := podPending(c, ts); ok {
+		return e
+	}
 	w := c.World
 	b := w.AWSBaseline
 	account := prod(c)
@@ -337,7 +340,11 @@ func (source) Baseline(c *sdk.Ctx, ts float64) sdk.Ev {
 		account = staging(c)
 	}
 	e := b.Events
-	if sdk.Choose(c, e.Reads, e.ConsoleLogins) == 0 {
+	// The optional share comes first: at 0 it takes nothing, so the draw picks what it did before the key existed.
+	switch sdk.Choose(c, e.EKS, e.Reads, e.ConsoleLogins) {
+	case 0:
+		return podCall(c, ts, account)
+	case 1:
 		return baselineRead(c, ts, account)
 	}
 	return plannedConsoleLogin(c, ts, sdk.PersonAt(c, ts), account)
@@ -506,24 +513,29 @@ func stateMachines(w *sdk.World) map[string][]sdk.Resource {
 	return out
 }
 
-// startExecution is a workload starting one execution of one of the account's state machines: the machine
-// drawn with aws.resource_skew, the caller a Lambda function or an ECS task (the code that starts executions,
-// in the proportions aws.baseline.services gives them), about a quarter of the requests naming a version or
+// executionStarter draws the workload of a planned execution (aws.events.start_execution): a Lambda function or an
+// ECS task, in the proportions aws.baseline.services gives them.
+func executionStarter(c *sdk.Ctx, ts float64, account string) *Actor {
+	s := c.World.AWS.Baseline.Services
+	svc := "lambda"
+	if cfg.ChooseWeighted(c.Float(), s.Lambda, s.ECSTask) == 1 {
+		svc = "ecs_task"
+	}
+	return workload(c, ts, svc, account)
+}
+
+// startExecution is a workload (caller draws it) starting one execution of one of the account's state machines:
+// the machine drawn with aws.resource_skew, about a quarter of the requests naming a version or
 // alias of the machine. The response's executionArn is the execution the truth row's After carries; it names
 // the machine, never the qualifier.
-func startExecution(c *sdk.Ctx, ts float64, account string, machines []sdk.Resource) sdk.Ev {
+func startExecution(c *sdk.Ctx, ts float64, account string, machines []sdk.Resource, caller func() *Actor) sdk.Ev {
 	m := machines[skewIndex(c, len(machines))]
 	arn := m.ARN
 	if c.Float() < 0.25 {
 		arn += ":" + sdk.Pick(c, []string{"prod", "live", "1", "2"})
 	}
 	name := c.Hex(8)
-	s := c.World.AWS.Baseline.Services
-	svc := "lambda"
-	if cfg.ChooseWeighted(c.Float(), s.Lambda, s.ECSTask) == 1 {
-		svc = "ecs_task"
-	}
-	a := workload(c, ts, svc, account)
+	a := caller()
 	return Event(c, ts, a, Call{Source: "states.amazonaws.com", Name: "StartExecution", Region: m.Region, Account: account,
 		Params: map[string]any{"stateMachineArn": arn, "name": name, "input": fmt.Sprintf(`{"batch": "%s"}`, c.Hex(8))},
 		Response: map[string]any{"executionArn": "arn:aws:states:" + m.Region + ":" + account + ":execution:" + m.Name + ":" + name,

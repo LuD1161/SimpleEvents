@@ -105,7 +105,6 @@ func init() { cfg.RegisterCatalog("aws.baseline.captured", CapturedCalls()) }
 // a live deploy's session when aws.baseline.ci_reads_only_in_deploys is set; with no deploy running the slot is a
 // workload's read, as a catalog CI read becomes a services read.
 func capturedRead(c *sdk.Ctx, ts float64, account, call, caller string) sdk.Ev {
-	cs := capturedSteps()[call]
 	w := c.World
 	var a *Actor
 	notGranted := false
@@ -125,8 +124,14 @@ func capturedRead(c *sdk.Ctx, ts float64, account, call, caller string) sdk.Ev {
 	default: // workload
 		a = capturedWorkload(c, ts, account)
 	}
+	return capturedReadBy(c, ts, account, call, a, notGranted)
+}
+
+// capturedReadBy is the captured read call made by a.
+func capturedReadBy(c *sdk.Ctx, ts float64, account, call string, a *Actor, notGranted bool) sdk.Ev {
+	cs := capturedSteps()[call]
 	names, ids := capturedFill(c, cs.spec)
-	region := sdk.Pick(c, w.AWSRegions)
+	region := sdk.Pick(c, c.World.AWSRegions)
 	k, a := apiRecordCall(c, ts, cs.spec, apiStep{Step: cs.step, call: true}, a, account, region, ts, names, ids, "", apiSessionName(a), nil)
 	if e := readError(c, a, read{source: k.Source, name: k.Name}, k.Params, notGranted); e != nil {
 		capturedFailed(&k, e)

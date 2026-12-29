@@ -337,6 +337,7 @@ aws:
     events:                        # what a routine event is (sum to 1)
       reads: 1                     # read-only calls; real CloudTrail is read-heavy
       # console_logins: 0          # console sign-ins as a share of events; events.console_login plans them by the clock instead
+      # eks: 0                     # calls by pods of an EKS cluster (needs the eks block below), taken from reads
     readers:                       # who makes a read (sum to 1)
       services: 0.33               # workloads and Auto Scaling acting for the account (services below)
       people: 0.35                 # people through IAM Identity Center
@@ -365,6 +366,15 @@ aws:
       ecs_task_role: data-pipeline-role  # task role of ECS tasks
       ecs_tasks: 2                 # running ECS tasks per account, one role session each
       credential_hours: 6          # role credentials of a workload rotate this often
+    # eks:                         # pods calling through IAM roles for service accounts, one cluster per account; off here
+    #   workloads: 100             # service accounts per account, each with its own role
+    #   namespaces: 12             # namespaces they are spread over
+    #   pods: 2                    # pods per service account, each with its own sessions
+    #   session_minutes: 60        # a session lasts this long; the next call opens a new one
+    #   run_share: 0               # share of their calls that start a Step Functions execution (needs state machines)
+    #   write_share: 0.02          # share of their calls that change a resource
+    #   write_kinds: [aws_s3_bucket, aws_ssm_parameter, aws_instance]
+    #   started_before_window: 0.05  # share of pods whose first session began before the window: no actor link in the truth
     permission_sets:               # IAM Identity Center permission sets people use
       reads: [ReadOnlyAccess, PowerUserAccess]  # for reads, one at random per read
       console: AdministratorAccess # for console sign-ins

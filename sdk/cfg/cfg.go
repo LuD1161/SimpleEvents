@@ -18,12 +18,14 @@ type (
 	AWSAccount          = config.AWSAccount
 	AWSAccountRes       = config.AWSAccountRes
 	AWSBaseline         = config.AWSBaseline
+	AWSEKS              = config.AWSEKS
 	AWSErrorCode        = config.AWSErrorCode
 	AWSErrors           = config.AWSErrors
 	AWSEvents           = config.AWSEvents
 	AWSEventsPlanned    = config.AWSEventsPlanned
 	AWSMachineNoise     = config.AWSMachineNoise
 	SSMHeartbeat        = config.SSMHeartbeat
+	AWSGenerated        = config.AWSGenerated
 	AWSLookalikes       = config.AWSLookalikes
 	AWSPermissionSet    = config.AWSPermissionSet
 	AWSReaders          = config.AWSReaders

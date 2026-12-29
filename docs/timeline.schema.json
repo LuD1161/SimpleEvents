@@ -100,7 +100,7 @@
         },
         "entity_key": {
           "type": "string",
-          "description": "The person (person:\u003cid\u003e) the actor is linked to. Absent when no automatic (high-confidence) link is possible. For AWS a link needs userIdentity.onBehalfOf.userId and identityStoreArn in the record (an IAM Identity Center user); a role or session name alone is never enough."
+          "description": "The person (person:\u003cid\u003e) or the Kubernetes service account (\u003ccluster issuer\u003e:system:serviceaccount:\u003cnamespace\u003e:\u003cname\u003e) the actor is linked to. Absent when no automatic (high-confidence) link is possible. For AWS a person link needs userIdentity.onBehalfOf.userId and identityStoreArn in the record (an IAM Identity Center user), and a service account link the AssumeRoleWithWebIdentity record that issued the access key; a role or session name alone is never enough."
         },
         "must_not_link": {
           "type": "string",

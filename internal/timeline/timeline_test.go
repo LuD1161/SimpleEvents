@@ -329,6 +329,41 @@ func TestLinkEvidenced(t *testing.T) {
 	}
 }
 
+// A pod's record names only its role, so its link stands on the AssumeRoleWithWebIdentity record that issued its
+// key. score-timeline then tells a correct service account from a missing one, a wrong one and a guess where the
+// opening record is not in the log.
+func TestWorkloadLinks(t *testing.T) {
+	const orders, billing = "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE:system:serviceaccount:orders:api", "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE:system:serviceaccount:billing:api"
+	pod := func(id, link, session string) *core.Ev {
+		c := bucket("update", "L1", policy...)
+		c.ActorEntity, c.ActorSession, c.Kind = link, session, core.KindWorkload
+		e := ev("aws.cloudtrail", id, "i-1", t0, c)
+		e.Record = map[string]any{"userIdentity": map[string]any{"type": "AssumedRole"}}
+		return e
+	}
+	truth := Rows([]*core.Ev{pod("o1", orders, "s1"), pod("o2", orders, "s1"), pod("o3", orders, "s1"), pod("b1", billing, "s2"),
+		pod("b2", billing, "s2"), pod("none", billing, ""), pod("early", "", "")})
+	links := map[string]string{}
+	for _, r := range truth {
+		links[r.SourceEventID] = r.Actor.EntityKey
+	}
+	if links["o1"] != orders || links["b1"] != billing || links["none"] != "" || links["early"] != "" {
+		t.Fatalf("links %v", links)
+	}
+	pred := slices.Clone(truth)
+	for i := range pred {
+		switch pred[i].SourceEventID {
+		case "o2":
+			pred[i].Actor.EntityKey = "" // missing
+		case "b2", "early":
+			pred[i].Actor.EntityKey = orders // wrong
+		}
+	}
+	if a := Score(truth, pred); a.ActorCorrect != 3 || a.ActorMissing != 1 || a.ActorWrong != 2 {
+		t.Fatalf("score %+v", a)
+	}
+}
+
 // Format 1 truth (no truth_format) is still scored: pre-window accepts an unknown-start prediction.
 func TestScoreFormat1(t *testing.T) {
 	no := false

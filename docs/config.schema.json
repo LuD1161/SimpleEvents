@@ -144,6 +144,57 @@
               "description": "The prod role the staging account assumes (readers.cross_account). Must be an iam_roles entry of the prod account.",
               "type": "string"
             },
+            "eks": {
+              "additionalProperties": false,
+              "description": "Pods of an EKS cluster per account that call AWS through IAM roles for service accounts. Required when events.eks is above 0.",
+              "properties": {
+                "namespaces": {
+                  "description": "Namespaces the service accounts are spread over, 1 to 500.",
+                  "type": "integer"
+                },
+                "pods": {
+                  "description": "Pods per service account, 1 to 100. Each pod opens role sessions of its own, with its own access keys.",
+                  "type": "integer"
+                },
+                "run_share": {
+                  "description": "Share of the pods' calls that start a Step Functions execution (states:StartExecution), in [0, 1]; needs state machines in every account (aws.generate_resources type state_machine).",
+                  "type": "number"
+                },
+                "session_minutes": {
+                  "description": "How long a session lasts, in minutes, 15 to 720. A pod that calls after its session expired opens a new one (AssumeRoleWithWebIdentity).",
+                  "type": "number"
+                },
+                "started_before_window": {
+                  "description": "Share of pods, in [0, 1], whose first session began before the run's window. Its AssumeRoleWithWebIdentity record is not in the output, so nothing in the log says which service account it is: the truth has no actor link for its changes, and a tool that names one is wrong. A run without a window has none.",
+                  "type": "number"
+                },
+                "workloads": {
+                  "description": "Service accounts per account, each with its own IAM role, 1 to 5000. Which one calls follows aws.resource_skew, in an order drawn from the seed.",
+                  "type": "integer"
+                },
+                "write_kinds": {
+                  "description": "Terraform kinds of the resources pods change. Required when write_share is above 0.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "write_share": {
+                  "description": "Share of the pods' calls that change a resource of write_kinds, in [0, 1]. run_share and write_share add up to at most 1; the other calls are reads from the reads mix.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "workloads",
+                "namespaces",
+                "pods",
+                "session_minutes",
+                "run_share",
+                "write_share",
+                "started_before_window"
+              ],
+              "type": "object"
+            },
             "errors": {
               "additionalProperties": false,
               "description": "Reads that fail, and with which error codes.",
@@ -201,6 +252,10 @@
               "properties": {
                 "console_logins": {
                   "description": "Console sign-ins through IAM Identity Center, as a share of routine events. 0 by default: aws.events.console_login plans sign-ins by the clock, per active person, so their number does not grow with -n. Kept for configurations written before that key; left out, 0. Set together with aws.events.console_login, the two add up.",
+                  "type": "number"
+                },
+                "eks": {
+                  "description": "Calls by pods of the account's EKS cluster (see eks), as a share of routine events. The AssumeRoleWithWebIdentity record that opens a session comes on top of the share. 0 when left out.",
                   "type": "number"
                 },
                 "reads": {

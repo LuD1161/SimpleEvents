@@ -109,7 +109,7 @@ func RowsWithGaps(evs []*core.Ev, g *Gaps) []core.TimelineRow {
 			inc = *s.e.Label.Incident
 		}
 		link := s.ch.ActorEntity
-		if link != "" && !linkEvidenced(s.e) {
+		if link != "" && s.ch.ActorSession == "" && !linkEvidenced(s.e) {
 			link = "" // a role or session name alone is no evidence of a person (ADR-0002): no link
 		}
 		r := core.TimelineRow{Source: s.e.Source, SourceEventID: *s.e.Label.EventID, Subject: s.ch.Subject, EntityKey: s.ch.Entity,

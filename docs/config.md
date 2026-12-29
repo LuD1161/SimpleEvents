@@ -267,6 +267,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.baseline.events` | mapping | yes | none | What a routine event is. Shares that must sum to 1. |
 | `aws.baseline.events.reads` | number | yes | `1` | Read-only API calls (real CloudTrail is read-heavy). |
 | `aws.baseline.events.console_logins` | number | no | none | Console sign-ins through IAM Identity Center, as a share of routine events. 0 by default: aws.events.console_login plans sign-ins by the clock, per active person, so their number does not grow with -n. Kept for configurations written before that key; left out, 0. Set together with aws.events.console_login, the two add up. |
+| `aws.baseline.events.eks` | number | no | none | Calls by pods of the account's EKS cluster (see eks), as a share of routine events. The AssumeRoleWithWebIdentity record that opens a session comes on top of the share. 0 when left out. |
 | `aws.baseline.readers` | mapping | yes | none | Who makes a read. Shares that must sum to 1. |
 | `aws.baseline.readers.services` | number | yes | `0.33` | AWS services and workloads acting for the account (see services). |
 | `aws.baseline.readers.people` | number | yes | `0.35` | People through IAM Identity Center. |
@@ -287,6 +288,15 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.baseline.workloads.ecs_task_role` | string | yes | `data-pipeline-role` | Task role of the account's ECS tasks. |
 | `aws.baseline.workloads.ecs_tasks` | integer | yes | `2` | Running ECS tasks per account, 1 to 64; each is its own role session (named by its task id). |
 | `aws.baseline.workloads.credential_hours` | number | yes | `6` | Hours a workload's role credentials last before they rotate (a new access key), 1 to 12. |
+| `aws.baseline.eks` | mapping | no | none | Pods of an EKS cluster per account that call AWS through IAM roles for service accounts. Required when events.eks is above 0. |
+| `aws.baseline.eks.workloads` | integer | yes | none | Service accounts per account, each with its own IAM role, 1 to 5000. Which one calls follows aws.resource_skew, in an order drawn from the seed. |
+| `aws.baseline.eks.namespaces` | integer | yes | none | Namespaces the service accounts are spread over, 1 to 500. |
+| `aws.baseline.eks.pods` | integer | yes | none | Pods per service account, 1 to 100. Each pod opens role sessions of its own, with its own access keys. |
+| `aws.baseline.eks.session_minutes` | number | yes | none | How long a session lasts, in minutes, 15 to 720. A pod that calls after its session expired opens a new one (AssumeRoleWithWebIdentity). |
+| `aws.baseline.eks.run_share` | number | yes | none | Share of the pods' calls that start a Step Functions execution (states:StartExecution), in [0, 1]; needs state machines in every account (aws.generate_resources type state_machine). |
+| `aws.baseline.eks.write_share` | number | yes | none | Share of the pods' calls that change a resource of write_kinds, in [0, 1]. run_share and write_share add up to at most 1; the other calls are reads from the reads mix. |
+| `aws.baseline.eks.write_kinds` | list of string | no | none | Terraform kinds of the resources pods change. Required when write_share is above 0. |
+| `aws.baseline.eks.started_before_window` | number | yes | none | Share of pods, in [0, 1], whose first session began before the run's window. Its AssumeRoleWithWebIdentity record is not in the output, so nothing in the log says which service account it is: the truth has no actor link for its changes, and a tool that names one is wrong. A run without a window has none. |
 | `aws.baseline.service_calls` | mapping | yes | none | Which call an AWS service principal makes in its own name (readers.service_calls), relative weights. |
 | `aws.baseline.service_calls.assume_role` | number | yes | `0.60` | lambda.amazonaws.com or ecs-tasks.amazonaws.com assuming the workload role (aws.baseline.workloads) whose credentials the function or task then uses. |
 | `aws.baseline.service_calls.get_bucket_acl` | number | yes | `0.25` | cloudtrail.amazonaws.com checking the ACL of the bucket it delivers logs to (trail_bucket). |
@@ -1614,6 +1624,7 @@ aws:
     events:                        # what a routine event is (sum to 1)
       reads: 1                     # read-only calls; real CloudTrail is read-heavy
       # console_logins: 0          # console sign-ins as a share of events; events.console_login plans them by the clock instead
+      # eks: 0                     # calls by pods of an EKS cluster (needs the eks block below), taken from reads
     readers:                       # who makes a read (sum to 1)
       services: 0.33               # workloads and Auto Scaling acting for the account (services below)
       people: 0.35                 # people through IAM Identity Center
@@ -1642,6 +1653,15 @@ aws:
       ecs_task_role: data-pipeline-role  # task role of ECS tasks
       ecs_tasks: 2                 # running ECS tasks per account, one role session each
       credential_hours: 6          # role credentials of a workload rotate this often
+    # eks:                         # pods calling through IAM roles for service accounts, one cluster per account; off here
+    #   workloads: 100             # service accounts per account, each with its own role
+    #   namespaces: 12             # namespaces they are spread over
+    #   pods: 2                    # pods per service account, each with its own sessions
+    #   session_minutes: 60        # a session lasts this long; the next call opens a new one
+    #   run_share: 0               # share of their calls that start a Step Functions execution (needs state machines)
+    #   write_share: 0.02          # share of their calls that change a resource
+    #   write_kinds: [aws_s3_bucket, aws_ssm_parameter, aws_instance]
+    #   started_before_window: 0.05  # share of pods whose first session began before the window: no actor link in the truth
     permission_sets:               # IAM Identity Center permission sets people use
       reads: [ReadOnlyAccess, PowerUserAccess]  # for reads, one at random per read
       console: AdministratorAccess # for console sign-ins
