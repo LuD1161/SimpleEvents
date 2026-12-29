@@ -159,7 +159,7 @@ func TestNewWorldIsPrivate(t *testing.T) {
 }
 
 func TestLargeCompanyWorld(t *testing.T) {
-	w, err := sdktest.LargeCompanyWorld()
+	w, err := sdktest.LargeCompanyWorld(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

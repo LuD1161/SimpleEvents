@@ -181,11 +181,10 @@ func TestStartExecutionStream(t *testing.T) {
 // instead of spreading evenly.
 func TestStartExecutionSkew(t *testing.T) {
 	t.Parallel()
-	fresh, err := sdktest.NewWorld(nil)
+	w, err := sdktest.NewWorld(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := *fresh
 	a := *w.AWS
 	perDay := 24.0
 	a.Events.StartExecution = &cfg.Planned{Rate: cfg.Rate{PerDay: &perDay}}
@@ -198,14 +197,14 @@ func TestStartExecutionSkew(t *testing.T) {
 		w.Resources = append(w.Resources, sdk.Resource{Kind: "aws_states_state_machine", Name: name, Region: "us-east-1", Account: w.AWSStaging,
 			ARN: "arn:aws:states:us-east-1:" + w.AWSStaging + ":stateMachine:" + name})
 	}
-	sp := planSpecOf(t, &w, "start_execution")
+	sp := planSpecOf(t, w, "start_execution")
 	if sp.Units != 1 {
 		t.Fatalf("%d units, want one: only staging has machines", sp.Units)
 	}
 	drawn := map[string]int{}
-	for _, e := range specRecords(t, &w, sp, 0, 9, 600) {
+	for _, e := range specRecords(t, w, sp, 0, 9, 600) {
 		arn := str(sub(rec(e), "requestParameters"), "stateMachineArn")
-		if _, ok := machineOf(&w, w.AWSStaging, sfnBase(arn)); !ok {
+		if _, ok := machineOf(w, w.AWSStaging, sfnBase(arn)); !ok {
 			t.Fatalf("execution of %s, not one of the staging account's machines", arn)
 		}
 		drawn[sfnBase(arn)]++
@@ -284,17 +283,16 @@ func TestStatesTaskNoise(t *testing.T) {
 // A world without state machines plans neither stream, however the configuration asks for them.
 func TestStatesStreamsNeedMachines(t *testing.T) {
 	t.Parallel()
-	fresh, err := sdktest.NewWorld(nil)
+	w, err := sdktest.NewWorld(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := *fresh
 	a := *w.AWS
 	perDay := 24.0
 	a.Events.StartExecution = &cfg.Planned{Rate: cfg.Rate{PerDay: &perDay}}
 	a.Events.MachineNoise = &cfg.AWSMachineNoise{StatesTask: &cfg.Planned{Rate: cfg.Rate{PerDay: &perDay}}}
 	w.AWS = &a
-	for _, sp := range plan(&w) {
+	for _, sp := range plan(w) {
 		if sp.Kind == "events.start_execution" || sp.Kind == "events.machine_noise.states_task" {
 			t.Errorf("%s planned for an account without state machines", sp.Kind)
 		}

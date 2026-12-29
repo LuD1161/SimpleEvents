@@ -58,7 +58,7 @@ var allowed = map[string]string{
 	"aws/shape.go:s3EventData":                 "content of one S3 call: its duration in milliseconds and the bytes it moved",
 	"aws/apirun.go:apiValue:1":                 "an API run's request span (S3's startTime before endTime): the baseline's S3 call duration in milliseconds (s3EventData)",
 	"aws/apirun.go:apiValue:250":               "an API run's request span (S3's startTime before endTime): the baseline's S3 call duration in milliseconds (s3EventData)",
-	"aws/apirun.go:apiIDs:256":                 "byte values of a random identifier (the b64 kind: the base64 of random bytes)",
+	"aws/apirun.go:apiID:256":                  "byte values of a random identifier (the b64 kind: the base64 of random bytes)",
 	"aws/apirun.go:apiDrawName:256":            "an instance's private address is one of the default VPC's /16 block: the third octet's 256 values",
 	"aws/apirun.go:apiDrawName:254":            "the fourth octet's 254 host values (the block's network and broadcast addresses are left out), offset past 0",
 	"aws/apirun.go:apiDrawName:16":             "a subnet of the default VPC is one of the sixteen /20 blocks of its /16 block: the third octet is a multiple of 16 (a format)",

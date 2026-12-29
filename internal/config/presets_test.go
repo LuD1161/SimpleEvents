@@ -22,6 +22,9 @@ func TestLargeCompanyPreset(t *testing.T) {
 	if len(c.AWS.GenerateResources) == 0 || c.AWS.WorkloadRoles == 0 || c.AWS.ResourceSkew == 0 {
 		t.Errorf("the preset should turn on generate_resources, workload_roles and resource_skew: %+v", c.AWS)
 	}
+	if c.AWS.Baseline.EKS == nil || c.AWS.Events.MachineNoise == nil || len(c.AWS.Baseline.Captured) == 0 {
+		t.Error("the preset should turn on EKS pods, machine noise and captured reads")
+	}
 	onDisk, err := os.ReadFile(filepath.Join("..", "..", "docs", "examples", "large-company.yaml"))
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +41,7 @@ func TestLargeCompanyNeedsAnchor(t *testing.T) {
 	saved := defaultYAML
 	defer func() { defaultYAML = saved }()
 	defaultYAML = []byte("version: 1\n")
-	if _, err := LargeCompanyYAML(); err == nil || !strings.Contains(err.Error(), "no line") {
+	if _, err := LargeCompanyYAML(); err == nil || !strings.Contains(err.Error(), "0 times") {
 		t.Errorf("want a missing-anchor error, got %v", err)
 	}
 }

@@ -164,7 +164,8 @@ func capturedWorkload(c *sdk.Ctx, ts float64, account string) *Actor {
 }
 
 // capturedFill is the names and ids a captured read names: the names of the service's run (the same in every
-// run of a seed, so reads keep naming the same resources), and ids drawn for this record.
+// run of a seed, so reads keep naming the same resources), and no ids: each is drawn when the record first names it
+// (apiFill.ref). A service has up to hundreds, a read names a few.
 func capturedFill(c *sdk.Ctx, spec *apispec.Spec) (names, ids map[string]string) {
 	key := "aws.captured.names." + spec.Service
 	names, ok := c.Sessions[key].(map[string]string)
@@ -172,7 +173,7 @@ func capturedFill(c *sdk.Ctx, spec *apispec.Spec) (names, ids map[string]string)
 		names = apiNames(c, spec)
 		c.Sessions[key] = names
 	}
-	return names, apiIDs(c, spec)
+	return names, map[string]string{}
 }
 
 // permissionSetGrants says whether the permission set named set grants call (service:eventName).

@@ -519,3 +519,21 @@ aws:
 **What is synthetic.** The earlier decision left `PutInventory` out because the only captured one was made by a CI caller. `ssm_inventory` keeps that call's request shape (the instance and one item) and moves it to the agent's session, with the item's type drawn among five AWS inventory types; the agent as caller is not from a capture. A real agent's inventory report may carry several items and a content hash; that is not modelled.
 
 **Evidence.** Default output: `generate --seed {1,7} -n 300000 --end 2026-12-20T00:00:00Z --timeline-truth` gives byte-identical events and truth before (`08b1a80`) and after, and the same speed (4.3 to 4.4 s for 300,281 AWS events, 16-core x86_64, two runs each). With the default configuration plus `ReadFromRepository` 2, `ListPackageVersions` 1, `GetResources` 1, `ListCoverage` 1 in `aws.baseline.reads` and `machine_noise: {ssm_association: {per_day: 48, instance_role: app-api-role}, ssm_inventory: {per_day: 48, instance_role: app-api-role}, ssm_command: {per_day: 12}, kms_create_grant: {per_day: 6}, kms_retire_grant: {per_day: 6}}`, `generate --sources aws=1 -n 300000 --seed 1 --end 2026-12-20T00:00:00Z --timeline-truth`: 300,279 events with 5,120 `ReadFromRepository`, 2,412 `ListPackageVersions`, 2,542 `GetResources`, 2,565 `ListCoverage`, 672 `UpdateInstanceAssociationStatus`, 673 `PutInventory`, 168 `SendCommand`, 84 `CreateGrant` and 84 `RetireGrant`. Truth rows go from 197 to 533; the 336 more are exactly the 168 `SendCommand`, 84 `CreateGrant` and 84 `RetireGrant`, and the agent's reports have none. `TestMachineNoiseSSMAgentReports`, `TestMachineNoiseSSMCommand`, `TestMachineNoiseKMSGrants`, `TestCapturedWriteCuts`, `TestCapturedWritesOffByDefault` and `TestPackageTagCoverageReads` hold this.
+
+## The large-company preset covers writes and call variety (2026-12-28)
+
+**Decision.** `docs/examples/large-company.yaml` now also turns on EKS pods, Step Functions executions, machine writes (SSM Agent reports, task tokens, image pushes, Run Command, KMS grants) and 327 captured read calls. Weights and rates are our choice, not a measurement: calls every tool makes are common, a posture scanner's are each rare, and most writes come from agents and pipelines and change nothing.
+
+| Six hours, 300,000 events, `aws` only | target | seed 1, daytime | seed 7, night |
+|---|---|---|---|
+| distinct calls (eventSource:eventName) | 300 or more | 407 | 406 |
+| distinct calling roles (sessionIssuer) | 250 or more | 372 | 372 |
+| read-only share | about 98% | 98.0% | 97.6% |
+| writes that change nothing | more than half | 59% | 64% |
+| average record | about 1.6 KB | 1.4 KB | 1.4 KB |
+
+- **Records stay about 10% smaller than the target.** Padding them, or favouring calls with long answers, would make the size right for the wrong reason.
+- **The machine writes follow the clock, not `-n`.** The rates fit about 1.2 million AWS events a day. A long window with a small `-n` has no room for them all: `schedule.max_share` caps the planned events and the run warns that some were left out.
+- **A captured read draws only the ids its record names.** It used to draw every id of the service's coverage run, up to hundreds. The preset went from about 13,000 to 55,000 events a second on the same 16-core machine; ids in captured reads differ from before for the same seed. Default output is byte-identical (`--scenarios all -n 100000`, seeds 1 and 7).
+
+`TestLargeCompanyShape` holds the first four rows over two busy hours, and checks that every write that changes something has a truth row.
