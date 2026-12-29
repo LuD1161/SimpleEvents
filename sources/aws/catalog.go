@@ -257,6 +257,14 @@ var awsBaseRows = []sdk.EventRow{
 	}},
 	{ID: "AwsApiCall/UpdateFunctionCode20150331v2", Doc: lambdaDoc},
 	{ID: "AwsApiCall/UpdateFunctionConfiguration20150331v2", Doc: lambdaDoc},
+	{ID: "AwsApiCall/StartExecution", Doc: sdk.EventDoc{
+		When:       "A workload starts one execution of a Step Functions state machine (`aws.events.start_execution`): the batch and report pipelines running. The caller is a Lambda function or an ECS task; the machine is one the account runs, drawn with `aws.resource_skew`, and about a quarter of the requests name a version or alias of it.",
+		UI:         "None: application code. (The console's Start execution button is the person-side path and is not modelled.)",
+		Transitive: "The execution's own steps are not management events: its history goes to CloudWatch Logs, which this stream does not model. The response's `executionArn` is the only link between the record and the run it started.",
+	}},
+	{ID: "AwsApiCall/SendTaskHeartbeat", Doc: sendTaskDoc("A task worker reports that its task is still running (`aws.events.machine_noise.states_task`, baseline machine noise). The request carries the task token alone.", "None: a worker's keep-alive, on the cadence its integration sets (Step Functions' default is 60 seconds).")},
+	{ID: "AwsApiCall/SendTaskSuccess", Doc: sendTaskDoc("A task worker reports that its task succeeded (`aws.events.machine_noise.states_task`). The request carries the task token alone; the task's output is not logged.", "None: a worker finishing its task.")},
+	{ID: "AwsApiCall/SendTaskFailure", Doc: sendTaskDoc("A task worker reports that its task failed (`aws.events.machine_noise.states_task`). The request carries the task token alone; the worker's error and cause are not logged.", "None: a worker finishing its task.")},
 	{ID: "AwsApiCall/CreateTrail", Doc: sdk.EventDoc{
 		When:       "Baseline: a CI fixture creates a short-lived `alerting-test-<hex>` trail in staging to check the audit pipeline (`aws.lookalikes.test_trail`).",
 		UI:         "CloudTrail console → Trails → Create trail, or Terraform `aws_cloudtrail`.",
@@ -311,6 +319,13 @@ var lambdaDoc = sdk.EventDoc{
 	When:       "Baseline deploys change a Lambda function's code or configuration.",
 	UI:         "Lambda console → Function → Code / Configuration, or Terraform.",
 	Transitive: "The next invocation runs the new code; invocations are not management events.",
+}
+
+// sendTaskDoc is the row of a task-token report: the record carries the token alone, so it names no machine
+// and changes nothing a timeline keeps.
+func sendTaskDoc(when, ui string) sdk.EventDoc {
+	return sdk.EventDoc{When: when, UI: ui,
+		Transitive: "The token names the task and nothing else, so the record does not name the state machine it belongs to. A heartbeat that stops makes the task time out in Step Functions' own history, not in CloudTrail."}
 }
 
 // awsEventRows documents every aws.cloudtrail event: the rows above, with the API runs added to the rows of the

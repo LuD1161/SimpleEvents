@@ -25,6 +25,7 @@ var fileKinds = map[string]string{
 	"aws.ec2.security_group": "aws_security_group", "aws.ec2.instance": "aws_instance", "aws.ssm.parameter": "aws_ssm_parameter",
 	"aws.lambda.function": "aws_lambda_function", "aws.kms.key": "aws_kms_key", "aws.secretsmanager.secret": "aws_secretsmanager_secret",
 	"aws.iam.policy": "aws_iam_policy", "aws.iam.policy_version": "aws_iam_policy_version", "aws.s3.object": "aws_s3_object",
+	"aws.states.state_machine": "aws_states_state_machine",
 }
 
 // fileHosts maps a service of the AWS schema to its CloudTrail event source.
@@ -32,7 +33,7 @@ var fileHosts = map[string]string{
 	"iam": "iam.amazonaws.com", "s3": "s3.amazonaws.com", "sts": "sts.amazonaws.com", "ec2": "ec2.amazonaws.com",
 	"ssm": "ssm.amazonaws.com", "kms": "kms.amazonaws.com", "secretsmanager": "secretsmanager.amazonaws.com",
 	"cloudtrail": "cloudtrail.amazonaws.com", "lambda": "lambda.amazonaws.com", "logs": "logs.amazonaws.com",
-	"signin": "signin.amazonaws.com",
+	"signin": "signin.amazonaws.com", "states": "states.amazonaws.com",
 }
 
 // fileParamKeys names the request parameter a resource of each type goes in.
@@ -40,7 +41,7 @@ var fileParamKeys = map[string]string{
 	"aws.s3.bucket": "bucketName", "aws.iam.role": "roleName", "aws.iam.user": "userName", "aws.cloudtrail.trail": "name",
 	"aws.ec2.security_group": "groupId", "aws.ec2.instance": "instanceId", "aws.ssm.parameter": "name",
 	"aws.lambda.function": "functionName", "aws.kms.key": "keyId", "aws.secretsmanager.secret": "secretId",
-	"aws.iam.policy": "policyArn", "aws.s3.object": "key",
+	"aws.iam.policy": "policyArn", "aws.s3.object": "key", "aws.states.state_machine": "stateMachineArn",
 }
 
 // fileRead finds the read call of the baseline table a catalog id such as AwsApiCall/ListBuckets names.
@@ -192,6 +193,8 @@ func fileARN(typ, account, region, name string) string {
 		return "arn:aws:cloudtrail:" + region + ":" + account + ":trail/" + name
 	case "aws.lambda.function":
 		return "arn:aws:lambda:" + region + ":" + account + ":function:" + name
+	case "aws.states.state_machine":
+		return "arn:aws:states:" + region + ":" + account + ":stateMachine:" + name
 	}
 	return "arn:aws:" + strings.Split(typ, ".")[1] + ":" + region + ":" + account + ":" + name
 }
@@ -662,7 +665,7 @@ func (g *fileGen) params(e sdk.FileEvent) map[string]any {
 			switch {
 			case g.ents[f.Ent].res != nil:
 				v := g.ents[f.Ent].res.Name
-				if x.Type == "aws.cloudtrail.trail" || x.Type == "aws.iam.policy" {
+				if x.Type == "aws.cloudtrail.trail" || x.Type == "aws.iam.policy" || x.Type == "aws.states.state_machine" {
 					v = g.ents[f.Ent].res.ARN
 				}
 				p[k] = v
@@ -894,6 +897,33 @@ func (g *fileGen) render(e sdk.FileEvent, ts float64) sdk.Ev {
 		tr := k.Res
 		k.Params = map[string]any{"name": tr.Name, "s3BucketName": artifactBucket(c, acct), "isMultiRegionTrail": true, "includeGlobalServiceEvents": true}
 		k.Response = map[string]any{"trailARN": tr.ARN}
+	case "aws.states.StartExecution":
+		if m := k.Res; m != nil {
+			qname := cmpOr(fileName(c, fileValue(e, "name")), c.Hex(8))
+			arn := m.ARN
+			if fileValue(e, "qualifier") != "" {
+				arn += ":" + fileValue(e, "qualifier")
+			}
+			k.Region = m.Region
+			k.Params = map[string]any{"stateMachineArn": arn, "name": qname,
+				"input": cmpOr(fileName(c, fileValue(e, "input")), fmt.Sprintf(`{"batch": "%s"}`, c.Hex(8)))}
+			execArn := "arn:aws:states:" + m.Region + ":" + acct + ":execution:" + m.Name + ":" + qname
+			k.Response = map[string]any{"executionArn": execArn, "startDate": sdk.ISO(ts, false)}
+			// the truth row: the execution is an add of the machine's executions, its After the executionArn.
+			// The subject names the machine as the request did (a qualifier included), the entity the machine.
+			if changes == nil && e.Change != nil && e.Change.Ent >= 0 {
+				changes = g.change(e, a, name)
+			}
+			if len(changes) == 1 {
+				if fileValue(e, "qualifier") != "" {
+					changes[0].Subject = arn
+				}
+				changes[0].Entity = "aws:" + sfnBase(m.ARN)
+				for i := range changes[0].Paths {
+					changes[0].Paths[i].After = execArn
+				}
+			}
+		}
 	default:
 		if cs, ok := capturedAction(e.Action); ok {
 			k, a = capturedFileCall(c, ts, cs, a, acct, k.Region)

@@ -1373,6 +1373,18 @@ func (source) Sweep(c *sdk.Ctx, emit func(sdk.Ev)) {
 	for _, name := range ec2ServiceEventNames {
 		emit(ec2ServiceEventOf(c, ts, c.World.AWSProd, c.World.AWSRegions[0], name))
 	}
+	// The Step Functions streams are optional and off in the default configuration, so no api run and no
+	// default-week slot reaches them: one execution and one of each task-token report, against a machine no
+	// default world has, hand-emitted as the EC2 service events are.
+	machine := sdk.Resource{Kind: "aws_states_state_machine", Name: "orders-api-workflow",
+		ARN:    fmt.Sprintf("arn:aws:states:%s:%s:stateMachine:orders-api-workflow", c.World.AWSRegions[0], c.World.AWSStaging),
+		Region: c.World.AWSRegions[0], Account: c.World.AWSStaging}
+	emit(startExecution(c, ts, machine.Account, []sdk.Resource{machine}))
+	ts += apiSweepGapSec
+	for _, name := range sendTaskNames {
+		emit(sendTask(c, ts, workload(c, ts, "lambda", machine.Account), name, machine))
+		ts += apiSweepGapSec
+	}
 	for _, service := range apiServices() {
 		next := apiRun(service, 0, c.World.AWSStaging, c.World.AWSRegions[0])
 		for i := 0; i < 10000; i++ {

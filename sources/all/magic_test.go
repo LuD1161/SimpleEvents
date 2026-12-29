@@ -63,6 +63,7 @@ var allowed = map[string]string{
 	"aws/apirun.go:apiDrawName:254":            "the fourth octet's 254 host values (the block's network and broadcast addresses are left out), offset past 0",
 	"aws/apirun.go:apiDrawName:16":             "a subnet of the default VPC is one of the sixteen /20 blocks of its /16 block: the third octet is a multiple of 16 (a format)",
 	"aws/baseline.go:opFor":                    "content of a scenario write: tag values, parameter version",
+	"aws/baseline.go:startExecution:0.25":      "a quarter of executions name a version or alias of the machine: the shape of how the callers address it (record content)",
 	"aws/record.go:record":                     "creationDate of a session first seen mid-way: minutes to hours before the call",
 	"github/org.go:workflowRun":                "run ids and run numbers; the duration of a run before its completion record",
 	"github/org.go:personAction":               "pull request numbers start somewhere in the repository's history",

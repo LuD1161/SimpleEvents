@@ -121,6 +121,27 @@ func plan(w *sdk.World) []cadence.Spec {
 				return &cadence.Seq{Next: func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) { return ec2ServiceEvent(c, ts, account), 0, true }}
 			}})
 	}
+	if ev.StartExecution != nil {
+		// A workload starting a Step Functions execution, per account with state machines: unit 0 is prod,
+		// unit 1 staging, and the machine is drawn per execution. An account without machines has no stream.
+		machines := stateMachines(w)
+		var accounts []string
+		for _, a := range []string{w.AWSProd, w.AWSStaging} {
+			if len(machines[a]) > 0 && !slices.Contains(accounts, a) {
+				accounts = append(accounts, a)
+			}
+		}
+		if len(accounts) > 0 {
+			// Added after the service events, so enabling it left the draws of every object above unchanged.
+			specs = append(specs, cadence.Spec{Kind: "events.start_execution", Rate: ev.StartExecution.Rate, Units: len(accounts),
+				Make: func(_ *rand.Rand, _ float64, unit int) *cadence.Seq {
+					account := accounts[unit]
+					return &cadence.Seq{Next: func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
+						return startExecution(c, ts, account, machines[account]), 0, true
+					}}
+				}})
+		}
+	}
 	// Machine noise comes last, so adding it left the draws of every object above unchanged.
 	return append(specs, noisePlan(w)...)
 }

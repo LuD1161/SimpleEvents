@@ -256,7 +256,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.resources[].ecr_repositories[].terraform` | string | no | none | Resource name in Terraform state; left out, the resource is not managed in Terraform. |
 | `aws.generate_resources` | list of mappings | no | none | Bulk resources added to resources, for a company with hundreds or thousands of roles, instances and security groups. Their names and ids are derived from the account, type and index, in the style of the listed ones, and stay the same across seeds (like the rest of the world). Left out: none. |
 | `aws.generate_resources[].account` | string | yes | none | Env of the account the resources live in. |
-| `aws.generate_resources[].type` | string | yes | none | iam_role, instance or security_group. |
+| `aws.generate_resources[].type` | string | yes | none | iam_role, instance, security_group or state_machine. |
 | `aws.generate_resources[].count` | integer | yes | none | How many, 1 to 10000. |
 | `aws.generate_resources[].managed_share` | number | yes | none | Share managed in Terraform, in [0, 1]; which ones is derived from the name, so it is stable across seeds. |
 | `aws.workload_roles` | integer | no | none | Workloads per account, each a Lambda function with its own execution role, 0 to 1000. 0 (the default): every Lambda and ECS call uses baseline.workloads.lambda_role and ecs_task_role. Above 0, the generator adds that many roles (and their functions) to every account, and Lambda and ECS calls pick one with resource_skew; each role's ECS tasks number baseline.workloads.ecs_tasks. |
@@ -360,6 +360,11 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.service_event.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.service_event.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.service_event.per_month` | number | no | `1` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.events.start_execution` | mapping | no | none | A workload starting a Step Functions execution (aws.states.StartExecution), per account with state machines: one execution of one of the account's state machines (aws.generate_resources type state_machine), drawn per execution with aws.resource_skew, by a Lambda function or an ECS task. The execution it starts is the response's executionArn, an add of the machine's executions in the timeline truth. Optional: left out, none is planned. |
+| `aws.events.start_execution.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.events.start_execution.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.events.start_execution.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.events.start_execution.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
 | `aws.events.api_run` | mapping | no | none | API coverage runs: each one replays the captured coverage run of one AWS service, drawn among the services with a captured run (apidata): a CI job that calls every API the capture called, in order, so each call's CloudTrail record is in the timeline; the calls a role without permissions made follow an AssumeRole into <service>-smoke-denied. A run is a background sequence: it never delays another planned change and takes only the slots the routine changes leave, outside schedule.max_share. Optional: left out (a configuration written before the aws source had API runs), no API run is planned. |
 | `aws.events.api_run.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
 | `aws.events.api_run.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
@@ -377,6 +382,11 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.machine_noise.ecr_push.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.machine_noise.ecr_push.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.machine_noise.ecr_push.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.events.machine_noise.states_task` | mapping | no | none | Per account with state machines (aws.generate_resources type state_machine): Step Functions task tokens reported back (SendTaskHeartbeat, SendTaskSuccess, SendTaskFailure, drawn 3:2:1), drawn per slot, by a Lambda function or an ECS task. A task token changes no resource: the answer key exempts the calls. An account without state machines has none. |
+| `aws.events.machine_noise.states_task.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.events.machine_noise.states_task.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.events.machine_noise.states_task.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.events.machine_noise.states_task.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
 | `aws.writes` | mapping | yes | none | What a write does to a resource. |
 | `aws.writes.repeat_identical` | boolean | yes | `false` | false: every write moves the resource to a new state (a policy is attached only while detached, a rule opened only while closed), so an identical write never follows itself. true: writes are drawn from the mix regardless of the resource's state. |
 | `aws.writes.s3_bucket` | mapping | yes | none | Writes to a bucket, relative weights among those possible in its state. |
@@ -1593,7 +1603,7 @@ aws:
         - {name: i-020f00dbabe123456, region: us-east-1, terraform: worker_0}
         - {name: i-021f00dbabe123456, region: us-west-2, terraform: worker_1}
   # Bulk resources and workloads for a larger company; all off here, docs/examples/large-company.yaml turns them on.
-  # generate_resources: []         # list of {account, type: iam_role|instance|security_group, count, managed_share}
+  # generate_resources: []         # list of {account, type: iam_role|instance|security_group|state_machine, count, managed_share}
   # workload_roles: 0              # workloads per account, each with its own role (0: the baseline.workloads roles)
   # resource_skew: 0               # Zipf exponent of which resource a read touches (0: uniform)
   # Routine CloudTrail traffic: what fills the slots -n gives the aws source. Groups marked "sum to 1" are shares of
@@ -1756,6 +1766,8 @@ aws:
                     # change and take only the slots the routine changes leave (outside schedule.max_share). At the
                     # README's 20,000 events a run is about 4% of the AWS events; one a week keeps the AWS writes of the
                     # baseline at a few hundred, where the realism tests bound them.
+    # start_execution:              # a workload starting one Step Functions execution, per account with state machines
+    #   per_day: 20                 # needs state machines (aws.generate_resources type state_machine); an account without any has none
   # What a write does to a resource: relative weights among the writes possible in the resource's current state.
   writes:
     repeat_identical: false        # false: every write is a real change, so an identical write never follows itself

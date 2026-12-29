@@ -69,6 +69,8 @@ var awsWrites = map[string]awsWrite{
 	"UpdateFunctionCode20150331v2":          {action: "update", path: "code", known: true},
 	"UpdateFunctionConfiguration20150331v2": {action: "update", known: true, paths: paramsBut("functionName")},
 	"PutParameter":                          {action: "update", path: "value"}, // a SecureString's value is never logged
+	// Step Functions: starting an execution adds one to the machine's executions
+	"StartExecution": {action: "update", path: "executions", op: "add", known: true, entities: statesMachine},
 	// ECR: an image push points a tag at a new digest (the response names it), an update of the repository
 	"PutImage": {action: "update", known: true, paths: ecrImagePath},
 	// CloudTrail
@@ -90,6 +92,9 @@ var truthExempt = map[string]string{
 	"InitiateLayerUpload":         "one step of uploading an image layer; the image a push publishes is PutImage's row",
 	"UploadLayerPart":             "one part of an image layer; the image a push publishes is PutImage's row",
 	"CompleteLayerUpload":         "the last step of uploading an image layer; the image a push publishes is PutImage's row",
+	"SendTaskHeartbeat":           "a task token reported alive; changes no resource",
+	"SendTaskSuccess":             "a task token reported succeeded; changes no resource",
+	"SendTaskFailure":             "a task token reported failed; changes no resource",
 }
 
 // autoChanges is the timeline truth of the successful write k by a, or nil when the table has no row for it
@@ -126,6 +131,9 @@ func autoChanges(c *sdk.Ctx, a *Actor, k *Call, eventID string) []sdk.Change {
 				if p == "images" {
 					cp.Op = "add" // an untagged push adds an image without moving a tag
 				}
+			}
+			if k.Name == "StartExecution" {
+				cp.After = str(k.Response, "executionArn")
 			}
 			paths = append(paths, cp)
 		}
@@ -355,6 +363,27 @@ func iamUser(k *Call) []entityRef {
 	}
 	arn := userARN(k.Account, name)
 	return []entityRef{{arn, "aws:" + arn}}
+}
+
+// statesMachine is the state machine a StartExecution request names: the subject is the ARN as the request
+// carries it (a version or alias qualifier included, so the row names what was run), the entity the machine
+// itself, as the change stories key it.
+func statesMachine(k *Call) []entityRef {
+	arn, _ := k.Params["stateMachineArn"].(string)
+	if arn == "" {
+		return nil
+	}
+	return []entityRef{{arn, "aws:" + sfnBase(arn)}}
+}
+
+// sfnBase folds a state machine ARN to the machine it names: a qualified ARN (a version or alias after the
+// machine name) loses its qualifier; an unqualified ARN is unchanged.
+func sfnBase(arn string) string {
+	parts := strings.Split(arn, ":")
+	if len(parts) == 8 {
+		return strings.Join(parts[:7], ":")
+	}
+	return arn
 }
 
 // paramsBut reads the changed paths of an update from the request: every parameter but the entity's name.

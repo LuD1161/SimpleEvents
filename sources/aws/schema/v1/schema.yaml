@@ -153,6 +153,12 @@ entity_types:
     live: [exists]
     named: true
     bind_keys: {account: account, region: {template: region}, name: string, managed: bool}
+  aws.states.state_machine:
+    doc: A Step Functions state machine (world kind aws_states_state_machine, from aws.generate_resources type state_machine). A file binds one but never creates or deletes it; starting an execution is a change of the machine.
+    states: [exists]
+    live: [exists]
+    named: true
+    bind_keys: {account: account, region: {template: region}, name: string, managed: bool}
 
 # Results every action offers, and what each one means.
 default_results: [success, access_denied, auth_rejected, expired]
@@ -403,6 +409,12 @@ actions:
   aws.lambda.GetFunction: {catalog: AwsApiCall/GetFunction20150331v2, group: A, fields: {function: {type: aws.lambda.function}}}
   aws.lambda.GetFunctionConfiguration: {catalog: AwsApiCall/GetFunctionConfiguration20150331v2, group: A, fields: {function: {type: aws.lambda.function}}}
   aws.lambda.ListFunctions: {catalog: AwsApiCall/ListFunctions20150331, group: A}
+
+  # Step Functions (1)
+  aws.states.StartExecution:
+    {catalog: AwsApiCall/StartExecution, group: A, write: true,
+     fields: {machine: {type: aws.states.state_machine, required: true}, name: {type: string}, input: {type: string}, qualifier: {type: string}},
+     change: {entity: machine, action: update, path: executions, op: add}}
 
   # CloudWatch Logs (3)
   aws.logs.DescribeLogGroups: {catalog: AwsApiCall/DescribeLogGroups, group: A}

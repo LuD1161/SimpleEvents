@@ -408,6 +408,16 @@
           },
           "type": "object"
         },
+        "aws.states.state_machine": {
+          "additionalProperties": {
+            "$ref": "#/$defs/entity:aws.states.state_machine"
+          },
+          "description": "A Step Functions state machine (world kind aws_states_state_machine, from aws.generate_resources type state_machine). A file binds one but never creates or deletes it; starting an execution is a change of the machine.",
+          "propertyNames": {
+            "$ref": "#/$defs/entity_name"
+          },
+          "type": "object"
+        },
         "aws.sts.session": {
           "additionalProperties": {
             "$ref": "#/$defs/entity:aws.sts.session"
@@ -5193,6 +5203,424 @@
         },
         "from": {
           "$ref": "#/$defs/ref:aws.ssm.parameter"
+        },
+        "pick": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "region": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "#/$defs/size"
+        },
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "entity:aws.states.state_machine": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "enum": [
+            "prod",
+            "staging"
+          ]
+        },
+        "bind": {
+          "additionalProperties": false,
+          "properties": {
+            "account": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "prod",
+                    "staging"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "enum": [
+                          "prod",
+                          "staging"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "enum": [
+                        "prod",
+                        "staging"
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "enum": [
+                          "prod",
+                          "staging"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "enum": [
+                          "prod",
+                          "staging"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "managed": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "$ref": "#/$defs/plain_name"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/plain_name"
+                        }
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "$ref": "#/$defs/plain_name"
+                          }
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "type": "string"
+                    },
+                    "not_in": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "region": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "us-east-1",
+                    "us-east-2",
+                    "us-west-1",
+                    "us-west-2",
+                    "af-south-1",
+                    "ap-east-1",
+                    "ap-east-2",
+                    "ap-south-1",
+                    "ap-south-2",
+                    "ap-southeast-1",
+                    "ap-southeast-2",
+                    "ap-southeast-3",
+                    "ap-southeast-4",
+                    "ap-southeast-5",
+                    "ap-southeast-7",
+                    "ap-northeast-1",
+                    "ap-northeast-2",
+                    "ap-northeast-3",
+                    "ca-central-1",
+                    "ca-west-1",
+                    "eu-central-1",
+                    "eu-central-2",
+                    "eu-west-1",
+                    "eu-west-2",
+                    "eu-west-3",
+                    "eu-south-1",
+                    "eu-south-2",
+                    "eu-north-1",
+                    "il-central-1",
+                    "me-south-1",
+                    "me-central-1",
+                    "mx-central-1",
+                    "sa-east-1"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "properties": {
+                    "in": {
+                      "items": {
+                        "enum": [
+                          "us-east-1",
+                          "us-east-2",
+                          "us-west-1",
+                          "us-west-2",
+                          "af-south-1",
+                          "ap-east-1",
+                          "ap-east-2",
+                          "ap-south-1",
+                          "ap-south-2",
+                          "ap-southeast-1",
+                          "ap-southeast-2",
+                          "ap-southeast-3",
+                          "ap-southeast-4",
+                          "ap-southeast-5",
+                          "ap-southeast-7",
+                          "ap-northeast-1",
+                          "ap-northeast-2",
+                          "ap-northeast-3",
+                          "ca-central-1",
+                          "ca-west-1",
+                          "eu-central-1",
+                          "eu-central-2",
+                          "eu-west-1",
+                          "eu-west-2",
+                          "eu-west-3",
+                          "eu-south-1",
+                          "eu-south-2",
+                          "eu-north-1",
+                          "il-central-1",
+                          "me-south-1",
+                          "me-central-1",
+                          "mx-central-1",
+                          "sa-east-1"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "not": {
+                      "enum": [
+                        "us-east-1",
+                        "us-east-2",
+                        "us-west-1",
+                        "us-west-2",
+                        "af-south-1",
+                        "ap-east-1",
+                        "ap-east-2",
+                        "ap-south-1",
+                        "ap-south-2",
+                        "ap-southeast-1",
+                        "ap-southeast-2",
+                        "ap-southeast-3",
+                        "ap-southeast-4",
+                        "ap-southeast-5",
+                        "ap-southeast-7",
+                        "ap-northeast-1",
+                        "ap-northeast-2",
+                        "ap-northeast-3",
+                        "ca-central-1",
+                        "ca-west-1",
+                        "eu-central-1",
+                        "eu-central-2",
+                        "eu-west-1",
+                        "eu-west-2",
+                        "eu-west-3",
+                        "eu-south-1",
+                        "eu-south-2",
+                        "eu-north-1",
+                        "il-central-1",
+                        "me-south-1",
+                        "me-central-1",
+                        "mx-central-1",
+                        "sa-east-1"
+                      ]
+                    },
+                    "not_in": {
+                      "items": {
+                        "enum": [
+                          "us-east-1",
+                          "us-east-2",
+                          "us-west-1",
+                          "us-west-2",
+                          "af-south-1",
+                          "ap-east-1",
+                          "ap-east-2",
+                          "ap-south-1",
+                          "ap-south-2",
+                          "ap-southeast-1",
+                          "ap-southeast-2",
+                          "ap-southeast-3",
+                          "ap-southeast-4",
+                          "ap-southeast-5",
+                          "ap-southeast-7",
+                          "ap-northeast-1",
+                          "ap-northeast-2",
+                          "ap-northeast-3",
+                          "ca-central-1",
+                          "ca-west-1",
+                          "eu-central-1",
+                          "eu-central-2",
+                          "eu-west-1",
+                          "eu-west-2",
+                          "eu-west-3",
+                          "eu-south-1",
+                          "eu-south-2",
+                          "eu-north-1",
+                          "il-central-1",
+                          "me-south-1",
+                          "me-central-1",
+                          "mx-central-1",
+                          "sa-east-1"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "one_of": {
+                      "items": {
+                        "enum": [
+                          "us-east-1",
+                          "us-east-2",
+                          "us-west-1",
+                          "us-west-2",
+                          "af-south-1",
+                          "ap-east-1",
+                          "ap-east-2",
+                          "ap-south-1",
+                          "ap-south-2",
+                          "ap-southeast-1",
+                          "ap-southeast-2",
+                          "ap-southeast-3",
+                          "ap-southeast-4",
+                          "ap-southeast-5",
+                          "ap-southeast-7",
+                          "ap-northeast-1",
+                          "ap-northeast-2",
+                          "ap-northeast-3",
+                          "ca-central-1",
+                          "ca-west-1",
+                          "eu-central-1",
+                          "eu-central-2",
+                          "eu-west-1",
+                          "eu-west-2",
+                          "eu-west-3",
+                          "eu-south-1",
+                          "eu-south-2",
+                          "eu-north-1",
+                          "il-central-1",
+                          "me-south-1",
+                          "me-central-1",
+                          "mx-central-1",
+                          "sa-east-1"
+                        ]
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/ref:aws.states.state_machine"
+        },
+        "name": {
+          "description": "a name template with {hex:N}, N from 4 to 16",
+          "pattern": "\\{hex:([4-9]|1[0-6])\\}",
+          "type": "string"
         },
         "pick": {
           "minimum": 1,
@@ -12650,6 +13078,61 @@
             },
             "prev": {
               "$ref": "#/$defs/value:aws.ssm.parameter|||"
+            }
+          },
+          "required": [
+            "prev"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "field:aws.states.state_machine|||": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/value:aws.states.state_machine|||"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value:aws.states.state_machine|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by_index": {
+              "items": {
+                "$ref": "#/$defs/value:aws.states.state_machine|||"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "by_index"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "back": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "prev": {
+              "$ref": "#/$defs/value:aws.states.state_machine|||"
             }
           },
           "required": [
@@ -47194,6 +47677,47 @@
               "if": {
                 "properties": {
                   "do": {
+                    "const": "aws.states.StartExecution"
+                  }
+                },
+                "required": [
+                  "do"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "$ref": "#/$defs/expect:success,access_denied,auth_rejected,expired,derived"
+                  },
+                  "input": {
+                    "$ref": "#/$defs/field:string|||"
+                  },
+                  "machine": {
+                    "$ref": "#/$defs/field:aws.states.state_machine|||"
+                  },
+                  "name": {
+                    "$ref": "#/$defs/field:string|||"
+                  },
+                  "permission_set": {
+                    "$ref": "#/$defs/value:|permission_set||"
+                  },
+                  "qualifier": {
+                    "$ref": "#/$defs/field:string|||"
+                  },
+                  "via": {
+                    "$ref": "#/$defs/value:||cli,console|"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "machine"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "do": {
                     "const": "aws.sts.AssumeRole"
                   }
                 },
@@ -52366,6 +52890,7 @@
                 "aws.sso.ListRegions",
                 "aws.sso.ListTagsForResource",
                 "aws.sso.ListTrustedTokenIssuers",
+                "aws.states.StartExecution",
                 "aws.sts.AssumeRole",
                 "aws.sts.AssumeRoleWithSAML",
                 "aws.sts.AssumeRoleWithWebIdentity",
@@ -53702,6 +54227,7 @@
                 "aws.sso.ListRegions",
                 "aws.sso.ListTagsForResource",
                 "aws.sso.ListTrustedTokenIssuers",
+                "aws.states.StartExecution",
                 "aws.sts.AssumeRole",
                 "aws.sts.AssumeRoleWithSAML",
                 "aws.sts.AssumeRoleWithWebIdentity",
@@ -53999,6 +54525,11 @@
     "ref:aws.ssm.parameter": {
       "description": "a full reference to a aws.ssm.parameter, such as aws.ssm.parameter.name",
       "pattern": "^([a-z][a-z0-9_]*\\.)?aws\\.ssm\\.parameter\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
+      "type": "string"
+    },
+    "ref:aws.states.state_machine": {
+      "description": "a full reference to a aws.states.state_machine, such as aws.states.state_machine.name",
+      "pattern": "^([a-z][a-z0-9_]*\\.)?aws\\.states\\.state_machine\\.[a-z][a-z0-9_]*(\\[[0-9]+\\]|\\.first|\\.last)?$",
       "type": "string"
     },
     "ref:aws.sts.session": {
@@ -54353,6 +54884,9 @@
     },
     "value:aws.ssm.parameter|||": {
       "$ref": "#/$defs/ref:aws.ssm.parameter"
+    },
+    "value:aws.states.state_machine|||": {
+      "$ref": "#/$defs/ref:aws.states.state_machine"
     },
     "value:aws.sts.session|||": {
       "$ref": "#/$defs/ref:aws.sts.session"
@@ -54882,6 +55416,7 @@
                 "aws.s3.object",
                 "aws.secretsmanager.secret",
                 "aws.ssm.parameter",
+                "aws.states.state_machine",
                 "aws.sts.session",
                 "caller",
                 "gcp.bigquery.dataset",

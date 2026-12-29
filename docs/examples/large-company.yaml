@@ -313,7 +313,7 @@ aws:
         - {name: i-020f00dbabe123456, region: us-east-1, terraform: worker_0}
         - {name: i-021f00dbabe123456, region: us-west-2, terraform: worker_1}
   # Bulk resources and workloads for a larger company; all off here, docs/examples/large-company.yaml turns them on.
-  # generate_resources: []         # list of {account, type: iam_role|instance|security_group, count, managed_share}
+  # generate_resources: []         # list of {account, type: iam_role|instance|security_group|state_machine, count, managed_share}
   # workload_roles: 0              # workloads per account, each with its own role (0: the baseline.workloads roles)
   # resource_skew: 0               # Zipf exponent of which resource a read touches (0: uniform)
   # Large company: bulk resources and many workloads (docs/examples/large-company.yaml adds this block to the
@@ -489,6 +489,8 @@ aws:
                     # change and take only the slots the routine changes leave (outside schedule.max_share). At the
                     # README's 20,000 events a run is about 4% of the AWS events; one a week keeps the AWS writes of the
                     # baseline at a few hundred, where the realism tests bound them.
+    # start_execution:              # a workload starting one Step Functions execution, per account with state machines
+    #   per_day: 20                 # needs state machines (aws.generate_resources type state_machine); an account without any has none
   # What a write does to a resource: relative weights among the writes possible in the resource's current state.
   writes:
     repeat_identical: false        # false: every write is a real change, so an identical write never follows itself

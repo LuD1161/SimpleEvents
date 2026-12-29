@@ -494,6 +494,42 @@ func scaleOut(c *sdk.Ctx, ts float64, account string) sdk.Ev {
 			"instancesSet": map[string]any{"items": []any{map[string]any{"instanceId": id, "imageId": image, "instanceType": itype}}}}})
 }
 
+// stateMachines are the world's state machines per account, in world order: the ones aws.generate_resources
+// added (aws.resources has no state_machines key, so generated ones are all there are).
+func stateMachines(w *sdk.World) map[string][]sdk.Resource {
+	out := map[string][]sdk.Resource{}
+	for _, r := range w.Resources {
+		if r.Kind == "aws_states_state_machine" {
+			out[r.Account] = append(out[r.Account], r)
+		}
+	}
+	return out
+}
+
+// startExecution is a workload starting one execution of one of the account's state machines: the machine
+// drawn with aws.resource_skew, the caller a Lambda function or an ECS task (the code that starts executions,
+// in the proportions aws.baseline.services gives them), about a quarter of the requests naming a version or
+// alias of the machine. The response's executionArn is the execution the truth row's After carries; it names
+// the machine, never the qualifier.
+func startExecution(c *sdk.Ctx, ts float64, account string, machines []sdk.Resource) sdk.Ev {
+	m := machines[skewIndex(c, len(machines))]
+	arn := m.ARN
+	if c.Float() < 0.25 {
+		arn += ":" + sdk.Pick(c, []string{"prod", "live", "1", "2"})
+	}
+	name := c.Hex(8)
+	s := c.World.AWS.Baseline.Services
+	svc := "lambda"
+	if cfg.ChooseWeighted(c.Float(), s.Lambda, s.ECSTask) == 1 {
+		svc = "ecs_task"
+	}
+	a := workload(c, ts, svc, account)
+	return Event(c, ts, a, Call{Source: "states.amazonaws.com", Name: "StartExecution", Region: m.Region, Account: account,
+		Params: map[string]any{"stateMachineArn": arn, "name": name, "input": fmt.Sprintf(`{"batch": "%s"}`, c.Hex(8))},
+		Response: map[string]any{"executionArn": "arn:aws:states:" + m.Region + ":" + account + ":execution:" + m.Name + ":" + name,
+			"startDate": sdk.ISO(ts, false)}})
+}
+
 func wrapAssume(rec map[string]any, a *Actor, ts float64, account string, s scn) sdk.Ev {
 	lab := sdk.NewLabel(rec["eventID"].(string), Kind, sdk.LabelOpts{Scenario: s.scenario, Incident: s.incident, Attribution: a.Attribution, CI: true})
 	return sdk.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: account, Region: "us-east-1"}

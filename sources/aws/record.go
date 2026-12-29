@@ -15,6 +15,7 @@ var resType = map[string]string{
 	"aws_s3_bucket": "AWS::S3::Bucket", "aws_security_group": "AWS::EC2::SecurityGroup", "aws_iam_role": "AWS::IAM::Role",
 	"aws_lambda_function": "AWS::Lambda::Function", "aws_ssm_parameter": "AWS::SSM::Parameter",
 	"aws_cloudtrail": "AWS::CloudTrail::Trail", "aws_instance": "AWS::EC2::Instance",
+	"aws_states_state_machine": "AWS::StepFunctions::StateMachine",
 }
 
 // ErrInfo is an errorCode and errorMessage pair: the call failed. Most services log responseElements as null

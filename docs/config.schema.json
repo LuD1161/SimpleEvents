@@ -695,6 +695,30 @@
                     "instance_role"
                   ],
                   "type": "object"
+                },
+                "states_task": {
+                  "additionalProperties": false,
+                  "description": "Per account with state machines (aws.generate_resources type state_machine): Step Functions task tokens reported back (SendTaskHeartbeat, SendTaskSuccess, SendTaskFailure, drawn 3:2:1), drawn per slot, by a Lambda function or an ECS task. A task token changes no resource: the answer key exempts the calls. An account without state machines has none.",
+                  "properties": {
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
                 }
               },
               "required": [],
@@ -747,6 +771,30 @@
               },
               "required": [],
               "type": "object"
+            },
+            "start_execution": {
+              "additionalProperties": false,
+              "description": "A workload starting a Step Functions execution (aws.states.StartExecution), per account with state machines: one execution of one of the account's state machines (aws.generate_resources type state_machine), drawn per execution with aws.resource_skew, by a Lambda function or an ECS task. The execution it starts is the response's executionArn, an add of the machine's executions in the timeline truth. Optional: left out, none is planned.",
+              "properties": {
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
             }
           },
           "required": [
@@ -774,7 +822,7 @@
                 "type": "number"
               },
               "type": {
-                "description": "iam_role, instance or security_group.",
+                "description": "iam_role, instance, security_group or state_machine.",
                 "type": "string"
               }
             },

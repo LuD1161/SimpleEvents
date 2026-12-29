@@ -14,6 +14,7 @@ func bulkConfig() *config.Config {
 		{Account: "prod", Type: "iam_role", Count: 300, ManagedShare: 0.5},
 		{Account: "prod", Type: "instance", Count: 1000, ManagedShare: 0.25},
 		{Account: "staging", Type: "security_group", Count: 200, ManagedShare: 1},
+		{Account: "staging", Type: "state_machine", Count: 200, ManagedShare: 1},
 	}
 	c.AWS.WorkloadRoles = 5
 	return c
@@ -45,6 +46,7 @@ func TestGeneratedResources(t *testing.T) {
 		{"aws_iam_role", w.AWSProd, 300 + 5, 5 + 120, 5 + 180, regexp.MustCompile(`^[a-z]+-[a-z]+(-\d+)?(-handler)?-role(-[0-9a-f]{8})?$`), true},
 		{"aws_instance", w.AWSProd, 1000, 200, 300, regexp.MustCompile(`^i-0[0-9a-f]{16}$`), true},
 		{"aws_security_group", w.AWSStaging, 200, 200, 200, regexp.MustCompile(`^sg-0[0-9a-f]{16}$`), true},
+		{"aws_states_state_machine", w.AWSStaging, 200, 200, 200, regexp.MustCompile(`^[a-z]+-[a-z]+(-\d+)?-workflow$`), true},
 		{"aws_lambda_function", w.AWSStaging, 5, 5, 5, regexp.MustCompile(`^[a-z]+-[a-z]+-handler$`), true},
 	} {
 		n0, m0 := count(def, tc.kind, tc.acct)

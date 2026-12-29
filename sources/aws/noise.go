@@ -19,7 +19,8 @@ import (
 // (apidata) rather than built here, so every record keeps the request, response and identity the capture logged.
 // Each kind is a fragment of one service's capture: the records of that kind, in the capture's order and with its
 // pauses, replayed by apiReplay. A kind whose service has no captured run, or whose capture lacks the records,
-// plans nothing.
+// plans nothing. The one exception is states_task, the task tokens of Step Functions, which no capture has: its
+// records are built here.
 
 // noiseKind is one kind of machine noise: the service whose capture holds it, the fragment it replays, and
 // whether a CI job makes its calls (the fragment then opens with the job's OIDC session).
@@ -231,8 +232,35 @@ func noisePlan(w *sdk.World) []cadence.Spec {
 	if n.ECRPush != nil {
 		kinds = append(kinds, configured{"ecr_push", &n.ECRPush.Rate})
 	}
+	if n.StatesTask != nil {
+		// Last, so enabling it left the draws of the kinds above unchanged.
+		kinds = append(kinds, configured{"states_task", &n.StatesTask.Rate})
+	}
 	var specs []cadence.Spec
+	machines := stateMachines(w)
 	for _, kc := range kinds {
+		if kc.kind == "states_task" {
+			// Task tokens are not in any captured run, so these records are built here instead of replayed:
+			// per account with state machines, one report per slot against one of them, drawn per slot.
+			var accounts []string
+			for _, a := range []string{w.AWSProd, w.AWSStaging} {
+				if len(machines[a]) > 0 && !slices.Contains(accounts, a) {
+					accounts = append(accounts, a)
+				}
+			}
+			if len(accounts) == 0 {
+				continue
+			}
+			specs = append(specs, cadence.Spec{Kind: "events.machine_noise.states_task", Rate: *kc.rate, Units: len(accounts),
+				Make: func(r *rand.Rand, _ float64, unit int) *cadence.Seq {
+					ms := machines[accounts[unit]]
+					m := ms[r.IntN(len(ms))]
+					return &cadence.Seq{Next: func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
+						return sendTaskCall(c, ts, m), 0, true
+					}}
+				}})
+			continue
+		}
 		if noiseSpec(kc.kind) == nil {
 			continue
 		}
@@ -260,4 +288,30 @@ func noisePlan(w *sdk.World) []cadence.Spec {
 			}})
 	}
 	return specs
+}
+
+// sendTaskNames are the task-token calls, in draw order.
+var sendTaskNames = []string{"SendTaskHeartbeat", "SendTaskSuccess", "SendTaskFailure"}
+
+// sendTask is one task-token report: a workload worker telling Step Functions that the task its token names
+// made progress (SendTaskHeartbeat), succeeded (SendTaskSuccess) or failed (SendTaskFailure). The record
+// carries only the token: it names the task and nothing else, so the report changes no resource and names no
+// machine (the answer key exempts it). The documentation sweep (apirun.go) emits one of each against a
+// synthetic machine, since the streams are off in the default configuration.
+func sendTask(c *sdk.Ctx, ts float64, a *Actor, name string, m sdk.Resource) sdk.Ev {
+	return Event(c, ts, a, Call{Source: "states.amazonaws.com", Name: name, Region: m.Region, Account: m.Account,
+		Params: map[string]any{"taskToken": "AAAA" + c.B32(36)}})
+}
+
+// sendTaskCall draws one task-token report (machine noise states_task): the caller, a Lambda function or an
+// ECS task as the executions' workers are, and the call, drawn 3:2:1, in the proportions a fleet of workers
+// polling keeps.
+func sendTaskCall(c *sdk.Ctx, ts float64, m sdk.Resource) sdk.Ev {
+	s := c.World.AWS.Baseline.Services
+	svc := "lambda"
+	if cfg.ChooseWeighted(c.Float(), s.Lambda, s.ECSTask) == 1 {
+		svc = "ecs_task"
+	}
+	name := sendTaskNames[cfg.ChooseWeighted(c.Float(), 3, 2, 1)]
+	return sendTask(c, ts, workload(c, ts, svc, m.Account), name, m)
 }

@@ -208,6 +208,11 @@ func TestValidateRejectsEachRule(t *testing.T) {
 		{"hand change", func(c *Config) { c.AWS.Events.HandChange.LookSeconds = nil }, []string{`aws.events.hand_change: missing required key "look_seconds"`}},
 		{"rate units", func(c *Config) { c.AWS.Events.ScaleOut.Rate = Rate{} },
 			[]string{"aws.events.scale_out: needs exactly one of per_day, per_workday, per_week, per_month, got 0"}},
+		{"start execution rate", func(c *Config) { c.AWS.Events.StartExecution = &Planned{Rate: Rate{PerDay: ptrF(-1)}} },
+			[]string{"aws.events.start_execution.per_day: must be a number >= 0, got -1"}},
+		{"states task rate", func(c *Config) {
+			c.AWS.Events.MachineNoise = &AWSMachineNoise{StatesTask: &Planned{Rate: Rate{PerWeek: ptrF(-2)}}}
+		}, []string{"aws.events.machine_noise.states_task.per_week: must be a number >= 0, got -2"}},
 		{"service iam user", func(c *Config) {
 			l := &c.AWS.Lookalikes.ServiceIAMUser
 			l.Teams, l.Policies = nil, nil

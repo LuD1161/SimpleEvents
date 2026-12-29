@@ -49,6 +49,9 @@ func generatedResources(a *config.AWS, envIDs map[string]string) []Resource {
 			case "instance":
 				name := "i-0" + genHex(acct, g.Type, idx)
 				r = Resource{Kind: "aws_instance", Name: name, ARN: fmt.Sprintf("arn:aws:ec2:%s:%s:instance/%s", region, acct, name), Region: region}
+			case "state_machine":
+				name := config.GeneratedBase(i) + "-workflow"
+				r = Resource{Kind: "aws_states_state_machine", Name: name, ARN: fmt.Sprintf("arn:aws:states:%s:%s:stateMachine:%s", region, acct, name), Region: region}
 			default: // security_group; validation allows no other type
 				name := "sg-0" + genHex(acct, g.Type, idx)
 				r = Resource{Kind: "aws_security_group", Name: name, ARN: fmt.Sprintf("arn:aws:ec2:%s:%s:security-group/%s", region, acct, name), Region: region}

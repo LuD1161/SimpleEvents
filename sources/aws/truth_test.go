@@ -116,6 +116,14 @@ func TestAutoChanges(t *testing.T) {
 			"aws:arn:aws:s3:::b", "arn:aws:s3:::b", "update", []string{"VersioningConfiguration"}, sdk.LifetimePreWindow, sdk.KindDeploy},
 		{"user", a, Call{Source: "iam.amazonaws.com", Name: "CreateUser", Account: "111111111111", Params: map[string]any{"userName": "svc"}},
 			"aws:arn:aws:iam::111111111111:user/svc", "arn:aws:iam::111111111111:user/svc", "create", nil, "new", sdk.KindDeploy},
+		{"execution start", a, Call{Source: "states.amazonaws.com", Name: "StartExecution", Region: "us-east-1", Account: "111111111111",
+			Params:   map[string]any{"stateMachineArn": "arn:aws:states:us-east-1:111111111111:stateMachine:orders", "name": "run-1", "input": "{}"},
+			Response: map[string]any{"executionArn": "arn:aws:states:us-east-1:111111111111:execution:orders:run-1", "startDate": "2026-01-01T00:00:00Z"}},
+			"aws:arn:aws:states:us-east-1:111111111111:stateMachine:orders", "arn:aws:states:us-east-1:111111111111:stateMachine:orders", "update", []string{"executions"}, sdk.LifetimePreWindow, sdk.KindDeploy},
+		{"execution of an alias", a, Call{Source: "states.amazonaws.com", Name: "StartExecution", Region: "us-east-1", Account: "111111111111",
+			Params:   map[string]any{"stateMachineArn": "arn:aws:states:us-east-1:111111111111:stateMachine:orders:live", "name": "run-2", "input": "{}"},
+			Response: map[string]any{"executionArn": "arn:aws:states:us-east-1:111111111111:execution:orders:run-2", "startDate": "2026-01-01T00:00:00Z"}},
+			"aws:arn:aws:states:us-east-1:111111111111:stateMachine:orders", "arn:aws:states:us-east-1:111111111111:stateMachine:orders:live", "update", []string{"executions"}, sdk.LifetimePreWindow, sdk.KindDeploy},
 	}
 	var last string
 	for _, tc := range cases {

@@ -218,7 +218,7 @@ type IAMUser struct {
 }
 
 // GeneratedTypes are the resource types aws.generate_resources can add.
-var GeneratedTypes = []string{"iam_role", "instance", "security_group"}
+var GeneratedTypes = []string{"iam_role", "instance", "security_group", "state_machine"}
 
 // Words generated IAM roles and workload functions are named from: a service and what it does, as teams name
 // their roles (orders-api-role, billing-worker-role). Index i takes service i mod len and job (i / len) mod len;
@@ -250,7 +250,7 @@ const (
 // AWSGenerated asks for count resources of one type in one account.
 type AWSGenerated struct {
 	Account      string  `yaml:"account" req:"1" doc:"Env of the account the resources live in."`
-	Type         string  `yaml:"type" req:"1" doc:"iam_role, instance or security_group."`
+	Type         string  `yaml:"type" req:"1" doc:"iam_role, instance, security_group or state_machine."`
 	Count        int     `yaml:"count" req:"1" doc:"How many, 1 to 10000."`
 	ManagedShare float64 `yaml:"managed_share" req:"1" doc:"Share managed in Terraform, in [0, 1]; which ones is derived from the name, so it is stable across seeds."`
 }

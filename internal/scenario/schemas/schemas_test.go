@@ -82,6 +82,9 @@ var catalogGaps = map[string]string{
 		"a group B action of AWS schema 1, with no file renderer yet",
 	"aws.cloudtrail/AwsApiCall/DeleteRole": "only the Go change story change.iam_role_path_recreated renders it; AWS schema 1 has no " +
 		"aws.iam.DeleteRole action yet",
+	"aws.cloudtrail/AwsApiCall/SendTaskHeartbeat":         "only the Go aws source renders it (aws.events.machine_noise.states_task): a task token reported alive is machine noise, not a call a scenario actor makes",
+	"aws.cloudtrail/AwsApiCall/SendTaskSuccess":           "only the Go aws source renders it (aws.events.machine_noise.states_task): a task token reported succeeded is machine noise, not a call a scenario actor makes",
+	"aws.cloudtrail/AwsApiCall/SendTaskFailure":           "only the Go aws source renders it (aws.events.machine_noise.states_task): a task token reported failed is machine noise, not a call a scenario actor makes",
 	"okta.system_log/user.authentication.auth_via_mfa":    oktaFactorGap,
 	"okta.system_log/system.push.send_factor_verify_push": oktaFactorGap,
 	// GCP schema 1 predates these calls, and scenario files cannot render GCP actions yet (generate refuses them).
