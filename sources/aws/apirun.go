@@ -1385,6 +1385,22 @@ func (source) Sweep(c *sdk.Ctx, emit func(sdk.Ev)) {
 		emit(sendTask(c, ts, workload(c, ts, "lambda", machine.Account), name, machine))
 		ts += apiSweepGapSec
 	}
+	// The catalog reads the configured mix leaves out (the package, tag and coverage reads are in no default
+	// mix): one of each, by a Lambda function's role.
+	inMix := map[string]bool{}
+	for _, w := range c.World.AWS.Baseline.Reads {
+		inMix[w.Call] = true
+	}
+	for _, r := range reads {
+		if inMix[readName(r)] {
+			continue
+		}
+		account, region := c.World.AWSStaging, c.World.AWSRegions[0]
+		params := r.params(c, account, region)
+		emit(Event(c, ts, workload(c, ts, "lambda", account), Call{Source: r.source, Name: r.name, Region: region, Account: account,
+			Params: params, ReadOnly: true, Extra: readExtra(r.source, r.name, params)}))
+		ts += apiSweepGapSec
+	}
 	for _, service := range apiServices() {
 		next := apiRun(service, 0, c.World.AWSStaging, c.World.AWSRegions[0])
 		for i := 0; i < 10000; i++ {

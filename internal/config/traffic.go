@@ -396,6 +396,13 @@ type AWSMachineNoise struct {
 	SSMHeartbeat *SSMHeartbeat `yaml:"ssm_heartbeat,omitempty" doc:"Per account with instances: one of its instances (aws.resources instances, and the generated ones), drawn per burst, its SSM Agent reporting in: the captured burst of heartbeats (UpdateInstanceInformation, nine records over about six minutes) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none."`
 	ECRPush      *Planned      `yaml:"ecr_push,omitempty" doc:"Per account with an ECR repository managed in Terraform (aws.resources ecr_repositories): a CI job pushing one image to one of them, drawn per push, in the repository's Region: the captured docker push (GetAuthorizationToken, BatchCheckLayerAvailability, then InitiateLayerUpload, UploadLayerPart and CompleteLayerUpload per layer, then PutImage) in a CI OIDC session, tagged with a short commit id drawn per push. The layer uploads change nothing on their own; PutImage points the tag at a new digest, an update of the repository with its answer-key row. An account without such a repository has none."`
 	StatesTask   *Planned      `yaml:"states_task,omitempty" doc:"Per account with state machines (aws.generate_resources type state_machine): Step Functions task tokens reported back (SendTaskHeartbeat, SendTaskSuccess, SendTaskFailure, drawn 3:2:1), drawn per slot, by a Lambda function or an ECS task. A task token changes no resource: the answer key exempts the calls. An account without state machines has none."`
+	// The kinds below are optional and come after states_task in the plan, so enabling one leaves the draws of
+	// every kind above unchanged.
+	SSMAssociation *SSMHeartbeat `yaml:"ssm_association,omitempty" doc:"Per account with instances: one of its instances, drawn per report, its SSM Agent reporting a State Manager association's status (UpdateInstanceAssociationStatus, the captured record: the association id, the instance and the execution result) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none."`
+	SSMInventory   *SSMHeartbeat `yaml:"ssm_inventory,omitempty" doc:"Per account with instances: one of its instances, drawn per report, its SSM Agent sending inventory (PutInventory: the instance and one item, its AWS inventory type drawn per report among AWS:Application, AWS:AWSComponent, AWS:InstanceInformation, AWS:Network and AWS:Service) in the instance profile role's session, in the instance's Region. The request shape is the captured PutInventory's; the agent as its caller is synthetic (the capture's was a CI job). Changes no configuration: the answer key exempts it. An account without instances has none."`
+	SSMCommand     *Planned      `yaml:"ssm_command,omitempty" doc:"Per account with instances: a CI job running a shell script on one of its instances, drawn per command, through Run Command (SendCommand with AWS-RunShellScript, the captured record; the script is logged as HIDDEN_DUE_TO_SECURITY_REASONS) in a CI OIDC session, in the instance's Region. A real change: its answer-key row adds the response's commandId to the instance's commands. An account without instances has none."`
+	KMSCreateGrant *Planned      `yaml:"kms_create_grant,omitempty" doc:"Per account: a CI job granting one of the account's Terraform-managed roles Decrypt on the account's application key in a Region drawn per grant (CreateGrant, the captured record) in a CI OIDC session. A real change: its answer-key row sets the grant's own path on the key, grants/<grantId> (the id from the response)."`
+	KMSRetireGrant *Planned      `yaml:"kms_retire_grant,omitempty" doc:"Per account: a CI job retiring a grant on the account's application key in a Region drawn per retirement (RetireGrant, the captured record: the key in resources and responseElements, the grant id in additionalEventData) in a CI OIDC session. A real change: its answer-key row removes the grant's own path on the key, grants/<grantId>."`
 }
 
 // SSMHeartbeat shapes aws.events.machine_noise.ssm_heartbeat.
@@ -1542,21 +1549,30 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 	if n := ev.MachineNoise; n != nil {
 		if h := n.SSMHeartbeat; h != nil {
 			v.rate("aws.events.machine_noise.ssm_heartbeat", h.Rate)
-			for _, set := range a.Resources {
-				found := len(set.Instances) == 0 // an account without listed instances needs no role (generated ones are checked at run time)
-				for _, rr := range set.IAMRoles {
-					found = found || rr.Name == h.InstanceRole
-				}
-				if !found {
-					v.addf("aws.events.machine_noise.ssm_heartbeat.instance_role", "%q is not an iam_roles entry of the %s account", h.InstanceRole, set.Account)
-				}
-			}
+			v.instanceRole("aws.events.machine_noise.ssm_heartbeat.instance_role", h.InstanceRole, a)
 		}
 		if n.ECRPush != nil {
 			v.rate("aws.events.machine_noise.ecr_push", n.ECRPush.Rate)
 		}
 		if n.StatesTask != nil {
 			v.rate("aws.events.machine_noise.states_task", n.StatesTask.Rate)
+		}
+		for _, x := range []struct {
+			key string
+			h   *SSMHeartbeat
+		}{{"ssm_association", n.SSMAssociation}, {"ssm_inventory", n.SSMInventory}} {
+			if x.h != nil {
+				v.rate("aws.events.machine_noise."+x.key, x.h.Rate)
+				v.instanceRole("aws.events.machine_noise."+x.key+".instance_role", x.h.InstanceRole, a)
+			}
+		}
+		for _, x := range []struct {
+			key string
+			p   *Planned
+		}{{"ssm_command", n.SSMCommand}, {"kms_create_grant", n.KMSCreateGrant}, {"kms_retire_grant", n.KMSRetireGrant}} {
+			if x.p != nil {
+				v.rate("aws.events.machine_noise."+x.key, x.p.Rate)
+			}
 		}
 	}
 	w := a.Writes
@@ -1913,4 +1929,18 @@ func slicesContainsEmpty(parts []string) bool {
 		}
 	}
 	return false
+}
+
+// instanceRole checks that role, an SSM Agent's instance profile role at path, is an iam_roles entry of every
+// account with listed instances (generated ones are checked at run time: an account whose roles lack it plans none).
+func (v *validator) instanceRole(path, role string, a *AWS) {
+	for _, set := range a.Resources {
+		found := len(set.Instances) == 0
+		for _, rr := range set.IAMRoles {
+			found = found || rr.Name == role
+		}
+		if !found {
+			v.addf(path, "%q is not an iam_roles entry of the %s account", role, set.Account)
+		}
+	}
 }

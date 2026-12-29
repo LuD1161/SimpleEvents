@@ -929,6 +929,7 @@ func (g *fileGen) render(e sdk.FileEvent, ts float64) sdk.Ev {
 		if r, ok := fileRead(e.Catalog); ok && len(k.Params) == 0 {
 			k.Params = r.params(c, acct, k.Region)
 			k.Source = r.source
+			k.Extra = readExtra(r.source, r.name, k.Params)
 		}
 		k.ReadOnly = !g.write(e)
 	}

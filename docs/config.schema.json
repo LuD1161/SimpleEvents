@@ -721,9 +721,141 @@
                   "required": [],
                   "type": "object"
                 },
+                "kms_create_grant": {
+                  "additionalProperties": false,
+                  "description": "Per account: a CI job granting one of the account's Terraform-managed roles Decrypt on the account's application key in a Region drawn per grant (CreateGrant, the captured record) in a CI OIDC session. A real change: its answer-key row sets the grant's own path on the key, grants/<grantId> (the id from the response).",
+                  "properties": {
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "kms_retire_grant": {
+                  "additionalProperties": false,
+                  "description": "Per account: a CI job retiring a grant on the account's application key in a Region drawn per retirement (RetireGrant, the captured record: the key in resources and responseElements, the grant id in additionalEventData) in a CI OIDC session. A real change: its answer-key row removes the grant's own path on the key, grants/<grantId>.",
+                  "properties": {
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "ssm_association": {
+                  "additionalProperties": false,
+                  "description": "Per account with instances: one of its instances, drawn per report, its SSM Agent reporting a State Manager association's status (UpdateInstanceAssociationStatus, the captured record: the association id, the instance and the execution result) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none.",
+                  "properties": {
+                    "instance_role": {
+                      "description": "The role of the instances' instance profile, the role the agent's session is in: an iam_roles entry of every account with instances.",
+                      "type": "string"
+                    },
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "instance_role"
+                  ],
+                  "type": "object"
+                },
+                "ssm_command": {
+                  "additionalProperties": false,
+                  "description": "Per account with instances: a CI job running a shell script on one of its instances, drawn per command, through Run Command (SendCommand with AWS-RunShellScript, the captured record; the script is logged as HIDDEN_DUE_TO_SECURITY_REASONS) in a CI OIDC session, in the instance's Region. A real change: its answer-key row adds the response's commandId to the instance's commands. An account without instances has none.",
+                  "properties": {
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
                 "ssm_heartbeat": {
                   "additionalProperties": false,
                   "description": "Per account with instances: one of its instances (aws.resources instances, and the generated ones), drawn per burst, its SSM Agent reporting in: the captured burst of heartbeats (UpdateInstanceInformation, nine records over about six minutes) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none.",
+                  "properties": {
+                    "instance_role": {
+                      "description": "The role of the instances' instance profile, the role the agent's session is in: an iam_roles entry of every account with instances.",
+                      "type": "string"
+                    },
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "instance_role"
+                  ],
+                  "type": "object"
+                },
+                "ssm_inventory": {
+                  "additionalProperties": false,
+                  "description": "Per account with instances: one of its instances, drawn per report, its SSM Agent sending inventory (PutInventory: the instance and one item, its AWS inventory type drawn per report among AWS:Application, AWS:AWSComponent, AWS:InstanceInformation, AWS:Network and AWS:Service) in the instance profile role's session, in the instance's Region. The request shape is the captured PutInventory's; the agent as its caller is synthetic (the capture's was a CI job). Changes no configuration: the answer key exempts it. An account without instances has none.",
                   "properties": {
                     "instance_role": {
                       "description": "The role of the instances' instance profile, the role the agent's session is in: an iam_roles entry of every account with instances.",

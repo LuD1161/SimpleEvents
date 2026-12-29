@@ -10,6 +10,8 @@ import (
 
 // awsAPIRunGap is the gap of every row the AWS API runs add: the captured calls of a service, replayed as
 // baseline traffic; AWS schema 1 has no entity or action for them yet.
+const awsReadGap = "only the Go aws source renders it (an aws.baseline.reads catalog read, in no default mix); AWS schema 1 has no action for it"
+
 const awsAPIRunGap = "replayed only by the AWS API coverage run (aws.events.api_run); AWS schema 1 has no action for it"
 
 func init() {
@@ -82,6 +84,9 @@ var catalogGaps = map[string]string{
 		"a group B action of AWS schema 1, with no file renderer yet",
 	"aws.cloudtrail/AwsApiCall/DeleteRole": "only the Go change story change.iam_role_path_recreated renders it; AWS schema 1 has no " +
 		"aws.iam.DeleteRole action yet",
+	"aws.cloudtrail/AwsApiCall/ReadFromRepository":        awsReadGap,
+	"aws.cloudtrail/AwsApiCall/ListPackageVersions":       awsReadGap,
+	"aws.cloudtrail/AwsApiCall/GetResources":              awsReadGap,
 	"aws.cloudtrail/AwsApiCall/SendTaskHeartbeat":         "only the Go aws source renders it (aws.events.machine_noise.states_task): a task token reported alive is machine noise, not a call a scenario actor makes",
 	"aws.cloudtrail/AwsApiCall/SendTaskSuccess":           "only the Go aws source renders it (aws.events.machine_noise.states_task): a task token reported succeeded is machine noise, not a call a scenario actor makes",
 	"aws.cloudtrail/AwsApiCall/SendTaskFailure":           "only the Go aws source renders it (aws.events.machine_noise.states_task): a task token reported failed is machine noise, not a call a scenario actor makes",

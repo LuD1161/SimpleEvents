@@ -18,7 +18,12 @@ import (
 // account gets two ECR repositories managed in Terraform and one that is not, the managed ones in two Regions,
 // and prod an instance in eu-west-1 as well.
 func noiseWorld() *sdk.World {
-	w := *sdktest.World()
+	// A fresh world, not a copy of the shared default: copying it would race with tests that draw from it.
+	fresh, err := sdktest.NewWorld(nil)
+	if err != nil {
+		panic(err)
+	}
+	w := fresh
 	a := *w.AWS
 	perDay := 24.0
 	a.Events.MachineNoise = &cfg.AWSMachineNoise{
@@ -38,7 +43,7 @@ func noiseWorld() *sdk.World {
 	}
 	w.Resources = append(w.Resources, sdk.Resource{Kind: "aws_instance", Name: "i-0eu00000000000001", Region: "eu-west-1", Account: w.AWSProd,
 		ARN: "arn:aws:ec2:eu-west-1:" + w.AWSProd + ":instance/i-0eu00000000000001"})
-	return &w
+	return w
 }
 
 // noiseSpecOf is the planned spec of a kind, failing the test when it is not planned.

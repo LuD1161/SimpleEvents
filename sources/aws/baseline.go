@@ -256,6 +256,52 @@ var reads = []read{
 		env := c.World.AWSAccounts[account]
 		return map[string]any{"secretId": "arn:aws:secretsmanager:" + region + ":" + account + ":secret:" + env + "/app/db-" + c.StableB32(6, "secret", account, region)}
 	}},
+	// Package, tag and coverage reads (none in the default mix; aws.baseline.reads weighs them). ReadFromRepository
+	// is a package manager fetching a package from CodeArtifact, in the shape of the record in the CodeArtifact user
+	// guide's CloudTrail page (the package and version in requestParameters, the request's method and URI in
+	// additionalEventData: readExtra). ListPackageVersions, GetResources and ListCoverage follow the request members
+	// of their API models (botocore codeartifact/2018-09-22, resourcegroupstaggingapi/2017-01-26 and
+	// inspector2/2020-06-08), as CloudTrail logs JSON requests: the member names with a lower-case first letter.
+	// Their values are synthetic: one npm repository per account, the env tag, the Inspector page size.
+	{"codeartifact.amazonaws.com", "ReadFromRepository", func(c *sdk.Ctx, account, _ string) map[string]any {
+		p := sdk.Pick(c, npmPackages)
+		return map[string]any{"domainName": codeArtifactDomain, "domainOwner": account, "repositoryName": codeArtifactRepo,
+			"packageName": p[0], "packageFormat": "npm", "packageVersion": p[1]}
+	}},
+	{"codeartifact.amazonaws.com", "ListPackageVersions", func(c *sdk.Ctx, account, _ string) map[string]any {
+		return map[string]any{"domain": codeArtifactDomain, "domainOwner": account, "repository": codeArtifactRepo,
+			"format": "npm", "package": sdk.Pick(c, npmPackages)[0]}
+	}},
+	{"tagging.amazonaws.com", "GetResources", func(c *sdk.Ctx, account, _ string) map[string]any {
+		return map[string]any{"resourcesPerPage": 100, "tagFilters": []any{
+			map[string]any{"key": "env", "values": []any{c.World.AWSAccounts[account]}}}}
+	}},
+	{"inspector2.amazonaws.com", "ListCoverage", fixed(map[string]any{"maxResults": 200})},
+}
+
+// The CodeArtifact domain and repository the package reads name (synthetic): the domain is owned by the account
+// the record is in, as an account that hosts its own packages has it.
+const (
+	codeArtifactDomain = "packages"
+	codeArtifactRepo   = "npm-store"
+)
+
+// npmUA is the user agent of npm fetching a package (synthetic versions, in the form npm logs).
+const npmUA = "npm/10.8.2 node/v20.17.0 linux x64 workspaces/false ci/github-actions"
+
+// npmPackages are the npm packages and versions a package manager fetches from the repository (synthetic).
+var npmPackages = [][2]string{{"lodash", "4.17.21"}, {"express", "4.19.2"}, {"react", "18.3.1"}, {"typescript", "5.4.5"}, {"axios", "1.7.2"}}
+
+// readExtra is the record's keys besides requestParameters a catalog read logs, from its request: a package
+// fetch names the HTTP method and the request URI of the package's tarball. nil for every other read.
+func readExtra(source, name string, params map[string]any) map[string]any {
+	if source != "codeartifact.amazonaws.com" || name != "ReadFromRepository" {
+		return nil
+	}
+	pkg, _ := params["packageName"].(string)
+	ver, _ := params["packageVersion"].(string)
+	return map[string]any{"additionalEventData": map[string]any{"httpMethod": "GET",
+		"requestUri": "/npm/" + pkg + "/-/" + pkg + "-" + ver + ".tgz"}}
 }
 
 // readName is a read's name in aws.baseline.reads: the service's host prefix, a colon and the API name.
@@ -396,13 +442,20 @@ func baselineRead(c *sdk.Ctx, ts float64, account string) sdk.Ev {
 			return deadUse(c, ts, actor, account, r.source, readName(r))
 		}
 	}
+	if r.name == "ReadFromRepository" && actor.Kind != "service" {
+		// a package fetch is the package manager's request, not the SDK's: its own user agent, as the
+		// CodeArtifact user guide's example record shows (npm, here)
+		b := *actor
+		b.UA = npmUA
+		actor = &b
+	}
 	region := "us-east-1"
 	if r.source != "iam.amazonaws.com" && r.source != "sts.amazonaws.com" {
 		region = sdk.Pick(c, w.AWSRegions)
 	}
 	params := r.params(c, account, region)
 	return Event(c, ts, actor, Call{Source: r.source, Name: r.name, Region: region, Account: account, Params: params, ReadOnly: true,
-		Err: readError(c, actor, r, params, notGranted)})
+		Extra: readExtra(r.source, r.name, params), Err: readError(c, actor, r, params, notGranted)})
 }
 
 // readPermissionSet picks the permission set of a person's read of call: one of aws.baseline.permission_sets.reads

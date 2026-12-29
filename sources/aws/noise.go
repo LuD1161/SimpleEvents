@@ -20,7 +20,9 @@ import (
 // Each kind is a fragment of one service's capture: the records of that kind, in the capture's order and with its
 // pauses, replayed by apiReplay. A kind whose service has no captured run, or whose capture lacks the records,
 // plans nothing. The one exception is states_task, the task tokens of Step Functions, which no capture has: its
-// records are built here.
+// records are built here. Besides the noise proper, the same machinery replays single captured writes that are
+// real changes (ssm_command's SendCommand, the KMS grant kinds), each with its answer-key row; the exempt writes
+// (the agent's heartbeats, association status and inventory, an image's layer uploads) get none.
 
 // noiseKind is one kind of machine noise: the service whose capture holds it, the fragment it replays, and
 // whether a CI job makes its calls (the fragment then opens with the job's OIDC session).
@@ -32,9 +34,82 @@ type noiseKind struct {
 
 // noiseKinds are the kinds of machine noise, by their key under aws.events.machine_noise.
 var noiseKinds = map[string]noiseKind{
-	"ssm_heartbeat": {service: "ssm", cut: ssmHeartbeats},
-	"ecr_push":      {service: "ecr", withCI: true, cut: ecrPush},
+	"ssm_heartbeat":    {service: "ssm", cut: ssmHeartbeats},
+	"ecr_push":         {service: "ecr", withCI: true, cut: ecrPush},
+	"ssm_association":  {service: "ssm", cut: agentStep("UpdateInstanceAssociationStatus")},
+	"ssm_inventory":    {service: "ssm", cut: agentStep("PutInventory")},
+	"ssm_command":      {service: "ssm", withCI: true, cut: ciCall("SendCommand", runShellScript)},
+	"kms_create_grant": {service: "kms", withCI: true, cut: ciCall("CreateGrant", plainGrant)},
+	"kms_retire_grant": {service: "kms", withCI: true, cut: ciCall("RetireGrant", nil)},
 }
+
+// ssmAgent is the key of the SSM capture's service entry for an instance's agent: the instance profile's role,
+// in a session named by the instance id.
+const ssmAgent = "ec2.amazonaws.com"
+
+// agentStep is the capture's first successful record of op, as the instance's SSM Agent makes it: a record the
+// agent logged (UpdateInstanceAssociationStatus) as it is, a call the run made itself (PutInventory, which only
+// a CI caller made in the capture) moved to the agent's session, its request and response as captured.
+func agentStep(op string) func(spec *apispec.Spec) []apispec.Call {
+	return func(spec *apispec.Spec) []apispec.Call {
+		var found *apispec.Step
+		visit := func(st apispec.Step) {
+			if found == nil && st.Op == op && st.Error == "" && (st.Service == ssmAgent || st.Service == "" && st.Caller == "ci") {
+				found = &st
+			}
+		}
+		for _, st := range spec.Before {
+			visit(st)
+		}
+		for _, call := range spec.Calls {
+			visit(call.Step)
+			for _, st := range call.After {
+				visit(st)
+			}
+		}
+		if found == nil || spec.Services[ssmAgent].Role == "" {
+			return nil
+		}
+		st := *found
+		st.Caller, st.Service, st.Count = "", ssmAgent, 1
+		return []apispec.Call{{Step: st}}
+	}
+}
+
+// ciCall is the capture's first successful call of op by the CI job that keep accepts (any, when nil), without
+// the records logged after it.
+func ciCall(op string, keep func(params map[string]any) bool) func(spec *apispec.Spec) []apispec.Call {
+	return func(spec *apispec.Spec) []apispec.Call {
+		for _, call := range spec.Calls {
+			if call.Op != op || call.Caller != "ci" || call.Error != "" {
+				continue
+			}
+			params, _ := call.Params.(map[string]any)
+			if keep == nil || keep(params) {
+				return []apispec.Call{{Step: call.Step}}
+			}
+		}
+		return nil
+	}
+}
+
+// runShellScript is a SendCommand of AWS-RunShellScript to instances by id, with no comment: a script run on one
+// instance, not a command to a tag's targets.
+func runShellScript(p map[string]any) bool {
+	_, ids := p["instanceIds"]
+	_, comment := p["comment"]
+	return ids && !comment && p["documentName"] == "AWS-RunShellScript"
+}
+
+// plainGrant is a CreateGrant with neither constraints nor a retiring principal: a role granted operations on the key.
+func plainGrant(p map[string]any) bool {
+	_, constraints := p["constraints"]
+	_, retiring := p["retiringPrincipal"]
+	return !constraints && !retiring
+}
+
+// ssmInventoryTypes are the AWS inventory types an SSM Agent reports, one drawn per PutInventory.
+var ssmInventoryTypes = []string{"AWS:Application", "AWS:AWSComponent", "AWS:InstanceInformation", "AWS:Network", "AWS:Service"}
 
 // ssmHeartbeats are the SSM Agent's heartbeats in the capture: every UpdateInstanceInformation the instance
 // profile's role session made (a step of the instance's service), before the first call or after one, in order.
@@ -155,6 +230,27 @@ type noiseTarget struct {
 func noiseTargets(w *sdk.World, kind string) map[string][]noiseTarget {
 	n := w.AWS.Events.MachineNoise
 	out := map[string][]noiseTarget{}
+	if kind == "kms_create_grant" || kind == "kms_retire_grant" {
+		// The account's application key in each Region (kmsKeyARN): its ARN is drawn per run, so the bind names it.
+		for _, a := range []string{w.AWSProd, w.AWSStaging} {
+			if len(out[a]) > 0 {
+				continue
+			}
+			for _, region := range w.AWSRegions {
+				out[a] = append(out[a], noiseTarget{sdk.Resource{Kind: "aws_kms_key", Account: a, Region: region}, ""})
+			}
+		}
+		return out
+	}
+	role := ""
+	switch kind {
+	case "ssm_heartbeat":
+		role = n.SSMHeartbeat.InstanceRole
+	case "ssm_association":
+		role = n.SSMAssociation.InstanceRole
+	case "ssm_inventory":
+		role = n.SSMInventory.InstanceRole
+	}
 	roles := map[string]bool{}
 	for _, r := range w.Resources {
 		if r.Kind == "aws_iam_role" {
@@ -163,8 +259,10 @@ func noiseTargets(w *sdk.World, kind string) map[string][]noiseTarget {
 	}
 	for _, r := range w.Resources {
 		switch {
-		case kind == "ssm_heartbeat" && r.Kind == "aws_instance" && roles[r.Account+"\x00"+n.SSMHeartbeat.InstanceRole]:
-			out[r.Account] = append(out[r.Account], noiseTarget{r, n.SSMHeartbeat.InstanceRole})
+		case role != "" && r.Kind == "aws_instance" && roles[r.Account+"\x00"+role]:
+			out[r.Account] = append(out[r.Account], noiseTarget{r, role})
+		case kind == "ssm_command" && r.Kind == "aws_instance":
+			out[r.Account] = append(out[r.Account], noiseTarget{r, ""})
 		case kind == "ecr_push" && r.Kind == "aws_ecr_repository" && r.Managed:
 			out[r.Account] = append(out[r.Account], noiseTarget{r, ""})
 		}
@@ -186,6 +284,20 @@ func noiseBind(kind string, t noiseTarget) func(c *sdk.Ctx, names, ids map[strin
 		case "ecr_push":
 			names["r1"] = t.res.Name
 			names[string(noiseTag)] = c.Hex(7)
+		case "ssm_association", "ssm_inventory":
+			ids["i1"] = t.res.Name
+			names["r24"] = t.role
+			if kind == "ssm_inventory" {
+				names["r33"] = sdk.Pick(c, ssmInventoryTypes)
+			}
+		case "ssm_command":
+			ids["i1"] = t.res.Name
+		case "kms_create_grant", "kms_retire_grant":
+			arn := kmsKeyARN(c, t.res.Account, t.res.Region)
+			ids["i1"] = arn[strings.LastIndex(arn, "/")+1:]
+			if kind == "kms_create_grant" {
+				names["r3"] = managedRoleName(c, t.res.Account) // the grantee
+			}
 		}
 	}
 }
@@ -233,8 +345,24 @@ func noisePlan(w *sdk.World) []cadence.Spec {
 		kinds = append(kinds, configured{"ecr_push", &n.ECRPush.Rate})
 	}
 	if n.StatesTask != nil {
-		// Last, so enabling it left the draws of the kinds above unchanged.
+		// After the kinds above, so enabling it left their draws unchanged.
 		kinds = append(kinds, configured{"states_task", &n.StatesTask.Rate})
+	}
+	// The SSM agent's other reports and the captured CI writes come last, for the same reason.
+	if n.SSMAssociation != nil {
+		kinds = append(kinds, configured{"ssm_association", &n.SSMAssociation.Rate})
+	}
+	if n.SSMInventory != nil {
+		kinds = append(kinds, configured{"ssm_inventory", &n.SSMInventory.Rate})
+	}
+	if n.SSMCommand != nil {
+		kinds = append(kinds, configured{"ssm_command", &n.SSMCommand.Rate})
+	}
+	if n.KMSCreateGrant != nil {
+		kinds = append(kinds, configured{"kms_create_grant", &n.KMSCreateGrant.Rate})
+	}
+	if n.KMSRetireGrant != nil {
+		kinds = append(kinds, configured{"kms_retire_grant", &n.KMSRetireGrant.Rate})
 	}
 	var specs []cadence.Spec
 	machines := stateMachines(w)

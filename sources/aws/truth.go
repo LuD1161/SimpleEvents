@@ -73,6 +73,13 @@ var awsWrites = map[string]awsWrite{
 	"StartExecution": {action: "update", path: "executions", op: "add", known: true, entities: statesMachine},
 	// ECR: an image push points a tag at a new digest (the response names it), an update of the repository
 	"PutImage": {action: "update", known: true, paths: ecrImagePath},
+	// Run Command: a command sent to instances adds one to each instance's commands (the response's commandId)
+	"SendCommand": {action: "update", path: "commands", op: "add", known: true, entities: ssmCommandInstances},
+	// KMS grants: a grant is a named part of its key (the key is in resources) with its own grantee and
+	// operations, so each keeps its own path, grants/<grant id>, as an inline policy does: CreateGrant sets it
+	// (the response names the id), RetireGrant removes it (additionalEventData names the id)
+	"CreateGrant": {action: "update", known: true, paths: kmsGrantPath},
+	"RetireGrant": {action: "update", op: "remove", known: true, paths: kmsGrantPath},
 	// CloudTrail
 	"CreateTrail":  {action: "create"},
 	"DeleteTrail":  {action: "delete"},
@@ -84,17 +91,19 @@ var awsWrites = map[string]awsWrite{
 // truthExempt are the successful writes that change no entity a timeline keeps, or whose record does not name
 // the entity they change, each with the reason. TestEveryAWSWriteHasTruth reads this list.
 var truthExempt = map[string]string{
-	"SharedSnapshotVolumeCreated": "the record names the shared snapshot it copied, not the volume EC2 created, so no entity can be keyed",
-	"GetSessionToken":             "issues temporary credentials; changes no resource",
-	"GetFederationToken":          "issues temporary credentials; changes no resource",
-	"GetScopedCredentials":        "issues temporary credentials; changes no resource",
-	"UpdateInstanceInformation":   "the SSM Agent's heartbeat: reports the agent's version and ping status; changes no configuration",
-	"InitiateLayerUpload":         "one step of uploading an image layer; the image a push publishes is PutImage's row",
-	"UploadLayerPart":             "one part of an image layer; the image a push publishes is PutImage's row",
-	"CompleteLayerUpload":         "the last step of uploading an image layer; the image a push publishes is PutImage's row",
-	"SendTaskHeartbeat":           "a task token reported alive; changes no resource",
-	"SendTaskSuccess":             "a task token reported succeeded; changes no resource",
-	"SendTaskFailure":             "a task token reported failed; changes no resource",
+	"SharedSnapshotVolumeCreated":     "the record names the shared snapshot it copied, not the volume EC2 created, so no entity can be keyed",
+	"GetSessionToken":                 "issues temporary credentials; changes no resource",
+	"GetFederationToken":              "issues temporary credentials; changes no resource",
+	"GetScopedCredentials":            "issues temporary credentials; changes no resource",
+	"UpdateInstanceInformation":       "the SSM Agent's heartbeat: reports the agent's version and ping status; changes no configuration",
+	"UpdateInstanceAssociationStatus": "the SSM Agent reporting how a State Manager association ran on its instance; changes no configuration",
+	"PutInventory":                    "the SSM Agent reporting the instance's inventory (applications, network, services); changes no configuration",
+	"InitiateLayerUpload":             "one step of uploading an image layer; the image a push publishes is PutImage's row",
+	"UploadLayerPart":                 "one part of an image layer; the image a push publishes is PutImage's row",
+	"CompleteLayerUpload":             "the last step of uploading an image layer; the image a push publishes is PutImage's row",
+	"SendTaskHeartbeat":               "a task token reported alive; changes no resource",
+	"SendTaskSuccess":                 "a task token reported succeeded; changes no resource",
+	"SendTaskFailure":                 "a task token reported failed; changes no resource",
 }
 
 // autoChanges is the timeline truth of the successful write k by a, or nil when the table has no row for it
@@ -132,8 +141,11 @@ func autoChanges(c *sdk.Ctx, a *Actor, k *Call, eventID string) []sdk.Change {
 					cp.Op = "add" // an untagged push adds an image without moving a tag
 				}
 			}
-			if k.Name == "StartExecution" {
+			switch k.Name {
+			case "StartExecution":
 				cp.After = str(k.Response, "executionArn")
+			case "SendCommand":
+				cp.After = str(sub(k.Response, "command"), "commandId")
 			}
 			paths = append(paths, cp)
 		}
@@ -380,6 +392,33 @@ func statesMachine(k *Call) []entityRef {
 	}
 	arn = sfnBase(arn)
 	return []entityRef{{arn, "aws:" + arn}}
+}
+
+// ssmCommandInstances are the instances a SendCommand request names by id (its record lists no resources): a
+// command sent to tag targets names no instance, so it has no row.
+func ssmCommandInstances(k *Call) []entityRef {
+	ids, _ := k.Params["instanceIds"].([]any)
+	var out []entityRef
+	for _, v := range ids {
+		if id, _ := v.(string); id != "" {
+			arn := "arn:aws:ec2:" + k.Region + ":" + k.Account + ":instance/" + id
+			out = append(out, entityRef{arn, "aws:" + arn})
+		}
+	}
+	return out
+}
+
+// kmsGrantPath is the path of the grant a CreateGrant or RetireGrant names: grants/<grant id>, the id from
+// CreateGrant's response or RetireGrant's additionalEventData; grants when the record names none.
+func kmsGrantPath(k *Call) []string {
+	id := str(k.Response, "grantId")
+	if k.Name == "RetireGrant" {
+		id = str(sub(k.Extra, "additionalEventData"), "grantId")
+	}
+	if id == "" {
+		return []string{"grants"}
+	}
+	return []string{"grants/" + id}
 }
 
 // sfnBase folds a state machine ARN to the machine it names: a qualified ARN (a version or alias after the
