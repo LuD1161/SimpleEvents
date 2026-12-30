@@ -29,6 +29,9 @@ func TestLargeCompanyPreset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if bytes.Contains(b, []byte("It is what loads when you pass no --config")) || bytes.Contains(b, []byte("print this file, byte for byte")) || bytes.Contains(b, []byte("nothing from this default")) {
+		t.Error("the preset keeps the default's claims about being the built-in configuration")
+	}
 	if !bytes.Equal(onDisk, b) {
 		t.Error("docs/examples/large-company.yaml is stale: run go generate ./...")
 	}
@@ -40,9 +43,13 @@ func TestLargeCompanyPreset(t *testing.T) {
 func TestLargeCompanyNeedsAnchor(t *testing.T) {
 	saved := defaultYAML
 	defer func() { defaultYAML = saved }()
-	defaultYAML = []byte("version: 1\n")
+	defaultYAML = []byte("# header\n#   - Unknown keys are errors.\nversion: 1\n")
 	if _, err := LargeCompanyYAML(); err == nil || !strings.Contains(err.Error(), "0 times") {
 		t.Errorf("want a missing-anchor error, got %v", err)
+	}
+	defaultYAML = []byte("version: 1\n")
+	if _, err := LargeCompanyYAML(); err == nil || !strings.Contains(err.Error(), "Unknown keys are errors") {
+		t.Errorf("want a missing-header error, got %v", err)
 	}
 }
 

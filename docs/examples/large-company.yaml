@@ -1,18 +1,13 @@
 # SimpleEvents configuration: the large-company preset (generated from the built-in default; do not edit).
 # Regenerate with go generate ./... after changing internal/config/default.yaml or internal/config/large_company.yaml.
-# Its rates are set for about 1.2 million AWS events a day; six busy hours of it:
+# It is the built-in default with bulk resources, workload roles, EKS pods, more calls and machine writes turned on
+# in its aws section. It loads only with --config. Its rates are set for about 1.2 million AWS events a day; six busy
+# hours of it:
 #   simple-events generate --config docs/examples/large-company.yaml --sources aws=1 -n 300000 --days 0.25
 #
-# This exact file is compiled into the binary. It is what loads when you pass no --config.
-#   simple-events config default              print this file, byte for byte
-#   simple-events config default > my.yaml   start your own from it
-#   simple-events generate --config my.yaml   use yours instead
-#   simple-events config check my.yaml        validate a file without generating
-#   simple-events config show                 print the configuration in effect, after validation
-#
 # Rules:
-#   - Exactly one configuration is in effect. A file passed with --config replaces this one entirely:
-#     nothing from this default is merged in, and no other file is ever read implicitly.
+#   - Exactly one configuration is in effect. This file, passed with --config, replaces the built-in default
+#     entirely: nothing from the default is merged in, and no other file is ever read implicitly.
 #   - Unknown keys are errors (with a suggestion when a known key is close). A missing required key
 #     is an error. Errors name the file, the line and the key.
 #   - Leaving a whole source section out (for example no `github:`) means that source is unavailable.

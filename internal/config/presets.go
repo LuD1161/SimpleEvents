@@ -12,18 +12,33 @@ import (
 //go:embed large_company.yaml
 var largeCompanyBlocks string
 
-// largeCompanyHeader replaces the default's first line.
+// largeCompanyHeader replaces the default's header, everything before its rules: the default's lines about being
+// built in and printed by `config default` are not true of the preset.
 const largeCompanyHeader = "# SimpleEvents configuration: the large-company preset (generated from the built-in default; do not edit).\n" +
 	"# Regenerate with go generate ./... after changing internal/config/default.yaml or internal/config/large_company.yaml.\n" +
-	"# Its rates are set for about 1.2 million AWS events a day; six busy hours of it:\n" +
-	"#   simple-events generate --config docs/examples/large-company.yaml --sources aws=1 -n 300000 --days 0.25\n"
+	"# It is the built-in default with bulk resources, workload roles, EKS pods, more calls and machine writes turned on\n" +
+	"# in its aws section. It loads only with --config. Its rates are set for about 1.2 million AWS events a day; six busy\n" +
+	"# hours of it:\n" +
+	"#   simple-events generate --config docs/examples/large-company.yaml --sources aws=1 -n 300000 --days 0.25\n" +
+	"#\n" +
+	"# Rules:\n" +
+	"#   - Exactly one configuration is in effect. This file, passed with --config, replaces the built-in default\n" +
+	"#     entirely: nothing from the default is merged in, and no other file is ever read implicitly.\n"
+
+// largeCompanyKeepFrom is the first line of the default's header that the preset keeps: the rules after the first,
+// which speaks of the default as "this one".
+const largeCompanyKeepFrom = "#   - Unknown keys are errors"
 
 // LargeCompanyYAML is docs/examples/large-company.yaml: the built-in default with the blocks of large_company.yaml
 // (bulk resources, workload roles, EKS pods, more calls, machine writes) put into its aws section. Generating it
 // keeps the preset in step with every change to the default.
 func LargeCompanyYAML() ([]byte, error) {
 	d := string(DefaultYAML())
-	out := largeCompanyHeader + d[strings.IndexByte(d, '\n')+1:]
+	i := strings.Index(d, "\n"+largeCompanyKeepFrom)
+	if i < 0 {
+		return nil, fmt.Errorf("large-company preset: the default has no %q line", strings.TrimSpace(largeCompanyKeepFrom))
+	}
+	out := largeCompanyHeader + d[i+1:]
 	for _, b := range strings.Split(largeCompanyBlocks, "#@ ")[1:] {
 		marker, text, _ := strings.Cut(b, "\n")
 		how, line, _ := strings.Cut(marker, ": ")
