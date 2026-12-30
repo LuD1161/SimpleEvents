@@ -146,17 +146,19 @@ func plan(w *sdk.World) []cadence.Spec {
 	// Machine noise comes last among the earlier objects, so adding it left their draws unchanged.
 	specs = append(specs, noisePlan(w)...)
 	if ev.ReusedAccessKey != nil {
-		// A reused-key case per account, after machine noise, so enabling it leaves the draws of every object
-		// above unchanged. unit 0 is prod, unit 1 staging; each case draws its shared key id and its two people
-		// from a per-case nonce.
-		specs = append(specs, cadence.Spec{Kind: "events.reused_access_key", Rate: ev.ReusedAccessKey.Rate, Units: 2,
-			Make: func(r *rand.Rand, _ float64, unit int) *cadence.Seq {
-				account := w.AWSProd
-				if unit == 1 {
-					account = w.AWSStaging
-				}
-				return &cadence.Seq{Next: reusedKeySeq(account, r.Uint64())}
-			}})
+		if firstRole, secondRole, ok := reusedKeyRoles(w); ok {
+			// A reused-key case per account, after machine noise, so enabling it leaves the draws of every
+			// object above unchanged. unit 0 is prod, unit 1 staging; each case draws its shared key id and its
+			// two people from a per-case nonce.
+			specs = append(specs, cadence.Spec{Kind: "events.reused_access_key", Rate: ev.ReusedAccessKey.Rate, Units: 2,
+				Make: func(r *rand.Rand, _ float64, unit int) *cadence.Seq {
+					account := w.AWSProd
+					if unit == 1 {
+						account = w.AWSStaging
+					}
+					return &cadence.Seq{Next: reusedKeySeq(account, firstRole, secondRole, r.Uint64())}
+				}})
+		}
 	}
 	return specs
 }

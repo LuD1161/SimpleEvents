@@ -391,11 +391,11 @@ type AWSEventsPlanned struct {
 	MachineNoise *AWSMachineNoise `yaml:"machine_noise,omitempty" doc:"Routine machine writes, replayed from captured records (apidata) by the clock: agents reporting in and CI pushing images. Optional: left out, none is planned."`
 	// ReusedAccessKey is optional and off by default, so every configuration written before it loads and plans
 	// the same events.
-	ReusedAccessKey *AWSReusedAccessKey `yaml:"reused_access_key,omitempty" doc:"The attribution edge case where AWS mints the same temporary access key id for two unrelated sessions, hours apart: a first role's session, and after it has expired a second, different role's session that reuses the key id (STS access key ids are not unique forever). Each case is two AssumeRole records with a read in each session; the first session's creation and expiry fall entirely before the second's, and the answer key attributes each session's events to that session's own actor, so the second session's real owner is the second role. A tool that attributes a key id to a single actor by joining on userIdentity.accessKeyId alone links the second session's events to the first session's actor and names the wrong one. By the clock, so the number of cases follows the window, not -n. Optional: left out, none is planned."`
+	ReusedAccessKey *AWSReusedAccessKey `yaml:"reused_access_key,omitempty" doc:"The attribution edge case where AWS mints the same temporary access key id for two unrelated sessions, hours apart: a first role's session, and after it has expired a second, different role's session that reuses the key id (STS access key ids are not unique forever). Each case is two AssumeRole records and a PutParameter write in each session; the first session's creation and expiry fall entirely before the second's, and the answer key attributes each session's events to that session's own actor, so the second session's real owner is the second role. A tool that attributes a key id to a single actor by joining on userIdentity.accessKeyId alone links the second session's events to the first session's actor and names the wrong one. By the clock, so the number of cases follows the window, not -n. Optional: left out, none is planned."`
 }
 
-// AWSReusedAccessKey shapes aws.events.reused_access_key. The two roles and the gap between the sessions are fixed
-// in the source (reusedKeyFirstRole, reusedKeySecondRole, reusedKeyGapHours); this key only plans how often a case
+// AWSReusedAccessKey shapes aws.events.reused_access_key. The roles are the first two distinct IAM roles of the
+// world (aws.resources iam_roles) and the gap is fixed (reusedKeyGapHours); this key only plans how often a case
 // appears.
 type AWSReusedAccessKey struct {
 	Rate `yaml:",inline"`

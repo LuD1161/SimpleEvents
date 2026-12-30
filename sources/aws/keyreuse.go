@@ -15,15 +15,27 @@ import (
 // attributes each session's events to that session's own actor, so the second session's real owner is the second
 // role, which the naive join misses.
 
-// The two roles whose sessions share one access key id, and the gap between the sessions. Fixed in the source: the
-// case is the mechanic, aws.events.reused_access_key only plans how often it appears. The gap is longer than a
-// session (sessionCreds lasts an hour), so the first session's creation and expiry fall entirely before the
-// second's.
-const (
-	reusedKeyFirstRole  = "batch-reporting-role"
-	reusedKeySecondRole = "data-export-role"
-	reusedKeyGapHours   = 4.0
-)
+// The gap between the two sessions, longer than a session (sessionCreds lasts an hour), so the first session's
+// creation and expiry fall entirely before the second's. The two roles are two distinct IAM roles of the world
+// (aws.resources iam_roles), picked by reusedKeyRoles; the case is the mechanic, aws.events.reused_access_key
+// only plans how often it appears.
+const reusedKeyGapHours = 4.0
+
+// reusedKeyRoles picks the two distinct IAM roles of the world whose sessions will share one access key id.
+// false when the world has fewer than two.
+func reusedKeyRoles(w *sdk.World) (first, second string, ok bool) {
+	for _, r := range w.Resources {
+		if r.Kind != "aws_iam_role" || r.Name == "" {
+			continue
+		}
+		if first == "" {
+			first = r.Name
+		} else if r.Name != first {
+			return first, r.Name, true
+		}
+	}
+	return "", "", false
+}
 
 // reusedKeyID is the ASIA... access key id both sessions of one case carry. It is derived from the account and a
 // per-case nonce, not the time, so the two steps that use it (hours apart) produce the same id and every case gets
@@ -74,17 +86,20 @@ func reusedKeyAttr(person sdk.Person, role string) sdk.Attribution {
 	return sdk.Attribution{Kind: "person", Value: person.Email(), Confidence: "medium", Via: []string{"role/" + role}}
 }
 
-// reusedKeyRead is a plain read by a session, carrying its reused access key id in userIdentity.accessKeyId: the
-// event a key-id join misattributes.
-func reusedKeyRead(c *sdk.Ctx, ts float64, a *Actor, account string) sdk.Ev {
-	return Event(c, ts, a, Call{Source: "s3.amazonaws.com", Name: "ListBuckets", Region: "us-east-1", Account: account,
-		Params: map[string]any{"Host": "s3.amazonaws.com"}, ReadOnly: true})
+// reusedKeyWrite is a successful write by a session, carrying its reused access key id in
+// userIdentity.accessKeyId: a real change with a timeline-truth row whose actor is this session's, the event a
+// key-id-only join misattributes.
+func reusedKeyWrite(c *sdk.Ctx, ts float64, a *Actor, account, value string) sdk.Ev {
+	arn := "arn:aws:ssm:us-east-1:" + account + ":parameter/reused-key-case"
+	return Event(c, ts, a, Call{Source: "ssm.amazonaws.com", Name: "PutParameter", Region: "us-east-1", Account: account,
+		Params:    map[string]any{"name": "/reused-key-case", "type": "String", "value": value},
+		Resources: []any{map[string]any{"ARN": arn, "type": "AWS::SSM::Parameter", "accountId": account}}})
 }
 
-// reusedKeySeq emits one reused-key case for account: a first role's session assumes and reads, then after
+// reusedKeySeq emits one reused-key case for account: a first role's session assumes and writes, then after
 // reusedKeyGapHours (the first session expired) a second, different role's session reuses the same access key id
-// and reads. nonce seeds the shared key id and the two people, so each case is its own.
-func reusedKeySeq(account string, nonce uint64) cadence.Next {
+// and writes. nonce seeds the shared key id and the two people, so each case is its own.
+func reusedKeySeq(account, firstRole, secondRole string, nonce uint64) cadence.Next {
 	var (
 		key                     string
 		firstActor, secondActor *Actor
@@ -96,23 +111,23 @@ func reusedKeySeq(account string, nonce uint64) cadence.Next {
 		case 0: // first session: one role assumed, its key minted into id key
 			key = reusedKeyID(c, account, nonce)
 			p := reusedKeyPerson(c, nonce, 0)
-			e, a := assumeRoleReusing(c, ts, reusedKeyCaller(c, account, p), account, reusedKeyFirstRole, p.Email(),
-				reusedKeyAttr(p, reusedKeyFirstRole), key)
+			e, a := assumeRoleReusing(c, ts, reusedKeyCaller(c, account, p), account, firstRole, p.Email(),
+				reusedKeyAttr(p, firstRole), key)
 			firstActor = a
 			step++
 			return e, 60, false
-		case 1: // first session reads, then expires over the gap
+		case 1: // first session writes, then expires over the gap
 			step++
-			return reusedKeyRead(c, ts, firstActor, account), gapSec, false
+			return reusedKeyWrite(c, ts, firstActor, account, firstRole), gapSec, false
 		case 2: // second session: a different role reuses the same access key id
 			p := reusedKeyPerson(c, nonce, 1)
-			e, a := assumeRoleReusing(c, ts, reusedKeyCaller(c, account, p), account, reusedKeySecondRole, p.Email(),
-				reusedKeyAttr(p, reusedKeySecondRole), key)
+			e, a := assumeRoleReusing(c, ts, reusedKeyCaller(c, account, p), account, secondRole, p.Email(),
+				reusedKeyAttr(p, secondRole), key)
 			secondActor = a
 			step++
 			return e, 60, false
-		default: // second session reads: the event the naive join links to the first actor
-			return reusedKeyRead(c, ts, secondActor, account), 0, true
+		default: // second session writes: the change the naive join links to the first actor
+			return reusedKeyWrite(c, ts, secondActor, account, secondRole), 0, true
 		}
 	}
 }

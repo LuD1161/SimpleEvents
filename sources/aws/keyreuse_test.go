@@ -81,9 +81,10 @@ func TestReusedAccessKeyOffByDefault(t *testing.T) {
 }
 
 // A reused-key case is two sessions of two different roles that carry the same temporary access key id, the first
-// session's lifetime entirely before the second's. The answer key attributes each session's read to that
-// session's own actor, so a tool that attributes the key id to one actor by joining on userIdentity.accessKeyId
-// alone links the second session's read to the first session's actor and names the wrong one.
+// session's lifetime entirely before the second's, each making a PutParameter write. The answer key attributes
+// each session's write to that session's own actor, so a tool that attributes the key id to one actor by joining
+// on userIdentity.accessKeyId alone links the second session's write to the first session's actor and names the
+// wrong one.
 func TestReusedAccessKeyWrongLink(t *testing.T) {
 	t.Parallel()
 	w := reusedKeyWorld(t)
@@ -91,9 +92,14 @@ func TestReusedAccessKeyWrongLink(t *testing.T) {
 		unit := int(seed % 2)
 		evs := reusedKeyCase(t, w, unit, seed)
 		if len(evs) != 4 {
-			t.Fatalf("seed %d: %d events, want AssumeRole, read, AssumeRole, read", seed, len(evs))
+			t.Fatalf("seed %d: %d events, want AssumeRole, write, AssumeRole, write", seed, len(evs))
 		}
 		assume1, read1, assume2, read2 := evs[0], evs[1], evs[2], evs[3]
+		for i, e := range []sdk.Ev{read1, read2} {
+			if n := str(rec(e), "eventName"); n != "PutParameter" {
+				t.Fatalf("seed %d: session %d write is %s, want PutParameter", seed, i+1, n)
+			}
+		}
 		for i, e := range []sdk.Ev{assume1, assume2} {
 			if n := str(rec(e), "eventName"); n != "AssumeRole" {
 				t.Fatalf("seed %d: session %d opener is %s, want AssumeRole", seed, i+1, n)
@@ -106,11 +112,8 @@ func TestReusedAccessKeyWrongLink(t *testing.T) {
 			t.Fatalf("seed %d: reads carry different key ids: %q vs %q", seed, key, accessKeyID(read2))
 		}
 		role1, role2 := sessionRoleARN(read1), sessionRoleARN(read2)
-		if !strings.HasSuffix(role1, "/"+reusedKeyFirstRole) || !strings.HasSuffix(role2, "/"+reusedKeySecondRole) {
-			t.Fatalf("seed %d: roles %s and %s, want %s then %s", seed, role1, role2, reusedKeyFirstRole, reusedKeySecondRole)
-		}
-		if role1 == role2 {
-			t.Fatalf("seed %d: both sessions used the same role %s", seed, role1)
+		if role1 == role2 || !strings.Contains(role1, ":role/") || !strings.Contains(role2, ":role/") {
+			t.Fatalf("seed %d: roles %s and %s, want two distinct roles", seed, role1, role2)
 		}
 		firstExpiry := str(sub(sub(rec(assume1), "responseElements"), "credentials"), "expiration")
 		secondCreation := str(sub(sub(sub(rec(read2), "userIdentity"), "sessionContext"), "attributes"), "creationDate")
@@ -118,14 +121,28 @@ func TestReusedAccessKeyWrongLink(t *testing.T) {
 			t.Fatalf("seed %d: first session expiry %s is not before second session creation %s", seed, firstExpiry, secondCreation)
 		}
 
-		// (b) truth attributes each read to its own session's actor; the second session is the real owner of the
+		// (b) truth attributes each write to its own session's actor; the second session is the real owner of the
 		// key at that time, so its attribution differs from the first's.
 		truth1, truth2 := read1.Label.Attribution, read2.Label.Attribution
 		if truth1 == nil || truth2 == nil {
 			t.Fatalf("seed %d: a read has no attribution", seed)
 		}
-		if viaRole(truth2) != reusedKeySecondRole {
-			t.Fatalf("seed %d: second read attributed via %v, want role/%s", seed, truth2.Via, reusedKeySecondRole)
+		wantRole := strings.SplitN(strings.SplitN(role2, ":role/", 2)[1], "/", 2)[0]
+		if viaRole(truth2) != wantRole {
+			t.Fatalf("seed %d: second write attributed via %v, want role/%s", seed, truth2.Via, wantRole)
+		}
+		// (b2) the truth rows the scorer reads carry each session's own actor; a key-id-only join names the
+		// first session's actor on the second write, which the scorer counts as a wrong link.
+		if len(read1.Changes) != 1 || len(read2.Changes) != 1 {
+			t.Fatalf("seed %d: changes %d and %d, want one truth row per write", seed, len(read1.Changes), len(read2.Changes))
+		}
+		who1 := read1.Changes[0].ActorEntity
+		who2 := read2.Changes[0].ActorEntity
+		if who1 == "" || who2 == "" || who1 == who2 {
+			t.Fatalf("seed %d: truth actors %q and %q, want two different people", seed, who1, who2)
+		}
+		if want := sdk.PersonKey(truth2.Value); who2 != want {
+			t.Fatalf("seed %d: second truth actor %q, want %q", seed, who2, want)
 		}
 		if truth1.Value == truth2.Value && viaRole(truth1) == viaRole(truth2) {
 			t.Fatalf("seed %d: the two sessions have the same attribution %s via %s", seed, truth1.Value, viaRole(truth1))
