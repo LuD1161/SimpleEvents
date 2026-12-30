@@ -11,6 +11,22 @@ Where a rule and the parsed data disagree on a field name, the rule does not mat
 
 ## Results
 
+### v0.4.1 run (2026-12-22 UTC)
+
+Released binary v0.4.1 (sha256 `1c178916f191...`), harness and engine scripts at tag v0.4.1, seed 1, the same pinned rule commits and tool versions as below, `elastic` mode against a local single-node Elasticsearch 8.17.0. Events sha256 `0059e0428513...`: 20,025 events (20,000 distinct ids), 34 detection scenarios, 102 incidents, 17 benign scenarios. Result file: [`eval/results/siem_pysigma.md`](../../results/siem_pysigma.md); its `siem_pysigma.json` records every command and version.
+
+- **0 of 34 detection scenarios, 0 of 102 incidents, 0 alerts.** All 875 converted queries ran without an error and none matched a document.
+- Conversion is unchanged: 875 rules converted, the same 9 fail (7 Suzaku correlations, 2 `fieldref` rules).
+- `field_presence` again shows the converted queries test 59 distinct field names, and none exists in any indexed document.
+- Ingest: 0 pipeline errors; 20,011 documents indexed of 20,025 records (12 exact duplicates dropped; 2 GitHub documents rejected by the bulk API with "timed out while waiting for a dynamic mapping update"). As in the earlier run, the lost documents cannot change the result, since no tested field exists in any indexed document.
+- Same night, Zircolite over the raw records: `fair` 16/34 scenarios (14/34 for the specific behaviour), 48/102 incidents; `fair-alias` 17/34 (14/34), 51/102; `default` 14/34 (14/34), 42/102.
+
+The per-scenario cause tables below are from the earlier run and cover its 22 detection scenarios. The 12 scenarios added since (ten GCP scenarios, `revoked_key_used` and `story_aws_admin_then_gcp_sa_key`) are missed here as well; their causes are not yet classified.
+
+### Earlier run, measured before v0.1.0 (commit cc85ac7, 2026-11-24)
+
+This run's result files are kept in [`eval/results/history/2026-11-24-cc85ac7/`](../../results/history/2026-11-24-cc85ac7/). The rest of this section describes it.
+
 Measured on one run of the harness, `elastic` mode, against a local single-node Elasticsearch 8.17.0:
 
 ```
@@ -20,7 +36,7 @@ ENGINES="sigma sigma-pysigma" HEADLINE=sigma-pysigma/elastic eval/siem/run.sh
 
 Inputs of that run, from its `meta.json`: binary built from the tree at `cc85ac79cef8` with local changes (binary sha256 `ad616df455cf...`), events sha256 `c3275501d2ba102a5147ee7adcf935e8c9db88c16bec90b0eb8e597ede65cf66`, 20,030 events, the pinned versions above. The `splunk` mode was reported as skipped in that run: no Splunk was reachable (see [Splunk mode](#splunk-mode-not-yet-measured)).
 
-### Conversion
+#### Conversion
 
 From `conversion/summary.json` (the `convert` step of `engine.sh`, `$PYSIGMA_VENV/bin/python -I eval/siem/sigma-pysigma/convert.py $SIGMA_DIR $SUZAKU_DIR OUT`). Rule counts, SigmaHQ then Suzaku:
 
@@ -37,7 +53,7 @@ Why the 9 fail, the same on every target except `splunk_cim`:
 
 The deployable artifacts hold 875 Kibana rules (874 distinct `rule_id`: two Suzaku rules titled `Failed Console Login` share one) and 875 `savedsearches.conf` stanzas.
 
-### Detection, `elastic` mode
+#### Detection, `elastic` mode
 
 **0 of 22 detection scenarios, 0 of 66 incidents, 0 alerts.** All 875 converted queries ran without an error and none matched a document. Nothing fired on the baseline either.
 
@@ -53,7 +69,7 @@ The reason is in `field_presence` in `engine.json`: the converted queries test 5
 
 The ingest step itself worked: 0 pipeline errors on 20,030 records. 23 documents were rejected by the bulk API with mapping-update timeouts ("timed out while waiting for a dynamic mapping update"), because the host was heavily loaded during the run (load average above 30 on 16 threads; the ingest step took 1,986 s instead of the usual 30 s). That loss cannot change the result: no field any rule tests exists in any of the 19,996 indexed documents.
 
-### Missed scenarios, by cause
+#### Missed scenarios, by cause
 
 Classes: A no public Sigma rule (SigmaHQ or Suzaku; Elastic's own prebuilt rules catch some of these, see `eval/results/siem_elastic.md`); B our data differs from the real vendor log; C harness; D the pipeline lacks the mapping; E variant.
 
@@ -71,7 +87,7 @@ Classes: A no public Sigma rule (SigmaHQ or Suzaku; Elastic's own prebuilt rules
 
 No miss was traced to B, C or E in this mode. The A list is the same as the Zircolite engine's, checked with `grep -rli` over the selected rule folders for the API names (sink, CreateServiceAccountKey, SetIamPolicy, allUsers, oauth_application, protected_branch, lifecycle.deactivate): no match.
 
-### Compared with Zircolite
+#### Compared with Zircolite
 
 Same night, same rule commits, same harness run (the `sigma/*` rows of that run's `siem.md`):
 
@@ -89,7 +105,7 @@ The difference is entirely where the rules meet the data:
 - A team on Elastic that follows the documented path (official integration, then `sigma convert -t lucene` with the published pipelines) gets queries in vendor field names against data in ECS field names, and nothing matches. There is no published pySigma pipeline that maps CloudTrail, Okta, GitHub, GCP or Workspace fields to ECS.
 - Even on raw data, the pySigma route would lose 9 of the rules Zircolite `fair` loads: the 7 Suzaku correlations (Zircolite `fair` patches them with `patch_rules.py`; `default` cannot load them either) and the 2 `fieldref` rules. On this night that matters for one alert type: `IAM Persis Chain via User and Access Key Creation` (critical, 6 true positive alerts in `fair`), and `AWS IAM Backdoor Users Keys`, which also contributes to `iam_privilege_escalation`, `root_account_used` and `story_okta_admin_then_aws_admin`. Each of those scenarios is also caught by other rules in `fair`.
 
-### Kibana rule import
+#### Kibana rule import
 
 The Elasticsearch backend writes Kibana detection rules directly (`siem_rule_ndjson`), which is the most natural deployment path for an Elastic team: import the NDJSON in Security, Rules, Import. It was evaluated from the file, not by an import into a live Kibana in this run. Each rule is a custom query rule, language Lucene, with the same query string that `run_queries.py` runs, index patterns including `logs-*`, interval 5 minutes and look-back 5 minutes. A Kibana rule runs that query as a `query_string` with `analyze_wildcard`, so over the same data streams it matches the same documents: none. Importing them would add 875 enabled rules that never fire on this data. Their schedule (`from: now-5m`) also means they would only ever see data arriving live, not a replayed historical night.
 
@@ -101,7 +117,7 @@ What it will test is different from Elastic. The Splunk engine stores the raw ve
 
 ## Deviations from a normal deployment that remain
 
-- **No pipeline for these sources.** A team in this position would write its own pySigma pipeline (field mappings to ECS or to its Splunk add-on field names). This engine does not, by design: that would be our own mapping. The 0/22 is the out-of-the-box result, not an upper bound.
+- **No pipeline for these sources.** A team in this position would write its own pySigma pipeline (field mappings to ECS or to its Splunk add-on field names). This engine does not, by design: that would be our own mapping. The 0/34 (0/22 before v0.1.0) is the out-of-the-box result, not an upper bound.
 - **No scheduler.** Each query runs once over the whole night, not every 5 minutes over a look-back window. On Elastic this changes nothing (no query matches anything).
 - **The night is replayed, not live.** Kibana rules as converted look back 5 minutes; a team would see these events only if they arrived live.
 - **Ingest without Elastic Agent.** `../elastic/ingest.py` installs the integration pipelines and mappings and sends records as each integration's input does, without Fleet and the agent. See [`../elastic/README.md`](../elastic/README.md).

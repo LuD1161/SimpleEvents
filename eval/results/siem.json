@@ -1,47 +1,61 @@
 {
  "schema": "simple-events/eval/siem/v1",
  "meta": {
-  "generated_utc": "2026-11-24T21:33:24Z",
-  "repo_commit": "cc85ac79cef8-dirty",
-  "simple_events_version": "0.0.0-20261124075508-cc85ac79cef8+dirty",
-  "simple_events_binary": "built from this tree",
-  "simple_events_sha256": "a4368ef47114e79aefe3b8e7940bc7e465f3c5ee4fc6d9b3ca30f1012a489cd8",
+  "generated_utc": "2026-12-22T00:53:05Z",
+  "repo_commit": "v0.4.1 (c77cf9d41bdf); scored by the eval/siem/score.py committed with this file",
+  "simple_events_version": "0.4.1",
+  "simple_events_binary": "prebuilt (SIMPLE_EVENTS_BIN)",
+  "simple_events_sha256": "1c178916f191bec11f429fecfce137ecf141c180b7227714412689014f4c1d06",
   "go_version": "go1.27.4",
   "python_version": "3.11.2",
   "machine": "Linux 6.1.0-44-amd64 x86_64",
   "cpu": "AMD Ryzen 7 8845HS w/ Radeon 780M Graphics, 16 logical CPUs, 29583452 kB RAM",
   "seed": 1,
-  "generate_command": "simple-events generate -n 20000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=0.4,gcp=0.2,okta=0.2,github=0.1,workspace=0.1 --labels $WORK/truth.jsonl",
+  "generate_command": "simple-events generate --scenarios all -n 20000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=0.4,gcp=0.2,okta=0.2,github=0.1,workspace=0.1 --labels $WORK/truth.jsonl",
   "generate_summary": [
-   "simple-events: config: built-in default (sha256 9161c45b557e)",
-   "simple-events: 20,027 events in 0.5s (40,377/s); 331 from 35 scenarios"
+   "simple-events: config: built-in default (sha256 b44b9ffec306)",
+   "simple-events: 20,025 events in 0.5s (41,739/s); 491 from 51 scenarios; 10 no-event labels",
+   "simple-events: warning: -n 20000 is too small for all the routine changes and lookalikes the configuration plans in gcp, so some were left out; raise -n, or add -v for which ones and the -n each source needs"
   ],
-  "events_sha256": "3538fe2e93dbcc8553dd024870d8c68b3ddad9ef36e44152f340f519deaa918e",
-  "truth_sha256": "eeab12a48945fd5cd6cd4d7eb915c3e3b132ff7ccbb871b15292d83e6190f84e",
+  "events_sha256": "0059e0428513ff270c021b791109ee874fab8a00d1da994c3e094acef9459c1d",
+  "truth_sha256": "746780588ab7cf3054616cc962305c65274966d6b2e0f3a3e8c11e54c482f9cc",
   "engines_skipped": [],
   "commands": [
-   "go build -o $WORK/simple-events ./cmd/simple-events",
-   "$WORK/simple-events generate -n 20000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=0.4,gcp=0.2,okta=0.2,github=0.1,workspace=0.1 --labels $WORK/truth.jsonl > $WORK/events.jsonl",
+   "$WORK/simple-events generate --scenarios all -n 20000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=0.4,gcp=0.2,okta=0.2,github=0.1,workspace=0.1 --labels $WORK/truth.jsonl > $WORK/events.jsonl",
    "$WORK/simple-events scenarios > $WORK/scenarios.txt",
    "eval/siem/sigma/engine.sh $WORK/events.jsonl $WORK/truth.jsonl $WORK/runs/sigma/fair fair",
+   "eval/siem/sigma/engine.sh $WORK/events.jsonl $WORK/truth.jsonl $WORK/runs/sigma/fair-alias fair-alias",
    "eval/siem/sigma/engine.sh $WORK/events.jsonl $WORK/truth.jsonl $WORK/runs/sigma/default default",
-   "python3 -I eval/siem/score.py --truth $WORK/truth.jsonl --scenarios $WORK/scenarios.txt --events $WORK/events.jsonl --run sigma/fair=$WORK/runs/sigma/fair --run sigma/default=$WORK/runs/sigma/default --json eval/results/siem.json --md eval/results/siem.md"
+   "python3 -I eval/siem/score.py --truth $WORK/truth.jsonl --scenarios $WORK/scenarios.txt --events $WORK/events.jsonl --run sigma/fair=$WORK/runs/sigma/fair --run sigma/fair-alias=$WORK/runs/sigma/fair-alias --run sigma/default=$WORK/runs/sigma/default --headline sigma/fair --meta $WORK/meta.json --json eval/results/siem.json --md eval/results/siem.md"
   ],
-  "harness_seconds": 7.8
+  "harness_seconds": 14.79,
+  "harness_note": "Engines ran with eval/siem/run.sh and the engine scripts at tag v0.4.1. score.py at v0.4.1 could not read v0.4.1's own `scenarios` table and no-event labels, so run.sh stopped at its scoring step. The scores here come from the scorer that reads both, run on the unchanged raw outputs; an earlier scoring of the same outputs through two format-only adapters with the v0.4.1 scorer gave identical scores.",
+  "run_command": "ENGINES=sigma SIMPLE_EVENTS_BIN=<v0.4.1 release binary> eval/siem/run.sh (at tag v0.4.1)"
  },
  "data": {
-  "events": 20027,
+  "events": 20025,
   "distinct_event_ids": 20000,
-  "duplicate_deliveries": 27,
-  "baseline_events": 19670,
+  "duplicate_deliveries": 25,
+  "no_event_labels": 10,
+  "baseline_events": 19489,
   "days": 7,
   "detection_scenarios": [
    "break_glass_used",
    "clickops_managed_resource",
    "cloudtrail_logging_disabled",
+   "gcp_bigquery_dataset_public",
+   "gcp_bigquery_extract_external",
+   "gcp_cloud_run_public_invoker",
+   "gcp_cloudsql_open_to_world",
    "gcp_firewall_open_to_world",
+   "gcp_gke_control_plane_open_to_world",
+   "gcp_gke_legacy_abac_enabled",
+   "gcp_kms_key_destruction_scheduled",
    "gcp_logging_sink_deleted",
+   "gcp_secrets_bulk_access",
    "gcp_service_account_key_created",
+   "gcp_vpc_flow_logs_disabled",
+   "gcp_vpc_sc_perimeter_probe",
    "gcs_bucket_made_public",
    "github_oauth_app_created",
    "github_offboarded_repo_destroyed",
@@ -52,21 +66,104 @@
    "okta_mfa_factor_reset",
    "okta_suspicious_session",
    "okta_user_deactivated",
+   "revoked_key_used",
    "root_account_used",
    "s3_bucket_made_public",
+   "story_aws_admin_then_gcp_sa_key",
    "story_offboarded_still_active",
    "story_okta_admin_then_aws_admin",
    "workspace_offboarded_login",
    "workspace_suspicious_login"
   ],
-  "incidents": 66,
+  "incidents": 102,
+  "detection_scenarios_by_class": {
+   "attack": [
+    "break_glass_used",
+    "cloudtrail_logging_disabled",
+    "gcp_bigquery_dataset_public",
+    "gcp_bigquery_extract_external",
+    "gcp_kms_key_destruction_scheduled",
+    "gcp_logging_sink_deleted",
+    "gcp_secrets_bulk_access",
+    "gcp_service_account_key_created",
+    "gcp_vpc_flow_logs_disabled",
+    "gcp_vpc_sc_perimeter_probe",
+    "gcs_bucket_made_public",
+    "github_oauth_app_created",
+    "github_offboarded_repo_destroyed",
+    "github_protected_branch_destroyed",
+    "iam_privilege_escalation",
+    "offboarded_user_active",
+    "okta_admin_role_granted",
+    "okta_mfa_factor_reset",
+    "okta_suspicious_session",
+    "revoked_key_used",
+    "root_account_used",
+    "s3_bucket_made_public",
+    "story_aws_admin_then_gcp_sa_key",
+    "story_offboarded_still_active",
+    "story_okta_admin_then_aws_admin",
+    "workspace_offboarded_login",
+    "workspace_suspicious_login"
+   ],
+   "misconfiguration": [
+    "clickops_managed_resource",
+    "gcp_cloud_run_public_invoker",
+    "gcp_cloudsql_open_to_world",
+    "gcp_firewall_open_to_world",
+    "gcp_gke_control_plane_open_to_world",
+    "gcp_gke_legacy_abac_enabled"
+   ],
+   "notable_change": [
+    "okta_user_deactivated"
+   ]
+  },
+  "neutral_events": 20,
+  "generic_rules": {
+   "break_glass_used": [
+    "AWS STS Role Assumption by User"
+   ],
+   "gcp_firewall_open_to_world": [
+    "GCP Firewall Rule Creation",
+    "Google Cloud Firewall Modified or Deleted"
+   ],
+   "gcs_bucket_made_public": [
+    "GCP Storage Bucket Permissions Modification"
+   ],
+   "github_offboarded_repo_destroyed": [
+    "GitHub Enterprise Repository Deleted",
+    "GitHub Organizations Repository Deleted",
+    "GitHub Repository Deleted",
+    "Github Delete Action Invoked"
+   ],
+   "offboarded_user_active": [
+    "AWS S3 PutBucketAcl",
+    "Detect New Open S3 buckets",
+    "Potential Bucket Enumeration on AWS"
+   ],
+   "story_offboarded_still_active": [
+    "AWS S3 PutBucketAcl",
+    "Detect New Open S3 buckets",
+    "Potential Bucket Enumeration on AWS"
+   ]
+  },
   "incidents_by_scenario": {
    "break_glass_used": 3,
    "clickops_managed_resource": 3,
    "cloudtrail_logging_disabled": 3,
+   "gcp_bigquery_dataset_public": 3,
+   "gcp_bigquery_extract_external": 3,
+   "gcp_cloud_run_public_invoker": 3,
+   "gcp_cloudsql_open_to_world": 3,
    "gcp_firewall_open_to_world": 3,
+   "gcp_gke_control_plane_open_to_world": 3,
+   "gcp_gke_legacy_abac_enabled": 3,
+   "gcp_kms_key_destruction_scheduled": 3,
    "gcp_logging_sink_deleted": 3,
+   "gcp_secrets_bulk_access": 3,
    "gcp_service_account_key_created": 3,
+   "gcp_vpc_flow_logs_disabled": 3,
+   "gcp_vpc_sc_perimeter_probe": 3,
    "gcs_bucket_made_public": 3,
    "github_oauth_app_created": 3,
    "github_offboarded_repo_destroyed": 3,
@@ -77,8 +174,10 @@
    "okta_mfa_factor_reset": 3,
    "okta_suspicious_session": 3,
    "okta_user_deactivated": 3,
+   "revoked_key_used": 3,
    "root_account_used": 3,
    "s3_bucket_made_public": 3,
+   "story_aws_admin_then_gcp_sa_key": 3,
    "story_offboarded_still_active": 3,
    "story_okta_admin_then_aws_admin": 3,
    "workspace_offboarded_login": 3,
@@ -92,7 +191,11 @@
    "cross_account_role",
    "federation_token",
    "gcp_ci_terraform_apply",
+   "gcp_console_bucket_and_firewall",
+   "gcp_impersonated_terraform",
    "gcp_platform_remediation",
+   "gcp_project_iam_changed",
+   "gcp_service_account_lifecycle",
    "platform_remediation",
    "role_chaining",
    "saml_federation",
@@ -100,7 +203,8 @@
    "username_session"
   ],
   "detection_scenarios_by_labels_differ": [],
-  "listed_detection_scenarios_not_generated": []
+  "listed_detection_scenarios_not_generated": [],
+  "scenarios_not_listed": []
  },
  "headline": "sigma/fair",
  "runs": {
@@ -120,52 +224,52 @@
     "steps": [
      {
       "step": "eventids",
-      "seconds": 0.121,
+      "seconds": 0.158,
       "command": "python3 -I ./eval/siem/eventids.py $WORK/events.jsonl"
      },
      {
       "step": "patch:aws",
-      "seconds": 0.13,
+      "seconds": 0.167,
       "command": "python3 -I ./eval/siem/sigma/patch_rules.py $SUZAKU_DIR/suzaku/aws/cloudtrail rules/suzaku_aws"
      },
      {
       "step": "config:main",
-      "seconds": 0.188,
+      "seconds": 0.219,
       "command": "python3 -I ./eval/siem/sigma/mkcfg.py $ZIRCOLITE_DIR/config/config.yaml $ZIRCOLITE_DIR/config/transforms/ cfg_main.yaml $WORK/events.jsonl"
      },
      {
       "step": "zircolite:main",
-      "seconds": 2.445,
+      "seconds": 3.7,
       "command": "$ZIRCOLITE_DIR/Zircolite -e $WORK/events.jsonl -j -r $SIGMA_DIR/rules/cloud/aws $SIGMA_DIR/rules/cloud/gcp $SIGMA_DIR/rules/identity/okta $SIGMA_DIR/rules/application/github/audit $SUZAKU_DIR/sigma/aws/cloudtrail rules/suzaku_aws -c cfg_main.yaml --timefield eventTime -o main.json -q -l main.zlog"
      },
      {
       "step": "alerts:main",
-      "seconds": 0.112,
+      "seconds": 0.154,
       "command": "python3 -I ./eval/siem/sigma/to_alerts.py main.json ids.txt alerts.jsonl --prefix main --skip $SUZAKU_DIR/config/aws_ignore_rule_list.txt --skip $SUZAKU_DIR/config/filtered_sigma_rules.txt"
      },
      {
       "step": "parse:workspace",
-      "seconds": 0.131,
+      "seconds": 0.157,
       "command": "python3 -I ./eval/siem/sigma/wsparse.py $WORK/events.jsonl workspace.jsonl workspace.idx"
      },
      {
       "step": "patch:gws",
-      "seconds": 0.021,
+      "seconds": 0.019,
       "command": "python3 -I ./eval/siem/sigma/patch_rules.py $SUZAKU_DIR/suzaku/gws rules/suzaku_gws"
      },
      {
       "step": "config:workspace",
-      "seconds": 0.022,
+      "seconds": 0.023,
       "command": "python3 -I ./eval/siem/sigma/mkcfg.py $ZIRCOLITE_DIR/config/config.yaml $ZIRCOLITE_DIR/config/transforms/ cfg_workspace.yaml workspace.jsonl"
      },
      {
       "step": "zircolite:workspace",
-      "seconds": 0.366,
+      "seconds": 0.419,
       "command": "$ZIRCOLITE_DIR/Zircolite -e workspace.jsonl -j -r rules/suzaku_gws -c cfg_workspace.yaml --timefield id.time -o workspace.json -q -l workspace.zlog"
      },
      {
       "step": "alerts:workspace",
-      "seconds": 0.022,
+      "seconds": 0.021,
       "command": "python3 -I ./eval/siem/sigma/to_alerts.py workspace.json ids.txt alerts.jsonl --prefix ws --rowmap workspace.idx --skip $SUZAKU_DIR/config/gws_ignore_rule_list.txt"
      }
     ],
@@ -174,7 +278,7 @@
       "rules_loaded": 861,
       "errors": [],
       "warnings": [
-       "[!] Correlation input set aside by 4 rule(s): IAM Persis Chain via User and Access Key Creation: 3 event(s) missing a group-by field; Many AccessDenied Errors from Single Source: 34 event(s) missing a group-by field; Many Recon Events: 156 event(s) missing a group-by field ... (check --timefield and --timestamp-format if timestamps are invalid)"
+       "[!] Correlation input set aside by 1 rule(s): IAM Persis Chain via User and Access Key Creation: 3 event(s) missing a group-by field (check --timefield and --timestamp-format if timestamps are invalid)"
       ]
      },
      "workspace": {
@@ -185,21 +289,24 @@
     }
    },
    "score": {
-    "alerts": 5295,
-    "alert_event_lines": 5306,
+    "alerts": 5432,
+    "alert_event_lines": 5662,
     "unknown_event_ids": 0,
     "unknown_event_ids_sample": [],
+    "neutral_alerts": 12,
+    "neutral_events_alerted": 12,
     "cumulative": [
      {
       "min_level": "informational",
-      "alerts": 5295,
-      "scenarios": 14,
-      "scenarios_on_labelled_event": 14,
-      "incidents": 42,
+      "alerts": 5420,
+      "scenarios": 16,
+      "scenarios_specific": 14,
+      "scenarios_on_labelled_event": 16,
+      "incidents": 48,
       "benign_alerted": 9,
-      "fp_events": 4998,
-      "fp_events_pct": 25.4,
-      "fp_alerts": 5010,
+      "fp_events": 5070,
+      "fp_events_pct": 26.0,
+      "fp_alerts": 5088,
       "caught": [
        "break_glass_used",
        "clickops_managed_resource",
@@ -210,23 +317,36 @@
        "okta_admin_role_granted",
        "okta_mfa_factor_reset",
        "okta_suspicious_session",
+       "revoked_key_used",
        "root_account_used",
        "s3_bucket_made_public",
+       "story_aws_admin_then_gcp_sa_key",
        "story_offboarded_still_active",
        "story_okta_admin_then_aws_admin",
        "workspace_suspicious_login"
-      ]
+      ],
+      "caught_by_generic_rule_only": {
+       "offboarded_user_active": [
+        "AWS S3 PutBucketAcl",
+        "Potential Bucket Enumeration on AWS"
+       ],
+       "story_offboarded_still_active": [
+        "AWS S3 PutBucketAcl",
+        "Potential Bucket Enumeration on AWS"
+       ]
+      }
      },
      {
       "min_level": "low",
-      "alerts": 1282,
-      "scenarios": 14,
-      "scenarios_on_labelled_event": 14,
-      "incidents": 42,
+      "alerts": 1413,
+      "scenarios": 16,
+      "scenarios_specific": 14,
+      "scenarios_on_labelled_event": 16,
+      "incidents": 48,
       "benign_alerted": 9,
-      "fp_events": 997,
-      "fp_events_pct": 5.1,
-      "fp_alerts": 1003,
+      "fp_events": 1090,
+      "fp_events_pct": 5.6,
+      "fp_alerts": 1102,
       "caught": [
        "break_glass_used",
        "clickops_managed_resource",
@@ -237,23 +357,36 @@
        "okta_admin_role_granted",
        "okta_mfa_factor_reset",
        "okta_suspicious_session",
+       "revoked_key_used",
        "root_account_used",
        "s3_bucket_made_public",
+       "story_aws_admin_then_gcp_sa_key",
        "story_offboarded_still_active",
        "story_okta_admin_then_aws_admin",
        "workspace_suspicious_login"
-      ]
+      ],
+      "caught_by_generic_rule_only": {
+       "offboarded_user_active": [
+        "AWS S3 PutBucketAcl",
+        "Potential Bucket Enumeration on AWS"
+       ],
+       "story_offboarded_still_active": [
+        "AWS S3 PutBucketAcl",
+        "Potential Bucket Enumeration on AWS"
+       ]
+      }
      },
      {
       "min_level": "medium",
-      "alerts": 1015,
-      "scenarios": 14,
-      "scenarios_on_labelled_event": 14,
-      "incidents": 42,
+      "alerts": 1258,
+      "scenarios": 16,
+      "scenarios_specific": 14,
+      "scenarios_on_labelled_event": 16,
+      "incidents": 48,
       "benign_alerted": 9,
-      "fp_events": 739,
-      "fp_events_pct": 3.8,
-      "fp_alerts": 745,
+      "fp_events": 944,
+      "fp_events_pct": 4.8,
+      "fp_alerts": 956,
       "caught": [
        "break_glass_used",
        "clickops_managed_resource",
@@ -264,41 +397,65 @@
        "okta_admin_role_granted",
        "okta_mfa_factor_reset",
        "okta_suspicious_session",
+       "revoked_key_used",
        "root_account_used",
        "s3_bucket_made_public",
+       "story_aws_admin_then_gcp_sa_key",
        "story_offboarded_still_active",
        "story_okta_admin_then_aws_admin",
        "workspace_suspicious_login"
-      ]
+      ],
+      "caught_by_generic_rule_only": {
+       "offboarded_user_active": [
+        "AWS S3 PutBucketAcl"
+       ],
+       "story_offboarded_still_active": [
+        "AWS S3 PutBucketAcl"
+       ]
+      }
      },
      {
       "min_level": "high",
-      "alerts": 635,
-      "scenarios": 9,
-      "scenarios_on_labelled_event": 9,
-      "incidents": 25,
+      "alerts": 614,
+      "scenarios": 13,
+      "scenarios_specific": 11,
+      "scenarios_on_labelled_event": 11,
+      "incidents": 36,
       "benign_alerted": 1,
-      "fp_events": 592,
-      "fp_events_pct": 3.0,
-      "fp_alerts": 592,
+      "fp_events": 557,
+      "fp_events_pct": 2.9,
+      "fp_alerts": 554,
       "caught": [
        "break_glass_used",
        "cloudtrail_logging_disabled",
+       "github_offboarded_repo_destroyed",
        "iam_privilege_escalation",
        "offboarded_user_active",
+       "okta_mfa_factor_reset",
        "okta_suspicious_session",
+       "revoked_key_used",
        "s3_bucket_made_public",
+       "story_aws_admin_then_gcp_sa_key",
        "story_offboarded_still_active",
        "story_okta_admin_then_aws_admin",
        "workspace_suspicious_login"
-      ]
+      ],
+      "caught_by_generic_rule_only": {
+       "offboarded_user_active": [
+        "AWS S3 PutBucketAcl"
+       ],
+       "story_offboarded_still_active": [
+        "AWS S3 PutBucketAcl"
+       ]
+      }
      },
      {
       "min_level": "critical",
-      "alerts": 18,
-      "scenarios": 3,
-      "scenarios_on_labelled_event": 3,
-      "incidents": 9,
+      "alerts": 24,
+      "scenarios": 4,
+      "scenarios_specific": 4,
+      "scenarios_on_labelled_event": 4,
+      "incidents": 12,
       "benign_alerted": 0,
       "fp_events": 6,
       "fp_events_pct": 0.0,
@@ -306,94 +463,222 @@
       "caught": [
        "break_glass_used",
        "iam_privilege_escalation",
+       "story_aws_admin_then_gcp_sa_key",
        "story_okta_admin_then_aws_admin"
-      ]
+      ],
+      "caught_by_generic_rule_only": {}
      }
     ],
     "per_level": [
      {
       "level": "informational",
-      "alerts": 4013,
-      "tp": 6,
-      "baseline_fp": 4007,
+      "alerts": 4007,
+      "tp": 21,
+      "baseline_fp": 3986,
       "benign_scenario": 0,
-      "precision": 0.0,
-      "baseline_fp_per_day": 572.4,
-      "grouped_per_day": 237.0
+      "precision": 0.01,
+      "baseline_fp_per_day": 569.4,
+      "grouped_per_day": 254.9
      },
      {
       "level": "low",
-      "alerts": 267,
+      "alerts": 155,
       "tp": 6,
-      "baseline_fp": 258,
+      "baseline_fp": 146,
       "benign_scenario": 3,
-      "precision": 0.02,
-      "baseline_fp_per_day": 36.9,
-      "grouped_per_day": 16.0
+      "precision": 0.04,
+      "baseline_fp_per_day": 20.9,
+      "grouped_per_day": 10.6
      },
      {
       "level": "medium",
-      "alerts": 380,
-      "tp": 53,
-      "baseline_fp": 153,
+      "alerts": 644,
+      "tp": 68,
+      "baseline_fp": 402,
       "benign_scenario": 174,
-      "precision": 0.14,
-      "baseline_fp_per_day": 21.9,
-      "grouped_per_day": 14.0
+      "precision": 0.11,
+      "baseline_fp_per_day": 57.4,
+      "grouped_per_day": 20.3
      },
      {
       "level": "high",
-      "alerts": 617,
-      "tp": 25,
-      "baseline_fp": 589,
+      "alerts": 590,
+      "tp": 36,
+      "baseline_fp": 551,
       "benign_scenario": 3,
-      "precision": 0.04,
-      "baseline_fp_per_day": 84.1,
-      "grouped_per_day": 41.0
+      "precision": 0.06,
+      "baseline_fp_per_day": 78.7,
+      "grouped_per_day": 38.4
      },
      {
       "level": "critical",
-      "alerts": 18,
-      "tp": 15,
+      "alerts": 24,
+      "tp": 21,
       "baseline_fp": 3,
       "benign_scenario": 0,
-      "precision": 0.83,
+      "precision": 0.88,
       "baseline_fp_per_day": 0.4,
       "grouped_per_day": 0.4
      }
     ],
-    "by_source": {
+    "by_class": {
      "attack": {
-      "caught": 13,
-      "total": 19,
+      "caught": 15,
+      "caught_specific": 13,
+      "total": 27,
+      "incidents_caught": 45,
+      "incidents": 81,
       "missed": [
-       "github_protected_branch_destroyed",
-       "gcp_service_account_key_created",
-       "workspace_offboarded_login",
+       "gcp_bigquery_dataset_public",
+       "gcp_bigquery_extract_external",
+       "gcp_kms_key_destruction_scheduled",
        "gcp_logging_sink_deleted",
+       "gcp_secrets_bulk_access",
+       "gcp_service_account_key_created",
+       "gcp_vpc_flow_logs_disabled",
+       "gcp_vpc_sc_perimeter_probe",
        "gcs_bucket_made_public",
-       "github_oauth_app_created"
+       "github_oauth_app_created",
+       "github_protected_branch_destroyed",
+       "workspace_offboarded_login"
+      ],
+      "caught_by_generic_rule_only": [
+       "offboarded_user_active",
+       "story_offboarded_still_active"
       ]
      },
      "misconfiguration": {
       "caught": 1,
-      "total": 2,
+      "caught_specific": 1,
+      "total": 6,
+      "incidents_caught": 3,
+      "incidents": 18,
       "missed": [
-       "gcp_firewall_open_to_world"
-      ]
+       "gcp_cloud_run_public_invoker",
+       "gcp_cloudsql_open_to_world",
+       "gcp_firewall_open_to_world",
+       "gcp_gke_control_plane_open_to_world",
+       "gcp_gke_legacy_abac_enabled"
+      ],
+      "caught_by_generic_rule_only": []
      },
      "notable_change": {
       "caught": 0,
+      "caught_specific": 0,
       "total": 1,
+      "incidents_caught": 0,
+      "incidents": 3,
       "missed": [
        "okta_user_deactivated"
+      ],
+      "caught_by_generic_rule_only": []
+     }
+    },
+    "by_source": {
+     "aws.cloudtrail": {
+      "caught": 8,
+      "caught_specific": 7,
+      "total": 8,
+      "incidents_caught": 24,
+      "incidents": 24,
+      "missed": [],
+      "caught_by_generic_rule_only": [
+       "offboarded_user_active"
+      ]
+     },
+     "aws.cloudtrail+gcp.audit": {
+      "caught": 1,
+      "caught_specific": 1,
+      "total": 1,
+      "incidents_caught": 3,
+      "incidents": 3,
+      "missed": [],
+      "caught_by_generic_rule_only": []
+     },
+     "gcp.audit": {
+      "caught": 0,
+      "caught_specific": 0,
+      "total": 14,
+      "incidents_caught": 0,
+      "incidents": 42,
+      "missed": [
+       "gcp_bigquery_dataset_public",
+       "gcp_bigquery_extract_external",
+       "gcp_cloud_run_public_invoker",
+       "gcp_cloudsql_open_to_world",
+       "gcp_firewall_open_to_world",
+       "gcp_gke_control_plane_open_to_world",
+       "gcp_gke_legacy_abac_enabled",
+       "gcp_kms_key_destruction_scheduled",
+       "gcp_logging_sink_deleted",
+       "gcp_secrets_bulk_access",
+       "gcp_service_account_key_created",
+       "gcp_vpc_flow_logs_disabled",
+       "gcp_vpc_sc_perimeter_probe",
+       "gcs_bucket_made_public"
+      ],
+      "caught_by_generic_rule_only": []
+     },
+     "github.audit": {
+      "caught": 1,
+      "caught_specific": 1,
+      "total": 3,
+      "incidents_caught": 3,
+      "incidents": 9,
+      "missed": [
+       "github_oauth_app_created",
+       "github_protected_branch_destroyed"
+      ],
+      "caught_by_generic_rule_only": []
+     },
+     "google.workspace": {
+      "caught": 1,
+      "caught_specific": 1,
+      "total": 2,
+      "incidents_caught": 3,
+      "incidents": 6,
+      "missed": [
+       "workspace_offboarded_login"
+      ],
+      "caught_by_generic_rule_only": []
+     },
+     "okta.system_log": {
+      "caught": 3,
+      "caught_specific": 3,
+      "total": 4,
+      "incidents_caught": 9,
+      "incidents": 12,
+      "missed": [
+       "okta_user_deactivated"
+      ],
+      "caught_by_generic_rule_only": []
+     },
+     "okta.system_log+aws.cloudtrail": {
+      "caught": 2,
+      "caught_specific": 1,
+      "total": 2,
+      "incidents_caught": 6,
+      "incidents": 6,
+      "missed": [],
+      "caught_by_generic_rule_only": [
+       "story_offboarded_still_active"
       ]
      }
     },
     "missed": [
+     "gcp_bigquery_dataset_public",
+     "gcp_bigquery_extract_external",
+     "gcp_cloud_run_public_invoker",
+     "gcp_cloudsql_open_to_world",
      "gcp_firewall_open_to_world",
+     "gcp_gke_control_plane_open_to_world",
+     "gcp_gke_legacy_abac_enabled",
+     "gcp_kms_key_destruction_scheduled",
      "gcp_logging_sink_deleted",
+     "gcp_secrets_bulk_access",
      "gcp_service_account_key_created",
+     "gcp_vpc_flow_logs_disabled",
+     "gcp_vpc_sc_perimeter_probe",
      "gcs_bucket_made_public",
      "github_oauth_app_created",
      "github_protected_branch_destroyed",
@@ -403,10 +688,10 @@
     "rules": [
      {
       "rule": "IAM Persis Chain via User and Access Key Creation",
-      "precision": 0.67,
+      "precision": 0.75,
       "level": "critical",
-      "alerts": 9,
-      "tp": 6,
+      "alerts": 12,
+      "tp": 9,
       "baseline_fp": 3,
       "benign": 0
      },
@@ -414,8 +699,8 @@
       "rule": "IAM Admin Policy Attached",
       "precision": 1.0,
       "level": "critical",
-      "alerts": 9,
-      "tp": 9,
+      "alerts": 12,
+      "tp": 12,
       "baseline_fp": 0,
       "benign": 0
      },
@@ -423,36 +708,72 @@
       "rule": "AWS SecretsManager GetSecretValue",
       "precision": 0.0,
       "level": "high",
-      "alerts": 198,
+      "alerts": 164,
       "tp": 0,
-      "baseline_fp": 198,
+      "baseline_fp": 164,
       "benign": 0
      },
      {
       "rule": "AWS SSM GetParameters",
       "precision": 0.0,
       "level": "high",
-      "alerts": 177,
+      "alerts": 126,
       "tp": 0,
-      "baseline_fp": 177,
+      "baseline_fp": 126,
       "benign": 0
      },
      {
       "rule": "AWS Lambda GetFunctionConfiguration20150331v2",
       "precision": 0.0,
       "level": "high",
-      "alerts": 153,
+      "alerts": 124,
       "tp": 0,
-      "baseline_fp": 153,
+      "baseline_fp": 124,
+      "benign": 0
+     },
+     {
+      "rule": "AWS SecretsManager ListSecrets",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 51,
+      "tp": 0,
+      "baseline_fp": 51,
       "benign": 0
      },
      {
       "rule": "Okta User Session Start Via An Anonymising Proxy Service",
-      "precision": 0.06,
+      "precision": 0.18,
       "level": "high",
-      "alerts": 47,
-      "tp": 3,
-      "baseline_fp": 44,
+      "alerts": 28,
+      "tp": 5,
+      "baseline_fp": 23,
+      "benign": 0
+     },
+     {
+      "rule": "Many AccessDenied Errors from Single Source",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 16,
+      "tp": 0,
+      "baseline_fp": 16,
+      "benign": 0
+     },
+     {
+      "rule": "Modification or Deletion of an AWS RDS Cluster",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 14,
+      "tp": 0,
+      "baseline_fp": 14,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 SharedSnapshotVolumeCreated",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 6,
+      "tp": 0,
+      "baseline_fp": 6,
       "benign": 0
      },
      {
@@ -466,19 +787,19 @@
      },
      {
       "rule": "AWS S3 PutBucketAcl",
-      "precision": 0.67,
+      "precision": 0.75,
       "level": "high",
-      "alerts": 9,
-      "tp": 6,
+      "alerts": 12,
+      "tp": 9,
       "baseline_fp": 3,
       "benign": 0
      },
      {
       "rule": "IAM User Created",
-      "precision": 0.67,
+      "precision": 0.75,
       "level": "high",
-      "alerts": 9,
-      "tp": 6,
+      "alerts": 12,
+      "tp": 9,
       "baseline_fp": 3,
       "benign": 0
      },
@@ -492,7 +813,34 @@
       "benign": 0
      },
      {
-      "rule": "S3 Enum After GetCallerIdentity",
+      "rule": "Outdated Dependency Or Vulnerability Alert Disabled",
+      "precision": 0.5,
+      "level": "high",
+      "alerts": 6,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS ModifyDBSnapshotAttribute",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM DetachRolePolicy",
+      "precision": 0.6,
+      "level": "high",
+      "alerts": 5,
+      "tp": 3,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteDBCluster",
       "precision": 0.0,
       "level": "high",
       "alerts": 2,
@@ -501,11 +849,29 @@
       "benign": 0
      },
      {
-      "rule": "AWS IAM DetachRolePolicy",
-      "precision": 0.75,
+      "rule": "AWS RDS CreateDBSecurityGroup",
+      "precision": 0.0,
       "level": "high",
-      "alerts": 4,
-      "tp": 3,
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS CreateDBSnapshot",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteDBInstance",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 1,
+      "tp": 0,
       "baseline_fp": 1,
       "benign": 0
      },
@@ -528,61 +894,61 @@
       "benign": 3
      },
      {
+      "rule": "AWS STS AssumeRole",
+      "precision": 0.01,
+      "level": "medium",
+      "alerts": 230,
+      "tp": 3,
+      "baseline_fp": 218,
+      "benign": 9
+     },
+     {
       "rule": "AWS STS AssumeRoleWithWebIdentity",
       "precision": 0.0,
       "level": "medium",
-      "alerts": 62,
+      "alerts": 63,
       "tp": 0,
-      "baseline_fp": 56,
+      "baseline_fp": 57,
       "benign": 6
      },
      {
       "rule": "Ingress/Egress Security Group Modification",
       "precision": 0.02,
       "level": "medium",
-      "alerts": 152,
+      "alerts": 159,
       "tp": 3,
-      "baseline_fp": 29,
+      "baseline_fp": 36,
       "benign": 120
      },
      {
       "rule": "AWS Lambda UpdateFunctionCode20150331v2",
       "precision": 0.0,
       "level": "medium",
-      "alerts": 28,
+      "alerts": 27,
       "tp": 0,
       "baseline_fp": 10,
-      "benign": 18
+      "benign": 17
      },
      {
       "rule": "AWS IAM PutRolePolicy",
       "precision": 0.0,
       "level": "medium",
-      "alerts": 15,
+      "alerts": 10,
       "tp": 0,
       "baseline_fp": 9,
-      "benign": 6
-     },
-     {
-      "rule": "AWS Lambda GetFunctionConfiguration20150331v2 Attempt",
-      "precision": 0.0,
-      "level": "medium",
-      "alerts": 6,
-      "tp": 0,
-      "baseline_fp": 6,
-      "benign": 0
-     },
-     {
-      "rule": "AWS S3 PutBucketLifecycle",
-      "precision": 0.0,
-      "level": "medium",
-      "alerts": 6,
-      "tp": 0,
-      "baseline_fp": 6,
-      "benign": 0
+      "benign": 1
      },
      {
       "rule": "AWS SecretsManager GetSecretValue Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 7,
+      "tp": 0,
+      "baseline_fp": 7,
+      "benign": 0
+     },
+     {
+      "rule": "AWS SSM GetParameters Attempt",
       "precision": 0.0,
       "level": "medium",
       "alerts": 6,
@@ -600,34 +966,52 @@
       "benign": 0
      },
      {
-      "rule": "AWS SSM GetParameters Attempt",
+      "rule": "AWS Lambda UpdateFunctionConfiguration20150331v2",
       "precision": 0.0,
       "level": "medium",
-      "alerts": 5,
+      "alerts": 18,
       "tp": 0,
-      "baseline_fp": 5,
-      "benign": 0
+      "baseline_fp": 4,
+      "benign": 14
      },
      {
-      "rule": "AWS IAM Backdoor Users Keys",
-      "precision": 0.75,
+      "rule": "RDS Database Security Group Modification",
+      "precision": 0.0,
       "level": "medium",
-      "alerts": 12,
-      "tp": 9,
-      "baseline_fp": 3,
+      "alerts": 4,
+      "tp": 0,
+      "baseline_fp": 4,
       "benign": 0
      },
      {
       "rule": "IAM Access Key Created",
-      "precision": 0.75,
+      "precision": 0.83,
       "level": "medium",
-      "alerts": 12,
-      "tp": 9,
+      "alerts": 18,
+      "tp": 15,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM Backdoor Users Keys",
+      "precision": 0.8,
+      "level": "medium",
+      "alerts": 15,
+      "tp": 12,
       "baseline_fp": 3,
       "benign": 0
      },
      {
       "rule": "AWS IAM AttachUserPolicy",
+      "precision": 0.75,
+      "level": "medium",
+      "alerts": 12,
+      "tp": 9,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Root Credentials",
       "precision": 0.67,
       "level": "medium",
       "alerts": 9,
@@ -643,6 +1027,15 @@
       "tp": 6,
       "baseline_fp": 3,
       "benign": 0
+     },
+     {
+      "rule": "AWS IAM AttachRolePolicy",
+      "precision": 0.3,
+      "level": "medium",
+      "alerts": 10,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 4
      },
      {
       "rule": "Github Delete Action Invoked",
@@ -663,40 +1056,121 @@
       "benign": 0
      },
      {
-      "rule": "AWS IAM AttachRolePolicy",
-      "precision": 0.6,
+      "rule": "AWS Lambda GetFunctionConfiguration20150331v2 Attempt",
+      "precision": 0.0,
       "level": "medium",
-      "alerts": 5,
-      "tp": 3,
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteDBCluster Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteDBInstance Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 PutBucketLifecycle",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS CreateDBSnapshot Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 2,
+      "tp": 0,
       "baseline_fp": 2,
       "benign": 0
      },
      {
-      "rule": "AWS Lambda UpdateFunctionConfiguration20150331v2",
+      "rule": "AWS RDS StartExportTask Attempt",
       "precision": 0.0,
       "level": "medium",
-      "alerts": 13,
+      "alerts": 2,
       "tp": 0,
-      "baseline_fp": 1,
-      "benign": 12
-     },
-     {
-      "rule": "AWS Root Credentials",
-      "precision": 1.0,
-      "level": "medium",
-      "alerts": 6,
-      "tp": 6,
-      "baseline_fp": 0,
+      "baseline_fp": 2,
       "benign": 0
      },
      {
-      "rule": "AWS STS AssumeRole",
-      "precision": 0.25,
+      "rule": "AWS RDS AuthorizeDBSecurityGroupIngress Attempt",
+      "precision": 0.0,
       "level": "medium",
-      "alerts": 12,
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteGlobalCluster",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS Master Password Change",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS ModifyActivityStream Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS ModifyDBSnapshotAttribute Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS SecretsManager ListSecrets Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM UpdateAccessKey",
+      "precision": 1.0,
+      "level": "medium",
+      "alerts": 3,
       "tp": 3,
       "baseline_fp": 0,
-      "benign": 9
+      "benign": 0
      },
      {
       "rule": "AWS Suspicious SAML Activity",
@@ -711,18 +1185,27 @@
       "rule": "AWS Lambda GetFunction20150331v2",
       "precision": 0.0,
       "level": "low",
-      "alerts": 178,
+      "alerts": 126,
       "tp": 0,
-      "baseline_fp": 178,
+      "baseline_fp": 126,
       "benign": 0
      },
      {
       "rule": "Potential Bucket Enumeration on AWS",
-      "precision": 0.07,
+      "precision": 0.26,
       "level": "low",
-      "alerts": 86,
+      "alerts": 23,
       "tp": 6,
-      "baseline_fp": 80,
+      "baseline_fp": 17,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteGlobalCluster Attempt",
+      "precision": 0.0,
+      "level": "low",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
       "benign": 0
      },
      {
@@ -735,156 +1218,237 @@
       "benign": 3
      },
      {
-      "rule": "AWS STS GetCallerIdentity",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 620,
-      "tp": 0,
-      "baseline_fp": 620,
-      "benign": 0
-     },
-     {
       "rule": "AWS EC2 DescribeInstances",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 550,
+      "alerts": 443,
       "tp": 0,
-      "baseline_fp": 550,
+      "baseline_fp": 443,
+      "benign": 0
+     },
+     {
+      "rule": "AWS STS GetCallerIdentity",
+      "precision": 0.01,
+      "level": "informational",
+      "alerts": 420,
+      "tp": 6,
+      "baseline_fp": 414,
       "benign": 0
      },
      {
       "rule": "AWS EC2 DescribeSecurityGroups",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 362,
+      "alerts": 288,
       "tp": 0,
-      "baseline_fp": 362,
+      "baseline_fp": 288,
       "benign": 0
      },
      {
       "rule": "AWS EC2 DescribeInstanceStatus",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 218,
+      "alerts": 185,
       "tp": 0,
-      "baseline_fp": 218,
-      "benign": 0
-     },
-     {
-      "rule": "AWS S3 GetBucketPolicy",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 204,
-      "tp": 0,
-      "baseline_fp": 204,
-      "benign": 0
-     },
-     {
-      "rule": "AWS KMS DescribeKey",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 183,
-      "tp": 0,
-      "baseline_fp": 183,
-      "benign": 0
-     },
-     {
-      "rule": "AWS CloudWatchLogs DescribeLogStreams",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 181,
-      "tp": 0,
-      "baseline_fp": 181,
-      "benign": 0
-     },
-     {
-      "rule": "AWS IAM ListRoles",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 181,
-      "tp": 0,
-      "baseline_fp": 181,
-      "benign": 0
-     },
-     {
-      "rule": "AWS EC2 DescribeNetworkInterfaces",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 173,
-      "tp": 0,
-      "baseline_fp": 173,
-      "benign": 0
-     },
-     {
-      "rule": "AWS CloudWatchLogs DescribeLogGroups",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 170,
-      "tp": 0,
-      "baseline_fp": 170,
-      "benign": 0
-     },
-     {
-      "rule": "AWS EC2 DescribeSubnets",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 168,
-      "tp": 0,
-      "baseline_fp": 168,
-      "benign": 0
-     },
-     {
-      "rule": "AWS EC2 DescribeVolumes",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 163,
-      "tp": 0,
-      "baseline_fp": 163,
-      "benign": 0
-     },
-     {
-      "rule": "AWS Lambda ListFunctions20150331",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 161,
-      "tp": 0,
-      "baseline_fp": 161,
-      "benign": 0
-     },
-     {
-      "rule": "AWS IAM ListAttachedRolePolicies",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 154,
-      "tp": 0,
-      "baseline_fp": 154,
-      "benign": 0
-     },
-     {
-      "rule": "AWS EC2 DescribeVpcs",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 146,
-      "tp": 0,
-      "baseline_fp": 146,
+      "baseline_fp": 185,
       "benign": 0
      },
      {
       "rule": "Console Login With MFA",
       "precision": 0.04,
       "level": "informational",
-      "alerts": 151,
+      "alerts": 154,
       "tp": 6,
-      "baseline_fp": 145,
+      "baseline_fp": 148,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketPolicy",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 147,
+      "tp": 0,
+      "baseline_fp": 147,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketAcl",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 135,
+      "tp": 0,
+      "baseline_fp": 135,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeVpcs",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 133,
+      "tp": 0,
+      "baseline_fp": 133,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM ListRoles",
+      "precision": 0.07,
+      "level": "informational",
+      "alerts": 137,
+      "tp": 9,
+      "baseline_fp": 128,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketLocation",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 124,
+      "tp": 0,
+      "baseline_fp": 124,
+      "benign": 0
+     },
+     {
+      "rule": "AWS CloudWatchLogs DescribeLogGroups",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 122,
+      "tp": 0,
+      "baseline_fp": 122,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeNetworkInterfaces",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 122,
+      "tp": 0,
+      "baseline_fp": 122,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Lambda ListFunctions20150331",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 120,
+      "tp": 0,
+      "baseline_fp": 120,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeSubnets",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 119,
+      "tp": 0,
+      "baseline_fp": 119,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeRegions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 116,
+      "tp": 0,
+      "baseline_fp": 116,
+      "benign": 0
+     },
+     {
+      "rule": "AWS CloudWatchLogs DescribeLogStreams",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 114,
+      "tp": 0,
+      "baseline_fp": 114,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM ListAttachedRolePolicies",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 114,
+      "tp": 0,
+      "baseline_fp": 114,
+      "benign": 0
+     },
+     {
+      "rule": "AWS KMS DescribeKey",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 113,
+      "tp": 0,
+      "baseline_fp": 113,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeVolumes",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 111,
+      "tp": 0,
+      "baseline_fp": 111,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBInstances",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 95,
+      "tp": 0,
+      "baseline_fp": 95,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketVersioning",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 78,
+      "tp": 0,
+      "baseline_fp": 78,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeSnapshots",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 74,
+      "tp": 0,
+      "baseline_fp": 74,
       "benign": 0
      },
      {
       "rule": "AWS EC2 DescribeImages",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 74,
+      "alerts": 69,
       "tp": 0,
-      "baseline_fp": 74,
+      "baseline_fp": 69,
+      "benign": 0
+     },
+     {
+      "rule": "AWS SSM DescribeInstanceInformation",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 58,
+      "tp": 0,
+      "baseline_fp": 58,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeInternetGateways",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 56,
+      "tp": 0,
+      "baseline_fp": 56,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeRouteTables",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 52,
+      "tp": 0,
+      "baseline_fp": 52,
       "benign": 0
      },
      {
@@ -897,16 +1461,61 @@
       "benign": 0
      },
      {
-      "rule": "AWS EC2 DescribeInstances Attempt",
+      "rule": "AWS S3 GetBucketLogging",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 20,
+      "alerts": 35,
       "tp": 0,
-      "baseline_fp": 20,
+      "baseline_fp": 35,
       "benign": 0
      },
      {
-      "rule": "AWS EC2 DescribeVpcs Attempt",
+      "rule": "AWS EC2 DescribeDhcpOptions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 32,
+      "tp": 0,
+      "baseline_fp": 32,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketLifecycle",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 31,
+      "tp": 0,
+      "baseline_fp": 31,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeKeyPairs",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 25,
+      "tp": 0,
+      "baseline_fp": 25,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeInstances Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 14,
+      "tp": 0,
+      "baseline_fp": 14,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBSnapshots",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 14,
+      "tp": 0,
+      "baseline_fp": 14,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBClusters",
       "precision": 0.0,
       "level": "informational",
       "alerts": 13,
@@ -915,25 +1524,7 @@
       "benign": 0
      },
      {
-      "rule": "AWS EC2 DescribeInstanceStatus Attempt",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 11,
-      "tp": 0,
-      "baseline_fp": 11,
-      "benign": 0
-     },
-     {
-      "rule": "AWS EC2 DescribeSecurityGroups Attempt",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 11,
-      "tp": 0,
-      "baseline_fp": 11,
-      "benign": 0
-     },
-     {
-      "rule": "AWS S3 GetBucketPolicy Attempt",
+      "rule": "AWS CloudWatchLogs DescribeLogStreams Attempt",
       "precision": 0.0,
       "level": "informational",
       "alerts": 9,
@@ -942,16 +1533,16 @@
       "benign": 0
      },
      {
-      "rule": "AWS IAM ListAttachedRolePolicies Attempt",
+      "rule": "AWS EC2 DescribeInstanceStatus Attempt",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 8,
+      "alerts": 9,
       "tp": 0,
-      "baseline_fp": 8,
+      "baseline_fp": 9,
       "benign": 0
      },
      {
-      "rule": "AWS Lambda ListFunctions20150331 Attempt",
+      "rule": "AWS EC2 DescribeVolumes Attempt",
       "precision": 0.0,
       "level": "informational",
       "alerts": 6,
@@ -960,57 +1551,75 @@
       "benign": 0
      },
      {
-      "rule": "AWS EC2 DescribeImages Attempt",
+      "rule": "AWS IAM ListAttachedRolePolicies Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 6,
+      "tp": 0,
+      "baseline_fp": 6,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBClusters Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 6,
+      "tp": 0,
+      "baseline_fp": 6,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeSecurityGroups Attempt",
       "precision": 0.0,
       "level": "informational",
       "alerts": 5,
       "tp": 0,
       "baseline_fp": 5,
-      "benign": 0
-     },
-     {
-      "rule": "AWS KMS DescribeKey Attempt",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 5,
-      "tp": 0,
-      "baseline_fp": 5,
-      "benign": 0
-     },
-     {
-      "rule": "AWS CloudWatchLogs DescribeLogGroups Attempt",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 4,
-      "tp": 0,
-      "baseline_fp": 4,
-      "benign": 0
-     },
-     {
-      "rule": "AWS CloudWatchLogs DescribeLogStreams Attempt",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 4,
-      "tp": 0,
-      "baseline_fp": 4,
       "benign": 0
      },
      {
       "rule": "AWS EC2 DescribeSubnets Attempt",
       "precision": 0.0,
       "level": "informational",
+      "alerts": 5,
+      "tp": 0,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeVpcs Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 5,
+      "tp": 0,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Lambda GetFunction20150331v2 Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 5,
+      "tp": 0,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeRegions Attempt",
+      "precision": 0.0,
+      "level": "informational",
       "alerts": 4,
       "tp": 0,
       "baseline_fp": 4,
       "benign": 0
      },
      {
-      "rule": "AWS EC2 DescribeNetworkInterfaces Attempt",
+      "rule": "AWS S3 GetBucketLocation Attempt",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 3,
+      "alerts": 4,
       "tp": 0,
-      "baseline_fp": 3,
+      "baseline_fp": 4,
       "benign": 0
      },
      {
@@ -1023,7 +1632,7 @@
       "benign": 0
      },
      {
-      "rule": "AWS Lambda GetFunction20150331v2 Attempt",
+      "rule": "AWS KMS DescribeKey Attempt",
       "precision": 0.0,
       "level": "informational",
       "alerts": 3,
@@ -1032,12 +1641,1847 @@
       "benign": 0
      },
      {
-      "rule": "AWS EC2 DescribeVolumes Attempt",
+      "rule": "AWS S3 GetBucketAcl Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketPolicy Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeNetworkInterfaces Attempt",
       "precision": 0.0,
       "level": "informational",
       "alerts": 2,
       "tp": 0,
       "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeRouteTables Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Lambda ListFunctions20150331 Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBInstances Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBSubnetGroups",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeGlobalClusters",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketVersioning Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeKeyPairs Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeSnapshots Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeBlueGreenDeployments",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBEngineVersions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBProxies",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBSnapshots Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeExportTasks",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeOrderableDBInstanceOptions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribePendingMaintenanceActions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeValidDBInstanceModifications",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketLifecycle Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "New Github Organization Member Added",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     }
+    ]
+   }
+  },
+  "sigma/fair-alias": {
+   "dir": "$WORK/runs/sigma/fair-alias",
+   "engine": {
+    "engine": "sigma",
+    "mode": "fair-alias",
+    "events": "$WORK/events.jsonl",
+    "versions": {
+     "zircolite": "4.8.0",
+     "zircolite_sha256": "6426619f56b6de39a3cc691b7a51015082f240ac3a72e6ef188ed4e53497fb6d",
+     "sigma_commit": "7228cccddc63a771924ab585e072f4fbb63690fb",
+     "suzaku_commit": "59e6191bdcc009290a6466a7cb3f3f10121ef7f2",
+     "pinned": true
+    },
+    "steps": [
+     {
+      "step": "eventids",
+      "seconds": 0.135,
+      "command": "python3 -I ./eval/siem/eventids.py $WORK/events.jsonl"
+     },
+     {
+      "step": "patch:aws",
+      "seconds": 0.072,
+      "command": "python3 -I ./eval/siem/sigma/patch_rules.py $SUZAKU_DIR/suzaku/aws/cloudtrail rules/suzaku_aws"
+     },
+     {
+      "step": "config:main",
+      "seconds": 0.22,
+      "command": "python3 -I ./eval/siem/sigma/mkcfg.py --alias protoPayload.methodName=gcp.audit.method_name $ZIRCOLITE_DIR/config/config.yaml $ZIRCOLITE_DIR/config/transforms/ cfg_main.yaml $WORK/events.jsonl"
+     },
+     {
+      "step": "zircolite:main",
+      "seconds": 3.613,
+      "command": "$ZIRCOLITE_DIR/Zircolite -e $WORK/events.jsonl -j -r $SIGMA_DIR/rules/cloud/aws $SIGMA_DIR/rules/cloud/gcp $SIGMA_DIR/rules/identity/okta $SIGMA_DIR/rules/application/github/audit $SUZAKU_DIR/sigma/aws/cloudtrail rules/suzaku_aws -c cfg_main.yaml --timefield eventTime -o main.json -q -l main.zlog"
+     },
+     {
+      "step": "alerts:main",
+      "seconds": 0.162,
+      "command": "python3 -I ./eval/siem/sigma/to_alerts.py main.json ids.txt alerts.jsonl --prefix main --skip $SUZAKU_DIR/config/aws_ignore_rule_list.txt --skip $SUZAKU_DIR/config/filtered_sigma_rules.txt"
+     },
+     {
+      "step": "parse:workspace",
+      "seconds": 0.145,
+      "command": "python3 -I ./eval/siem/sigma/wsparse.py $WORK/events.jsonl workspace.jsonl workspace.idx"
+     },
+     {
+      "step": "patch:gws",
+      "seconds": 0.019,
+      "command": "python3 -I ./eval/siem/sigma/patch_rules.py $SUZAKU_DIR/suzaku/gws rules/suzaku_gws"
+     },
+     {
+      "step": "config:workspace",
+      "seconds": 0.022,
+      "command": "python3 -I ./eval/siem/sigma/mkcfg.py $ZIRCOLITE_DIR/config/config.yaml $ZIRCOLITE_DIR/config/transforms/ cfg_workspace.yaml workspace.jsonl"
+     },
+     {
+      "step": "zircolite:workspace",
+      "seconds": 0.406,
+      "command": "$ZIRCOLITE_DIR/Zircolite -e workspace.jsonl -j -r rules/suzaku_gws -c cfg_workspace.yaml --timefield id.time -o workspace.json -q -l workspace.zlog"
+     },
+     {
+      "step": "alerts:workspace",
+      "seconds": 0.021,
+      "command": "python3 -I ./eval/siem/sigma/to_alerts.py workspace.json ids.txt alerts.jsonl --prefix ws --rowmap workspace.idx --skip $SUZAKU_DIR/config/gws_ignore_rule_list.txt"
+     }
+    ],
+    "zircolite_runs": {
+     "main": {
+      "rules_loaded": 861,
+      "errors": [],
+      "warnings": [
+       "[!] Correlation input set aside by 1 rule(s): IAM Persis Chain via User and Access Key Creation: 3 event(s) missing a group-by field (check --timefield and --timestamp-format if timestamps are invalid)"
+      ]
+     },
+     "workspace": {
+      "rules_loaded": 20,
+      "errors": [],
+      "warnings": []
+     }
+    }
+   },
+   "score": {
+    "alerts": 5473,
+    "alert_event_lines": 5703,
+    "unknown_event_ids": 0,
+    "unknown_event_ids_sample": [],
+    "neutral_alerts": 12,
+    "neutral_events_alerted": 12,
+    "cumulative": [
+     {
+      "min_level": "informational",
+      "alerts": 5461,
+      "scenarios": 17,
+      "scenarios_specific": 14,
+      "scenarios_on_labelled_event": 17,
+      "incidents": 51,
+      "benign_alerted": 11,
+      "fp_events": 5097,
+      "fp_events_pct": 26.2,
+      "fp_alerts": 5115,
+      "caught": [
+       "break_glass_used",
+       "clickops_managed_resource",
+       "cloudtrail_logging_disabled",
+       "gcp_firewall_open_to_world",
+       "github_offboarded_repo_destroyed",
+       "iam_privilege_escalation",
+       "offboarded_user_active",
+       "okta_admin_role_granted",
+       "okta_mfa_factor_reset",
+       "okta_suspicious_session",
+       "revoked_key_used",
+       "root_account_used",
+       "s3_bucket_made_public",
+       "story_aws_admin_then_gcp_sa_key",
+       "story_offboarded_still_active",
+       "story_okta_admin_then_aws_admin",
+       "workspace_suspicious_login"
+      ],
+      "caught_by_generic_rule_only": {
+       "gcp_firewall_open_to_world": [
+        "Google Cloud Firewall Modified or Deleted"
+       ],
+       "offboarded_user_active": [
+        "AWS S3 PutBucketAcl",
+        "Potential Bucket Enumeration on AWS"
+       ],
+       "story_offboarded_still_active": [
+        "AWS S3 PutBucketAcl",
+        "Potential Bucket Enumeration on AWS"
+       ]
+      }
+     },
+     {
+      "min_level": "low",
+      "alerts": 1454,
+      "scenarios": 17,
+      "scenarios_specific": 14,
+      "scenarios_on_labelled_event": 17,
+      "incidents": 51,
+      "benign_alerted": 11,
+      "fp_events": 1117,
+      "fp_events_pct": 5.7,
+      "fp_alerts": 1129,
+      "caught": [
+       "break_glass_used",
+       "clickops_managed_resource",
+       "cloudtrail_logging_disabled",
+       "gcp_firewall_open_to_world",
+       "github_offboarded_repo_destroyed",
+       "iam_privilege_escalation",
+       "offboarded_user_active",
+       "okta_admin_role_granted",
+       "okta_mfa_factor_reset",
+       "okta_suspicious_session",
+       "revoked_key_used",
+       "root_account_used",
+       "s3_bucket_made_public",
+       "story_aws_admin_then_gcp_sa_key",
+       "story_offboarded_still_active",
+       "story_okta_admin_then_aws_admin",
+       "workspace_suspicious_login"
+      ],
+      "caught_by_generic_rule_only": {
+       "gcp_firewall_open_to_world": [
+        "Google Cloud Firewall Modified or Deleted"
+       ],
+       "offboarded_user_active": [
+        "AWS S3 PutBucketAcl",
+        "Potential Bucket Enumeration on AWS"
+       ],
+       "story_offboarded_still_active": [
+        "AWS S3 PutBucketAcl",
+        "Potential Bucket Enumeration on AWS"
+       ]
+      }
+     },
+     {
+      "min_level": "medium",
+      "alerts": 1299,
+      "scenarios": 17,
+      "scenarios_specific": 14,
+      "scenarios_on_labelled_event": 17,
+      "incidents": 51,
+      "benign_alerted": 11,
+      "fp_events": 971,
+      "fp_events_pct": 5.0,
+      "fp_alerts": 983,
+      "caught": [
+       "break_glass_used",
+       "clickops_managed_resource",
+       "cloudtrail_logging_disabled",
+       "gcp_firewall_open_to_world",
+       "github_offboarded_repo_destroyed",
+       "iam_privilege_escalation",
+       "offboarded_user_active",
+       "okta_admin_role_granted",
+       "okta_mfa_factor_reset",
+       "okta_suspicious_session",
+       "revoked_key_used",
+       "root_account_used",
+       "s3_bucket_made_public",
+       "story_aws_admin_then_gcp_sa_key",
+       "story_offboarded_still_active",
+       "story_okta_admin_then_aws_admin",
+       "workspace_suspicious_login"
+      ],
+      "caught_by_generic_rule_only": {
+       "gcp_firewall_open_to_world": [
+        "Google Cloud Firewall Modified or Deleted"
+       ],
+       "offboarded_user_active": [
+        "AWS S3 PutBucketAcl"
+       ],
+       "story_offboarded_still_active": [
+        "AWS S3 PutBucketAcl"
+       ]
+      }
+     },
+     {
+      "min_level": "high",
+      "alerts": 614,
+      "scenarios": 13,
+      "scenarios_specific": 11,
+      "scenarios_on_labelled_event": 11,
+      "incidents": 36,
+      "benign_alerted": 1,
+      "fp_events": 557,
+      "fp_events_pct": 2.9,
+      "fp_alerts": 554,
+      "caught": [
+       "break_glass_used",
+       "cloudtrail_logging_disabled",
+       "github_offboarded_repo_destroyed",
+       "iam_privilege_escalation",
+       "offboarded_user_active",
+       "okta_mfa_factor_reset",
+       "okta_suspicious_session",
+       "revoked_key_used",
+       "s3_bucket_made_public",
+       "story_aws_admin_then_gcp_sa_key",
+       "story_offboarded_still_active",
+       "story_okta_admin_then_aws_admin",
+       "workspace_suspicious_login"
+      ],
+      "caught_by_generic_rule_only": {
+       "offboarded_user_active": [
+        "AWS S3 PutBucketAcl"
+       ],
+       "story_offboarded_still_active": [
+        "AWS S3 PutBucketAcl"
+       ]
+      }
+     },
+     {
+      "min_level": "critical",
+      "alerts": 24,
+      "scenarios": 4,
+      "scenarios_specific": 4,
+      "scenarios_on_labelled_event": 4,
+      "incidents": 12,
+      "benign_alerted": 0,
+      "fp_events": 6,
+      "fp_events_pct": 0.0,
+      "fp_alerts": 3,
+      "caught": [
+       "break_glass_used",
+       "iam_privilege_escalation",
+       "story_aws_admin_then_gcp_sa_key",
+       "story_okta_admin_then_aws_admin"
+      ],
+      "caught_by_generic_rule_only": {}
+     }
+    ],
+    "per_level": [
+     {
+      "level": "informational",
+      "alerts": 4007,
+      "tp": 21,
+      "baseline_fp": 3986,
+      "benign_scenario": 0,
+      "precision": 0.01,
+      "baseline_fp_per_day": 569.4,
+      "grouped_per_day": 254.9
+     },
+     {
+      "level": "low",
+      "alerts": 155,
+      "tp": 6,
+      "baseline_fp": 146,
+      "benign_scenario": 3,
+      "precision": 0.04,
+      "baseline_fp_per_day": 20.9,
+      "grouped_per_day": 10.6
+     },
+     {
+      "level": "medium",
+      "alerts": 685,
+      "tp": 71,
+      "baseline_fp": 429,
+      "benign_scenario": 185,
+      "precision": 0.1,
+      "baseline_fp_per_day": 61.3,
+      "grouped_per_day": 23.7
+     },
+     {
+      "level": "high",
+      "alerts": 590,
+      "tp": 36,
+      "baseline_fp": 551,
+      "benign_scenario": 3,
+      "precision": 0.06,
+      "baseline_fp_per_day": 78.7,
+      "grouped_per_day": 38.4
+     },
+     {
+      "level": "critical",
+      "alerts": 24,
+      "tp": 21,
+      "baseline_fp": 3,
+      "benign_scenario": 0,
+      "precision": 0.88,
+      "baseline_fp_per_day": 0.4,
+      "grouped_per_day": 0.4
+     }
+    ],
+    "by_class": {
+     "attack": {
+      "caught": 15,
+      "caught_specific": 13,
+      "total": 27,
+      "incidents_caught": 45,
+      "incidents": 81,
+      "missed": [
+       "gcp_bigquery_dataset_public",
+       "gcp_bigquery_extract_external",
+       "gcp_kms_key_destruction_scheduled",
+       "gcp_logging_sink_deleted",
+       "gcp_secrets_bulk_access",
+       "gcp_service_account_key_created",
+       "gcp_vpc_flow_logs_disabled",
+       "gcp_vpc_sc_perimeter_probe",
+       "gcs_bucket_made_public",
+       "github_oauth_app_created",
+       "github_protected_branch_destroyed",
+       "workspace_offboarded_login"
+      ],
+      "caught_by_generic_rule_only": [
+       "offboarded_user_active",
+       "story_offboarded_still_active"
+      ]
+     },
+     "misconfiguration": {
+      "caught": 2,
+      "caught_specific": 1,
+      "total": 6,
+      "incidents_caught": 6,
+      "incidents": 18,
+      "missed": [
+       "gcp_cloud_run_public_invoker",
+       "gcp_cloudsql_open_to_world",
+       "gcp_gke_control_plane_open_to_world",
+       "gcp_gke_legacy_abac_enabled"
+      ],
+      "caught_by_generic_rule_only": [
+       "gcp_firewall_open_to_world"
+      ]
+     },
+     "notable_change": {
+      "caught": 0,
+      "caught_specific": 0,
+      "total": 1,
+      "incidents_caught": 0,
+      "incidents": 3,
+      "missed": [
+       "okta_user_deactivated"
+      ],
+      "caught_by_generic_rule_only": []
+     }
+    },
+    "by_source": {
+     "aws.cloudtrail": {
+      "caught": 8,
+      "caught_specific": 7,
+      "total": 8,
+      "incidents_caught": 24,
+      "incidents": 24,
+      "missed": [],
+      "caught_by_generic_rule_only": [
+       "offboarded_user_active"
+      ]
+     },
+     "aws.cloudtrail+gcp.audit": {
+      "caught": 1,
+      "caught_specific": 1,
+      "total": 1,
+      "incidents_caught": 3,
+      "incidents": 3,
+      "missed": [],
+      "caught_by_generic_rule_only": []
+     },
+     "gcp.audit": {
+      "caught": 1,
+      "caught_specific": 0,
+      "total": 14,
+      "incidents_caught": 3,
+      "incidents": 42,
+      "missed": [
+       "gcp_bigquery_dataset_public",
+       "gcp_bigquery_extract_external",
+       "gcp_cloud_run_public_invoker",
+       "gcp_cloudsql_open_to_world",
+       "gcp_gke_control_plane_open_to_world",
+       "gcp_gke_legacy_abac_enabled",
+       "gcp_kms_key_destruction_scheduled",
+       "gcp_logging_sink_deleted",
+       "gcp_secrets_bulk_access",
+       "gcp_service_account_key_created",
+       "gcp_vpc_flow_logs_disabled",
+       "gcp_vpc_sc_perimeter_probe",
+       "gcs_bucket_made_public"
+      ],
+      "caught_by_generic_rule_only": [
+       "gcp_firewall_open_to_world"
+      ]
+     },
+     "github.audit": {
+      "caught": 1,
+      "caught_specific": 1,
+      "total": 3,
+      "incidents_caught": 3,
+      "incidents": 9,
+      "missed": [
+       "github_oauth_app_created",
+       "github_protected_branch_destroyed"
+      ],
+      "caught_by_generic_rule_only": []
+     },
+     "google.workspace": {
+      "caught": 1,
+      "caught_specific": 1,
+      "total": 2,
+      "incidents_caught": 3,
+      "incidents": 6,
+      "missed": [
+       "workspace_offboarded_login"
+      ],
+      "caught_by_generic_rule_only": []
+     },
+     "okta.system_log": {
+      "caught": 3,
+      "caught_specific": 3,
+      "total": 4,
+      "incidents_caught": 9,
+      "incidents": 12,
+      "missed": [
+       "okta_user_deactivated"
+      ],
+      "caught_by_generic_rule_only": []
+     },
+     "okta.system_log+aws.cloudtrail": {
+      "caught": 2,
+      "caught_specific": 1,
+      "total": 2,
+      "incidents_caught": 6,
+      "incidents": 6,
+      "missed": [],
+      "caught_by_generic_rule_only": [
+       "story_offboarded_still_active"
+      ]
+     }
+    },
+    "missed": [
+     "gcp_bigquery_dataset_public",
+     "gcp_bigquery_extract_external",
+     "gcp_cloud_run_public_invoker",
+     "gcp_cloudsql_open_to_world",
+     "gcp_gke_control_plane_open_to_world",
+     "gcp_gke_legacy_abac_enabled",
+     "gcp_kms_key_destruction_scheduled",
+     "gcp_logging_sink_deleted",
+     "gcp_secrets_bulk_access",
+     "gcp_service_account_key_created",
+     "gcp_vpc_flow_logs_disabled",
+     "gcp_vpc_sc_perimeter_probe",
+     "gcs_bucket_made_public",
+     "github_oauth_app_created",
+     "github_protected_branch_destroyed",
+     "okta_user_deactivated",
+     "workspace_offboarded_login"
+    ],
+    "rules": [
+     {
+      "rule": "IAM Persis Chain via User and Access Key Creation",
+      "precision": 0.75,
+      "level": "critical",
+      "alerts": 12,
+      "tp": 9,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "IAM Admin Policy Attached",
+      "precision": 1.0,
+      "level": "critical",
+      "alerts": 12,
+      "tp": 12,
+      "baseline_fp": 0,
+      "benign": 0
+     },
+     {
+      "rule": "AWS SecretsManager GetSecretValue",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 164,
+      "tp": 0,
+      "baseline_fp": 164,
+      "benign": 0
+     },
+     {
+      "rule": "AWS SSM GetParameters",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 126,
+      "tp": 0,
+      "baseline_fp": 126,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Lambda GetFunctionConfiguration20150331v2",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 124,
+      "tp": 0,
+      "baseline_fp": 124,
+      "benign": 0
+     },
+     {
+      "rule": "AWS SecretsManager ListSecrets",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 51,
+      "tp": 0,
+      "baseline_fp": 51,
+      "benign": 0
+     },
+     {
+      "rule": "Okta User Session Start Via An Anonymising Proxy Service",
+      "precision": 0.18,
+      "level": "high",
+      "alerts": 28,
+      "tp": 5,
+      "baseline_fp": 23,
+      "benign": 0
+     },
+     {
+      "rule": "Many AccessDenied Errors from Single Source",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 16,
+      "tp": 0,
+      "baseline_fp": 16,
+      "benign": 0
+     },
+     {
+      "rule": "Modification or Deletion of an AWS RDS Cluster",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 14,
+      "tp": 0,
+      "baseline_fp": 14,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 SharedSnapshotVolumeCreated",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 6,
+      "tp": 0,
+      "baseline_fp": 6,
+      "benign": 0
+     },
+     {
+      "rule": "CloudTrail Logging Stopped",
+      "precision": 0.17,
+      "level": "high",
+      "alerts": 6,
+      "tp": 1,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 PutBucketAcl",
+      "precision": 0.75,
+      "level": "high",
+      "alerts": 12,
+      "tp": 9,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "IAM User Created",
+      "precision": 0.75,
+      "level": "high",
+      "alerts": 12,
+      "tp": 9,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 PutBucketPolicy",
+      "precision": 0.5,
+      "level": "high",
+      "alerts": 6,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "Outdated Dependency Or Vulnerability Alert Disabled",
+      "precision": 0.5,
+      "level": "high",
+      "alerts": 6,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS ModifyDBSnapshotAttribute",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM DetachRolePolicy",
+      "precision": 0.6,
+      "level": "high",
+      "alerts": 5,
+      "tp": 3,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteDBCluster",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS CreateDBSecurityGroup",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS CreateDBSnapshot",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteDBInstance",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "Google Workspace Suspicious Login Succeeded",
+      "precision": 1.0,
+      "level": "high",
+      "alerts": 3,
+      "tp": 3,
+      "baseline_fp": 0,
+      "benign": 0
+     },
+     {
+      "rule": "Get Federation Token",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 0,
+      "benign": 3
+     },
+     {
+      "rule": "AWS STS AssumeRole",
+      "precision": 0.01,
+      "level": "medium",
+      "alerts": 230,
+      "tp": 3,
+      "baseline_fp": 218,
+      "benign": 9
+     },
+     {
+      "rule": "AWS STS AssumeRoleWithWebIdentity",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 63,
+      "tp": 0,
+      "baseline_fp": 57,
+      "benign": 6
+     },
+     {
+      "rule": "Ingress/Egress Security Group Modification",
+      "precision": 0.02,
+      "level": "medium",
+      "alerts": 159,
+      "tp": 3,
+      "baseline_fp": 36,
+      "benign": 120
+     },
+     {
+      "rule": "Google Cloud Firewall Modified or Deleted",
+      "precision": 0.15,
+      "level": "medium",
+      "alerts": 20,
+      "tp": 3,
+      "baseline_fp": 12,
+      "benign": 5
+     },
+     {
+      "rule": "Google Cloud Storage Buckets Modified or Deleted",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 17,
+      "tp": 0,
+      "baseline_fp": 11,
+      "benign": 6
+     },
+     {
+      "rule": "AWS Lambda UpdateFunctionCode20150331v2",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 27,
+      "tp": 0,
+      "baseline_fp": 10,
+      "benign": 17
+     },
+     {
+      "rule": "AWS IAM PutRolePolicy",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 10,
+      "tp": 0,
+      "baseline_fp": 9,
+      "benign": 1
+     },
+     {
+      "rule": "AWS SecretsManager GetSecretValue Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 7,
+      "tp": 0,
+      "baseline_fp": 7,
+      "benign": 0
+     },
+     {
+      "rule": "AWS SSM GetParameters Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 6,
+      "tp": 0,
+      "baseline_fp": 6,
+      "benign": 0
+     },
+     {
+      "rule": "CloudTrail Log Deleted",
+      "precision": 0.29,
+      "level": "medium",
+      "alerts": 7,
+      "tp": 2,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Lambda UpdateFunctionConfiguration20150331v2",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 18,
+      "tp": 0,
+      "baseline_fp": 4,
+      "benign": 14
+     },
+     {
+      "rule": "Google Cloud SQL Database Modified or Deleted",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 4,
+      "tp": 0,
+      "baseline_fp": 4,
+      "benign": 0
+     },
+     {
+      "rule": "RDS Database Security Group Modification",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 4,
+      "tp": 0,
+      "baseline_fp": 4,
+      "benign": 0
+     },
+     {
+      "rule": "IAM Access Key Created",
+      "precision": 0.83,
+      "level": "medium",
+      "alerts": 18,
+      "tp": 15,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM Backdoor Users Keys",
+      "precision": 0.8,
+      "level": "medium",
+      "alerts": 15,
+      "tp": 12,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM AttachUserPolicy",
+      "precision": 0.75,
+      "level": "medium",
+      "alerts": 12,
+      "tp": 9,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Root Credentials",
+      "precision": 0.67,
+      "level": "medium",
+      "alerts": 9,
+      "tp": 6,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "Okta Admin Role Assigned to an User or Group",
+      "precision": 0.67,
+      "level": "medium",
+      "alerts": 9,
+      "tp": 6,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM AttachRolePolicy",
+      "precision": 0.3,
+      "level": "medium",
+      "alerts": 10,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 4
+     },
+     {
+      "rule": "Github Delete Action Invoked",
+      "precision": 0.5,
+      "level": "medium",
+      "alerts": 6,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "Okta MFA Reset or Deactivated",
+      "precision": 0.5,
+      "level": "medium",
+      "alerts": 6,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Lambda GetFunctionConfiguration20150331v2 Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteDBCluster Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteDBInstance Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 PutBucketLifecycle",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS CreateDBSnapshot Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS StartExportTask Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS AuthorizeDBSecurityGroupIngress Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteGlobalCluster",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS Master Password Change",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS ModifyActivityStream Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS ModifyDBSnapshotAttribute Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS SecretsManager ListSecrets Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM UpdateAccessKey",
+      "precision": 1.0,
+      "level": "medium",
+      "alerts": 3,
+      "tp": 3,
+      "baseline_fp": 0,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Suspicious SAML Activity",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 0,
+      "benign": 3
+     },
+     {
+      "rule": "AWS Lambda GetFunction20150331v2",
+      "precision": 0.0,
+      "level": "low",
+      "alerts": 126,
+      "tp": 0,
+      "baseline_fp": 126,
+      "benign": 0
+     },
+     {
+      "rule": "Potential Bucket Enumeration on AWS",
+      "precision": 0.26,
+      "level": "low",
+      "alerts": 23,
+      "tp": 6,
+      "baseline_fp": 17,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteGlobalCluster Attempt",
+      "precision": 0.0,
+      "level": "low",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS STS GetSessionToken Misuse",
+      "precision": 0.0,
+      "level": "low",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 0,
+      "benign": 3
+     },
+     {
+      "rule": "AWS EC2 DescribeInstances",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 443,
+      "tp": 0,
+      "baseline_fp": 443,
+      "benign": 0
+     },
+     {
+      "rule": "AWS STS GetCallerIdentity",
+      "precision": 0.01,
+      "level": "informational",
+      "alerts": 420,
+      "tp": 6,
+      "baseline_fp": 414,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeSecurityGroups",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 288,
+      "tp": 0,
+      "baseline_fp": 288,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeInstanceStatus",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 185,
+      "tp": 0,
+      "baseline_fp": 185,
+      "benign": 0
+     },
+     {
+      "rule": "Console Login With MFA",
+      "precision": 0.04,
+      "level": "informational",
+      "alerts": 154,
+      "tp": 6,
+      "baseline_fp": 148,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketPolicy",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 147,
+      "tp": 0,
+      "baseline_fp": 147,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketAcl",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 135,
+      "tp": 0,
+      "baseline_fp": 135,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeVpcs",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 133,
+      "tp": 0,
+      "baseline_fp": 133,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM ListRoles",
+      "precision": 0.07,
+      "level": "informational",
+      "alerts": 137,
+      "tp": 9,
+      "baseline_fp": 128,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketLocation",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 124,
+      "tp": 0,
+      "baseline_fp": 124,
+      "benign": 0
+     },
+     {
+      "rule": "AWS CloudWatchLogs DescribeLogGroups",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 122,
+      "tp": 0,
+      "baseline_fp": 122,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeNetworkInterfaces",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 122,
+      "tp": 0,
+      "baseline_fp": 122,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Lambda ListFunctions20150331",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 120,
+      "tp": 0,
+      "baseline_fp": 120,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeSubnets",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 119,
+      "tp": 0,
+      "baseline_fp": 119,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeRegions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 116,
+      "tp": 0,
+      "baseline_fp": 116,
+      "benign": 0
+     },
+     {
+      "rule": "AWS CloudWatchLogs DescribeLogStreams",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 114,
+      "tp": 0,
+      "baseline_fp": 114,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM ListAttachedRolePolicies",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 114,
+      "tp": 0,
+      "baseline_fp": 114,
+      "benign": 0
+     },
+     {
+      "rule": "AWS KMS DescribeKey",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 113,
+      "tp": 0,
+      "baseline_fp": 113,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeVolumes",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 111,
+      "tp": 0,
+      "baseline_fp": 111,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBInstances",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 95,
+      "tp": 0,
+      "baseline_fp": 95,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketVersioning",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 78,
+      "tp": 0,
+      "baseline_fp": 78,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeSnapshots",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 74,
+      "tp": 0,
+      "baseline_fp": 74,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeImages",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 69,
+      "tp": 0,
+      "baseline_fp": 69,
+      "benign": 0
+     },
+     {
+      "rule": "AWS SSM DescribeInstanceInformation",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 58,
+      "tp": 0,
+      "baseline_fp": 58,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeInternetGateways",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 56,
+      "tp": 0,
+      "baseline_fp": 56,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeRouteTables",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 52,
+      "tp": 0,
+      "baseline_fp": 52,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 RunInstances by Auto Scaling Using Service-Linked Role",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 42,
+      "tp": 0,
+      "baseline_fp": 42,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketLogging",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 35,
+      "tp": 0,
+      "baseline_fp": 35,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeDhcpOptions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 32,
+      "tp": 0,
+      "baseline_fp": 32,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketLifecycle",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 31,
+      "tp": 0,
+      "baseline_fp": 31,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeKeyPairs",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 25,
+      "tp": 0,
+      "baseline_fp": 25,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeInstances Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 14,
+      "tp": 0,
+      "baseline_fp": 14,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBSnapshots",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 14,
+      "tp": 0,
+      "baseline_fp": 14,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBClusters",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 13,
+      "tp": 0,
+      "baseline_fp": 13,
+      "benign": 0
+     },
+     {
+      "rule": "AWS CloudWatchLogs DescribeLogStreams Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 9,
+      "tp": 0,
+      "baseline_fp": 9,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeInstanceStatus Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 9,
+      "tp": 0,
+      "baseline_fp": 9,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeVolumes Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 6,
+      "tp": 0,
+      "baseline_fp": 6,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM ListAttachedRolePolicies Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 6,
+      "tp": 0,
+      "baseline_fp": 6,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBClusters Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 6,
+      "tp": 0,
+      "baseline_fp": 6,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeSecurityGroups Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 5,
+      "tp": 0,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeSubnets Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 5,
+      "tp": 0,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeVpcs Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 5,
+      "tp": 0,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Lambda GetFunction20150331v2 Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 5,
+      "tp": 0,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeRegions Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 4,
+      "tp": 0,
+      "baseline_fp": 4,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketLocation Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 4,
+      "tp": 0,
+      "baseline_fp": 4,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM ListRoles Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS KMS DescribeKey Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketAcl Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketPolicy Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeNetworkInterfaces Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeRouteTables Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Lambda ListFunctions20150331 Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBInstances Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBSubnetGroups",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeGlobalClusters",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketVersioning Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeKeyPairs Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeSnapshots Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeBlueGreenDeployments",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBEngineVersions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBProxies",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBSnapshots Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeExportTasks",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeOrderableDBInstanceOptions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribePendingMaintenanceActions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeValidDBInstanceModifications",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketLifecycle Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
       "benign": 0
      },
      {
@@ -1068,17 +3512,17 @@
     "steps": [
      {
       "step": "eventids",
-      "seconds": 0.125,
+      "seconds": 0.136,
       "command": "python3 -I ./eval/siem/eventids.py $WORK/events.jsonl"
      },
      {
       "step": "zircolite:main",
-      "seconds": 2.189,
+      "seconds": 2.792,
       "command": "$ZIRCOLITE_DIR/Zircolite -e $WORK/events.jsonl -j -r $SIGMA_DIR/rules/cloud/aws $SIGMA_DIR/rules/cloud/gcp $SIGMA_DIR/rules/identity/okta $SIGMA_DIR/rules/application/github/audit $SUZAKU_DIR/sigma/aws/cloudtrail $SUZAKU_DIR/suzaku/aws/cloudtrail -o main.json -q -l main.zlog"
      },
      {
       "step": "alerts:main",
-      "seconds": 0.08,
+      "seconds": 0.087,
       "command": "python3 -I ./eval/siem/sigma/to_alerts.py main.json ids.txt alerts.jsonl --prefix main"
      }
     ],
@@ -1097,21 +3541,24 @@
     }
    },
    "score": {
-    "alerts": 7835,
-    "alert_event_lines": 7835,
+    "alerts": 7219,
+    "alert_event_lines": 7219,
     "unknown_event_ids": 0,
     "unknown_event_ids_sample": [],
+    "neutral_alerts": 0,
+    "neutral_events_alerted": 0,
     "cumulative": [
      {
       "min_level": "informational",
-      "alerts": 7835,
-      "scenarios": 12,
-      "scenarios_on_labelled_event": 12,
-      "incidents": 36,
+      "alerts": 7219,
+      "scenarios": 14,
+      "scenarios_specific": 14,
+      "scenarios_on_labelled_event": 14,
+      "incidents": 42,
       "benign_alerted": 9,
-      "fp_events": 5408,
+      "fp_events": 5358,
       "fp_events_pct": 27.5,
-      "fp_alerts": 7577,
+      "fp_alerts": 6889,
       "caught": [
        "break_glass_used",
        "clickops_managed_resource",
@@ -1121,22 +3568,26 @@
        "offboarded_user_active",
        "okta_admin_role_granted",
        "okta_mfa_factor_reset",
+       "revoked_key_used",
        "root_account_used",
        "s3_bucket_made_public",
+       "story_aws_admin_then_gcp_sa_key",
        "story_offboarded_still_active",
        "story_okta_admin_then_aws_admin"
-      ]
+      ],
+      "caught_by_generic_rule_only": {}
      },
      {
       "min_level": "low",
-      "alerts": 2958,
-      "scenarios": 12,
-      "scenarios_on_labelled_event": 12,
-      "incidents": 36,
+      "alerts": 2622,
+      "scenarios": 14,
+      "scenarios_specific": 12,
+      "scenarios_on_labelled_event": 14,
+      "incidents": 42,
       "benign_alerted": 9,
-      "fp_events": 2506,
-      "fp_events_pct": 12.7,
-      "fp_alerts": 2706,
+      "fp_events": 2165,
+      "fp_events_pct": 11.1,
+      "fp_alerts": 2319,
       "caught": [
        "break_glass_used",
        "clickops_managed_resource",
@@ -1146,22 +3597,35 @@
        "offboarded_user_active",
        "okta_admin_role_granted",
        "okta_mfa_factor_reset",
+       "revoked_key_used",
        "root_account_used",
        "s3_bucket_made_public",
+       "story_aws_admin_then_gcp_sa_key",
        "story_offboarded_still_active",
        "story_okta_admin_then_aws_admin"
-      ]
+      ],
+      "caught_by_generic_rule_only": {
+       "offboarded_user_active": [
+        "AWS S3 PutBucketAcl",
+        "Potential Bucket Enumeration on AWS"
+       ],
+       "story_offboarded_still_active": [
+        "AWS S3 PutBucketAcl",
+        "Potential Bucket Enumeration on AWS"
+       ]
+      }
      },
      {
       "min_level": "medium",
-      "alerts": 994,
-      "scenarios": 12,
-      "scenarios_on_labelled_event": 12,
-      "incidents": 36,
+      "alerts": 1235,
+      "scenarios": 14,
+      "scenarios_specific": 12,
+      "scenarios_on_labelled_event": 14,
+      "incidents": 42,
       "benign_alerted": 9,
-      "fp_events": 733,
-      "fp_events_pct": 3.7,
-      "fp_alerts": 748,
+      "fp_events": 940,
+      "fp_events_pct": 4.8,
+      "fp_alerts": 962,
       "caught": [
        "break_glass_used",
        "clickops_managed_resource",
@@ -1171,121 +3635,266 @@
        "offboarded_user_active",
        "okta_admin_role_granted",
        "okta_mfa_factor_reset",
+       "revoked_key_used",
        "root_account_used",
        "s3_bucket_made_public",
+       "story_aws_admin_then_gcp_sa_key",
        "story_offboarded_still_active",
        "story_okta_admin_then_aws_admin"
-      ]
+      ],
+      "caught_by_generic_rule_only": {
+       "offboarded_user_active": [
+        "AWS S3 PutBucketAcl"
+       ],
+       "story_offboarded_still_active": [
+        "AWS S3 PutBucketAcl"
+       ]
+      }
      },
      {
       "min_level": "high",
-      "alerts": 565,
-      "scenarios": 7,
-      "scenarios_on_labelled_event": 4,
-      "incidents": 19,
+      "alerts": 543,
+      "scenarios": 10,
+      "scenarios_specific": 8,
+      "scenarios_on_labelled_event": 5,
+      "incidents": 28,
       "benign_alerted": 1,
-      "fp_events": 541,
-      "fp_events_pct": 2.8,
-      "fp_alerts": 543,
+      "fp_events": 508,
+      "fp_events_pct": 2.6,
+      "fp_alerts": 512,
       "caught": [
        "break_glass_used",
        "cloudtrail_logging_disabled",
+       "github_offboarded_repo_destroyed",
        "iam_privilege_escalation",
        "offboarded_user_active",
+       "revoked_key_used",
        "s3_bucket_made_public",
+       "story_aws_admin_then_gcp_sa_key",
        "story_offboarded_still_active",
        "story_okta_admin_then_aws_admin"
-      ]
+      ],
+      "caught_by_generic_rule_only": {
+       "offboarded_user_active": [
+        "AWS S3 PutBucketAcl"
+       ],
+       "story_offboarded_still_active": [
+        "AWS S3 PutBucketAcl"
+       ]
+      }
      },
      {
       "min_level": "critical",
       "alerts": 0,
       "scenarios": 0,
+      "scenarios_specific": 0,
       "scenarios_on_labelled_event": 0,
       "incidents": 0,
       "benign_alerted": 0,
       "fp_events": 0,
       "fp_events_pct": 0.0,
       "fp_alerts": 0,
-      "caught": []
+      "caught": [],
+      "caught_by_generic_rule_only": {}
      }
     ],
     "per_level": [
      {
       "level": "informational",
-      "alerts": 4877,
-      "tp": 6,
-      "baseline_fp": 4871,
+      "alerts": 4597,
+      "tp": 27,
+      "baseline_fp": 4570,
       "benign_scenario": 0,
-      "precision": 0.0,
-      "baseline_fp_per_day": 695.9,
-      "grouped_per_day": 272.3
+      "precision": 0.01,
+      "baseline_fp_per_day": 652.9,
+      "grouped_per_day": 279.3
      },
      {
       "level": "low",
-      "alerts": 1964,
-      "tp": 6,
-      "baseline_fp": 1958,
+      "alerts": 1387,
+      "tp": 30,
+      "baseline_fp": 1357,
       "benign_scenario": 0,
-      "precision": 0.0,
-      "baseline_fp_per_day": 279.7,
-      "grouped_per_day": 81.6
+      "precision": 0.02,
+      "baseline_fp_per_day": 193.9,
+      "grouped_per_day": 62.3
      },
      {
       "level": "medium",
-      "alerts": 429,
-      "tp": 50,
-      "baseline_fp": 205,
+      "alerts": 692,
+      "tp": 68,
+      "baseline_fp": 450,
       "benign_scenario": 174,
-      "precision": 0.12,
-      "baseline_fp_per_day": 29.3,
-      "grouped_per_day": 15.7
+      "precision": 0.1,
+      "baseline_fp_per_day": 64.3,
+      "grouped_per_day": 21.7
      },
      {
       "level": "high",
-      "alerts": 565,
-      "tp": 19,
-      "baseline_fp": 543,
+      "alerts": 543,
+      "tp": 28,
+      "baseline_fp": 512,
       "benign_scenario": 3,
-      "precision": 0.03,
-      "baseline_fp_per_day": 77.6,
-      "grouped_per_day": 38.4
+      "precision": 0.05,
+      "baseline_fp_per_day": 73.1,
+      "grouped_per_day": 37.9
      }
     ],
-    "by_source": {
+    "by_class": {
      "attack": {
-      "caught": 11,
-      "total": 19,
+      "caught": 13,
+      "caught_specific": 13,
+      "total": 27,
+      "incidents_caught": 39,
+      "incidents": 81,
       "missed": [
-       "github_protected_branch_destroyed",
+       "gcp_bigquery_dataset_public",
+       "gcp_bigquery_extract_external",
+       "gcp_kms_key_destruction_scheduled",
+       "gcp_logging_sink_deleted",
+       "gcp_secrets_bulk_access",
        "gcp_service_account_key_created",
+       "gcp_vpc_flow_logs_disabled",
+       "gcp_vpc_sc_perimeter_probe",
+       "gcs_bucket_made_public",
+       "github_oauth_app_created",
+       "github_protected_branch_destroyed",
        "okta_suspicious_session",
        "workspace_offboarded_login",
-       "workspace_suspicious_login",
-       "gcp_logging_sink_deleted",
-       "gcs_bucket_made_public",
-       "github_oauth_app_created"
-      ]
+       "workspace_suspicious_login"
+      ],
+      "caught_by_generic_rule_only": []
      },
      "misconfiguration": {
       "caught": 1,
-      "total": 2,
+      "caught_specific": 1,
+      "total": 6,
+      "incidents_caught": 3,
+      "incidents": 18,
       "missed": [
-       "gcp_firewall_open_to_world"
-      ]
+       "gcp_cloud_run_public_invoker",
+       "gcp_cloudsql_open_to_world",
+       "gcp_firewall_open_to_world",
+       "gcp_gke_control_plane_open_to_world",
+       "gcp_gke_legacy_abac_enabled"
+      ],
+      "caught_by_generic_rule_only": []
      },
      "notable_change": {
       "caught": 0,
+      "caught_specific": 0,
       "total": 1,
+      "incidents_caught": 0,
+      "incidents": 3,
       "missed": [
        "okta_user_deactivated"
-      ]
+      ],
+      "caught_by_generic_rule_only": []
+     }
+    },
+    "by_source": {
+     "aws.cloudtrail": {
+      "caught": 8,
+      "caught_specific": 8,
+      "total": 8,
+      "incidents_caught": 24,
+      "incidents": 24,
+      "missed": [],
+      "caught_by_generic_rule_only": []
+     },
+     "aws.cloudtrail+gcp.audit": {
+      "caught": 1,
+      "caught_specific": 1,
+      "total": 1,
+      "incidents_caught": 3,
+      "incidents": 3,
+      "missed": [],
+      "caught_by_generic_rule_only": []
+     },
+     "gcp.audit": {
+      "caught": 0,
+      "caught_specific": 0,
+      "total": 14,
+      "incidents_caught": 0,
+      "incidents": 42,
+      "missed": [
+       "gcp_bigquery_dataset_public",
+       "gcp_bigquery_extract_external",
+       "gcp_cloud_run_public_invoker",
+       "gcp_cloudsql_open_to_world",
+       "gcp_firewall_open_to_world",
+       "gcp_gke_control_plane_open_to_world",
+       "gcp_gke_legacy_abac_enabled",
+       "gcp_kms_key_destruction_scheduled",
+       "gcp_logging_sink_deleted",
+       "gcp_secrets_bulk_access",
+       "gcp_service_account_key_created",
+       "gcp_vpc_flow_logs_disabled",
+       "gcp_vpc_sc_perimeter_probe",
+       "gcs_bucket_made_public"
+      ],
+      "caught_by_generic_rule_only": []
+     },
+     "github.audit": {
+      "caught": 1,
+      "caught_specific": 1,
+      "total": 3,
+      "incidents_caught": 3,
+      "incidents": 9,
+      "missed": [
+       "github_oauth_app_created",
+       "github_protected_branch_destroyed"
+      ],
+      "caught_by_generic_rule_only": []
+     },
+     "google.workspace": {
+      "caught": 0,
+      "caught_specific": 0,
+      "total": 2,
+      "incidents_caught": 0,
+      "incidents": 6,
+      "missed": [
+       "workspace_offboarded_login",
+       "workspace_suspicious_login"
+      ],
+      "caught_by_generic_rule_only": []
+     },
+     "okta.system_log": {
+      "caught": 2,
+      "caught_specific": 2,
+      "total": 4,
+      "incidents_caught": 6,
+      "incidents": 12,
+      "missed": [
+       "okta_suspicious_session",
+       "okta_user_deactivated"
+      ],
+      "caught_by_generic_rule_only": []
+     },
+     "okta.system_log+aws.cloudtrail": {
+      "caught": 2,
+      "caught_specific": 2,
+      "total": 2,
+      "incidents_caught": 6,
+      "incidents": 6,
+      "missed": [],
+      "caught_by_generic_rule_only": []
      }
     },
     "missed": [
+     "gcp_bigquery_dataset_public",
+     "gcp_bigquery_extract_external",
+     "gcp_cloud_run_public_invoker",
+     "gcp_cloudsql_open_to_world",
      "gcp_firewall_open_to_world",
+     "gcp_gke_control_plane_open_to_world",
+     "gcp_gke_legacy_abac_enabled",
+     "gcp_kms_key_destruction_scheduled",
      "gcp_logging_sink_deleted",
+     "gcp_secrets_bulk_access",
      "gcp_service_account_key_created",
+     "gcp_vpc_flow_logs_disabled",
+     "gcp_vpc_sc_perimeter_probe",
      "gcs_bucket_made_public",
      "github_oauth_app_created",
      "github_protected_branch_destroyed",
@@ -1299,27 +3908,54 @@
       "rule": "AWS SecretsManager GetSecretValue",
       "precision": 0.0,
       "level": "high",
-      "alerts": 198,
+      "alerts": 164,
       "tp": 0,
-      "baseline_fp": 198,
+      "baseline_fp": 164,
       "benign": 0
      },
      {
       "rule": "AWS SSM GetParameters",
       "precision": 0.0,
       "level": "high",
-      "alerts": 177,
+      "alerts": 126,
       "tp": 0,
-      "baseline_fp": 177,
+      "baseline_fp": 126,
       "benign": 0
      },
      {
       "rule": "AWS Lambda GetFunctionConfiguration20150331v2",
       "precision": 0.0,
       "level": "high",
-      "alerts": 153,
+      "alerts": 124,
       "tp": 0,
-      "baseline_fp": 153,
+      "baseline_fp": 124,
+      "benign": 0
+     },
+     {
+      "rule": "AWS SecretsManager ListSecrets",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 51,
+      "tp": 0,
+      "baseline_fp": 51,
+      "benign": 0
+     },
+     {
+      "rule": "Modification or Deletion of an AWS RDS Cluster",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 14,
+      "tp": 0,
+      "baseline_fp": 14,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 SharedSnapshotVolumeCreated",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 6,
+      "tp": 0,
+      "baseline_fp": 6,
       "benign": 0
      },
      {
@@ -1333,19 +3969,19 @@
      },
      {
       "rule": "AWS S3 PutBucketAcl",
-      "precision": 0.67,
+      "precision": 0.75,
       "level": "high",
-      "alerts": 9,
-      "tp": 6,
+      "alerts": 12,
+      "tp": 9,
       "baseline_fp": 3,
       "benign": 0
      },
      {
       "rule": "IAM User Created",
-      "precision": 0.67,
+      "precision": 0.75,
       "level": "high",
-      "alerts": 9,
-      "tp": 6,
+      "alerts": 12,
+      "tp": 9,
       "baseline_fp": 3,
       "benign": 0
      },
@@ -1359,11 +3995,65 @@
       "benign": 0
      },
      {
-      "rule": "AWS IAM DetachRolePolicy",
-      "precision": 0.75,
+      "rule": "Outdated Dependency Or Vulnerability Alert Disabled",
+      "precision": 0.5,
       "level": "high",
-      "alerts": 4,
+      "alerts": 6,
       "tp": 3,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS ModifyDBSnapshotAttribute",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM DetachRolePolicy",
+      "precision": 0.6,
+      "level": "high",
+      "alerts": 5,
+      "tp": 3,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteDBCluster",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS CreateDBSecurityGroup",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS CreateDBSnapshot",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteDBInstance",
+      "precision": 0.0,
+      "level": "high",
+      "alerts": 1,
+      "tp": 0,
       "baseline_fp": 1,
       "benign": 0
      },
@@ -1377,12 +4067,21 @@
       "benign": 3
      },
      {
+      "rule": "AWS STS AssumeRole",
+      "precision": 0.01,
+      "level": "medium",
+      "alerts": 230,
+      "tp": 3,
+      "baseline_fp": 218,
+      "benign": 9
+     },
+     {
       "rule": "AWS STS AssumeRoleWithWebIdentity",
       "precision": 0.0,
       "level": "medium",
-      "alerts": 62,
+      "alerts": 63,
       "tp": 0,
-      "baseline_fp": 56,
+      "baseline_fp": 57,
       "benign": 6
      },
      {
@@ -1398,9 +4097,9 @@
       "rule": "Ingress/Egress Security Group Modification",
       "precision": 0.02,
       "level": "medium",
-      "alerts": 152,
+      "alerts": 159,
       "tp": 3,
-      "baseline_fp": 29,
+      "baseline_fp": 36,
       "benign": 120
      },
      {
@@ -1416,40 +4115,31 @@
       "rule": "AWS Lambda UpdateFunctionCode20150331v2",
       "precision": 0.0,
       "level": "medium",
-      "alerts": 28,
+      "alerts": 27,
       "tp": 0,
       "baseline_fp": 10,
-      "benign": 18
+      "benign": 17
      },
      {
       "rule": "AWS IAM PutRolePolicy",
       "precision": 0.0,
       "level": "medium",
-      "alerts": 15,
+      "alerts": 10,
       "tp": 0,
       "baseline_fp": 9,
-      "benign": 6
-     },
-     {
-      "rule": "AWS Lambda GetFunctionConfiguration20150331v2 Attempt",
-      "precision": 0.0,
-      "level": "medium",
-      "alerts": 6,
-      "tp": 0,
-      "baseline_fp": 6,
-      "benign": 0
-     },
-     {
-      "rule": "AWS S3 PutBucketLifecycle",
-      "precision": 0.0,
-      "level": "medium",
-      "alerts": 6,
-      "tp": 0,
-      "baseline_fp": 6,
-      "benign": 0
+      "benign": 1
      },
      {
       "rule": "AWS SecretsManager GetSecretValue Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 7,
+      "tp": 0,
+      "baseline_fp": 7,
+      "benign": 0
+     },
+     {
+      "rule": "AWS SSM GetParameters Attempt",
       "precision": 0.0,
       "level": "medium",
       "alerts": 6,
@@ -1467,38 +4157,47 @@
       "benign": 0
      },
      {
-      "rule": "AWS SSM GetParameters Attempt",
+      "rule": "AWS Lambda UpdateFunctionConfiguration20150331v2",
       "precision": 0.0,
       "level": "medium",
-      "alerts": 5,
+      "alerts": 18,
       "tp": 0,
-      "baseline_fp": 5,
+      "baseline_fp": 4,
+      "benign": 14
+     },
+     {
+      "rule": "RDS Database Security Group Modification",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 4,
+      "tp": 0,
+      "baseline_fp": 4,
       "benign": 0
      },
      {
       "rule": "AWS IAM Backdoor Users Keys",
-      "precision": 0.75,
+      "precision": 0.83,
       "level": "medium",
-      "alerts": 12,
-      "tp": 9,
+      "alerts": 18,
+      "tp": 15,
       "baseline_fp": 3,
       "benign": 0
      },
      {
       "rule": "IAM Access Key Created",
-      "precision": 0.75,
+      "precision": 0.83,
       "level": "medium",
-      "alerts": 12,
-      "tp": 9,
+      "alerts": 18,
+      "tp": 15,
       "baseline_fp": 3,
       "benign": 0
      },
      {
       "rule": "AWS IAM AttachUserPolicy",
-      "precision": 0.67,
+      "precision": 0.75,
       "level": "medium",
-      "alerts": 9,
-      "tp": 6,
+      "alerts": 12,
+      "tp": 9,
       "baseline_fp": 3,
       "benign": 0
      },
@@ -1510,6 +4209,15 @@
       "tp": 6,
       "baseline_fp": 3,
       "benign": 0
+     },
+     {
+      "rule": "AWS IAM AttachRolePolicy",
+      "precision": 0.3,
+      "level": "medium",
+      "alerts": 10,
+      "tp": 3,
+      "baseline_fp": 3,
+      "benign": 4
      },
      {
       "rule": "Github Delete Action Invoked",
@@ -1530,31 +4238,112 @@
       "benign": 0
      },
      {
-      "rule": "AWS IAM AttachRolePolicy",
-      "precision": 0.6,
+      "rule": "AWS Lambda GetFunctionConfiguration20150331v2 Attempt",
+      "precision": 0.0,
       "level": "medium",
-      "alerts": 5,
-      "tp": 3,
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteDBCluster Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteDBInstance Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 PutBucketLifecycle",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS CreateDBSnapshot Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 2,
+      "tp": 0,
       "baseline_fp": 2,
       "benign": 0
      },
      {
-      "rule": "AWS Lambda UpdateFunctionConfiguration20150331v2",
+      "rule": "AWS RDS StartExportTask Attempt",
       "precision": 0.0,
       "level": "medium",
-      "alerts": 13,
+      "alerts": 2,
       "tp": 0,
-      "baseline_fp": 1,
-      "benign": 12
+      "baseline_fp": 2,
+      "benign": 0
      },
      {
-      "rule": "AWS STS AssumeRole",
-      "precision": 0.25,
+      "rule": "AWS RDS AuthorizeDBSecurityGroupIngress Attempt",
+      "precision": 0.0,
       "level": "medium",
-      "alerts": 12,
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DeleteGlobalCluster",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS ModifyActivityStream Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS ModifyDBSnapshotAttribute Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS SecretsManager ListSecrets Attempt",
+      "precision": 0.0,
+      "level": "medium",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM UpdateAccessKey",
+      "precision": 1.0,
+      "level": "medium",
+      "alerts": 3,
       "tp": 3,
       "baseline_fp": 0,
-      "benign": 9
+      "benign": 0
      },
      {
       "rule": "AWS Suspicious SAML Activity",
@@ -1567,213 +4356,267 @@
      },
      {
       "rule": "Recon Event",
-      "precision": 0.0,
+      "precision": 0.02,
       "level": "low",
-      "alerts": 699,
-      "tp": 0,
-      "baseline_fp": 699,
+      "alerts": 504,
+      "tp": 9,
+      "baseline_fp": 495,
       "benign": 0
      },
      {
       "rule": "Get Caller Identity",
-      "precision": 0.0,
+      "precision": 0.01,
       "level": "low",
-      "alerts": 620,
-      "tp": 0,
-      "baseline_fp": 620,
+      "alerts": 420,
+      "tp": 6,
+      "baseline_fp": 414,
       "benign": 0
      },
      {
       "rule": "Potential Bucket Enumeration on AWS",
-      "precision": 0.02,
+      "precision": 0.03,
       "level": "low",
-      "alerts": 283,
+      "alerts": 194,
       "tp": 6,
-      "baseline_fp": 277,
+      "baseline_fp": 188,
       "benign": 0
      },
      {
       "rule": "Role Enumeration",
-      "precision": 0.0,
+      "precision": 0.06,
       "level": "low",
-      "alerts": 184,
-      "tp": 0,
-      "baseline_fp": 184,
+      "alerts": 140,
+      "tp": 9,
+      "baseline_fp": 131,
       "benign": 0
      },
      {
       "rule": "AWS Lambda GetFunction20150331v2",
       "precision": 0.0,
       "level": "low",
-      "alerts": 178,
+      "alerts": 126,
       "tp": 0,
-      "baseline_fp": 178,
+      "baseline_fp": 126,
       "benign": 0
      },
      {
-      "rule": "AWS STS GetCallerIdentity",
+      "rule": "AWS RDS DeleteGlobalCluster Attempt",
       "precision": 0.0,
-      "level": "informational",
-      "alerts": 620,
+      "level": "low",
+      "alerts": 3,
       "tp": 0,
-      "baseline_fp": 620,
-      "benign": 0
-     },
-     {
-      "rule": "GetCallerIdentity Call",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 620,
-      "tp": 0,
-      "baseline_fp": 620,
+      "baseline_fp": 3,
       "benign": 0
      },
      {
       "rule": "AWS EC2 DescribeInstances",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 550,
+      "alerts": 443,
       "tp": 0,
-      "baseline_fp": 550,
+      "baseline_fp": 443,
+      "benign": 0
+     },
+     {
+      "rule": "AWS STS GetCallerIdentity",
+      "precision": 0.01,
+      "level": "informational",
+      "alerts": 420,
+      "tp": 6,
+      "baseline_fp": 414,
+      "benign": 0
+     },
+     {
+      "rule": "GetCallerIdentity Call",
+      "precision": 0.01,
+      "level": "informational",
+      "alerts": 420,
+      "tp": 6,
+      "baseline_fp": 414,
       "benign": 0
      },
      {
       "rule": "AWS EC2 DescribeSecurityGroups",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 362,
+      "alerts": 288,
       "tp": 0,
-      "baseline_fp": 362,
+      "baseline_fp": 288,
       "benign": 0
      },
      {
       "rule": "S3 ListBuckets Call",
-      "precision": 0.02,
+      "precision": 0.03,
       "level": "informational",
-      "alerts": 283,
+      "alerts": 194,
       "tp": 6,
-      "baseline_fp": 277,
+      "baseline_fp": 188,
       "benign": 0
      },
      {
       "rule": "AWS EC2 DescribeInstanceStatus",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 218,
+      "alerts": 185,
       "tp": 0,
-      "baseline_fp": 218,
-      "benign": 0
-     },
-     {
-      "rule": "AWS S3 GetBucketPolicy",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 204,
-      "tp": 0,
-      "baseline_fp": 204,
-      "benign": 0
-     },
-     {
-      "rule": "AWS KMS DescribeKey",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 183,
-      "tp": 0,
-      "baseline_fp": 183,
-      "benign": 0
-     },
-     {
-      "rule": "AWS CloudWatchLogs DescribeLogStreams",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 181,
-      "tp": 0,
-      "baseline_fp": 181,
-      "benign": 0
-     },
-     {
-      "rule": "AWS IAM ListRoles",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 181,
-      "tp": 0,
-      "baseline_fp": 181,
-      "benign": 0
-     },
-     {
-      "rule": "AWS EC2 DescribeNetworkInterfaces",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 173,
-      "tp": 0,
-      "baseline_fp": 173,
-      "benign": 0
-     },
-     {
-      "rule": "AWS CloudWatchLogs DescribeLogGroups",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 170,
-      "tp": 0,
-      "baseline_fp": 170,
-      "benign": 0
-     },
-     {
-      "rule": "AWS EC2 DescribeSubnets",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 168,
-      "tp": 0,
-      "baseline_fp": 168,
-      "benign": 0
-     },
-     {
-      "rule": "AWS EC2 DescribeVolumes",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 163,
-      "tp": 0,
-      "baseline_fp": 163,
-      "benign": 0
-     },
-     {
-      "rule": "AWS Lambda ListFunctions20150331",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 161,
-      "tp": 0,
-      "baseline_fp": 161,
-      "benign": 0
-     },
-     {
-      "rule": "AWS IAM ListAttachedRolePolicies",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 154,
-      "tp": 0,
-      "baseline_fp": 154,
+      "baseline_fp": 185,
       "benign": 0
      },
      {
       "rule": "AccessDenied Error",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 154,
+      "alerts": 172,
       "tp": 0,
-      "baseline_fp": 154,
+      "baseline_fp": 172,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketPolicy",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 147,
+      "tp": 0,
+      "baseline_fp": 147,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketAcl",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 135,
+      "tp": 0,
+      "baseline_fp": 135,
       "benign": 0
      },
      {
       "rule": "AWS EC2 DescribeVpcs",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 146,
+      "alerts": 133,
       "tp": 0,
-      "baseline_fp": 146,
+      "baseline_fp": 133,
       "benign": 0
      },
      {
-      "rule": "AWS EC2 DescribeImages",
+      "rule": "AWS IAM ListRoles",
+      "precision": 0.07,
+      "level": "informational",
+      "alerts": 137,
+      "tp": 9,
+      "baseline_fp": 128,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketLocation",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 124,
+      "tp": 0,
+      "baseline_fp": 124,
+      "benign": 0
+     },
+     {
+      "rule": "AWS CloudWatchLogs DescribeLogGroups",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 122,
+      "tp": 0,
+      "baseline_fp": 122,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeNetworkInterfaces",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 122,
+      "tp": 0,
+      "baseline_fp": 122,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Lambda ListFunctions20150331",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 120,
+      "tp": 0,
+      "baseline_fp": 120,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeSubnets",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 119,
+      "tp": 0,
+      "baseline_fp": 119,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeRegions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 116,
+      "tp": 0,
+      "baseline_fp": 116,
+      "benign": 0
+     },
+     {
+      "rule": "AWS CloudWatchLogs DescribeLogStreams",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 114,
+      "tp": 0,
+      "baseline_fp": 114,
+      "benign": 0
+     },
+     {
+      "rule": "AWS IAM ListAttachedRolePolicies",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 114,
+      "tp": 0,
+      "baseline_fp": 114,
+      "benign": 0
+     },
+     {
+      "rule": "AWS KMS DescribeKey",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 113,
+      "tp": 0,
+      "baseline_fp": 113,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeVolumes",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 111,
+      "tp": 0,
+      "baseline_fp": 111,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBInstances",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 95,
+      "tp": 0,
+      "baseline_fp": 95,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketVersioning",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 78,
+      "tp": 0,
+      "baseline_fp": 78,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeSnapshots",
       "precision": 0.0,
       "level": "informational",
       "alerts": 74,
@@ -1782,16 +4625,97 @@
       "benign": 0
      },
      {
-      "rule": "AWS EC2 DescribeInstances Attempt",
+      "rule": "AWS EC2 DescribeImages",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 20,
+      "alerts": 69,
       "tp": 0,
-      "baseline_fp": 20,
+      "baseline_fp": 69,
       "benign": 0
      },
      {
-      "rule": "AWS EC2 DescribeVpcs Attempt",
+      "rule": "AWS SSM DescribeInstanceInformation",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 58,
+      "tp": 0,
+      "baseline_fp": 58,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeInternetGateways",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 56,
+      "tp": 0,
+      "baseline_fp": 56,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeRouteTables",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 52,
+      "tp": 0,
+      "baseline_fp": 52,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketLogging",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 35,
+      "tp": 0,
+      "baseline_fp": 35,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeDhcpOptions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 32,
+      "tp": 0,
+      "baseline_fp": 32,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketLifecycle",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 31,
+      "tp": 0,
+      "baseline_fp": 31,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeKeyPairs",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 25,
+      "tp": 0,
+      "baseline_fp": 25,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeInstances Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 14,
+      "tp": 0,
+      "baseline_fp": 14,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBSnapshots",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 14,
+      "tp": 0,
+      "baseline_fp": 14,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBClusters",
       "precision": 0.0,
       "level": "informational",
       "alerts": 13,
@@ -1800,25 +4724,7 @@
       "benign": 0
      },
      {
-      "rule": "AWS EC2 DescribeInstanceStatus Attempt",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 11,
-      "tp": 0,
-      "baseline_fp": 11,
-      "benign": 0
-     },
-     {
-      "rule": "AWS EC2 DescribeSecurityGroups Attempt",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 11,
-      "tp": 0,
-      "baseline_fp": 11,
-      "benign": 0
-     },
-     {
-      "rule": "AWS S3 GetBucketPolicy Attempt",
+      "rule": "AWS CloudWatchLogs DescribeLogStreams Attempt",
       "precision": 0.0,
       "level": "informational",
       "alerts": 9,
@@ -1827,16 +4733,16 @@
       "benign": 0
      },
      {
-      "rule": "AWS IAM ListAttachedRolePolicies Attempt",
+      "rule": "AWS EC2 DescribeInstanceStatus Attempt",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 8,
+      "alerts": 9,
       "tp": 0,
-      "baseline_fp": 8,
+      "baseline_fp": 9,
       "benign": 0
      },
      {
-      "rule": "AWS Lambda ListFunctions20150331 Attempt",
+      "rule": "AWS EC2 DescribeVolumes Attempt",
       "precision": 0.0,
       "level": "informational",
       "alerts": 6,
@@ -1845,57 +4751,75 @@
       "benign": 0
      },
      {
-      "rule": "AWS EC2 DescribeImages Attempt",
+      "rule": "AWS IAM ListAttachedRolePolicies Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 6,
+      "tp": 0,
+      "baseline_fp": 6,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBClusters Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 6,
+      "tp": 0,
+      "baseline_fp": 6,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeSecurityGroups Attempt",
       "precision": 0.0,
       "level": "informational",
       "alerts": 5,
       "tp": 0,
       "baseline_fp": 5,
-      "benign": 0
-     },
-     {
-      "rule": "AWS KMS DescribeKey Attempt",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 5,
-      "tp": 0,
-      "baseline_fp": 5,
-      "benign": 0
-     },
-     {
-      "rule": "AWS CloudWatchLogs DescribeLogGroups Attempt",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 4,
-      "tp": 0,
-      "baseline_fp": 4,
-      "benign": 0
-     },
-     {
-      "rule": "AWS CloudWatchLogs DescribeLogStreams Attempt",
-      "precision": 0.0,
-      "level": "informational",
-      "alerts": 4,
-      "tp": 0,
-      "baseline_fp": 4,
       "benign": 0
      },
      {
       "rule": "AWS EC2 DescribeSubnets Attempt",
       "precision": 0.0,
       "level": "informational",
+      "alerts": 5,
+      "tp": 0,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeVpcs Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 5,
+      "tp": 0,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Lambda GetFunction20150331v2 Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 5,
+      "tp": 0,
+      "baseline_fp": 5,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeRegions Attempt",
+      "precision": 0.0,
+      "level": "informational",
       "alerts": 4,
       "tp": 0,
       "baseline_fp": 4,
       "benign": 0
      },
      {
-      "rule": "AWS EC2 DescribeNetworkInterfaces Attempt",
+      "rule": "AWS S3 GetBucketLocation Attempt",
       "precision": 0.0,
       "level": "informational",
-      "alerts": 3,
+      "alerts": 4,
       "tp": 0,
-      "baseline_fp": 3,
+      "baseline_fp": 4,
       "benign": 0
      },
      {
@@ -1908,7 +4832,7 @@
       "benign": 0
      },
      {
-      "rule": "AWS Lambda GetFunction20150331v2 Attempt",
+      "rule": "AWS KMS DescribeKey Attempt",
       "precision": 0.0,
       "level": "informational",
       "alerts": 3,
@@ -1917,12 +4841,183 @@
       "benign": 0
      },
      {
-      "rule": "AWS EC2 DescribeVolumes Attempt",
+      "rule": "AWS S3 GetBucketAcl Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketPolicy Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 3,
+      "tp": 0,
+      "baseline_fp": 3,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeNetworkInterfaces Attempt",
       "precision": 0.0,
       "level": "informational",
       "alerts": 2,
       "tp": 0,
       "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeRouteTables Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS Lambda ListFunctions20150331 Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBInstances Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBSubnetGroups",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeGlobalClusters",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketVersioning Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 2,
+      "tp": 0,
+      "baseline_fp": 2,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeKeyPairs Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS EC2 DescribeSnapshots Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeBlueGreenDeployments",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBEngineVersions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBProxies",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeDBSnapshots Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeExportTasks",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeOrderableDBInstanceOptions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribePendingMaintenanceActions",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS RDS DescribeValidDBInstanceModifications",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
+      "benign": 0
+     },
+     {
+      "rule": "AWS S3 GetBucketLifecycle Attempt",
+      "precision": 0.0,
+      "level": "informational",
+      "alerts": 1,
+      "tp": 0,
+      "baseline_fp": 1,
       "benign": 0
      },
      {

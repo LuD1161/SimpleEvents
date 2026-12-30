@@ -6,19 +6,18 @@ they hold only for the versions recorded below.
 
 ## Environment
 
-- generated utc: `2026-11-25T06:39:07Z`
-- repo commit: `cc85ac79cef8-dirty`
-- simple events version: `0.0.0-20261124075508-cc85ac79cef8+dirty`
-- simple events binary: `built from this tree`
-- simple events sha256: `ad616df455cf6cee04f64931a06903968b000ea1273b78324d823a4a3811a8f2`
-- events sha256: `c3275501d2ba102a5147ee7adcf935e8c9db88c16bec90b0eb8e597ede65cf66`
-- truth sha256: `6fbe3712014e4a578bbad077f9130262f0bb47d14eaae78e5c1074ca229658dc`
+- generated utc: `2026-12-22T00:53:05Z`
+- repo commit: `v0.4.1 (c77cf9d41bdf); scored by the eval/siem/score.py committed with this file`
+- simple events version: `0.4.1`
+- simple events binary: `prebuilt (SIMPLE_EVENTS_BIN)`
+- simple events sha256: `1c178916f191bec11f429fecfce137ecf141c180b7227714412689014f4c1d06`
+- events sha256: `0059e0428513ff270c021b791109ee874fab8a00d1da994c3e094acef9459c1d`
+- truth sha256: `746780588ab7cf3054616cc962305c65274966d6b2e0f3a3e8c11e54c482f9cc`
 - go version: `go1.27.4`
 - python version: `3.11.2`
 - machine: `Linux 6.1.0-44-amd64 x86_64`
 - cpu: `AMD Ryzen 7 8845HS w/ Radeon 780M Graphics, 16 logical CPUs, 29583452 kB RAM`
-- harness seconds: `2146.49`
-- data: `simple-events generate -n 20000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=0.4,gcp=0.2,okta=0.2,github=0.1,workspace=0.1 --labels $WORK/truth.jsonl`
+- data: `simple-events generate --scenarios all -n 20000 --seed 1 --end 2026-11-01T00:00:00Z --sources aws=0.4,gcp=0.2,okta=0.2,github=0.1,workspace=0.1 --labels $WORK/truth.jsonl`
 - sigma/fair: zircolite `4.8.0`, zircolite_sha256 `6426619f56b6de39a3cc691b7a51015082f240ac3a72e6ef188ed4e53497fb6d`, sigma_commit `7228cccddc63a771924ab585e072f4fbb63690fb`, suzaku_commit `59e6191bdcc009290a6466a7cb3f3f10121ef7f2`, pinned `True`
 - sigma/fair-alias: zircolite `4.8.0`, zircolite_sha256 `6426619f56b6de39a3cc691b7a51015082f240ac3a72e6ef188ed4e53497fb6d`, sigma_commit `7228cccddc63a771924ab585e072f4fbb63690fb`, suzaku_commit `59e6191bdcc009290a6466a7cb3f3f10121ef7f2`, pinned `True`
 - sigma/default: zircolite `4.8.0`, zircolite_sha256 `6426619f56b6de39a3cc691b7a51015082f240ac3a72e6ef188ed4e53497fb6d`, sigma_commit `7228cccddc63a771924ab585e072f4fbb63690fb`, suzaku_commit `59e6191bdcc009290a6466a7cb3f3f10121ef7f2`, pinned `True`
@@ -26,31 +25,32 @@ they hold only for the versions recorded below.
 
 ## Data
 
-- events: 20,030 (30 exact duplicate deliveries share an id; scored on 20,000 distinct ids)
-- baseline events: 19,646 over 7 days
-- detection scenarios: 22 (attack 19, misconfiguration 2, notable_change 1), incidents: 66, benign (attribution-only) scenarios: 13
-- neutral events (neither TP nor FP, `neutral_labels` in scoring.json): 24
+- events: 20,025 (25 exact duplicate deliveries share an id; scored on 20,000 distinct ids)
+- baseline events: 19,489 over 7 days
+- no-event labels (a change that left no audit record; nothing to alert on, not scored): 10
+- detection scenarios: 34 (attack 27, misconfiguration 6, notable_change 1), incidents: 102, benign (attribution-only) scenarios: 17
+- neutral events (neither TP nor FP, `neutral_labels` in scoring.json): 20
 
 ## Detection and false positives, cumulative at each minimum level
 
 | run | min level | scenarios | caught for the specific behaviour | incidents | benign alerted | FP events | FP alerts | scenarios on labelled event |
 |---|---|---|---|---|---|---|---|---|
-| **sigma-pysigma/elastic** | informational | 0/22 | 0/22 | 0/66 | 0/13 | 0 (0.0%) | 0 | 0/22 |
-|  | low | 0/22 | 0/22 | 0/66 | 0/13 | 0 (0.0%) | 0 | 0/22 |
-|  | medium | 0/22 | 0/22 | 0/66 | 0/13 | 0 (0.0%) | 0 | 0/22 |
-|  | high | 0/22 | 0/22 | 0/66 | 0/13 | 0 (0.0%) | 0 | 0/22 |
-| sigma/fair | informational | 14/22 | 11/22 | 41/66 | 9/13 | 5,202 (26.5%) | 5,218 | 14/22 |
-|  | low | 14/22 | 11/22 | 41/66 | 9/13 | 971 (4.9%) | 980 | 14/22 |
-|  | medium | 14/22 | 11/22 | 41/66 | 9/13 | 777 (4.0%) | 786 | 14/22 |
-|  | high | 9/22 | 7/22 | 25/66 | 1/13 | 617 (3.1%) | 619 | 9/22 |
-| sigma/fair-alias | informational | 15/22 | 11/22 | 44/66 | 10/13 | 5,233 (26.6%) | 5,249 | 15/22 |
-|  | low | 15/22 | 11/22 | 44/66 | 10/13 | 1,002 (5.1%) | 1,011 | 15/22 |
-|  | medium | 15/22 | 11/22 | 44/66 | 10/13 | 808 (4.1%) | 817 | 15/22 |
-|  | high | 9/22 | 7/22 | 25/66 | 1/13 | 617 (3.1%) | 619 | 9/22 |
-| sigma/default | informational | 12/22 | 11/22 | 36/66 | 9/13 | 5,534 (28.2%) | 7,230 | 12/22 |
-|  | low | 12/22 | 9/22 | 36/66 | 9/13 | 2,198 (11.2%) | 2,365 | 12/22 |
-|  | medium | 12/22 | 9/22 | 36/66 | 9/13 | 789 (4.0%) | 804 | 12/22 |
-|  | high | 7/22 | 5/22 | 20/66 | 1/13 | 584 (3.0%) | 585 | 4/22 |
+| **sigma-pysigma/elastic** | informational | 0/34 | 0/34 | 0/102 | 0/17 | 0 (0.0%) | 0 | 0/34 |
+|  | low | 0/34 | 0/34 | 0/102 | 0/17 | 0 (0.0%) | 0 | 0/34 |
+|  | medium | 0/34 | 0/34 | 0/102 | 0/17 | 0 (0.0%) | 0 | 0/34 |
+|  | high | 0/34 | 0/34 | 0/102 | 0/17 | 0 (0.0%) | 0 | 0/34 |
+| sigma/fair | informational | 16/34 | 14/34 | 48/102 | 9/17 | 5,070 (26.0%) | 5,088 | 16/34 |
+|  | low | 16/34 | 14/34 | 48/102 | 9/17 | 1,090 (5.6%) | 1,102 | 16/34 |
+|  | medium | 16/34 | 14/34 | 48/102 | 9/17 | 944 (4.8%) | 956 | 16/34 |
+|  | high | 13/34 | 11/34 | 36/102 | 1/17 | 557 (2.9%) | 554 | 11/34 |
+| sigma/fair-alias | informational | 17/34 | 14/34 | 51/102 | 11/17 | 5,097 (26.2%) | 5,115 | 17/34 |
+|  | low | 17/34 | 14/34 | 51/102 | 11/17 | 1,117 (5.7%) | 1,129 | 17/34 |
+|  | medium | 17/34 | 14/34 | 51/102 | 11/17 | 971 (5.0%) | 983 | 17/34 |
+|  | high | 13/34 | 11/34 | 36/102 | 1/17 | 557 (2.9%) | 554 | 11/34 |
+| sigma/default | informational | 14/34 | 14/34 | 42/102 | 9/17 | 5,358 (27.5%) | 6,889 | 14/34 |
+|  | low | 14/34 | 12/34 | 42/102 | 9/17 | 2,165 (11.1%) | 2,319 | 14/34 |
+|  | medium | 14/34 | 12/34 | 42/102 | 9/17 | 940 (4.8%) | 962 | 14/34 |
+|  | high | 10/34 | 8/34 | 28/102 | 1/17 | 508 (2.6%) | 512 | 5/34 |
 
 ## Detection by scenario class, any level
 
@@ -58,17 +58,17 @@ A notable_change scenario is a legitimate change a security team wants to see, n
 
 | run | class | scenarios | caught for the specific behaviour | incidents | missed |
 |---|---|---|---|---|---|
-| **sigma-pysigma/elastic** | attack | 0/19 | 0/19 | 0/57 | `break_glass_used`, `cloudtrail_logging_disabled`, `gcp_logging_sink_deleted`, `gcp_service_account_key_created`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_offboarded_repo_destroyed`, `github_protected_branch_destroyed`, `iam_privilege_escalation`, `offboarded_user_active`, `okta_admin_role_granted`, `okta_mfa_factor_reset`, `okta_suspicious_session`, `root_account_used`, `s3_bucket_made_public`, `story_offboarded_still_active`, `story_okta_admin_then_aws_admin`, `workspace_offboarded_login`, `workspace_suspicious_login` |
-|  | misconfiguration | 0/2 | 0/2 | 0/6 | `clickops_managed_resource`, `gcp_firewall_open_to_world` |
+| **sigma-pysigma/elastic** | attack | 0/27 | 0/27 | 0/81 | `break_glass_used`, `cloudtrail_logging_disabled`, `gcp_bigquery_dataset_public`, `gcp_bigquery_extract_external`, `gcp_kms_key_destruction_scheduled`, `gcp_logging_sink_deleted`, `gcp_secrets_bulk_access`, `gcp_service_account_key_created`, `gcp_vpc_flow_logs_disabled`, `gcp_vpc_sc_perimeter_probe`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_offboarded_repo_destroyed`, `github_protected_branch_destroyed`, `iam_privilege_escalation`, `offboarded_user_active`, `okta_admin_role_granted`, `okta_mfa_factor_reset`, `okta_suspicious_session`, `revoked_key_used`, `root_account_used`, `s3_bucket_made_public`, `story_aws_admin_then_gcp_sa_key`, `story_offboarded_still_active`, `story_okta_admin_then_aws_admin`, `workspace_offboarded_login`, `workspace_suspicious_login` |
+|  | misconfiguration | 0/6 | 0/6 | 0/18 | `clickops_managed_resource`, `gcp_cloud_run_public_invoker`, `gcp_cloudsql_open_to_world`, `gcp_firewall_open_to_world`, `gcp_gke_control_plane_open_to_world`, `gcp_gke_legacy_abac_enabled` |
 |  | notable_change | 0/1 | 0/1 | 0/3 | `okta_user_deactivated` |
-| sigma/fair | attack | 13/19 | 10/19 | 38/57 | `gcp_logging_sink_deleted`, `gcp_service_account_key_created`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_protected_branch_destroyed`, `workspace_offboarded_login` |
-|  | misconfiguration | 1/2 | 1/2 | 3/6 | `gcp_firewall_open_to_world` |
+| sigma/fair | attack | 15/27 | 13/27 | 45/81 | `gcp_bigquery_dataset_public`, `gcp_bigquery_extract_external`, `gcp_kms_key_destruction_scheduled`, `gcp_logging_sink_deleted`, `gcp_secrets_bulk_access`, `gcp_service_account_key_created`, `gcp_vpc_flow_logs_disabled`, `gcp_vpc_sc_perimeter_probe`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_protected_branch_destroyed`, `workspace_offboarded_login` |
+|  | misconfiguration | 1/6 | 1/6 | 3/18 | `gcp_cloud_run_public_invoker`, `gcp_cloudsql_open_to_world`, `gcp_firewall_open_to_world`, `gcp_gke_control_plane_open_to_world`, `gcp_gke_legacy_abac_enabled` |
 |  | notable_change | 0/1 | 0/1 | 0/3 | `okta_user_deactivated` |
-| sigma/fair-alias | attack | 13/19 | 10/19 | 38/57 | `gcp_logging_sink_deleted`, `gcp_service_account_key_created`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_protected_branch_destroyed`, `workspace_offboarded_login` |
-|  | misconfiguration | 2/2 | 1/2 | 6/6 | none |
+| sigma/fair-alias | attack | 15/27 | 13/27 | 45/81 | `gcp_bigquery_dataset_public`, `gcp_bigquery_extract_external`, `gcp_kms_key_destruction_scheduled`, `gcp_logging_sink_deleted`, `gcp_secrets_bulk_access`, `gcp_service_account_key_created`, `gcp_vpc_flow_logs_disabled`, `gcp_vpc_sc_perimeter_probe`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_protected_branch_destroyed`, `workspace_offboarded_login` |
+|  | misconfiguration | 2/6 | 1/6 | 6/18 | `gcp_cloud_run_public_invoker`, `gcp_cloudsql_open_to_world`, `gcp_gke_control_plane_open_to_world`, `gcp_gke_legacy_abac_enabled` |
 |  | notable_change | 0/1 | 0/1 | 0/3 | `okta_user_deactivated` |
-| sigma/default | attack | 11/19 | 10/19 | 33/57 | `gcp_logging_sink_deleted`, `gcp_service_account_key_created`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_protected_branch_destroyed`, `okta_suspicious_session`, `workspace_offboarded_login`, `workspace_suspicious_login` |
-|  | misconfiguration | 1/2 | 1/2 | 3/6 | `gcp_firewall_open_to_world` |
+| sigma/default | attack | 13/27 | 13/27 | 39/81 | `gcp_bigquery_dataset_public`, `gcp_bigquery_extract_external`, `gcp_kms_key_destruction_scheduled`, `gcp_logging_sink_deleted`, `gcp_secrets_bulk_access`, `gcp_service_account_key_created`, `gcp_vpc_flow_logs_disabled`, `gcp_vpc_sc_perimeter_probe`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_protected_branch_destroyed`, `okta_suspicious_session`, `workspace_offboarded_login`, `workspace_suspicious_login` |
+|  | misconfiguration | 1/6 | 1/6 | 3/18 | `gcp_cloud_run_public_invoker`, `gcp_cloudsql_open_to_world`, `gcp_firewall_open_to_world`, `gcp_gke_control_plane_open_to_world`, `gcp_gke_legacy_abac_enabled` |
 |  | notable_change | 0/1 | 0/1 | 0/3 | `okta_user_deactivated` |
 
 "Caught for the specific behaviour" leaves out a scenario whose only catching rules are listed for it in `generic_rules` (eval/siem/scoring.json): rules that match the API call whatever its content.
@@ -78,126 +78,124 @@ A notable_change scenario is a legitimate change a security team wants to see, n
 | level | alerts | TP | baseline FP (per day; grouped per day) | benign-scenario alerts | precision |
 |---|---|---|---|---|---|
 
-Catches by scenario class (any level): attack 0/19; misconfiguration 0/2; notable_change 0/1.
+Catches by scenario class (any level): attack 0/27; misconfiguration 0/6; notable_change 0/1.
 
-Catches by scenario source (any level): aws.cloudtrail 0/7; gcp.audit 0/4; github.audit 0/3; google.workspace 0/2; okta.system_log 0/4; okta.system_log+aws.cloudtrail 0/2.
+Catches by scenario source (any level): aws.cloudtrail 0/8; aws.cloudtrail+gcp.audit 0/1; gcp.audit 0/14; github.audit 0/3; google.workspace 0/2; okta.system_log 0/4; okta.system_log+aws.cloudtrail 0/2.
 
-Missed detection scenarios: `break_glass_used`, `clickops_managed_resource`, `cloudtrail_logging_disabled`, `gcp_firewall_open_to_world`, `gcp_logging_sink_deleted`, `gcp_service_account_key_created`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_offboarded_repo_destroyed`, `github_protected_branch_destroyed`, `iam_privilege_escalation`, `offboarded_user_active`, `okta_admin_role_granted`, `okta_mfa_factor_reset`, `okta_suspicious_session`, `okta_user_deactivated`, `root_account_used`, `s3_bucket_made_public`, `story_offboarded_still_active`, `story_okta_admin_then_aws_admin`, `workspace_offboarded_login`, `workspace_suspicious_login`.
+Missed detection scenarios: `break_glass_used`, `clickops_managed_resource`, `cloudtrail_logging_disabled`, `gcp_bigquery_dataset_public`, `gcp_bigquery_extract_external`, `gcp_cloud_run_public_invoker`, `gcp_cloudsql_open_to_world`, `gcp_firewall_open_to_world`, `gcp_gke_control_plane_open_to_world`, `gcp_gke_legacy_abac_enabled`, `gcp_kms_key_destruction_scheduled`, `gcp_logging_sink_deleted`, `gcp_secrets_bulk_access`, `gcp_service_account_key_created`, `gcp_vpc_flow_logs_disabled`, `gcp_vpc_sc_perimeter_probe`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_offboarded_repo_destroyed`, `github_protected_branch_destroyed`, `iam_privilege_escalation`, `offboarded_user_active`, `okta_admin_role_granted`, `okta_mfa_factor_reset`, `okta_suspicious_session`, `okta_user_deactivated`, `revoked_key_used`, `root_account_used`, `s3_bucket_made_public`, `story_aws_admin_then_gcp_sa_key`, `story_offboarded_still_active`, `story_okta_admin_then_aws_admin`, `workspace_offboarded_login`, `workspace_suspicious_login`.
 
 ## Per level, not cumulative: sigma/fair
 
 | level | alerts | TP | baseline FP (per day; grouped per day) | benign-scenario alerts | precision |
 |---|---|---|---|---|---|
-| informational | 4,244 | 6 | 4,238 (605.4; 291.6) | 0 | 0.00 |
-| low | 203 | 6 | 194 (27.7; 13.1) | 3 | 0.03 |
-| medium | 393 | 52 | 167 (23.9; 15.7) | 174 | 0.13 |
-| high | 644 | 25 | 616 (88.0; 46.7) | 3 | 0.04 |
-| critical | 18 | 15 | 3 (0.4; 0.4) | 0 | 0.83 |
+| informational | 4,007 | 21 | 3,986 (569.4; 254.9) | 0 | 0.01 |
+| low | 155 | 6 | 146 (20.9; 10.6) | 3 | 0.04 |
+| medium | 644 | 68 | 402 (57.4; 20.3) | 174 | 0.11 |
+| high | 590 | 36 | 551 (78.7; 38.4) | 3 | 0.06 |
+| critical | 24 | 21 | 3 (0.4; 0.4) | 0 | 0.88 |
 
-Catches by scenario class (any level): attack 13/19; misconfiguration 1/2; notable_change 0/1.
+Catches by scenario class (any level): attack 15/27; misconfiguration 1/6; notable_change 0/1.
 
-Catches by scenario source (any level): aws.cloudtrail 7/7; gcp.audit 0/4; github.audit 1/3; google.workspace 1/2; okta.system_log 3/4; okta.system_log+aws.cloudtrail 2/2.
+Catches by scenario source (any level): aws.cloudtrail 8/8; aws.cloudtrail+gcp.audit 1/1; gcp.audit 0/14; github.audit 1/3; google.workspace 1/2; okta.system_log 3/4; okta.system_log+aws.cloudtrail 2/2.
 
-Missed detection scenarios: `gcp_firewall_open_to_world`, `gcp_logging_sink_deleted`, `gcp_service_account_key_created`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_protected_branch_destroyed`, `okta_user_deactivated`, `workspace_offboarded_login`.
+Missed detection scenarios: `gcp_bigquery_dataset_public`, `gcp_bigquery_extract_external`, `gcp_cloud_run_public_invoker`, `gcp_cloudsql_open_to_world`, `gcp_firewall_open_to_world`, `gcp_gke_control_plane_open_to_world`, `gcp_gke_legacy_abac_enabled`, `gcp_kms_key_destruction_scheduled`, `gcp_logging_sink_deleted`, `gcp_secrets_bulk_access`, `gcp_service_account_key_created`, `gcp_vpc_flow_logs_disabled`, `gcp_vpc_sc_perimeter_probe`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_protected_branch_destroyed`, `okta_user_deactivated`, `workspace_offboarded_login`.
 
-Caught only by a generic rule (counted as caught, not as caught for the specific behaviour): `github_offboarded_repo_destroyed` (Github Delete Action Invoked); `offboarded_user_active` (AWS S3 PutBucketAcl, Potential Bucket Enumeration on AWS); `story_offboarded_still_active` (AWS S3 PutBucketAcl, Potential Bucket Enumeration on AWS).
+Caught only by a generic rule (counted as caught, not as caught for the specific behaviour): `offboarded_user_active` (AWS S3 PutBucketAcl, Potential Bucket Enumeration on AWS); `story_offboarded_still_active` (AWS S3 PutBucketAcl, Potential Bucket Enumeration on AWS).
 
-Neutral: 18 alerts on neutral events only, and 18 neutral events alerted, left out of every count.
+Neutral: 12 alerts on neutral events only, and 12 neutral events alerted, left out of every count.
 
 Rules at medium and above, by level then baseline FP alerts (top 15):
 
 | rule | level | alerts | TP | baseline FP | benign-scenario | precision |
 |---|---|---|---|---|---|---|
-| IAM Persis Chain via User and Access Key Creation | critical | 9 | 6 | 3 | 0 | 0.67 |
-| IAM Admin Policy Attached | critical | 9 | 9 | 0 | 0 | 1.00 |
-| AWS SecretsManager GetSecretValue | high | 202 | 0 | 202 | 0 | 0.00 |
-| AWS Lambda GetFunctionConfiguration20150331v2 | high | 162 | 0 | 162 | 0 | 0.00 |
-| AWS SSM GetParameters | high | 142 | 0 | 142 | 0 | 0.00 |
-| AWS SecretsManager ListSecrets | high | 64 | 0 | 64 | 0 | 0.00 |
-| Okta User Session Start Via An Anonymising Proxy Service | high | 33 | 2 | 31 | 0 | 0.06 |
-| CloudTrail Logging Stopped | high | 7 | 2 | 5 | 0 | 0.29 |
-| AWS S3 PutBucketAcl | high | 9 | 6 | 3 | 0 | 0.67 |
-| IAM User Created | high | 9 | 6 | 3 | 0 | 0.67 |
+| IAM Persis Chain via User and Access Key Creation | critical | 12 | 9 | 3 | 0 | 0.75 |
+| IAM Admin Policy Attached | critical | 12 | 12 | 0 | 0 | 1.00 |
+| AWS SecretsManager GetSecretValue | high | 164 | 0 | 164 | 0 | 0.00 |
+| AWS SSM GetParameters | high | 126 | 0 | 126 | 0 | 0.00 |
+| AWS Lambda GetFunctionConfiguration20150331v2 | high | 124 | 0 | 124 | 0 | 0.00 |
+| AWS SecretsManager ListSecrets | high | 51 | 0 | 51 | 0 | 0.00 |
+| Okta User Session Start Via An Anonymising Proxy Service | high | 28 | 5 | 23 | 0 | 0.18 |
+| Many AccessDenied Errors from Single Source | high | 16 | 0 | 16 | 0 | 0.00 |
+| Modification or Deletion of an AWS RDS Cluster | high | 14 | 0 | 14 | 0 | 0.00 |
+| AWS EC2 SharedSnapshotVolumeCreated | high | 6 | 0 | 6 | 0 | 0.00 |
+| CloudTrail Logging Stopped | high | 6 | 1 | 5 | 0 | 0.17 |
+| AWS S3 PutBucketAcl | high | 12 | 9 | 3 | 0 | 0.75 |
+| IAM User Created | high | 12 | 9 | 3 | 0 | 0.75 |
 | AWS S3 PutBucketPolicy | high | 6 | 3 | 3 | 0 | 0.50 |
-| AWS IAM DetachRolePolicy | high | 4 | 3 | 1 | 0 | 0.75 |
-| Google Workspace Suspicious Login Succeeded | high | 3 | 3 | 0 | 0 | 1.00 |
-| AWS STS AssumeRoleWithWebIdentity | medium | 63 | 0 | 57 | 6 | 0.00 |
-| Ingress/Egress Security Group Modification | medium | 156 | 3 | 33 | 120 | 0.02 |
+| Outdated Dependency Or Vulnerability Alert Disabled | high | 6 | 3 | 3 | 0 | 0.50 |
 
 ## Per level, not cumulative: sigma/fair-alias
 
 | level | alerts | TP | baseline FP (per day; grouped per day) | benign-scenario alerts | precision |
 |---|---|---|---|---|---|
-| informational | 4,244 | 6 | 4,238 (605.4; 291.6) | 0 | 0.00 |
-| low | 203 | 6 | 194 (27.7; 13.1) | 3 | 0.03 |
-| medium | 432 | 55 | 198 (28.3; 19.6) | 179 | 0.13 |
-| high | 644 | 25 | 616 (88.0; 46.7) | 3 | 0.04 |
-| critical | 18 | 15 | 3 (0.4; 0.4) | 0 | 0.83 |
+| informational | 4,007 | 21 | 3,986 (569.4; 254.9) | 0 | 0.01 |
+| low | 155 | 6 | 146 (20.9; 10.6) | 3 | 0.04 |
+| medium | 685 | 71 | 429 (61.3; 23.7) | 185 | 0.10 |
+| high | 590 | 36 | 551 (78.7; 38.4) | 3 | 0.06 |
+| critical | 24 | 21 | 3 (0.4; 0.4) | 0 | 0.88 |
 
-Catches by scenario class (any level): attack 13/19; misconfiguration 2/2; notable_change 0/1.
+Catches by scenario class (any level): attack 15/27; misconfiguration 2/6; notable_change 0/1.
 
-Catches by scenario source (any level): aws.cloudtrail 7/7; gcp.audit 1/4; github.audit 1/3; google.workspace 1/2; okta.system_log 3/4; okta.system_log+aws.cloudtrail 2/2.
+Catches by scenario source (any level): aws.cloudtrail 8/8; aws.cloudtrail+gcp.audit 1/1; gcp.audit 1/14; github.audit 1/3; google.workspace 1/2; okta.system_log 3/4; okta.system_log+aws.cloudtrail 2/2.
 
-Missed detection scenarios: `gcp_logging_sink_deleted`, `gcp_service_account_key_created`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_protected_branch_destroyed`, `okta_user_deactivated`, `workspace_offboarded_login`.
+Missed detection scenarios: `gcp_bigquery_dataset_public`, `gcp_bigquery_extract_external`, `gcp_cloud_run_public_invoker`, `gcp_cloudsql_open_to_world`, `gcp_gke_control_plane_open_to_world`, `gcp_gke_legacy_abac_enabled`, `gcp_kms_key_destruction_scheduled`, `gcp_logging_sink_deleted`, `gcp_secrets_bulk_access`, `gcp_service_account_key_created`, `gcp_vpc_flow_logs_disabled`, `gcp_vpc_sc_perimeter_probe`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_protected_branch_destroyed`, `okta_user_deactivated`, `workspace_offboarded_login`.
 
-Caught only by a generic rule (counted as caught, not as caught for the specific behaviour): `gcp_firewall_open_to_world` (Google Cloud Firewall Modified or Deleted); `github_offboarded_repo_destroyed` (Github Delete Action Invoked); `offboarded_user_active` (AWS S3 PutBucketAcl, Potential Bucket Enumeration on AWS); `story_offboarded_still_active` (AWS S3 PutBucketAcl, Potential Bucket Enumeration on AWS).
+Caught only by a generic rule (counted as caught, not as caught for the specific behaviour): `gcp_firewall_open_to_world` (Google Cloud Firewall Modified or Deleted); `offboarded_user_active` (AWS S3 PutBucketAcl, Potential Bucket Enumeration on AWS); `story_offboarded_still_active` (AWS S3 PutBucketAcl, Potential Bucket Enumeration on AWS).
 
-Neutral: 18 alerts on neutral events only, and 18 neutral events alerted, left out of every count.
+Neutral: 12 alerts on neutral events only, and 12 neutral events alerted, left out of every count.
 
 Rules at medium and above, by level then baseline FP alerts (top 15):
 
 | rule | level | alerts | TP | baseline FP | benign-scenario | precision |
 |---|---|---|---|---|---|---|
-| IAM Persis Chain via User and Access Key Creation | critical | 9 | 6 | 3 | 0 | 0.67 |
-| IAM Admin Policy Attached | critical | 9 | 9 | 0 | 0 | 1.00 |
-| AWS SecretsManager GetSecretValue | high | 202 | 0 | 202 | 0 | 0.00 |
-| AWS Lambda GetFunctionConfiguration20150331v2 | high | 162 | 0 | 162 | 0 | 0.00 |
-| AWS SSM GetParameters | high | 142 | 0 | 142 | 0 | 0.00 |
-| AWS SecretsManager ListSecrets | high | 64 | 0 | 64 | 0 | 0.00 |
-| Okta User Session Start Via An Anonymising Proxy Service | high | 33 | 2 | 31 | 0 | 0.06 |
-| CloudTrail Logging Stopped | high | 7 | 2 | 5 | 0 | 0.29 |
-| AWS S3 PutBucketAcl | high | 9 | 6 | 3 | 0 | 0.67 |
-| IAM User Created | high | 9 | 6 | 3 | 0 | 0.67 |
+| IAM Persis Chain via User and Access Key Creation | critical | 12 | 9 | 3 | 0 | 0.75 |
+| IAM Admin Policy Attached | critical | 12 | 12 | 0 | 0 | 1.00 |
+| AWS SecretsManager GetSecretValue | high | 164 | 0 | 164 | 0 | 0.00 |
+| AWS SSM GetParameters | high | 126 | 0 | 126 | 0 | 0.00 |
+| AWS Lambda GetFunctionConfiguration20150331v2 | high | 124 | 0 | 124 | 0 | 0.00 |
+| AWS SecretsManager ListSecrets | high | 51 | 0 | 51 | 0 | 0.00 |
+| Okta User Session Start Via An Anonymising Proxy Service | high | 28 | 5 | 23 | 0 | 0.18 |
+| Many AccessDenied Errors from Single Source | high | 16 | 0 | 16 | 0 | 0.00 |
+| Modification or Deletion of an AWS RDS Cluster | high | 14 | 0 | 14 | 0 | 0.00 |
+| AWS EC2 SharedSnapshotVolumeCreated | high | 6 | 0 | 6 | 0 | 0.00 |
+| CloudTrail Logging Stopped | high | 6 | 1 | 5 | 0 | 0.17 |
+| AWS S3 PutBucketAcl | high | 12 | 9 | 3 | 0 | 0.75 |
+| IAM User Created | high | 12 | 9 | 3 | 0 | 0.75 |
 | AWS S3 PutBucketPolicy | high | 6 | 3 | 3 | 0 | 0.50 |
-| AWS IAM DetachRolePolicy | high | 4 | 3 | 1 | 0 | 0.75 |
-| Google Workspace Suspicious Login Succeeded | high | 3 | 3 | 0 | 0 | 1.00 |
-| AWS STS AssumeRoleWithWebIdentity | medium | 63 | 0 | 57 | 6 | 0.00 |
-| Ingress/Egress Security Group Modification | medium | 156 | 3 | 33 | 120 | 0.02 |
+| Outdated Dependency Or Vulnerability Alert Disabled | high | 6 | 3 | 3 | 0 | 0.50 |
 
 ## Per level, not cumulative: sigma/default
 
 | level | alerts | TP | baseline FP (per day; grouped per day) | benign-scenario alerts | precision |
 |---|---|---|---|---|---|
-| informational | 4,871 | 6 | 4,865 (695.0; 321.4) | 0 | 0.00 |
-| low | 1,567 | 6 | 1,561 (223.0; 72.7) | 0 | 0.00 |
-| medium | 442 | 49 | 219 (31.3; 17.4) | 174 | 0.11 |
-| high | 608 | 20 | 585 (83.6; 46.3) | 3 | 0.03 |
+| informational | 4,597 | 27 | 4,570 (652.9; 279.3) | 0 | 0.01 |
+| low | 1,387 | 30 | 1,357 (193.9; 62.3) | 0 | 0.02 |
+| medium | 692 | 68 | 450 (64.3; 21.7) | 174 | 0.10 |
+| high | 543 | 28 | 512 (73.1; 37.9) | 3 | 0.05 |
 
-Catches by scenario class (any level): attack 11/19; misconfiguration 1/2; notable_change 0/1.
+Catches by scenario class (any level): attack 13/27; misconfiguration 1/6; notable_change 0/1.
 
-Catches by scenario source (any level): aws.cloudtrail 7/7; gcp.audit 0/4; github.audit 1/3; google.workspace 0/2; okta.system_log 2/4; okta.system_log+aws.cloudtrail 2/2.
+Catches by scenario source (any level): aws.cloudtrail 8/8; aws.cloudtrail+gcp.audit 1/1; gcp.audit 0/14; github.audit 1/3; google.workspace 0/2; okta.system_log 2/4; okta.system_log+aws.cloudtrail 2/2.
 
-Missed detection scenarios: `gcp_firewall_open_to_world`, `gcp_logging_sink_deleted`, `gcp_service_account_key_created`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_protected_branch_destroyed`, `okta_suspicious_session`, `okta_user_deactivated`, `workspace_offboarded_login`, `workspace_suspicious_login`.
-
-Caught only by a generic rule (counted as caught, not as caught for the specific behaviour): `github_offboarded_repo_destroyed` (Github Delete Action Invoked).
+Missed detection scenarios: `gcp_bigquery_dataset_public`, `gcp_bigquery_extract_external`, `gcp_cloud_run_public_invoker`, `gcp_cloudsql_open_to_world`, `gcp_firewall_open_to_world`, `gcp_gke_control_plane_open_to_world`, `gcp_gke_legacy_abac_enabled`, `gcp_kms_key_destruction_scheduled`, `gcp_logging_sink_deleted`, `gcp_secrets_bulk_access`, `gcp_service_account_key_created`, `gcp_vpc_flow_logs_disabled`, `gcp_vpc_sc_perimeter_probe`, `gcs_bucket_made_public`, `github_oauth_app_created`, `github_protected_branch_destroyed`, `okta_suspicious_session`, `okta_user_deactivated`, `workspace_offboarded_login`, `workspace_suspicious_login`.
 
 Rules at medium and above, by level then baseline FP alerts (top 15):
 
 | rule | level | alerts | TP | baseline FP | benign-scenario | precision |
 |---|---|---|---|---|---|---|
-| AWS SecretsManager GetSecretValue | high | 202 | 0 | 202 | 0 | 0.00 |
-| AWS Lambda GetFunctionConfiguration20150331v2 | high | 162 | 0 | 162 | 0 | 0.00 |
-| AWS SSM GetParameters | high | 142 | 0 | 142 | 0 | 0.00 |
-| AWS SecretsManager ListSecrets | high | 64 | 0 | 64 | 0 | 0.00 |
-| CloudTrail Logging Stopped | high | 7 | 2 | 5 | 0 | 0.29 |
-| AWS S3 PutBucketAcl | high | 9 | 6 | 3 | 0 | 0.67 |
-| IAM User Created | high | 9 | 6 | 3 | 0 | 0.67 |
+| AWS SecretsManager GetSecretValue | high | 164 | 0 | 164 | 0 | 0.00 |
+| AWS SSM GetParameters | high | 126 | 0 | 126 | 0 | 0.00 |
+| AWS Lambda GetFunctionConfiguration20150331v2 | high | 124 | 0 | 124 | 0 | 0.00 |
+| AWS SecretsManager ListSecrets | high | 51 | 0 | 51 | 0 | 0.00 |
+| Modification or Deletion of an AWS RDS Cluster | high | 14 | 0 | 14 | 0 | 0.00 |
+| AWS EC2 SharedSnapshotVolumeCreated | high | 6 | 0 | 6 | 0 | 0.00 |
+| CloudTrail Logging Stopped | high | 6 | 1 | 5 | 0 | 0.17 |
+| AWS S3 PutBucketAcl | high | 12 | 9 | 3 | 0 | 0.75 |
+| IAM User Created | high | 12 | 9 | 3 | 0 | 0.75 |
 | AWS S3 PutBucketPolicy | high | 6 | 3 | 3 | 0 | 0.50 |
-| AWS IAM DetachRolePolicy | high | 4 | 3 | 1 | 0 | 0.75 |
-| AWS STS AssumeRoleWithWebIdentity | medium | 63 | 0 | 57 | 6 | 0.00 |
-| AWS EC2 RunInstances Outside Auto Scaling Service-Linked Context | medium | 42 | 0 | 42 | 0 | 0.00 |
-| Ingress/Egress Security Group Modification | medium | 156 | 3 | 33 | 120 | 0.02 |
-| AWS S3 PutBucketLifecycle | medium | 12 | 0 | 12 | 0 | 0.00 |
-| AWS CloudTrail Important Change | medium | 13 | 3 | 10 | 0 | 0.23 |
-| AWS SecretsManager GetSecretValue Attempt | medium | 9 | 0 | 9 | 0 | 0.00 |
+| Outdated Dependency Or Vulnerability Alert Disabled | high | 6 | 3 | 3 | 0 | 0.50 |
+| AWS RDS ModifyDBSnapshotAttribute | high | 3 | 0 | 3 | 0 | 0.00 |
+| AWS IAM DetachRolePolicy | high | 5 | 3 | 2 | 0 | 0.60 |
+| AWS RDS DeleteDBCluster | high | 2 | 0 | 2 | 0 | 0.00 |
+| AWS RDS CreateDBSecurityGroup | high | 1 | 0 | 1 | 0 | 0.00 |
 

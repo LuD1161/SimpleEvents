@@ -20,11 +20,11 @@ The Elastic engine needs Elasticsearch and Kibana; `elastic/run-elastic.sh` star
 The data comes from one fixed command (seed 1, 20,000 events requested, five sources):
 
 ```
-simple-events generate -n 20000 --seed 1 --end 2026-11-01T00:00:00Z \
+simple-events generate --scenarios all -n 20000 --seed 1 --end 2026-11-01T00:00:00Z \
   --sources aws=0.4,gcp=0.2,okta=0.2,github=0.1,workspace=0.1 --labels truth.jsonl > events.jsonl
 ```
 
-This gives about 20,000 events over 7 days for a synthetic 16-person company. Most are ordinary activity (the baseline). About 330 come from 35 planted scenarios. Of those, 22 should raise a detection (66 incidents, an incident being one planted occurrence). The other 13 are attribution-only scenarios that should not alert.
+With the v0.4.1 release this gives 20,025 events (20,000 distinct ids) over 7 days for a synthetic 16-person company. Most are ordinary activity (the baseline). 491 come from 51 planted scenarios. Of those, 34 should raise a detection (102 incidents, an incident being one planted occurrence). The other 17 are attribution-only scenarios that should not alert. The labels also hold 10 "no event" labels for planted changes that left no audit record; they are not scored. Runs before v0.1.0 had 22 detection scenarios (66 incidents) and 13 attribution-only scenarios.
 
 For each engine and mode, the harness reports:
 - **Recall:** detection scenarios and incidents caught.
@@ -184,6 +184,7 @@ Below each run's tables:
 - **Some scenarios have no rule in a given rule set, or need state no single log line carries.**
   - No SigmaHQ or Suzaku rule: GCP sink deletion, GCP service-account key, public GCS bucket, GitHub OAuth app, GitHub protected-branch removal, Okta user deactivation. Elastic's prebuilt rules do catch the sink deletion, the service-account key and protected-branch changes, and the GCS bucket through a generic permissions rule (`eval/results/siem_elastic.md`, per-scenario table in [elastic/README.md](elastic/README.md)). None of the three rule sets measured has a rule for GitHub OAuth app creation or Okta user deactivation.
   - Needs HR state: Workspace sign-in by an offboarded person, and use of an offboarded person's key.
+  - In the v0.4.1 run, none of the pinned SigmaHQ or Suzaku rules fired on any event of the ten GCP scenarios added since the earlier runs (BigQuery dataset made public, BigQuery extract to an external bucket, Cloud Run public invoker, Cloud SQL open to the world, GKE control plane open to the world, GKE legacy ABAC, KMS key destruction scheduled, bulk Secret Manager access, VPC flow logs disabled, VPC Service Controls perimeter probe), in any Zircolite mode or through pySigma on Elastic. Which of these lack a rule and which have one that does not match is not yet classified.
   - A rule set that lacks these rules cannot catch them. That is a content gap, not a harness bug.
 - **Per-day figures** divide by the event time window, which is 7 days for the pinned night. Medium-level volume depends on the generator's change cadence, which has been reworked once already. Treat absolute per-day noise as indicative only.
 
@@ -210,7 +211,7 @@ With that build passed as `SIMPLE_EVENTS_BIN`, the harness reproduces the review
 - Alert counts per level are identical.
 - Baseline FP *event* counts are lower by up to 6. The review counted rows, while the harness counts distinct ids, so a matched duplicate delivery now counts once.
 
-The current tree generates different data, so its numbers differ from the review's; the setup is unchanged. See `eval/results/siem.md` for the current figures and the events sha256 they were measured on. In that run, `fair` mode catches 14/22 scenarios and 42/66 incidents at any level and 9/22 and 25/66 at high and above, the same recall as the review, while per-level alert counts and precision differ (critical precision 0.83 instead of 0.94).
+Later builds generate different data, so their numbers differ from the review's; the setup is unchanged. The run measured before v0.1.0 (commit cc85ac7, 2026-11-24, kept in `eval/results/history/2026-11-24-cc85ac7/siem.md`) gave `fair` 14/22 scenarios and 42/66 incidents at any level and 9/22 and 25/66 at high and above, the same recall as the review, while per-level alert counts and precision differed (critical precision 0.83 instead of 0.94). The current figures are from the v0.4.1 release in `eval/results/siem.md`: `fair` catches 16/34 scenarios and 48/102 incidents at any level, 13/34 and 36/102 at high and above, with critical precision 0.88. On the 22 scenarios of the earlier runs it catches the same 14.
 
 ## Adding an engine
 
