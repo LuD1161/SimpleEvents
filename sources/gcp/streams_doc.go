@@ -36,7 +36,7 @@ package gcp
 //     methodName of a denied Cloud Storage or Secret Manager read is the one the source's Data Access entries carry
 //     (the examples show bigquery.googleapis.com/bigquery.jobs.create,
 //     google.cloud.functions.v1.CloudFunctionsService.ListFunctions and google.storage.NoBillingOk, none of these).
-//   - Organization policy dry-run violations: the example entry of https://cloud.google.com/organization-policy/test-policies
+//   - Organization policy dry-run violations: the example entry of https://docs.cloud.google.com/organization-policy/test-policies
 //     ("Analyze the effects of an organization policy in dry-run mode"): the policy log, severity WARNING, status
 //     code 7 with message PERMISSION_DENIED, an empty authenticationInfo, serviceName appengine.googleapis.com,
 //     methodName google.api.appengine.v1.appengine.apps.services.get, resourceName projects/<project id>, resource

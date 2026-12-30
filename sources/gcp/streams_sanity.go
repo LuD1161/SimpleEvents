@@ -15,7 +15,7 @@ const (
 	citeComputeAudit = "https://cloud.google.com/compute/docs/audit-logging"
 	citeVPCSCAudit   = "https://cloud.google.com/vpc-service-controls/docs/audit-logging"
 	citeVPCSCTrouble = "https://cloud.google.com/vpc-service-controls/docs/troubleshooting"
-	citeOrgDryRun    = "https://cloud.google.com/organization-policy/test-policies"
+	citeOrgDryRun    = "https://docs.cloud.google.com/organization-policy/test-policies"
 )
 
 // vpcscReasons are the violationReason values of the VPC Service Controls troubleshooting page.
