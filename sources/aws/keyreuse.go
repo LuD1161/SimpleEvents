@@ -18,8 +18,8 @@ import (
 // The gap between the two sessions, longer than a session (sessionCreds lasts an hour), so the first session's
 // creation and expiry fall entirely before the second's. The two roles are two distinct IAM roles of the world
 // (aws.resources iam_roles), picked by reusedKeyRoles; the case is the mechanic, aws.events.reused_access_key
-// only plans how often it appears.
-const reusedKeyGapHours = 4.0
+// only plans how often it appears. A whole number of hours, in seconds, so no float literal looks like a rate.
+const reusedKeyGapSeconds = 4 * 60 * 60
 
 // reusedKeyRoles picks the two distinct IAM roles of the world whose sessions will share one access key id.
 // false when the world has fewer than two.
@@ -104,7 +104,7 @@ func reusedKeySeq(account, firstRole, secondRole string, nonce uint64) cadence.N
 		key                     string
 		firstActor, secondActor *Actor
 		step                    int
-		gapSec                  = reusedKeyGapHours * 3600
+		gapSec                  = float64(reusedKeyGapSeconds)
 	)
 	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
 		switch step {

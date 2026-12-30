@@ -395,7 +395,7 @@ type AWSEventsPlanned struct {
 }
 
 // AWSReusedAccessKey shapes aws.events.reused_access_key. The roles are the first two distinct IAM roles of the
-// world (aws.resources iam_roles) and the gap is fixed (reusedKeyGapHours); this key only plans how often a case
+// world (aws.resources iam_roles) and the gap is fixed (reusedKeyGapSeconds); this key only plans how often a case
 // appears.
 type AWSReusedAccessKey struct {
 	Rate `yaml:",inline"`
