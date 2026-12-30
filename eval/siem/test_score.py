@@ -93,6 +93,66 @@ class ParseScenarios(Fixture):
             score.parse_scenarios(p)
 
 
+    TABLE = (
+        "\x1b[2mSCENARIO        CLASS             SOURCE                          DETECTION IDS\x1b[0m\n"
+        "\x1b[1ms3_public\x1b[0m       attack            aws.cloudtrail                  s3_bucket_public\n"
+        "    Bucket made public, with a summary long enough\n"
+        "    to wrap onto a second indented line.\n"
+        "story_admin     attack            okta.system_log+aws.cloudtrail  okta_admin, iam_escalation\n"
+        "    Okta admin then AWS admin.\n"
+        "ci_apply        attribution_case  aws.cloudtrail                  -\n"
+        "    CI applies Terraform.\n"
+        "\n"
+        "unclassed       -                 gcp.audit                       fw_open\n"
+    )
+
+    def test_table_output(self):
+        m = score.parse_scenarios(self.write("table.txt", self.TABLE))
+        self.assertEqual(sorted(m), ["ci_apply", "s3_public", "story_admin", "unclassed"])
+        self.assertEqual(m["s3_public"], {"class": "attack", "source": "aws.cloudtrail", "detections": ["s3_bucket_public"]})
+        self.assertEqual(m["story_admin"]["detections"], ["okta_admin", "iam_escalation"])
+        self.assertEqual(m["ci_apply"], {"class": "attribution_case", "source": "aws.cloudtrail", "detections": []})
+        self.assertEqual(m["unclassed"], {"class": None, "source": "gcp.audit", "detections": ["fw_open"]})
+
+    def test_table_unknown_class_or_short_row_fails(self):
+        head = "SCENARIO  CLASS  SOURCE  DETECTION IDS\n"
+        for row in ("s3_public  weird  aws.cloudtrail  -\n", "s3_public  attack  aws.cloudtrail\n"):
+            with self.assertRaises(SystemExit):
+                score.parse_scenarios(self.write("bad.txt", head + row))
+
+
+class NoEventLabels(Fixture):
+    """A label with event_id null records a change that left no audit record: skipped, and counted."""
+
+    def test_skipped_and_counted(self):
+        noev = [lab(None, "no_event", "s3_public-1", **{"class": "attack", "no_event": {"reason": "auth_rejected"}}),
+                lab(None, "no_event", "s3_public-1", **{"class": "attack", "no_event": {"reason": "auth_rejected"}})]
+        truth = self.write("truth_ne.jsonl", "".join(json.dumps(t) + "\n" for t in noev[:1] + TRUTH + noev[1:]))
+        # One event per event label, in label order; the no-event labels have none.
+        events = self.write("events.jsonl", "".join(
+            json.dumps({"eventTime": f"2026-10-2{i % 7}T00:00:00Z", "userIdentity": {"arn": "arn:x"}}) + "\n"
+            for i, _ in enumerate(TRUTH)))
+        T = score.Truth(truth, self.scen, events, GENERIC, NEUTRAL)
+        self.assertEqual(T.no_event, 2)
+        self.assertNotIn(None, T.labels)
+        self.assertNotIn("no_event", T.benign)
+        self.assertEqual(T.n_events, len(TRUTH))
+        self.assertEqual(T.days, 6)
+        # Each event line joins to its own label although no-event labels sit before and after them.
+        self.assertEqual((T.day["b1"], T.day["s1"], T.day["c1"]), ("2026-10-20", "2026-10-25", "2026-10-24"))
+        s = score.score_run(T, score.load_alerts(self.alerts([{"rule": "R", "level": "high", "event_id": "s1"}])))
+        self.assertEqual(s["cumulative"][0]["scenarios"], 1)
+        self.assertIn("- no-event labels (a change that left no audit record; nothing to alert on, not scored): 2",
+                      score.md_report(T, {"r": {"score": s}}, "r", {}))
+
+    def test_other_label_without_event_id_fails(self):
+        truth = self.write("truth_poison.jsonl", "".join(json.dumps(t) + "\n" for t in TRUTH + [
+            lab(None, "poison", poison="truncated")]))
+        with self.assertRaises(SystemExit) as cm:
+            score.Truth(truth, self.scen, None)
+        self.assertIn("not a no-event label", str(cm.exception))
+
+
 class LoadAlerts(Fixture):
     def test_two_rules_under_one_alert_id_are_two_alerts_with_their_own_levels(self):
         a = score.load_alerts(self.alerts([

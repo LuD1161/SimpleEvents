@@ -24,6 +24,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ### Fixed
 
+- **The SIEM benchmark scorer reads current output again.** `eval/siem/score.py` stopped at the scoring step on v0.4.1's own output: it read the header row of the `scenarios` table as a scenario and counted the "no event" labels (`event_id: null`) as events. It now reads the table (and still the older one-line form), skips no-event labels when joining labels to events and reports their count, and a CI test scores a fresh `generate --scenarios all` run so the next format change fails there.
 - **Memory no longer grows with the configured rate of captured replays.** A 6-hour, 5-million-event AWS run with scenarios, API coverage runs and machine noise turned up peaked at 3.7 GB RSS; it now peaks at about 0.6 GB (0.52 GB at 1 million events, so it no longer grows with `-n`), with byte-identical events, labels and timeline truth. Two causes: every planned replay (`aws.events.api_run`, `aws.events.machine_noise`) built its own copy of the captured run's records and maps when it was planned, not when it started, and the planner kept the sequences planned after the window's end for the rest of the week. Replays now share one read-only list of records per capture and make their state at their first record, and sequences after the window are dropped once drawn (the draws are unchanged, so every run's output is the same).
 
 

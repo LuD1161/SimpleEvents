@@ -5,11 +5,16 @@
         [--scoring scoring.json]
 
 Inputs
-  truth.jsonl     `generate --labels` output: one label per event (event_id, source, scenario, incident, detections), joined on event_id.
-  scenarios.txt   `simple-events scenarios` output: name, class, source, description, and [detections]. A scenario
-                  that lists detections in [brackets] should raise an alert; the others are attribution-only
-                  (benign) scenarios. The detection denominator is the set of scenarios that both list detections
-                  and occur in truth.jsonl. The class (attack, misconfiguration, notable_change, ...) and the source
+  truth.jsonl     `generate --labels` output: one label per event (event_id, source, scenario, incident, detections),
+                  joined on event_id. "No event" labels (event_id null, scenario no_event: a change that left no
+                  audit record, see docs/scoring.md) have no event to alert on; they are skipped and counted apart.
+  scenarios.txt   `simple-events scenarios` output. Current releases print a table: a header row (SCENARIO, CLASS,
+                  SOURCE, DETECTION IDS), then per scenario its name, class, source and comma-separated detection
+                  ids ("-" for none), with the summary on indented lines below. Older releases printed one line per
+                  scenario: name, class, source, description, and the detections in [brackets]. A scenario that
+                  lists detections should raise an alert; the others are attribution-only (benign) scenarios.
+                  The detection denominator is the set of scenarios that both list detections and occur in
+                  truth.jsonl. The class (attack, misconfiguration, notable_change, ...) and the source
                   give the two breakdowns of the catches.
   events.jsonl    optional; needed only for the per-day figures (time window, and grouping by actor and day).
   DIR             an engine output directory: alerts.jsonl, and optionally engine.json (versions, commands).
@@ -62,16 +67,39 @@ def load_jsonl(path):
         return [json.loads(l) for l in f if l.strip()]
 
 
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def parse_scenarios(path):
     """name -> {"class", "source", "detections"} from `simple-events scenarios` output.
 
-    A line is: name, class, source, description, then the detections in [brackets] when there are any. An older
-    output without the class column (the second column is then a source, which has a dot) gives class None.
+    The table form (a header row starting SCENARIO CLASS SOURCE) has per scenario: name, class ("-" when unset),
+    source, then the detection ids separated by commas, or "-"; indented lines below a row are its summary.
+    The older line form is: name, class, source, description, then the detections in [brackets] when there are
+    any; an output of that form without the class column (the second column is then a source, which has a dot)
+    gives class None.
     """
     out = {}
+    table = False
     with open(path, encoding="utf-8") as f:
         for line in f:
+            line = ANSI.sub("", line)
             parts = line.split()
+            if parts[:3] == ["SCENARIO", "CLASS", "SOURCE"]:
+                table = True
+                continue
+            if table:
+                if not parts or line[0].isspace():
+                    continue  # a summary line of the row above
+                if len(parts) < 4:
+                    sys.exit(f"score.py: {path}: a scenario row needs name, class, source and detection ids: "
+                             f"{line.strip()!r}")
+                if parts[1] not in CLASSES and parts[1] != "-":
+                    sys.exit(f"score.py: {path}: unknown scenario class {parts[1]!r} on {parts[0]!r}")
+                dets = [d.strip() for d in " ".join(parts[3:]).split(",") if d.strip() and d.strip() != "-"]
+                out[parts[0]] = {"class": None if parts[1] == "-" else parts[1], "source": parts[2],
+                                 "detections": dets}
+                continue
             if len(parts) < 2:
                 continue
             m = re.search(r"\[([A-Za-z0-9_, ]+)\]\s*$", line)
@@ -158,7 +186,19 @@ class Truth:
         self.labels = {}
         self.dupes = 0
         self.order = {}
-        for i, t in enumerate(load_jsonl(truth_path), 1):
+        # A "no event" label (event_id null, scenario "no_event") records a change that left no audit record:
+        # nothing to join to an event or to alert on, so it is skipped here and only counted.
+        truth = []
+        self.no_event = 0
+        for n, t in enumerate(load_jsonl(truth_path), 1):
+            if t.get("event_id") is not None:
+                truth.append(t)
+            elif t.get("scenario") == "no_event":
+                self.no_event += 1
+            else:
+                sys.exit(f"score.py: {truth_path}: label {n} has no event_id and is not a no-event label "
+                         f"(scenario {t.get('scenario')!r}); score a run generated without --poison")
+        for i, t in enumerate(truth, 1):
             if t["event_id"] in self.labels:
                 self.dupes += 1
                 continue
@@ -197,7 +237,7 @@ class Truth:
             if len(lines) != self.n_events:
                 sys.exit(f"score.py: {events_path} has {len(lines)} events, truth has {self.n_events}")
             seen = set()
-            truth_ids = [t["event_id"] for t in load_jsonl(truth_path)]
+            truth_ids = [t["event_id"] for t in truth]
             for eid, line in zip(truth_ids, lines):
                 if eid in seen:
                     continue
@@ -379,6 +419,8 @@ def md_report(T, runs, headline, meta):
     w(f"- events: {T.n_events:,} ({T.dupes} exact duplicate deliveries share an id; scored on {len(T.labels):,} "
       f"distinct ids)")
     w(f"- baseline events: {T.n_baseline:,}" + (f" over {T.days} days" if T.days else ""))
+    if T.no_event:
+        w(f"- no-event labels (a change that left no audit record; nothing to alert on, not scored): {T.no_event}")
     by_cls = collections.Counter(T.cls[s] for s in T.det)
     w(f"- detection scenarios: {len(T.det)} ("
       + ", ".join(f"{c} {by_cls[c]}" for c in sorted(by_cls, key=lambda c: (CLASSES.index(c) if c in CLASSES else 99, c)))
@@ -519,6 +561,7 @@ def main():
             "meta": meta,
             "data": {
                 "events": T.n_events, "distinct_event_ids": len(T.labels), "duplicate_deliveries": T.dupes,
+                "no_event_labels": T.no_event,
                 "baseline_events": T.n_baseline, "days": T.days,
                 "detection_scenarios": sorted(T.det), "incidents": len(T.incidents),
                 "detection_scenarios_by_class": {c: sorted(x for x in T.det if T.cls[x] == c)
@@ -529,6 +572,7 @@ def main():
                 "benign_scenarios": sorted(T.benign),
                 "detection_scenarios_by_labels_differ": sorted(T.det ^ T.det_by_labels),
                 "listed_detection_scenarios_not_generated": T.not_generated,
+                "scenarios_not_listed": T.unlisted,
             },
             "headline": headline,
             "runs": runs,

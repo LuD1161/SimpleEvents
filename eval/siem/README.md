@@ -156,6 +156,8 @@ Below each run's tables:
 
 `--scoring PATH` reads another file, and `--scoring ''` none.
 
+**Inputs from the generator.** `score.py` reads `simple-events scenarios` as the table current releases print (a `SCENARIO CLASS SOURCE DETECTION IDS` header, one row per scenario with its detection ids separated by commas or `-` for none, and the summary on indented lines below), and also the one-line-per-scenario form of releases before v0.4.1 (detections in `[brackets]` at the end of the line), so older result files can be re-scored. A label with `event_id: null` and scenario `no_event` is a "no event" label: a planted change that left no audit record, such as a call rejected at authentication with a revoked key (see `docs/scoring.md`). No engine can alert on it, so the scorer skips it when joining labels to events and reports the count apart (`no_event_labels` in `siem.json`); it is neither an event, nor a scenario, nor in any denominator. Any other label without an `event_id` (a `--poison` run) stops the scorer with an error. `TestScorerReadsCurrentOutput` in `siem_test.go` scores a small `generate --scenarios all` run of the current tree in CI, so a change to either format fails there first.
+
 **Alert ids.** Lines of `alerts.jsonl` that share an `alert` value and a `rule` are one alert. Lines that share an `alert` value but name different rules are separate alerts, each with its own level. One alert (same id, same rule) with two levels stops the scorer with an error, since it fits no single level row.
 
 `siem.json` holds everything in the report plus the inputs:
