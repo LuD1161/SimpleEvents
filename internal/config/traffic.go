@@ -389,6 +389,16 @@ type AWSEventsPlanned struct {
 	// MachineNoise is optional and empty by default, so every configuration written before it loads and plans
 	// the same events.
 	MachineNoise *AWSMachineNoise `yaml:"machine_noise,omitempty" doc:"Routine machine writes, replayed from captured records (apidata) by the clock: agents reporting in and CI pushing images. Optional: left out, none is planned."`
+	// ReusedAccessKey is optional and off by default, so every configuration written before it loads and plans
+	// the same events.
+	ReusedAccessKey *AWSReusedAccessKey `yaml:"reused_access_key,omitempty" doc:"The attribution edge case where AWS mints the same temporary access key id for two unrelated sessions, hours apart: a first role's session, and after it has expired a second, different role's session that reuses the key id (STS access key ids are not unique forever). Each case is two AssumeRole records with a read in each session; the first session's creation and expiry fall entirely before the second's, and the answer key attributes each session's events to that session's own actor, so the second session's real owner is the second role. A tool that attributes a key id to a single actor by joining on userIdentity.accessKeyId alone links the second session's events to the first session's actor and names the wrong one. By the clock, so the number of cases follows the window, not -n. Optional: left out, none is planned."`
+}
+
+// AWSReusedAccessKey shapes aws.events.reused_access_key. The two roles and the gap between the sessions are fixed
+// in the source (reusedKeyFirstRole, reusedKeySecondRole, reusedKeyGapHours); this key only plans how often a case
+// appears.
+type AWSReusedAccessKey struct {
+	Rate `yaml:",inline"`
 }
 
 // AWSMachineNoise are the machine writes of aws.events.machine_noise. Each is optional: left out, none is planned.
@@ -1569,6 +1579,9 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 	}
 	if ev.StartExecution != nil {
 		v.rate("aws.events.start_execution", ev.StartExecution.Rate)
+	}
+	if ev.ReusedAccessKey != nil {
+		v.rate("aws.events.reused_access_key", ev.ReusedAccessKey.Rate)
 	}
 	if n := ev.MachineNoise; n != nil {
 		if h := n.SSMHeartbeat; h != nil {

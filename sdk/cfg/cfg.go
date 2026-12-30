@@ -24,6 +24,7 @@ type (
 	AWSEvents           = config.AWSEvents
 	AWSEventsPlanned    = config.AWSEventsPlanned
 	AWSMachineNoise     = config.AWSMachineNoise
+	AWSReusedAccessKey  = config.AWSReusedAccessKey
 	SSMHeartbeat        = config.SSMHeartbeat
 	StatesTask          = config.StatesTask
 	AWSGenerated        = config.AWSGenerated
