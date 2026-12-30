@@ -21,7 +21,7 @@ simple-events generate -n 10000 --out https://elastic.example.com:9200/simple-ev
   --http-header "Authorization=ApiKey <key>"
 ```
 
-**Before you send.** Ask your Splunk or Elastic admin first. Use a dedicated test index and its own HEC token or API key, never a production index: the planted incidents are built to look like real attacks, so production correlation searches, notables and detection rules will fire on them and may page whoever is on call. Ingest also counts against your licence: `simple-events generate -n 20000 --seed 1 | wc -c` measures 28,887,848 bytes (about 29 MB) for one default 20,000-event night, before the HEC or bulk envelope.
+**Before you send.** Ask your Splunk or Elastic admin first. Use a dedicated test index and its own HEC token or API key, never a production index: the planted incidents are built to look like real attacks, so production correlation searches, notables and detection rules will fire on them and may page whoever is on call. Ingest also counts against your licence: `simple-events generate -n 20000 --seed 1 --end 2026-11-01T00:00:00Z | wc -c` measures 32,158,700 bytes (about 32 MB) for one default 20,000-event week, before the HEC or bulk envelope.
 
 ### Rate limits
 

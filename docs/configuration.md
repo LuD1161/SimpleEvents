@@ -4,7 +4,7 @@ How the fictional company and its traffic are configured, and how logging works.
 
 ## Configuration
 
-Everything about the fictional company (people, networks, AWS accounts and resources, GCP projects and resources, the Okta org, the GitHub organization, the Workspace tenant) and the shape of its traffic comes from one YAML file. The generator's code only knows how to build a record and schedule a sequence; every rate, weight, count, gap, network and behaviour rule is a key, with today's realistic values in the built-in default. Each source has the same blocks: `baseline` (what fills the events `-n` gives the source: shares, and weighted read mixes such as `aws.baseline.reads`), `events.<object>` and `lookalikes.<object>` (planned objects that follow the clock, each with one rate key, `per_day`, `per_workday`, `per_week` or `per_month`, plus its own knobs), and `schedule` (how planned objects fit into `-n`). Shared blocks are `identities` (stable addresses, VPN and carrier days, business trips), `networks` and `network_owners` (each range and what IP intelligence says about it) and `attackers` (which networks planted attacks come from). For example, an invitation flood is a change to two keys of a copy of the default (`simple-events config default > flood.yaml`):
+Everything about the fictional company (people, networks, AWS accounts and resources, GCP projects and resources, the Okta org, the GitHub organization, the Workspace tenant) and the shape of its traffic comes from one YAML file. The generator's code only knows how to build a record and schedule a sequence; every rate, weight, count, gap, network and behaviour rule is a key, with today's realistic values in the built-in default. The sources share the same blocks: `baseline` (what fills the events `-n` gives the source: shares, and weighted read mixes such as `aws.baseline.reads`), `events.<object>` and `lookalikes.<object>` (planned objects that follow the clock, each with one rate key, `per_day`, `per_workday`, `per_week` or `per_month`, plus its own knobs; `okta` has no `events` block), and `schedule` (how planned objects fit into `-n`). Shared blocks are `identities` (stable addresses, VPN and carrier days, business trips), `networks` and `network_owners` (each range and what IP intelligence says about it) and `attackers` (which networks planted attacks come from). For example, an invitation flood is a change to two keys of a copy of the default (`simple-events config default > flood.yaml`):
 
 ```yaml
 github:
@@ -53,9 +53,27 @@ simple-events generate --config sessions.yaml --sources aws=1 --seed 1 -n 600000
 
 That run took 15 seconds on a shared 16-core machine and wrote 78,577 `AssumeRoleWithWebIdentity` records, 8,108 of them (10.3%) for a session that changes something. For more sessions, raise `workloads` or `pods` and `-n` with them; for more sessions with a change, raise `run_share` or `write_share`.
 
+### Preset: a large company
+
+[docs/examples/large-company.yaml](examples/large-company.yaml) is the built-in default with the AWS options of a large account turned on: hundreds of IAM roles and security groups, hundreds to thousands of instances, and up to a hundred Step Functions state machines per account (`aws.generate_resources`), Lambda functions with their own execution roles (`aws.workload_roles`), reads that touch a few resources often and the long tail rarely (`aws.resource_skew`), EKS pods calling through their service accounts' roles (`aws.baseline.eks`), more read calls in the shapes the API coverage runs captured (`aws.baseline.captured`), Step Functions executions (`aws.events.start_execution`) and machine traffic such as SSM Agent reports, Run Command, image pushes and KMS grants (`aws.events.machine_noise`). Every one of these keys is off in the default. `go generate ./...` writes the preset from the default, so it keeps every other key of the default. Its rates are set for about 1.2 million AWS events a day; six busy hours of it:
+
+```bash
+simple-events generate --config docs/examples/large-company.yaml --sources aws=1 -n 300000 --days 0.25 > events.jsonl
+```
+
+To take only part of it, copy the blocks you want into your own file; [config.md](config.md) describes each key.
+
+### Which AWS calls you can name
+
+`aws.baseline.reads` takes the hand-built reads, and `aws.baseline.captured` takes about a thousand more read-only calls in the shapes the API coverage runs captured. `simple-events calls` lists every call the `aws` source can emit and where each can be used: the read mix (`reads`, `captured` or both), the scenario file action that makes it, and whether a coverage run makes it. `--where mix`, `--where scenario` or `--where coverage` keeps only the calls usable there, and `--json` prints one object per call:
+
+```bash
+simple-events calls --where mix
+```
+
 ### Logging
 
-stdout carries only data (events, JSON, tables, the score report); everything else goes to stderr as log lines such as `simple-events: 20,016 events in 0.7s (29,463/s); 312 from 30 scenarios`. Every command takes `--log-level error|warn|info|debug` (default `info`), `-q`/`--quiet` (same as `warn`), `-v`/`--verbose` (same as `debug`) and `--log-format text|json`. Giving two of `-q`, `-v` and `--log-level` is a usage error. Errors always show. The text format prefixes warnings with `warning:` and debug lines with `debug:`; the JSON format writes one object per line with `time`, `level` and `msg`, plus any fields. Debug detail is logged once per run, never per event, so it does not slow the generator.
+stdout carries only data (events, JSON, tables, the score report); everything else goes to stderr as log lines such as `simple-events: 20,022 events in 0.6s (35,825/s); 593 from 47 scenarios; 10 no-event labels; peak heap 42 MB, peak RSS 72 MB`. Every command takes `--log-level error|warn|info|debug` (default `info`), `-q`/`--quiet` (same as `warn`), `-v`/`--verbose` (same as `debug`), `--log-format text|json` and `--color auto|always|never` (styling for people; JSON, events and labels are never styled). Giving two of `-q`, `-v` and `--log-level` is a usage error. Errors always show. The text format prefixes warnings with `warning:` and debug lines with `debug:`; the JSON format writes one object per line with `time`, `level` and `msg`, plus any fields. Debug detail is logged once per run, never per event, so it does not slow the generator.
 
 While `generate` or `replay` runs, it reports progress on stderr: events (or lines) written so far, of how many when the total is known, the rate over the last 10 seconds, the time elapsed, an ETA when the total is known, and for `generate` the planted scenario events so far. `--progress auto` (the default) redraws one line in place every second when stderr is a terminal, and clears it before the run summary, so the summary prints exactly as before:
 
@@ -74,6 +92,6 @@ With `--log-format json` the same line is an info record every 10 seconds, `{"ms
 | Level | What it shows |
 |---|---|
 | `error` | fatal errors and failed `score` gates (`FAIL: ...`) |
-| `warn` | a `-n` too small for every incident, a high share of planted events, unknown detection names in `score`, a telemetry file that could not be written, each HTTP retry and how long it waits |
+| `warn` | a `-n` too small for every incident or for every routine change and lookalike the configuration plans, a high share of planted events, unknown detection names in `score`, a telemetry file that could not be written, each HTTP retry and how long it waits |
 | `info` | the configuration in use, progress while `generate` or `replay` runs, the `generate` summary, `replay`'s line count, what an HTTP output sent, the files `world` wrote |
 | `debug` | the seed, time window, count, source mix, scenario plan and output paths of a `generate` run |

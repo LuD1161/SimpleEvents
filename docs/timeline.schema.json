@@ -57,7 +57,7 @@
           },
           "after": {
             "type": "string",
-            "description": "The new value, written only where it is a short state the story decides: an access key's status (Active or Inactive). Not scored."
+            "description": "The new value, written only where it is a short value the record states: an access key's status (Active or Inactive), a trail's isLogging (true or false), the executionArn a StartExecution adds, the commandId a SendCommand adds and the image digest a PutImage points its tag at. Not scored."
           },
           "op": {
             "type": "string",

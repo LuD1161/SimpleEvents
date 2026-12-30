@@ -52,7 +52,7 @@ type ChangePath struct {
 	Path  string
 	Known bool   // the record carries the new value (for example PutBucketPolicy carries the policy)
 	Op    string // one of PathOps; "" means set
-	After string // the new value, set only where it is a short state the story decides (an access key's status)
+	After string // the new value, set only where it is a short value the record states (an access key's status, a trail's isLogging, an added execution or command id, a pushed image's digest)
 }
 
 // PathOps is the closed vocabulary of a changed path's op: set replaces the value, add and remove change one
@@ -133,7 +133,7 @@ func PersonKey(seed string) string {
 type TimelineChanged struct {
 	Path        string `json:"path" desc:"The changed field, named as the record names it (for example bucketPolicy, LifecycleConfiguration, groups/<group id>, status). * when the record says only that something changed."`
 	Known       bool   `json:"known" desc:"True when the record carries the new value."`
-	After       string `json:"after,omitempty" desc:"The new value, written only where it is a short state the story decides: an access key's status (Active or Inactive). Not scored."`
+	After       string `json:"after,omitempty" desc:"The new value, written only where it is a short value the record states: an access key's status (Active or Inactive), a trail's isLogging (true or false), the executionArn a StartExecution adds, the commandId a SendCommand adds and the image digest a PutImage points its tag at. Not scored."`
 	Op          string `json:"op,omitempty" enum:"set,add,remove" desc:"set: the path's value is replaced; add, remove: one member of a collection is added or removed (AttachRolePolicy adds one policy ARN, a group membership add adds one group). Absent means set."`
 	BeforeKnown *bool  `json:"before_known,omitempty" desc:"Whether the value before the change is known: true when an earlier row of the same entity, incarnation and source set this path with a known value, or that source created the entity, with continuous coverage in between; false otherwise. Absent on create rows (nothing existed before)."`
 	BeforeFrom  string `json:"before_from,omitempty" desc:"When before_known is true: source_event_id of the row whose value is the before value. Rows are ordered by (occurred_at, source, source_event_id). Failed calls (an errorCode) make no row, so they are never the before value. Where rows tie and are flagged order_ambiguous, any row of the tie is accepted."`

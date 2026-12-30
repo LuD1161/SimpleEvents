@@ -217,6 +217,7 @@ Some useful bind keys (all of them are in `--list`):
 | `aws.iam.access_key` | `user`, `state` |
 | `aws.iam.role` | `account`, `name`, `managed`, `break_glass`, `permission_set`, `sso_of` |
 | `aws.s3.bucket` | `account`, `name`, `managed`, `public_access_block`, `versioning` |
+| `aws.lambda.function`, `aws.ec2.instance`, `aws.ec2.security_group`, `aws.ssm.parameter`, `aws.kms.key`, `aws.secretsmanager.secret`, `aws.states.state_machine` | `account`, `name`, `managed`, `region` (the resource's records carry its own region in `awsRegion` and its ARN) |
 | `okta.user`, `workspace.user`, `github.org.user` | `person` (and `state`) |
 
 **Times cannot point at world facts.** "The day the person left" is known only at plan time, so it cannot be a
@@ -306,7 +307,14 @@ and `(creates)` the field that names the entity the event creates.
 the API coverage runs captured, as `aws.<service>.<eventName>` (`aws.ecr.BatchGetImage`,
 `aws.ssm.GetParametersByPath`). `sources/aws/schema/v1/captured.actions.yaml` lists them; `go generate` writes it
 from `sources/aws/apidata`. Such an action takes no fields of its own: the record replays the call's captured
-request and response, with the file's actor, account and time. Captured writes are not offered yet.
+request and response, with the file's actor, account and time. Captured writes are not offered yet: naming one is
+`S-TYPE-002`. `simple-events calls --where scenario` lists every AWS call a file can make and the action that makes it.
+
+**Step Functions.** `aws.states.StartExecution` starts an execution of a bound `aws.states.state_machine`
+(`machine:`, required). `name` and `input` set the request's execution name and input (both drawn when left out),
+and `qualifier` starts it through a version or alias of the machine (`qualifier: live` appends `:live` to the
+machine's ARN). A state machine can only be bound, never created by a file. The timeline truth adds the execution
+to the machine's `executions`, with the response's `executionArn`.
 
 **Common fields:**
 
@@ -623,8 +631,10 @@ simple-events scenarios schema --out scenario.schema.json   # JSON Schema for ed
 ```
 
 ```text
-stale_key_exfil.scenario.yaml: ok (stale_key_exfil): MaxSpan 30m0s, MinScale 0.5, shortest window 15m0s, 4 variant(s), 2 expansion(s), 255µs
+stale_key_exfil.scenario.yaml:6:10: note[S-META-005]: visibility-gap variant, no detectable step: variant: pivot = false (attempts=2)
+stale_key_exfil.scenario.yaml: ok (stale_key_exfil): MaxSpan 30m0s, MinScale 0.5, shortest window 15m0s, 4 variant(s), 2 expansion(s), 2.015037ms
   precondition: aws.iam.user.svc is in state active when the incident starts (its bind pins no state)
+  precondition: aws.s3.bucket.target is in state exists when the incident starts (its bind pins no state)
 ```
 
 - `MaxSpan`: the latest an event can fall after `start`.
@@ -664,7 +674,7 @@ Each problem is printed with its file, line, column and check id, in the file th
 expansion), with the variant or iteration where that matters and a fix where one exists:
 
 ```text
-revoked.scenario.yaml:39:9: error[S-STATE-003]: credential is not Active at this event
+revoked.scenario.yaml:39:9: error[S-STATE-003]: credential aws.iam.access_key.old is not live at this event
 ```
 
 ## 17. Check ids
@@ -679,7 +689,7 @@ There are 34 stable ids. `note` diagnostics inform; `error` diagnostics refuse t
 | `S-RESOLVE-002` | Duplicate name, or a cycle among times. |
 | `S-RESOLVE-003` | Fragment cycle, depth over 4, or a missing input. |
 | `S-TYPE-001` | A required field is missing (including `as` when a person has two identities in one provider). |
-| `S-TYPE-002` | Unknown field, bind key, entity type or provider. |
+| `S-TYPE-002` | Unknown field, bind key, entity type, action or provider. |
 | `S-TYPE-003` | Wrong type or value, such as a reference of the wrong type or an unquoted `yes`. |
 | `S-TYPE-004` | A created named entity without `{hex:N}` in its name. |
 | `S-TYPE-005` | Bad variable or condition, a repeat shape rule, or the locality rule. |

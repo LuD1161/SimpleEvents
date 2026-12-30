@@ -19,13 +19,16 @@ Everything is synthetic (example.com, RFC 5737 addresses, AWS accounts 111111111
 
 ## Commands
 
-- `generate`: write events (stdout, a file, `.gz`, or an `http(s)://` URL; the URL path picks Splunk HEC (`/services/collector`), Elasticsearch bulk (`/_bulk`) or raw NDJSON). Key flags: `-n`, `--seed`, `--start`/`--end`, `--sources aws=0.5,gcp=0.25,okta=0.25`, `--scenarios all|NAME,...` (default none), `--per-scenario N`, `--labels FILE`, `--config FILE`, `--rate N` (live stream).
+- `generate`: write events (stdout, a file, `.gz`, or an `http(s)://` URL; the URL path picks Splunk HEC (`/services/collector`), Elasticsearch bulk (`/_bulk`) or raw NDJSON). Key flags: `-n`, `--seed`, `--start`/`--end`, `--sources aws=0.5,gcp=0.25,okta=0.25`, `--scenarios all|NAME,...` (default none), `--per-scenario N`, `--labels FILE`, `--config FILE`, `--rate N` (live stream), `--timeline-truth FILE` (ground truth for change-timeline tools), `--parts M --part N` (write one part of a long run; the parts concatenate to the whole run).
 - `scenarios`: list every scenario with its class, source and the detection ids it plants.
 - `score`: grade predictions against `truth.jsonl`; by incident by default, `--match event` per event; `--detections ID,...` to score a subset.
+- `score-timeline`: grade a change timeline against the timeline truth that `generate --timeline-truth` wrote.
+- `calls`: list every call the AWS source can emit and where each can be used (the read mix, scenario files, the API coverage runs).
 - `replay`: re-send a JSONL(.gz) file byte for byte.
 - `config default | show | check FILE`: print or validate the YAML that describes the fictional company and its traffic.
 - `world`: write the fictional company (people, accounts, repositories) and its Terraform state.
 - `update [--check]`: replace this release binary with the latest release (or, with `--check`, only report).
+- `completion bash|zsh|fish|powershell`: print a shell completion script.
 
 Every command takes `-h` (one line per flag) and `--help` (full descriptions). Global flags: `-q`, `-v`, `--log-level`, `--log-format json`, `--color never`.
 
@@ -45,7 +48,10 @@ Every command takes `-h` (one line per flag) and `--help` (full descriptions). G
 - [CLI reference](docs/cli.md): every command and flag
 - [Scenarios](docs/scenarios.md): every planted incident and which event carries the label
 - [Ground truth and scoring](docs/scoring.md): labels, lookalikes, predictions, `score`, from a SIEM export to predictions
-- [Configuration](docs/configuration.md) and [reference](docs/config.md): the fictional company's YAML
+- [Configuration](docs/configuration.md) and [reference](docs/config.md): the fictional company's YAML; [docs/examples/large-company.yaml](docs/examples/large-company.yaml) is a preset for a large AWS account
+- [Scenario language](docs/scenario-language.md) and [scenario files](docs/scenario-files.md): write an incident as a YAML file
+- [Timeline truth](docs/timeline-truth.md): ground truth for change-timeline tools and `score-timeline`
 - [Sending to a SIEM](docs/sending.md): Splunk HEC, Elasticsearch bulk, rate limits
 - [Event catalog](docs/events.md): every event each source emits
+- [How it works](docs/architecture.md) and [stability, telemetry and network use](docs/stability.md)
 - [Adding a source](docs/adding-a-source.md)

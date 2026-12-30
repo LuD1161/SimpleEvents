@@ -12,7 +12,7 @@ Outputs: JSON Lines to stdout, a file or a `.gz` file, HTTP batches (NDJSON POST
 
 ## Architecture
 
-One seeded RNG stream drives everything, so the output is a pure function of `--seed` and the flags. Sources generate records; the engine owns only delivery timing; nothing but `score` reads a file a consumer wrote.
+One seeded RNG stream drives everything, so the output is a pure function of `--seed` and the flags. Sources generate records; the engine owns only delivery timing. Files a user writes are only ever inputs a command is given, for example a configuration (`--config`, `config check`), predictions and a truth file (`score`, `score-timeline`), scenario files (`generate --scenario-file`, `scenarios check`, `scenarios plan`) and a JSON Lines file to re-send (`replay`).
 
 ```mermaid
 flowchart TB
