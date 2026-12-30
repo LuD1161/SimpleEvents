@@ -128,7 +128,7 @@ Run these from the repository root:
 gofmt -l .                                         # must print nothing
 go vet ./...
 go test ./sources/<name> ./sources/all ./internal/sanity
-go generate ./...                                  # docs/scenarios.md table, docs/events.md, docs/cli.md
+go generate ./...                                  # docs/scenarios.md table, docs/events.md, docs/cli.md, README tables and badges, ...
 UPDATE_GOLDEN=1 go test ./internal/cli -run TestGolden
 git diff --stat                                    # review every generated change
 go test ./...
@@ -137,7 +137,7 @@ go run ./cmd/simple-events generate --sources <name>=1 -n 20 --seed 1 --labels t
 
 `TestGolden` fails until golden files exist for your source. `TestCommittedDocsAreFresh` fails until the generated docs are committed. Review the new golden files before you commit them.
 
-Then update the hand-written text that counts things. README.md and docs/scenarios.md say how many sources and scenarios exist (the scenarios badge, "35 scenarios across all five sources", "plants 30 of the 35"), and no test checks those numbers. Add a line under `## Unreleased` in `CHANGELOG.md`.
+Then update the hand-written text that counts things. `go generate` writes the README's source and scenario badges and its coverage table, but README.md and docs/scenarios.md also give scenario counts in their text (for example "62 scenarios across all five sources" and "plants 47 of the 62"). `TestProseScenarioCounts` in `internal/gendocs` fails until those numbers match the registry. Add a line under `## Unreleased` in `CHANGELOG.md`.
 
 ## 11. Open the pull request
 

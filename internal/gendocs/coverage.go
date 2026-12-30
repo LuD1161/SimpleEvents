@@ -13,7 +13,19 @@ import (
 const (
 	covBegin = "<!-- BEGIN GENERATED: coverage (go generate; do not edit) -->"
 	covEnd   = "<!-- END GENERATED: coverage -->"
+
+	badgeBegin = "<!-- BEGIN GENERATED: badges (go generate; do not edit) -->"
+	badgeEnd   = "<!-- END GENERATED: badges -->"
 )
+
+// Badges renders the README's log-source and scenario count badges from the registry, the same counts the
+// coverage table and `simple-events scenarios` show, so the header cannot fall behind them.
+func Badges(reg *core.Registry) string {
+	ns, nsc := len(reg.Sources()), len(reg.Scenarios())
+	return fmt.Sprintf("  <img src=\"https://img.shields.io/badge/log%%20sources-%d-2443FF\" alt=\"%d log sources\">\n"+
+		"  <a href=\"docs/scenarios.md#scenarios\"><img src=\"https://img.shields.io/badge/scenarios-%d-F5A300\" alt=\"%d scenarios\"></a>\n",
+		ns, ns, nsc, nsc)
+}
 
 // gcpStreams names the Cloud Audit Logs streams by the last part of their log name.
 var gcpStreams = map[string]string{

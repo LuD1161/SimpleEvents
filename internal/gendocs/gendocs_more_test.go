@@ -25,7 +25,7 @@ func stubCatalog(t *testing.T, err error) {
 const (
 	goodScenarios = "intro\n" + begin + "\nold\n" + end + "\nend\n"
 	goodScoring   = "intro\n" + neBegin + "\nold\n" + neEnd + "\nend\n"
-	goodReadme    = "intro\n" + covBegin + "\nold\n" + covEnd + "\nend\n"
+	goodReadme    = "intro\n" + badgeBegin + "\nold\n" + badgeEnd + "\n" + covBegin + "\nold\n" + covEnd + "\nend\n"
 )
 
 // tree makes a repository root with docs/scenarios.md, docs/scoring.md and README.md holding scenarios, scoring
@@ -91,6 +91,7 @@ func TestRunReportsEachFailure(t *testing.T) {
 		{"no no-event markers", goodScenarios, "nothing here\n", "", "no-event reasons"},
 		{"no README", goodScenarios, goodScoring, "", "README.md"},
 		{"no coverage markers", goodScenarios, goodScoring, "", "coverage"},
+		{"no badge markers", goodScenarios, goodScoring, "", "badges"},
 	} {
 		readme := goodReadme
 		switch c.name {
@@ -98,6 +99,8 @@ func TestRunReportsEachFailure(t *testing.T) {
 			readme = ""
 		case "no coverage markers":
 			readme = "nothing here\n"
+		case "no badge markers":
+			readme = "intro\n" + covBegin + "\nold\n" + covEnd + "\nend\n"
 		}
 		root := tree(t, c.scenarios, c.scoring, readme)
 		if c.block != "" {

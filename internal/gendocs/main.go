@@ -1,7 +1,8 @@
 // Command gendocs writes the generated documentation: docs/cli.md (CLI reference), docs/label.schema.json (the
 // label JSON Schema), docs/timeline.schema.json (the change-timeline row schema), docs/config.md and docs/config.schema.json (the configuration reference and schema, with
 // the built-in default.yaml inside the reference), the scenarios table inside docs/scenarios.md, the NoEvent reasons
-// table inside docs/scoring.md and the "What's covered" table inside README.md. Run it through `go generate ./...`.
+// table inside docs/scoring.md, and the "What's covered" table and the count badges inside README.md. Run it through
+// `go generate ./...`.
 // CI fails when the committed files differ from what it writes.
 package main
 
@@ -113,7 +114,10 @@ func run(root string) error {
 	if err != nil {
 		return err
 	}
-	return replaceInFile(filepath.Join(root, "README.md"), covBegin, covEnd, cov)
+	if err := replaceInFile(filepath.Join(root, "README.md"), covBegin, covEnd, cov); err != nil {
+		return err
+	}
+	return replaceInFile(filepath.Join(root, "README.md"), badgeBegin, badgeEnd, Badges(reg))
 }
 
 // replaceInFile rewrites the generated block between begin and end in the file at path.

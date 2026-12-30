@@ -11,8 +11,10 @@
 <p align="center">
   <a href="https://github.com/LuD1161/SimpleEvents/actions/workflows/ci.yml"><img src="https://github.com/LuD1161/SimpleEvents/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/go-1.27-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.27">
+<!-- BEGIN GENERATED: badges (go generate; do not edit) -->
   <img src="https://img.shields.io/badge/log%20sources-5-2443FF" alt="5 log sources">
-  <a href="docs/scenarios.md#scenarios"><img src="https://img.shields.io/badge/scenarios-52-F5A300" alt="52 scenarios"></a>
+  <a href="docs/scenarios.md#scenarios"><img src="https://img.shields.io/badge/scenarios-62-F5A300" alt="62 scenarios"></a>
+<!-- END GENERATED: badges -->
   <a href="eval/results/accuracy.md"><img src="https://img.shields.io/badge/schema%20violations-0-2ea44f" alt="0 vendor schema violations"></a>
   <img src="https://img.shields.io/badge/data-100%25%20synthetic-57606a" alt="100% synthetic data">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2443FF" alt="Apache-2.0"></a>
@@ -59,7 +61,7 @@ I wanted a way to throw a realistic night of logs at my rules and get a straight
 What you get:
 
 - Logs in each vendor's own format, checked against their published schemas in CI, so they go through your parsers as they are.
-- 47 attack and misconfiguration scenarios you can plant, from impossible travel in Okta to someone switching off CloudTrail.
+- 62 scenarios you can plant: attacks and misconfigurations from impossible travel in Okta to someone switching off CloudTrail, and benign changes for tools that work out who changed what.
 - Harmless lookalikes around every attack, so a rule that only matches an event name gets caught out.
 - An answer key for every event, and a `score` command that grades your alerts against it.
 
@@ -87,7 +89,7 @@ Start with a normal week. No attacks, just a company going about its day:
 ```bash
 # a week of AWS, GCP and Okta logs for a fictional company
 simple-events generate -n 20000 --seed 1 > events.jsonl
-simple-events: 20,025 events in 0.5s (36,499/s)
+simple-events: 20,020 events in 0.6s (33,089/s); peak heap 37 MB, peak RSS 69 MB
 simple-events: no attack scenarios planted (ordinary traffic only); add --scenarios all, or names from `simple-events scenarios`
 ```
 
@@ -115,7 +117,7 @@ s3_bucket_made_public        attack    aws.cloudtrail    s3_bucket_public
 ...
 # plant two of each, and write the answer key
 simple-events generate -n 20000 --seed 1 --scenarios okta_suspicious_session,s3_bucket_made_public --per-scenario 2 --labels truth.jsonl > attack.jsonl
-simple-events: 20,014 events in 0.6s (35,047/s); 10 from 2 scenarios
+simple-events: 20,014 events in 0.5s (36,961/s); 10 from 2 scenarios; peak heap 38 MB, peak RSS 68 MB
 ```
 
 `truth.jsonl` has one row per event. Normal traffic says `baseline`, and every planted event says which attack it belongs to and what a good detector should raise.
@@ -126,7 +128,7 @@ Then point your detector at the logs and let `score` grade it. Before you have a
 ```bash
 # every scenario, three incidents each
 simple-events generate -n 20000 --seed 1 --scenarios all --labels truth.jsonl > events.jsonl
-simple-events: 20,022 events in 0.6s (34,753/s); 593 from 47 scenarios; 10 no-event labels
+simple-events: 20,022 events in 0.6s (35,825/s); 593 from 47 scenarios; 10 no-event labels; peak heap 42 MB, peak RSS 72 MB
 # a fake detector that just repeats the answer key
 jq -c 'select(.event_id != null and .duplicate != true) | {event_id, detections}' truth.jsonl > pred.jsonl
 simple-events score --truth truth.jsonl --predictions pred.jsonl --fail-under detection_f1=0.9
@@ -135,7 +137,7 @@ GATES
   pass  detection_f1 1.000 >= 0.9
 ```
 
-`--scenarios all` plants three incidents in each of the 47 scenarios (GitHub and Workspace join in when you add them to `--sources`). The prediction format and how to get there from a SIEM export are in [docs/scoring.md](docs/scoring.md).
+`--scenarios all` plants three incidents in each of the 47 scenarios of the default sources. The GitHub and Workspace scenarios join in when you add those sources to `--sources`, and a few scenarios, such as the change stories, are planted only when you name them ([docs/scenarios.md](docs/scenarios.md#scenarios)). The prediction format and how to get there from a SIEM export are in [docs/scoring.md](docs/scoring.md).
 
 ## Your first incident
 
@@ -204,12 +206,12 @@ One incident, one hit. Now make it harder: swap in another scenario, raise `-n` 
 
 ## What's covered
 
-One row per log source. "Everyday traffic" is what the fictional company does on an ordinary day, and "Planted scenarios" is what the attacks and misconfigurations you ask for with `--scenarios` add. For AWS, the services are CloudTrail `eventSource` values without `.amazonaws.com`; for GCP, the `serviceName` of each Cloud Audit Logs record; for Google Workspace, the activity's application; for Okta and GitHub, the first part of the event type or action. "Event names" counts the rows of [docs/events.md](docs/events.md). A cross-source story is one incident that spans several sources: it shows on each of their rows and counts once in the total. The scenarios are listed in [docs/scenarios.md](docs/scenarios.md). The table is generated from the code by `go generate ./...`, and CI fails when it drifts.
+One row per log source. "Everyday traffic" is what the fictional company does on an ordinary day, including some AWS calls the configuration can switch on that are off by default (Step Functions executions and package, tag and coverage reads), and "Planted scenarios" is what the attacks and misconfigurations you ask for with `--scenarios` add. For AWS, the services are CloudTrail `eventSource` values without `.amazonaws.com`; for GCP, the `serviceName` of each Cloud Audit Logs record; for Google Workspace, the activity's application; for Okta and GitHub, the first part of the event type or action. "Event names" counts the rows of [docs/events.md](docs/events.md). A cross-source story is one incident that spans several sources: it shows on each of their rows and counts once in the total. The scenarios are listed in [docs/scenarios.md](docs/scenarios.md). The table is generated from the code by `go generate ./...`, and CI fails when it drifts.
 
 <!-- BEGIN GENERATED: coverage (go generate; do not edit) -->
 | Source | `--sources` | Everyday traffic | Planted scenarios | Event names | Scenarios |
 |---|---|---|---|---|---|
-| AWS CloudTrail (management events)<br>`aws.cloudtrail` | `aws` | `access-analyzer`, `aoss`, `bedrock`, `cloudformation`, `cloudtrail`, `codeartifact`, `config`, `dynamodb`, `ec2`, `ec2-instance-connect`, `ecr`, `ecs`, `eks`, `events`, `firehose`, `guardduty`, `iam`, `identitystore`, `inspector2`, `kms`, `lambda`, `logs`, `monitoring`, `organizations`, `rds`, `route53`, `route53domains`, `route53resolver`, `s3`, `s3express`, `secretsmanager`, `securityhub`, `signin`, `sns`, `sqs`, `ssm`, `sso`, `sso-oauth`, `states`, `sts`, `tagging`<br>API coverage replays: `cloudformation`, `cloudtrail`, `config`, `ec2`, `ec2-instance-connect`, `ecs`, `guardduty`, `iam`, `identitystore`, `kms`, `rds`, `route53`, `secretsmanager`, `signin`, `sqs`, `ssm`, `sso`, `sso-oauth`, `sts` | `cloudtrail`, `ec2`, `iam`, `lambda`, `s3`, `signin`, `ssm`, `sts` | 3063 | 25, plus 4 cross-source stories |
+| AWS CloudTrail (management events)<br>`aws.cloudtrail` | `aws` | `cloudtrail`, `codeartifact`, `ec2`, `iam`, `inspector2`, `kms`, `lambda`, `logs`, `s3`, `secretsmanager`, `signin`, `ssm`, `states`, `sts`, `tagging`<br>API coverage replays: `access-analyzer`, `aoss`, `bedrock`, `cloudformation`, `cloudtrail`, `config`, `dynamodb`, `ec2`, `ec2-instance-connect`, `ecr`, `ecs`, `eks`, `events`, `firehose`, `guardduty`, `iam`, `identitystore`, `kms`, `lambda`, `logs`, `monitoring`, `organizations`, `rds`, `route53`, `route53domains`, `route53resolver`, `s3`, `s3express`, `secretsmanager`, `securityhub`, `signin`, `sns`, `sqs`, `ssm`, `sso`, `sso-oauth`, `sts` | `cloudtrail`, `ec2`, `iam`, `lambda`, `s3`, `signin`, `ssm`, `sts` | 3063 | 25, plus 4 cross-source stories |
 | Google Cloud Audit Logs<br>`gcp.audit` | `gcp` | Audit log streams: Admin Activity, Data Access, System Event, Policy Denied<br>Services: `appengine.googleapis.com`, `bigquery.googleapis.com`, `cloudfunctions.googleapis.com`, `cloudkms.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudsql.googleapis.com`, `compute.googleapis.com`, `container.googleapis.com`, `iam.googleapis.com`, `iamcredentials.googleapis.com`, `logging.googleapis.com`, `run.googleapis.com`, `secretmanager.googleapis.com`, `storage.googleapis.com`, `sts.googleapis.com` | `bigquery.googleapis.com`, `cloudkms.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudsql.googleapis.com`, `compute.googleapis.com`, `container.googleapis.com`, `iam.googleapis.com`, `iamcredentials.googleapis.com`, `logging.googleapis.com`, `run.googleapis.com`, `secretmanager.googleapis.com`, `storage.googleapis.com`, `sts.googleapis.com` | 84 | 20, plus 1 cross-source story |
 | GitHub organization audit log<br>`github.audit` | `github` | `api.*`, `git.*`, `oauth_application.*`, `org.*`, `personal_access_token.*`, `protected_branch.*`, `pull_request.*`, `pull_request_review.*`, `repo.*`, `repository_vulnerability_alerts.*`, `required_status_check.*`, `team.*`, `workflows.*` | `oauth_application.*`, `protected_branch.*`, `repo.*`, `repository_vulnerability_alerts.*`, `team.*` | 33 | 3, plus 1 cross-source story |
 | Okta System Log<br>`okta.system_log` | `okta` | `app.*`, `policy.*`, `system.*`, `user.*` | `application.*`, `group.*`, `policy.*`, `system.*`, `user.*` | 18 | 6, plus 4 cross-source stories |
@@ -277,7 +279,7 @@ simple-events checks for a newer release when it runs and tells you if there is 
 | [How it works](docs/architecture.md) | How traffic, incidents and delivery are generated, and the code layout |
 | [Accuracy and benchmarks](docs/results.md) | Vendor schema checks, reliability numbers and SIEM results |
 | [Fixture provenance](docs/fixture-provenance.md) | Where each capture and reference fixture came from, and when it is next reviewed against the vendor |
-| [Stability, telemetry and network use](docs/stability.md) | What is stable in v0.1, the local `--telemetry` file, outbound connections |
+| [Stability, telemetry and network use](docs/stability.md) | What is stable, the local `--telemetry` file, outbound connections |
 | [CLI reference](docs/cli.md) | Every command and flag |
 | [Configuration reference](docs/config.md) | Every configuration key and the built-in default |
 | [Event catalog](docs/events.md) | Every event each source emits |

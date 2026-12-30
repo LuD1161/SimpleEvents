@@ -1428,7 +1428,8 @@ func (source) Sweep(c *sdk.Ctx, emit func(sdk.Ev)) {
 		ts += apiSweepGapSec
 	}
 	for _, service := range apiServices() {
-		next := apiRun(service, 0, c.World.AWSStaging, c.World.AWSRegions[0])
+		// Labelled as a planned run is, so the README coverage table names every service with a run.
+		next := cadence.Lookalike("api_run", apiRun(service, 0, c.World.AWSStaging, c.World.AWSRegions[0]))
 		for i := 0; i < 10000; i++ {
 			e, gap, done := next(c, ts)
 			if e.Record != nil {
