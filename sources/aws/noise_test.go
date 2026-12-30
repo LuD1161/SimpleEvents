@@ -317,3 +317,108 @@ func TestMachineNoiseNeedsCapture(t *testing.T) {
 		t.Errorf("a push with no PutImage gave %d calls", len(got))
 	}
 }
+
+// The SSM Agent's compliance report and patch-snapshot request, and AWS Config's rule evaluation, run against
+// the account's instance or bucket as that agent or service (never a CI job); each changes no configuration, so
+// the answer key exempts it.
+func TestMachineNoiseAgentAndServiceReports(t *testing.T) {
+	t.Parallel()
+	fresh, err := sdktest.NewWorld(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := fresh
+	a := *w.AWS
+	perDay := 24.0
+	role := a.Baseline.Workloads.LambdaRole
+	a.Events.MachineNoise = &cfg.AWSMachineNoise{
+		SSMCompliance:     &cfg.SSMHeartbeat{Rate: cfg.Rate{PerDay: &perDay}, InstanceRole: role},
+		SSMPatchSnapshot:  &cfg.SSMHeartbeat{Rate: cfg.Rate{PerDay: &perDay}, InstanceRole: role},
+		ConfigEvaluations: &cfg.Planned{Rate: cfg.Rate{PerDay: &perDay}},
+	}
+	w.AWS = &a
+	w.Resources = slices.Clone(w.Resources)
+	for _, acct := range []string{w.AWSProd, w.AWSStaging} {
+		w.Resources = append(w.Resources,
+			sdk.Resource{Kind: "aws_instance", Name: "i-0a" + acct[4:8] + "0000000000001", Region: "us-east-1", Account: acct,
+				ARN: "arn:aws:ec2:us-east-1:" + acct + ":instance/i-0a" + acct[4:8] + "0000000000001"},
+			sdk.Resource{Kind: "aws_s3_bucket", Name: "bucket-" + acct[4:8], Region: "us-east-1", Account: acct,
+				ARN: "arn:aws:s3:::bucket-" + acct[4:8], Managed: true})
+	}
+	for _, kind := range []string{"ssm_compliance", "ssm_patch_snapshot", "config_evaluations"} {
+		if sp := noiseSpecOf(t, w, kind); sp.Units != 2 {
+			t.Errorf("%s: %d units, want one per account with its resource", kind, sp.Units)
+		}
+	}
+	seen := map[string]int{}
+	for _, kind := range []string{"ssm_compliance", "ssm_patch_snapshot", "config_evaluations"} {
+		for seed := uint64(1); seed <= 8; seed++ {
+			unit := int(seed % 2)
+			account := []string{w.AWSProd, w.AWSStaging}[unit]
+			evs := noiseRecords(t, w, kind, unit, seed)
+			if len(evs) != 1 {
+				t.Fatalf("%s: %d records, want 1", kind, len(evs))
+			}
+			e := evs[0]
+			r, p, uid := rec(e), sub(rec(e), "requestParameters"), sub(rec(e), "userIdentity")
+			seen[kind]++
+			var wantRegion string
+			switch kind {
+			case "ssm_compliance", "ssm_patch_snapshot":
+				op, key := "PutComplianceItems", "resourceId"
+				if kind == "ssm_patch_snapshot" {
+					op, key = "GetDeployablePatchSnapshotForInstance", "instanceId"
+				}
+				if str(r, "eventName") != op || str(r, "eventSource") != "ssm.amazonaws.com" {
+					t.Fatalf("%s: %s %s", kind, str(r, "eventSource"), str(r, "eventName"))
+				}
+				id := str(p, key)
+				res, ok := worldHas(w, "aws_instance", account, id)
+				if !ok {
+					t.Errorf("%s: request names instance %q, not one of %s's", kind, id, account)
+					continue
+				}
+				wantRegion = res.Region
+				if str(uid, "type") != "AssumedRole" || str(uid, "arn") != "arn:aws:sts::"+account+":assumed-role/"+role+"/"+id {
+					t.Errorf("%s caller %v, want the instance agent's session %s", kind, uid, id)
+				}
+				if kind == "ssm_patch_snapshot" && str(p, "snapshotId") == "" {
+					t.Errorf("ssm_patch_snapshot request %v", p)
+				}
+			case "config_evaluations":
+				if str(r, "eventName") != "PutEvaluations" || str(r, "eventSource") != "config.amazonaws.com" {
+					t.Fatalf("config_evaluations: %s %s", str(r, "eventSource"), str(r, "eventName"))
+				}
+				if str(uid, "type") != "AWSService" || str(uid, "invokedBy") != "config.amazonaws.com" {
+					t.Errorf("config_evaluations caller %v, want AWS Config as a service", uid)
+				}
+				evals, _ := p["evaluations"].([]any)
+				if len(evals) != 1 {
+					t.Fatalf("config_evaluations request %v, want one evaluation", p)
+				}
+				ev, _ := evals[0].(map[string]any)
+				if str(ev, "complianceType") != "COMPLIANT" || str(ev, "complianceResourceType") != "AWS::S3::Bucket" {
+					t.Errorf("config_evaluations evaluation %v", ev)
+				}
+				res, ok := worldHas(w, "aws_s3_bucket", account, str(ev, "complianceResourceId"))
+				if !ok {
+					t.Errorf("config_evaluations evaluates %q (request %v), want one of %s's buckets", str(ev, "complianceResourceId"), p, account)
+					continue
+				}
+				wantRegion = res.Region
+			}
+			if str(r, "recipientAccountId") != account || str(r, "awsRegion") != wantRegion {
+				t.Errorf("%s in %s/%s, want %s/%s", kind, str(r, "awsRegion"), str(r, "recipientAccountId"), account, wantRegion)
+			}
+			if e.Label.Write == nil || !*e.Label.Write || len(e.Changes) != 0 {
+				t.Errorf("%s: a successful write without a row (exempt): write=%v changes=%d", kind, e.Label.Write, len(e.Changes))
+			}
+			if str(uid, "userName") != "" || str(uid, "invokedBy") == "ci" {
+				t.Errorf("%s: caller %v looks like a CI job", kind, uid)
+			}
+		}
+	}
+	if len(seen) != 3 {
+		t.Fatalf("only %v were exercised", seen)
+	}
+}

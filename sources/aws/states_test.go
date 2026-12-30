@@ -29,7 +29,7 @@ func statesWorld() *sdk.World {
 	a := *w.AWS
 	perDay := 24.0
 	a.Events.StartExecution = &cfg.Planned{Rate: cfg.Rate{PerDay: &perDay}}
-	a.Events.MachineNoise = &cfg.AWSMachineNoise{StatesTask: &cfg.Planned{Rate: cfg.Rate{PerDay: &perDay}}}
+	a.Events.MachineNoise = &cfg.AWSMachineNoise{StatesTask: &cfg.StatesTask{Rate: cfg.Rate{PerDay: &perDay}}}
 	w.AWS = &a
 	w.Resources = slices.Clone(w.Resources)
 	for _, acct := range []string{w.AWSProd, w.AWSStaging} {
@@ -290,7 +290,7 @@ func TestStatesStreamsNeedMachines(t *testing.T) {
 	a := *w.AWS
 	perDay := 24.0
 	a.Events.StartExecution = &cfg.Planned{Rate: cfg.Rate{PerDay: &perDay}}
-	a.Events.MachineNoise = &cfg.AWSMachineNoise{StatesTask: &cfg.Planned{Rate: cfg.Rate{PerDay: &perDay}}}
+	a.Events.MachineNoise = &cfg.AWSMachineNoise{StatesTask: &cfg.StatesTask{Rate: cfg.Rate{PerDay: &perDay}}}
 	w.AWS = &a
 	for _, sp := range plan(w) {
 		if sp.Kind == "events.start_execution" || sp.Kind == "events.machine_noise.states_task" {
@@ -377,6 +377,45 @@ func TestStartExecutionFileTruth(t *testing.T) {
 		}
 		if len(ch.Paths) != 1 || ch.Paths[0].Path != "executions" || ch.Paths[0].Op != "add" || ch.Paths[0].After != exec {
 			t.Errorf("qualifier %v: paths %+v, want executions add with after %q", tc.qualifier, ch.Paths, exec)
+		}
+	}
+}
+
+// The Step Functions callback mix follows aws.events.machine_noise.states_task's weights: 24:89:1 uses
+// a custom mix (heartbeat, success, failure), and left out the weights stay 3:2:1.
+func TestStatesTaskCallbackWeights(t *testing.T) {
+	t.Parallel()
+	counts := func(t *testing.T, w *sdk.World, n int) map[string]int {
+		t.Helper()
+		sp := planSpecOf(t, w, "machine_noise.states_task")
+		out := map[string]int{}
+		for seed := uint64(1); seed <= 12; seed++ {
+			for _, e := range specRecords(t, w, sp, 0, seed, n/12) {
+				out[str(rec(e), "eventName")]++
+			}
+		}
+		if total := out["SendTaskHeartbeat"] + out["SendTaskSuccess"] + out["SendTaskFailure"]; total != n {
+			t.Fatalf("%d task reports, want %d (%v)", total, n, out)
+		}
+		return out
+	}
+	// Default: 3:2:1.
+	def := counts(t, statesWorld(), 6000)
+	for name, want := range map[string]float64{"SendTaskHeartbeat": 3.0 / 6, "SendTaskSuccess": 2.0 / 6, "SendTaskFailure": 1.0 / 6} {
+		if got := float64(def[name]) / 6000; got < want-0.03 || got > want+0.03 {
+			t.Errorf("default %s share %.3f, want %.3f (%v)", name, got, want, def)
+		}
+	}
+	// Configured: 24:89:1.
+	w := statesWorld()
+	hb, su, fa := 24.0, 89.0, 1.0
+	w.AWS.Events.MachineNoise.StatesTask.Heartbeat = &hb
+	w.AWS.Events.MachineNoise.StatesTask.Success = &su
+	w.AWS.Events.MachineNoise.StatesTask.Failure = &fa
+	got := counts(t, w, 11400)
+	for name, want := range map[string]float64{"SendTaskHeartbeat": 24.0 / 114, "SendTaskSuccess": 89.0 / 114, "SendTaskFailure": 1.0 / 114} {
+		if g := float64(got[name]) / 11400; g < want-0.02 || g > want+0.02 {
+			t.Errorf("24:89:1 %s share %.4f, want %.4f (%v)", name, g, want, got)
 		}
 	}
 }

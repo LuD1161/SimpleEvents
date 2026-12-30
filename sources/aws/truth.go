@@ -91,19 +91,22 @@ var awsWrites = map[string]awsWrite{
 // truthExempt are the successful writes that change no entity a timeline keeps, or whose record does not name
 // the entity they change, each with the reason. TestEveryAWSWriteHasTruth reads this list.
 var truthExempt = map[string]string{
-	"SharedSnapshotVolumeCreated":     "the record names the shared snapshot it copied, not the volume EC2 created, so no entity can be keyed",
-	"GetSessionToken":                 "issues temporary credentials; changes no resource",
-	"GetFederationToken":              "issues temporary credentials; changes no resource",
-	"GetScopedCredentials":            "issues temporary credentials; changes no resource",
-	"UpdateInstanceInformation":       "the SSM Agent's heartbeat: reports the agent's version and ping status; changes no configuration",
-	"UpdateInstanceAssociationStatus": "the SSM Agent reporting how a State Manager association ran on its instance; changes no configuration",
-	"PutInventory":                    "the SSM Agent reporting the instance's inventory (applications, network, services); changes no configuration",
-	"InitiateLayerUpload":             "one step of uploading an image layer; the image a push publishes is PutImage's row",
-	"UploadLayerPart":                 "one part of an image layer; the image a push publishes is PutImage's row",
-	"CompleteLayerUpload":             "the last step of uploading an image layer; the image a push publishes is PutImage's row",
-	"SendTaskHeartbeat":               "a task token reported alive; changes no resource",
-	"SendTaskSuccess":                 "a task token reported succeeded; changes no resource",
-	"SendTaskFailure":                 "a task token reported failed; changes no resource",
+	"SharedSnapshotVolumeCreated":           "the record names the shared snapshot it copied, not the volume EC2 created, so no entity can be keyed",
+	"GetSessionToken":                       "issues temporary credentials; changes no resource",
+	"GetFederationToken":                    "issues temporary credentials; changes no resource",
+	"GetScopedCredentials":                  "issues temporary credentials; changes no resource",
+	"UpdateInstanceInformation":             "the SSM Agent's heartbeat: reports the agent's version and ping status; changes no configuration",
+	"UpdateInstanceAssociationStatus":       "the SSM Agent reporting how a State Manager association ran on its instance; changes no configuration",
+	"PutInventory":                          "the SSM Agent reporting the instance's inventory (applications, network, services); changes no configuration",
+	"PutComplianceItems":                    "the SSM Agent reporting an association's compliance items; changes no configuration",
+	"GetDeployablePatchSnapshotForInstance": "the SSM Agent asking for an instance's patch snapshot; changes no configuration",
+	"PutEvaluations":                        "AWS Config recording a rule evaluation's compliance result; changes no configuration",
+	"InitiateLayerUpload":                   "one step of uploading an image layer; the image a push publishes is PutImage's row",
+	"UploadLayerPart":                       "one part of an image layer; the image a push publishes is PutImage's row",
+	"CompleteLayerUpload":                   "the last step of uploading an image layer; the image a push publishes is PutImage's row",
+	"SendTaskHeartbeat":                     "a task token reported alive; changes no resource",
+	"SendTaskSuccess":                       "a task token reported succeeded; changes no resource",
+	"SendTaskFailure":                       "a task token reported failed; changes no resource",
 }
 
 // autoChanges is the timeline truth of the successful write k by a, or nil when the table has no row for it

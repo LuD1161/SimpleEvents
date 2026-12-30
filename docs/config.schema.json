@@ -697,6 +697,30 @@
               "additionalProperties": false,
               "description": "Routine machine writes, replayed from captured records (apidata) by the clock: agents reporting in and CI pushing images. Optional: left out, none is planned.",
               "properties": {
+                "config_evaluations": {
+                  "additionalProperties": false,
+                  "description": "Per account with an S3 bucket (aws.resources s3_buckets): AWS Config recording a rule evaluation of one of the account's buckets (PutEvaluations, the captured request shape) as the AWS Config service (AWSService, invokedBy config.amazonaws.com), in the account's Region. Changes no configuration: the answer key exempts it. An account with no bucket has none.",
+                  "properties": {
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
                 "ecr_push": {
                   "additionalProperties": false,
                   "description": "Per account with an ECR repository managed in Terraform (aws.resources ecr_repositories): a CI job pushing one image to one of them, drawn per push, in the repository's Region: the captured docker push (GetAuthorizationToken, BatchCheckLayerAvailability, then InitiateLayerUpload, UploadLayerPart and CompleteLayerUpload per layer, then PutImage) in a CI OIDC session, tagged with a short commit id drawn per push. The layer uploads change nothing on their own; PutImage points the tag at a new digest, an update of the repository with its answer-key row. An account without such a repository has none.",
@@ -823,6 +847,36 @@
                   "required": [],
                   "type": "object"
                 },
+                "ssm_compliance": {
+                  "additionalProperties": false,
+                  "description": "Per account with instances: one of its instances, drawn per report, its SSM Agent reporting a State Manager association's compliance (PutComplianceItems, the captured record: the instance, the document and COMPLIANT status) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none.",
+                  "properties": {
+                    "instance_role": {
+                      "description": "The role of the instances' instance profile, the role the agent's session is in: an iam_roles entry of every account with instances.",
+                      "type": "string"
+                    },
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "instance_role"
+                  ],
+                  "type": "object"
+                },
                 "ssm_heartbeat": {
                   "additionalProperties": false,
                   "description": "Per account with instances: one of its instances (aws.resources instances, and the generated ones), drawn per burst, its SSM Agent reporting in: the captured burst of heartbeats (UpdateInstanceInformation, nine records over about six minutes) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none.",
@@ -883,10 +937,14 @@
                   ],
                   "type": "object"
                 },
-                "states_task": {
+                "ssm_patch_snapshot": {
                   "additionalProperties": false,
-                  "description": "Per account with state machines (aws.generate_resources type state_machine): Step Functions task tokens reported back (SendTaskHeartbeat, SendTaskSuccess, SendTaskFailure, drawn 3:2:1), drawn per slot, by a Lambda function or an ECS task. A task token changes no resource: the answer key exempts the calls. An account without state machines has none.",
+                  "description": "Per account with instances: one of its instances, drawn per report, its SSM Agent asking for an instance's patch snapshot (GetDeployablePatchSnapshotForInstance, the captured request shape) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none.",
                   "properties": {
+                    "instance_role": {
+                      "description": "The role of the instances' instance profile, the role the agent's session is in: an iam_roles entry of every account with instances.",
+                      "type": "string"
+                    },
                     "per_day": {
                       "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
                       "type": "number"
@@ -901,6 +959,44 @@
                     },
                     "per_workday": {
                       "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "instance_role"
+                  ],
+                  "type": "object"
+                },
+                "states_task": {
+                  "additionalProperties": false,
+                  "description": "Per account with state machines (aws.generate_resources type state_machine): Step Functions task tokens reported back (SendTaskHeartbeat, SendTaskSuccess, SendTaskFailure, default weights 3:2:1, configurable with heartbeat, success and failure), drawn per slot, by a Lambda function or an ECS task. A task token changes no resource: the answer key exempts the calls. An account without state machines has none.",
+                  "properties": {
+                    "failure": {
+                      "description": "Relative weight of SendTaskFailure; left out, 1. A weight of 0 is never picked.",
+                      "type": "number"
+                    },
+                    "heartbeat": {
+                      "description": "Relative weight of SendTaskHeartbeat; left out, 3. A weight of 0 is never picked.",
+                      "type": "number"
+                    },
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    },
+                    "success": {
+                      "description": "Relative weight of SendTaskSuccess; left out, 2. A weight of 0 is never picked.",
                       "type": "number"
                     }
                   },

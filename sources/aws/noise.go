@@ -41,6 +41,10 @@ var noiseKinds = map[string]noiseKind{
 	"ssm_command":      {service: "ssm", withCI: true, cut: ciCall("SendCommand", runShellScript)},
 	"kms_create_grant": {service: "kms", withCI: true, cut: ciCall("CreateGrant", plainGrant)},
 	"kms_retire_grant": {service: "kms", withCI: true, cut: ciCall("RetireGrant", nil)},
+	// Agent and service reports: the instance's SSM Agent and AWS Config, never a CI job.
+	"ssm_compliance":     {service: "ssm", cut: agentStep("PutComplianceItems")},
+	"ssm_patch_snapshot": {service: "ssm", cut: agentCall("GetDeployablePatchSnapshotForInstance")},
+	"config_evaluations": {service: "config", cut: configEvaluations},
 }
 
 // ssmAgent is the key of the SSM capture's service entry for an instance's agent: the instance profile's role,
@@ -74,6 +78,42 @@ func agentStep(op string) func(spec *apispec.Spec) []apispec.Call {
 		st.Caller, st.Service, st.Count = "", ssmAgent, 1
 		return []apispec.Call{{Step: st}}
 	}
+}
+
+// agentCall is a call of op the capture only has from a CI job or as a failure, re-made as the instance's SSM
+// Agent: a successful ordinary call from the agent's session, with no error or error keys.
+func agentCall(op string) func(spec *apispec.Spec) []apispec.Call {
+	return func(spec *apispec.Spec) []apispec.Call {
+		for _, call := range spec.Calls {
+			st := call.Step
+			if st.Op != op || st.Service != "" {
+				continue
+			}
+			st.Caller, st.Service, st.Error, st.Message, st.Response = "", ssmAgent, "", nil, nil
+			st.Keys, st.Count, st.Pause = 0, 1, 0
+			st.Identity, st.Via, st.Api, st.Source, st.Event = "", "", "", "", ""
+			if spec.Services[ssmAgent].Role == "" {
+				return nil
+			}
+			return []apispec.Call{{Step: st}}
+		}
+		return nil
+	}
+}
+
+// configEvaluations is the capture's successful PutEvaluations, made by AWS Config as itself (AWSService,
+// invokedBy config.amazonaws.com) instead of by a CI job.
+func configEvaluations(spec *apispec.Spec) []apispec.Call {
+	for _, call := range spec.Calls {
+		st := call.Step
+		if st.Op != "PutEvaluations" || st.Caller != "ci" || st.Error != "" {
+			continue
+		}
+		st.Caller, st.Service = "", ""
+		st.Identity, st.Via = apispec.IdentityService, "config.amazonaws.com"
+		return []apispec.Call{{Step: st}}
+	}
+	return nil
 }
 
 // ciCall is the capture's first successful call of op by the CI job that keep accepts (any, when nil), without
@@ -250,6 +290,10 @@ func noiseTargets(w *sdk.World, kind string) map[string][]noiseTarget {
 		role = n.SSMAssociation.InstanceRole
 	case "ssm_inventory":
 		role = n.SSMInventory.InstanceRole
+	case "ssm_compliance":
+		role = n.SSMCompliance.InstanceRole
+	case "ssm_patch_snapshot":
+		role = n.SSMPatchSnapshot.InstanceRole
 	}
 	roles := map[string]bool{}
 	for _, r := range w.Resources {
@@ -264,6 +308,8 @@ func noiseTargets(w *sdk.World, kind string) map[string][]noiseTarget {
 		case kind == "ssm_command" && r.Kind == "aws_instance":
 			out[r.Account] = append(out[r.Account], noiseTarget{r, ""})
 		case kind == "ecr_push" && r.Kind == "aws_ecr_repository" && r.Managed:
+			out[r.Account] = append(out[r.Account], noiseTarget{r, ""})
+		case kind == "config_evaluations" && r.Kind == "aws_s3_bucket":
 			out[r.Account] = append(out[r.Account], noiseTarget{r, ""})
 		}
 	}
@@ -284,12 +330,14 @@ func noiseBind(kind string, t noiseTarget) func(c *sdk.Ctx, names, ids map[strin
 		case "ecr_push":
 			names["r1"] = t.res.Name
 			names[string(noiseTag)] = c.Hex(7)
-		case "ssm_association", "ssm_inventory":
+		case "ssm_association", "ssm_inventory", "ssm_compliance", "ssm_patch_snapshot":
 			ids["i1"] = t.res.Name
 			names["r24"] = t.role
 			if kind == "ssm_inventory" {
 				names["r33"] = sdk.Pick(c, ssmInventoryTypes)
 			}
+		case "config_evaluations":
+			names["r9"] = t.res.Name
 		case "ssm_command":
 			ids["i1"] = t.res.Name
 		case "kms_create_grant", "kms_retire_grant":
@@ -364,6 +412,16 @@ func noisePlan(w *sdk.World) []cadence.Spec {
 	if n.KMSRetireGrant != nil {
 		kinds = append(kinds, configured{"kms_retire_grant", &n.KMSRetireGrant.Rate})
 	}
+	// The agent and service reports come last, so enabling one leaves every kind above unchanged.
+	if n.SSMCompliance != nil {
+		kinds = append(kinds, configured{"ssm_compliance", &n.SSMCompliance.Rate})
+	}
+	if n.SSMPatchSnapshot != nil {
+		kinds = append(kinds, configured{"ssm_patch_snapshot", &n.SSMPatchSnapshot.Rate})
+	}
+	if n.ConfigEvaluations != nil {
+		kinds = append(kinds, configured{"config_evaluations", &n.ConfigEvaluations.Rate})
+	}
 	var specs []cadence.Spec
 	machines := stateMachines(w)
 	for _, kc := range kinds {
@@ -432,14 +490,18 @@ func sendTask(c *sdk.Ctx, ts float64, a *Actor, name string, m sdk.Resource) sdk
 }
 
 // sendTaskCall draws one task-token report (machine noise states_task): the caller, a Lambda function or an
-// ECS task as the executions' workers are, and the call, drawn 3:2:1, in the proportions a fleet of workers
-// polling keeps.
+// ECS task as the executions' workers are, and the call, drawn with the configured weights (3:2:1 when left
+// out), in the proportions a fleet of workers polling keeps.
 func sendTaskCall(c *sdk.Ctx, ts float64, m sdk.Resource) sdk.Ev {
 	s := c.World.AWS.Baseline.Services
 	svc := "lambda"
 	if cfg.ChooseWeighted(c.Float(), s.Lambda, s.ECSTask) == 1 {
 		svc = "ecs_task"
 	}
-	name := sendTaskNames[cfg.ChooseWeighted(c.Float(), 3, 2, 1)]
+	w := [3]float64{3, 2, 1}
+	if n := c.World.AWS.Events.MachineNoise; n != nil && n.StatesTask != nil {
+		w = n.StatesTask.Weights()
+	}
+	name := sendTaskNames[cfg.ChooseWeighted(c.Float(), w[0], w[1], w[2])]
 	return sendTask(c, ts, workload(c, ts, svc, m.Account), name, m)
 }

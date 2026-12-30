@@ -395,14 +395,17 @@ type AWSEventsPlanned struct {
 type AWSMachineNoise struct {
 	SSMHeartbeat *SSMHeartbeat `yaml:"ssm_heartbeat,omitempty" doc:"Per account with instances: one of its instances (aws.resources instances, and the generated ones), drawn per burst, its SSM Agent reporting in: the captured burst of heartbeats (UpdateInstanceInformation, nine records over about six minutes) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none."`
 	ECRPush      *Planned      `yaml:"ecr_push,omitempty" doc:"Per account with an ECR repository managed in Terraform (aws.resources ecr_repositories): a CI job pushing one image to one of them, drawn per push, in the repository's Region: the captured docker push (GetAuthorizationToken, BatchCheckLayerAvailability, then InitiateLayerUpload, UploadLayerPart and CompleteLayerUpload per layer, then PutImage) in a CI OIDC session, tagged with a short commit id drawn per push. The layer uploads change nothing on their own; PutImage points the tag at a new digest, an update of the repository with its answer-key row. An account without such a repository has none."`
-	StatesTask   *Planned      `yaml:"states_task,omitempty" doc:"Per account with state machines (aws.generate_resources type state_machine): Step Functions task tokens reported back (SendTaskHeartbeat, SendTaskSuccess, SendTaskFailure, drawn 3:2:1), drawn per slot, by a Lambda function or an ECS task. A task token changes no resource: the answer key exempts the calls. An account without state machines has none."`
+	StatesTask   *StatesTask   `yaml:"states_task,omitempty" doc:"Per account with state machines (aws.generate_resources type state_machine): Step Functions task tokens reported back (SendTaskHeartbeat, SendTaskSuccess, SendTaskFailure, default weights 3:2:1, configurable with heartbeat, success and failure), drawn per slot, by a Lambda function or an ECS task. A task token changes no resource: the answer key exempts the calls. An account without state machines has none."`
 	// The kinds below are optional and come after states_task in the plan, so enabling one leaves the draws of
 	// every kind above unchanged.
-	SSMAssociation *SSMHeartbeat `yaml:"ssm_association,omitempty" doc:"Per account with instances: one of its instances, drawn per report, its SSM Agent reporting a State Manager association's status (UpdateInstanceAssociationStatus, the captured record: the association id, the instance and the execution result) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none."`
-	SSMInventory   *SSMHeartbeat `yaml:"ssm_inventory,omitempty" doc:"Per account with instances: one of its instances, drawn per report, its SSM Agent sending inventory (PutInventory: the instance and one item, its AWS inventory type drawn per report among AWS:Application, AWS:AWSComponent, AWS:InstanceInformation, AWS:Network and AWS:Service) in the instance profile role's session, in the instance's Region. The request shape is the captured PutInventory's; the agent as its caller is synthetic (the capture's was a CI job). Changes no configuration: the answer key exempts it. An account without instances has none."`
-	SSMCommand     *Planned      `yaml:"ssm_command,omitempty" doc:"Per account with instances: a CI job running a shell script on one of its instances, drawn per command, through Run Command (SendCommand with AWS-RunShellScript, the captured record; the script is logged as HIDDEN_DUE_TO_SECURITY_REASONS) in a CI OIDC session, in the instance's Region. A real change: its answer-key row adds the response's commandId to the instance's commands. An account without instances has none."`
-	KMSCreateGrant *Planned      `yaml:"kms_create_grant,omitempty" doc:"Per account: a CI job granting one of the account's Terraform-managed roles Decrypt on the account's application key in a Region drawn per grant (CreateGrant, the captured record) in a CI OIDC session. A real change: its answer-key row sets the grant's own path on the key, grants/<grantId> (the id from the response)."`
-	KMSRetireGrant *Planned      `yaml:"kms_retire_grant,omitempty" doc:"Per account: a CI job retiring a grant on the account's application key in a Region drawn per retirement (RetireGrant, the captured record: the key in resources and responseElements, the grant id in additionalEventData) in a CI OIDC session. A real change: its answer-key row removes the grant's own path on the key, grants/<grantId>."`
+	SSMAssociation    *SSMHeartbeat `yaml:"ssm_association,omitempty" doc:"Per account with instances: one of its instances, drawn per report, its SSM Agent reporting a State Manager association's status (UpdateInstanceAssociationStatus, the captured record: the association id, the instance and the execution result) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none."`
+	SSMInventory      *SSMHeartbeat `yaml:"ssm_inventory,omitempty" doc:"Per account with instances: one of its instances, drawn per report, its SSM Agent sending inventory (PutInventory: the instance and one item, its AWS inventory type drawn per report among AWS:Application, AWS:AWSComponent, AWS:InstanceInformation, AWS:Network and AWS:Service) in the instance profile role's session, in the instance's Region. The request shape is the captured PutInventory's; the agent as its caller is synthetic (the capture's was a CI job). Changes no configuration: the answer key exempts it. An account without instances has none."`
+	SSMCommand        *Planned      `yaml:"ssm_command,omitempty" doc:"Per account with instances: a CI job running a shell script on one of its instances, drawn per command, through Run Command (SendCommand with AWS-RunShellScript, the captured record; the script is logged as HIDDEN_DUE_TO_SECURITY_REASONS) in a CI OIDC session, in the instance's Region. A real change: its answer-key row adds the response's commandId to the instance's commands. An account without instances has none."`
+	KMSCreateGrant    *Planned      `yaml:"kms_create_grant,omitempty" doc:"Per account: a CI job granting one of the account's Terraform-managed roles Decrypt on the account's application key in a Region drawn per grant (CreateGrant, the captured record) in a CI OIDC session. A real change: its answer-key row sets the grant's own path on the key, grants/<grantId> (the id from the response)."`
+	KMSRetireGrant    *Planned      `yaml:"kms_retire_grant,omitempty" doc:"Per account: a CI job retiring a grant on the account's application key in a Region drawn per retirement (RetireGrant, the captured record: the key in resources and responseElements, the grant id in additionalEventData) in a CI OIDC session. A real change: its answer-key row removes the grant's own path on the key, grants/<grantId>."`
+	SSMCompliance     *SSMHeartbeat `yaml:"ssm_compliance,omitempty" doc:"Per account with instances: one of its instances, drawn per report, its SSM Agent reporting a State Manager association's compliance (PutComplianceItems, the captured record: the instance, the document and COMPLIANT status) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none."`
+	SSMPatchSnapshot  *SSMHeartbeat `yaml:"ssm_patch_snapshot,omitempty" doc:"Per account with instances: one of its instances, drawn per report, its SSM Agent asking for an instance's patch snapshot (GetDeployablePatchSnapshotForInstance, the captured request shape) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none."`
+	ConfigEvaluations *Planned      `yaml:"config_evaluations,omitempty" doc:"Per account with an S3 bucket (aws.resources s3_buckets): AWS Config recording a rule evaluation of one of the account's buckets (PutEvaluations, the captured request shape) as the AWS Config service (AWSService, invokedBy config.amazonaws.com), in the account's Region. Changes no configuration: the answer key exempts it. An account with no bucket has none."`
 }
 
 // SSMHeartbeat shapes aws.events.machine_noise.ssm_heartbeat.
@@ -414,6 +417,27 @@ type SSMHeartbeat struct {
 // Planned is a planned object with nothing to tune but its rate.
 type Planned struct {
 	Rate `yaml:",inline"`
+}
+
+// StatesTask shapes aws.events.machine_noise.states_task. Heartbeat, Success and Failure are relative weights;
+// left out, they default to 3, 2 and 1 (SendTaskHeartbeat, SendTaskSuccess, SendTaskFailure).
+type StatesTask struct {
+	Rate      `yaml:",inline"`
+	Heartbeat *float64 `yaml:"heartbeat,omitempty" doc:"Relative weight of SendTaskHeartbeat; left out, 3. A weight of 0 is never picked."`
+	Success   *float64 `yaml:"success,omitempty" doc:"Relative weight of SendTaskSuccess; left out, 2. A weight of 0 is never picked."`
+	Failure   *float64 `yaml:"failure,omitempty" doc:"Relative weight of SendTaskFailure; left out, 1. A weight of 0 is never picked."`
+}
+
+// Weights returns the relative weights of SendTaskHeartbeat, SendTaskSuccess and SendTaskFailure, in
+// sendTaskNames order: those set, and 3, 2 and 1 where left out.
+func (s *StatesTask) Weights() [3]float64 {
+	w := [3]float64{3, 2, 1}
+	for i, p := range []*float64{s.Heartbeat, s.Success, s.Failure} {
+		if p != nil {
+			w[i] = *p
+		}
+	}
+	return w
 }
 
 // Deploy shapes a CI deploy.
@@ -1556,11 +1580,13 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 		}
 		if n.StatesTask != nil {
 			v.rate("aws.events.machine_noise.states_task", n.StatesTask.Rate)
+			w := n.StatesTask.Weights()
+			v.weights("aws.events.machine_noise.states_task", share{"heartbeat", w[0]}, share{"success", w[1]}, share{"failure", w[2]})
 		}
 		for _, x := range []struct {
 			key string
 			h   *SSMHeartbeat
-		}{{"ssm_association", n.SSMAssociation}, {"ssm_inventory", n.SSMInventory}} {
+		}{{"ssm_association", n.SSMAssociation}, {"ssm_inventory", n.SSMInventory}, {"ssm_compliance", n.SSMCompliance}, {"ssm_patch_snapshot", n.SSMPatchSnapshot}} {
 			if x.h != nil {
 				v.rate("aws.events.machine_noise."+x.key, x.h.Rate)
 				v.instanceRole("aws.events.machine_noise."+x.key+".instance_role", x.h.InstanceRole, a)
@@ -1569,7 +1595,7 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 		for _, x := range []struct {
 			key string
 			p   *Planned
-		}{{"ssm_command", n.SSMCommand}, {"kms_create_grant", n.KMSCreateGrant}, {"kms_retire_grant", n.KMSRetireGrant}} {
+		}{{"ssm_command", n.SSMCommand}, {"kms_create_grant", n.KMSCreateGrant}, {"kms_retire_grant", n.KMSRetireGrant}, {"config_evaluations", n.ConfigEvaluations}} {
 			if x.p != nil {
 				v.rate("aws.events.machine_noise."+x.key, x.p.Rate)
 			}

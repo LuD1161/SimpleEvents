@@ -25,6 +25,7 @@ type (
 	AWSEventsPlanned    = config.AWSEventsPlanned
 	AWSMachineNoise     = config.AWSMachineNoise
 	SSMHeartbeat        = config.SSMHeartbeat
+	StatesTask          = config.StatesTask
 	AWSGenerated        = config.AWSGenerated
 	AWSLookalikes       = config.AWSLookalikes
 	AWSPermissionSet    = config.AWSPermissionSet

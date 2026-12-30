@@ -222,8 +222,15 @@ func TestValidateRejectsEachRule(t *testing.T) {
 		{"start execution rate", func(c *Config) { c.AWS.Events.StartExecution = &Planned{Rate: Rate{PerDay: ptrF(-1)}} },
 			[]string{"aws.events.start_execution.per_day: must be a number >= 0, got -1"}},
 		{"states task rate", func(c *Config) {
-			c.AWS.Events.MachineNoise = &AWSMachineNoise{StatesTask: &Planned{Rate: Rate{PerWeek: ptrF(-2)}}}
+			c.AWS.Events.MachineNoise = &AWSMachineNoise{StatesTask: &StatesTask{Rate: Rate{PerWeek: ptrF(-2)}}}
 		}, []string{"aws.events.machine_noise.states_task.per_week: must be a number >= 0, got -2"}},
+		{"states task weights zero", func(c *Config) {
+			z := 0.0
+			c.AWS.Events.MachineNoise = &AWSMachineNoise{StatesTask: &StatesTask{Rate: Rate{PerDay: ptrF(1)}, Heartbeat: &z, Success: &z, Failure: &z}}
+		}, []string{"aws.events.machine_noise.states_task: needs at least one weight above 0"}},
+		{"states task weight negative", func(c *Config) {
+			c.AWS.Events.MachineNoise = &AWSMachineNoise{StatesTask: &StatesTask{Rate: Rate{PerDay: ptrF(1)}, Failure: ptrF(-1)}}
+		}, []string{"aws.events.machine_noise.states_task.failure: must be a number >= 0, got -1"}},
 		{"service iam user", func(c *Config) {
 			l := &c.AWS.Lookalikes.ServiceIAMUser
 			l.Teams, l.Policies = nil, nil
