@@ -113,9 +113,9 @@ func TestMachineNoiseSSMCommand(t *testing.T) {
 			t.Fatalf("SendCommand with %d rows", len(e.Changes))
 		}
 		ch := e.Changes[0]
-		if ch.Action != "update" || ch.Entity != "aws:"+res.ARN || len(ch.Paths) != 1 || ch.Paths[0].Path != "commands" ||
-			ch.Paths[0].Op != "add" || ch.Paths[0].After != id || id == "" {
-			t.Errorf("row %+v, want commands add %s on %s", ch, id, res.ARN)
+		if ch.Action != "update" || ch.Entity != "aws:"+res.ARN || len(ch.Paths) != 1 || ch.Paths[0].Path != "ssmCommands/"+id ||
+			ch.Paths[0].Op != "add" || ch.Paths[0].After != "AWS-RunShellScript" || id == "" {
+			t.Errorf("row %+v, want ssmCommands/%s add AWS-RunShellScript on %s", ch, id, res.ARN)
 		}
 	}
 	if len(commands) < 10 {

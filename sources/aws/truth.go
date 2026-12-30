@@ -73,8 +73,9 @@ var awsWrites = map[string]awsWrite{
 	"StartExecution": {action: "update", path: "executions", op: "add", known: true, entities: statesMachine},
 	// ECR: an image push points a tag at a new digest (the response names it), an update of the repository
 	"PutImage": {action: "update", known: true, paths: ecrImagePath},
-	// Run Command: a command sent to instances adds one to each instance's commands (the response's commandId)
-	"SendCommand": {action: "update", path: "commands", op: "add", known: true, entities: ssmCommandInstances},
+	// Run Command: a command sent to instances is added as ssmCommands/<commandId> on each instance, with the
+	// document name as its after value, matching the timeline's normalizer.
+	"SendCommand": {action: "update", paths: ssmCommandPaths, op: "add", known: true, entities: ssmCommandInstances},
 	// KMS grants: a grant is a named part of its key (the key is in resources) with its own grantee and
 	// operations, so each keeps its own path, grants/<grant id>, as an inline policy does: CreateGrant sets it
 	// (the response names the id), RetireGrant removes it (additionalEventData names the id)
@@ -148,7 +149,7 @@ func autoChanges(c *sdk.Ctx, a *Actor, k *Call, eventID string) []sdk.Change {
 			case "StartExecution":
 				cp.After = str(k.Response, "executionArn")
 			case "SendCommand":
-				cp.After = str(sub(k.Response, "command"), "commandId")
+				cp.After = str(k.Params, "documentName")
 			}
 			paths = append(paths, cp)
 		}
@@ -395,6 +396,15 @@ func statesMachine(k *Call) []entityRef {
 	}
 	arn = sfnBase(arn)
 	return []entityRef{{arn, "aws:" + arn}}
+}
+
+// ssmCommandPaths is the path a SendCommand adds on each instance it names: ssmCommands/<commandId>, the
+// commandId from the response's command, or ssmCommands when the response names none (an add to the collection).
+func ssmCommandPaths(k *Call) []string {
+	if id := str(sub(k.Response, "command"), "commandId"); id != "" {
+		return []string{"ssmCommands/" + id}
+	}
+	return []string{"ssmCommands"}
 }
 
 // ssmCommandInstances are the instances a SendCommand request names by id (its record lists no resources): a

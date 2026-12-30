@@ -825,7 +825,7 @@
                 },
                 "ssm_command": {
                   "additionalProperties": false,
-                  "description": "Per account with instances: a CI job running a shell script on one of its instances, drawn per command, through Run Command (SendCommand with AWS-RunShellScript, the captured record; the script is logged as HIDDEN_DUE_TO_SECURITY_REASONS) in a CI OIDC session, in the instance's Region. A real change: its answer-key row adds the response's commandId to the instance's commands. An account without instances has none.",
+                  "description": "Per account with instances: a CI job running a shell script on one of its instances, drawn per command, through Run Command (SendCommand with AWS-RunShellScript, the captured record; the script is logged as HIDDEN_DUE_TO_SECURITY_REASONS) in a CI OIDC session, in the instance's Region. A real change: its answer-key row adds ssmCommands/<commandId> (the response's commandId) to the instance with the document name as its after value. An account without instances has none.",
                   "properties": {
                     "per_day": {
                       "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
