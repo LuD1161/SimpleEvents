@@ -37,6 +37,12 @@ import (
 //go:embed apidata/[a-z]*.json
 var apiSpecFiles embed.FS
 
+// Synthetic posture writes are available only to generate --coverage-once. Keeping these specs separate from
+// captured API runs keeps them out of routine api_run traffic, which must reflect captured calls only.
+//
+//go:embed posturedata/[a-z]*.json
+var postureSpecFiles embed.FS
+
 // apiSpecSet is the embedded API run specs, loaded once.
 var apiSpecSet = sync.OnceValue(func() map[string]*apispec.Spec {
 	entries, err := fs.ReadDir(apiSpecFiles, "apidata")
@@ -60,6 +66,41 @@ var apiSpecSet = sync.OnceValue(func() map[string]*apispec.Spec {
 	}
 	return out
 })
+
+// apiCoverageSpecSet joins captured runs with synthetic, documented posture-write shapes. It is used only by
+// coverage-once; regular API runs continue to use apiSpecSet.
+var apiCoverageSpecSet = sync.OnceValue(func() map[string]*apispec.Spec {
+	all := maps.Clone(apiSpecSet())
+	entries, err := fs.ReadDir(postureSpecFiles, "posturedata")
+	if err != nil {
+		panic(err)
+	}
+	for _, e := range entries {
+		raw, err := postureSpecFiles.ReadFile("posturedata/" + e.Name())
+		if err != nil {
+			panic(err)
+		}
+		spec, err := apispec.Parse(raw)
+		if err != nil {
+			panic("aws: posturedata/" + e.Name() + ": " + err.Error())
+		}
+		if _, dup := all[spec.Service]; dup {
+			panic("aws: posturedata/" + e.Name() + ": service already has a captured API run: " + spec.Service)
+		}
+		all[spec.Service] = spec
+	}
+	return all
+})
+
+// apiCoverageServices lists captured and synthetic coverage-once services in sorted order.
+func apiCoverageServices() []string {
+	out := make([]string, 0, len(apiCoverageSpecSet()))
+	for svc := range apiCoverageSpecSet() {
+		out = append(out, svc)
+	}
+	sort.Strings(out)
+	return out
+}
 
 // apiServices lists the services whose API runs are replayed, sorted.
 func apiServices() []string {
@@ -1137,6 +1178,12 @@ func apiUser(ci *Actor, account string, u apispec.User, names, ids map[string]st
 // session forever and never move.
 func apiRun(service string, repo int, account, region string) cadence.Next {
 	return apiReplay(apiSpecSet()[service], service, repo, account, region, apiReplayOpts{ci: true})
+}
+
+// apiCoverageRun replays a captured or synthetic documented API spec. Synthetic posture specs are used only by
+// generate --coverage-once, never by routine api_run traffic.
+func apiCoverageRun(service string, repo int, account, region string) cadence.Next {
+	return apiReplay(apiCoverageSpecSet()[service], service, repo, account, region, apiReplayOpts{ci: true})
 }
 
 // apiReplayOpts shape a replay. ci false is a replay whose records the CI job makes none of (a machine's own

@@ -52,8 +52,8 @@ func TestAPIRunOncePlan(t *testing.T) {
 	}
 	start, stop := end-86400, end
 	times := sp.Fixed(start, stop)
-	if len(times) != len(apiServices()) {
-		t.Fatalf("%d runs planned for %d captured services", len(times), len(apiServices()))
+	if len(times) != len(apiCoverageServices()) {
+		t.Fatalf("%d runs planned for %d captured and documented services", len(times), len(apiCoverageServices()))
 	}
 	if times[0] != start || !slices.IsSorted(times) || times[len(times)-1] >= stop {
 		t.Errorf("run starts %v, want the window's start first, rising, all before its end", times)
@@ -70,7 +70,7 @@ func TestAPIRunOnceReplaysEveryService(t *testing.T) {
 	w := onceWorld(t)
 	sp := onceSpec(t, w)
 	r := rand.New(rand.NewPCG(3, 4))
-	for i, service := range apiServices() {
+	for i, service := range apiCoverageServices() {
 		seq := sp.Make(r, apiSweepStart, i)
 		if seq == nil {
 			t.Fatalf("%s: no run planned", service)
@@ -95,7 +95,7 @@ func TestAPIRunOnceReplaysEveryService(t *testing.T) {
 		}
 		// apiRunRecords checks the run opens with its CI session and emits every record of the spec once, in order;
 		// with a slot every twelve seconds the session never needs renewing.
-		if n := apiRunRecords(t, service, apiSpecSet()[service], evs, w.AWSStaging)[apiSessionKey+"AssumeRoleWithWebIdentity"]; n != 0 {
+		if n := apiRunRecords(t, service, apiCoverageSpecSet()[service], evs, w.AWSStaging)[apiSessionKey+"AssumeRoleWithWebIdentity"]; n != 0 {
 			t.Errorf("%s: %d renewed CI sessions, want none", service, n)
 		}
 	}
@@ -140,10 +140,26 @@ func TestAPIRunOnceCoversEveryCallOnce(t *testing.T) {
 	t.Parallel()
 	got, first := onceCalls(t, 1)
 	want := map[string]int{}
-	for i, service := range apiServices() {
-		for _, e := range mustDrive(t, service, int64(i+1), 0, "100000000001", "us-east-1") {
-			r := rec(e)
-			want[hostPrefix(str(r, "eventSource"))+":"+str(r, "eventName")]++
+	sp := onceSpec(t, onceWorld(t))
+	for i, service := range apiCoverageServices() {
+		seq := sp.Make(rand.New(rand.NewPCG(uint64(i+1), uint64(i+2))), apiSweepStart, i)
+		if seq == nil {
+			t.Fatalf("%s: no coverage run planned", service)
+		}
+		c := sdktest.Ctx(int64(i + 1))
+		for ts, n := float64(apiSweepStart), 0; ; n++ {
+			if n > 100000 {
+				t.Fatalf("%s: coverage run did not end", service)
+			}
+			e, gap, done := seq.Next(c, ts)
+			if e.Record != nil && e.Label.Lookalike == "api_run" {
+				r := rec(e)
+				want[hostPrefix(str(r, "eventSource"))+":"+str(r, "eventName")]++
+			}
+			if done {
+				break
+			}
+			ts += 12 + gap
 		}
 	}
 	for call, n := range want {

@@ -707,22 +707,29 @@ func inlineDoc(c *sdk.Ctx, r sdk.Resource) string {
 // records were spread evenly, so the last run starts early enough to end inside it. Each run is the CI job an
 // api_run is, from a CI repository and in a Region drawn per run. false when there is no captured run or Region.
 func apiRunOnceSpec(w *sdk.World) (cadence.Spec, bool) {
-	services, regions := apiServices(), w.AWSRegions
+	services, regions := apiCoverageServices(), w.AWSRegions
+	allSpecs := apiCoverageSpecSet()
 	if len(services) == 0 || len(regions) == 0 {
 		return cadence.Spec{}, false
 	}
 	weights := make([]float64, len(services))
 	var total float64
 	for i, svc := range services {
-		weights[i] = float64(len(apiStepsOf(apiSpecSet()[svc])) + 1) // its records and the CI session that opens it
+		weights[i] = float64(len(apiStepsOf(allSpecs[svc])) + 1) // its records and the CI session that opens it
 		total += weights[i]
 	}
 	return cadence.Spec{Kind: "events.api_run_once", Background: true, MustFinish: true,
 		Fixed: func(start, end float64) []float64 {
 			out := make([]float64, len(services))
 			var before float64
+			// A run starts with its CI session and only then makes its first API call. Leave enough room for the
+			// final two-record run; otherwise a small last spec can start at the window's edge and miss its write.
+			span := end - start - 30
+			if span < 0 {
+				span = 0
+			}
 			for i := range services {
-				out[i] = start + (end-start)*before/total
+				out[i] = start + span*before/total
 				before += weights[i]
 			}
 			return out
@@ -736,6 +743,6 @@ func apiRunOnceSpec(w *sdk.World) (cadence.Spec, bool) {
 				repo = r.IntN(n)
 			}
 			region := regions[r.IntN(len(regions))]
-			return &cadence.Seq{Next: cadence.Lookalike("api_run", apiRun(services[i], repo, w.AWSStaging, region))}
+			return &cadence.Seq{Next: cadence.Lookalike("api_run", apiCoverageRun(services[i], repo, w.AWSStaging, region))}
 		}}, true
 }
