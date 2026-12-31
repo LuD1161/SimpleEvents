@@ -4,6 +4,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+## v0.6.0 - 2026-12-31
+
+### TL;DR
+
+- **AWS traffic now matches real accounts more closely.** Round-5 real-log feedback: scenario OIDC and SAML sign-ins write their real STS records, `s3_user_on_behalf` / `s3_role_on_behalf` readers, the reused-key case's missing-sign-in shape, UTC `hour_multipliers`, per-call error `share` and the common missing reads.
+- **A busier, configurable AWS account.** Captured API reads in the traffic mix, Step Functions, EKS pods, machine noise (SSM heartbeats, ECR pushes, CI commands, KMS grants), bulk resources, workload roles and resource skew, a long run in parts, and peak memory in the run summary.
+- **Truth and scoring follow every write.** Timeline truth for every successful AWS write, `kind` on truth rows, more-specific `score-timeline` paths, console sign-ins and EC2 service events on the clock, and the README/catalog coverage fixes.
+- **Tooling and results.** `simple-events calls`, the public Sigma benchmark re-run on v0.4.1, and the SIEM scorer fix.
+
 ### Added
 
 - **Scenario files can sign in through OIDC or SAML.** `aws.sts.AssumeRoleWithWebIdentity` now writes the real `AssumeRoleWithWebIdentity` record: `WebIdentityUser` identity, the repository in the token subject, and the `repo` field honored. `aws.sts.AssumeRoleWithSAML` now writes the real `AssumeRoleWithSAML` record: `SAMLUser` identity, the person's email as the token subject and the assumed-role session that follows. `session_name` is honored on both actions.
