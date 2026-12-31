@@ -463,6 +463,8 @@ type AWSEventsPlanned struct {
 	// ReusedAccessKey is optional and off by default, so every configuration written before it loads and plans
 	// the same events.
 	ReusedAccessKey *AWSReusedAccessKey `yaml:"reused_access_key,omitempty" doc:"The attribution edge case where two unrelated sessions reuse a temporary access key id. Each case logs the first AssumeRole and its write, then a session with the second role's ARN but a different key; the second role's real AssumeRole sign-in is missing, and its write reuses the first session's key id. A key-only join links the second write to the first actor; a session-ARN-aware join can still find the right role from the logged session. By the clock, so the number of cases follows the window, not -n. Optional: left out, none is planned."`
+	// SteadyWrites is optional so a configuration written before it still loads and plans the same events.
+	SteadyWrites *AWSSteadyWrites `yaml:"steady_writes,omitempty" doc:"Small everyday writes by the clock that no planned change makes: workloads opening and deleting CloudWatch Logs streams, and people pushing a one-time SSH key to an instance through EC2 Instance Connect. Each kind is one stream; the account of each write follows baseline.prod_share. Optional: left out, none is planned."`
 }
 
 // AWSReusedAccessKey shapes aws.events.reused_access_key. The roles are the first two distinct IAM roles of the
@@ -470,6 +472,26 @@ type AWSEventsPlanned struct {
 // appears.
 type AWSReusedAccessKey struct {
 	Rate `yaml:",inline"`
+}
+
+// AWSSteadyWrites are the writes of aws.events.steady_writes. Each is optional: left out, or at a rate of 0, none is
+// planned.
+type AWSSteadyWrites struct {
+	CreateLogStream *Planned         `yaml:"create_log_stream,omitempty" doc:"A Lambda function or an ECS task (by baseline.services) opening a new CloudWatch Logs stream for its output (logs:CreateLogStream) as its role (an AssumedRole session): a Lambda function in /aws/lambda/<function> with a stream named <date>/[$LATEST]<id>, an ECS task in /ecs/<family> with ecs/<family>/<task id>. A log stream holds log data, not configuration: the answer key exempts it."`
+	DeleteLogStream *LogStreamDelete `yaml:"delete_log_stream,omitempty" doc:"A Lambda function or an ECS task deleting one of its old CloudWatch Logs streams (logs:DeleteLogStream), named as create_log_stream names them. The answer key exempts it, as it does create_log_stream."`
+	SSHPublicKey    *SSHPublicKey    `yaml:"ssh_public_key,omitempty" doc:"A person (an IAM Identity Center session with permission_sets.changes) pushing a one-time SSH public key to one of the account's instances (aws.resources instances) through EC2 Instance Connect (ec2-instance-connect:SendSSHPublicKey), from the console or the AWS CLI. The key is good for 60 seconds and changes no configuration: the answer key exempts it. An account without instances has none."`
+}
+
+// LogStreamDelete shapes aws.events.steady_writes.delete_log_stream.
+type LogStreamDelete struct {
+	Rate    `yaml:",inline"`
+	AgeDays Range `yaml:"age_days" req:"1" doc:"Age in days of the stream deleted, drawn uniformly in [min, max]: the date in a Lambda stream's name is this many days before the call."`
+}
+
+// SSHPublicKey shapes aws.events.steady_writes.ssh_public_key.
+type SSHPublicKey struct {
+	Rate         `yaml:",inline"`
+	ConsoleShare float64 `yaml:"console_share" req:"1" doc:"Share of pushes made from the EC2 console's EC2 Instance Connect page (a console session), in [0, 1]; the rest come from the AWS CLI."`
 }
 
 // AWSMachineNoise are the machine writes of aws.events.machine_noise. Each is optional: left out, none is planned.
@@ -1689,6 +1711,19 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 	}
 	if ev.ReusedAccessKey != nil {
 		v.rate("aws.events.reused_access_key", ev.ReusedAccessKey.Rate)
+	}
+	if sw := ev.SteadyWrites; sw != nil {
+		if sw.CreateLogStream != nil {
+			v.rate("aws.events.steady_writes.create_log_stream", sw.CreateLogStream.Rate)
+		}
+		if d := sw.DeleteLogStream; d != nil {
+			v.rate("aws.events.steady_writes.delete_log_stream", d.Rate)
+			v.rng("aws.events.steady_writes.delete_log_stream.age_days", d.AgeDays, 0)
+		}
+		if k := sw.SSHPublicKey; k != nil {
+			v.rate("aws.events.steady_writes.ssh_public_key", k.Rate)
+			v.shares("aws.events.steady_writes.ssh_public_key", false, share{"console_share", k.ConsoleShare})
+		}
 	}
 	if n := ev.MachineNoise; n != nil {
 		if h := n.SSMHeartbeat; h != nil {

@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Added
+
+- **Three everyday AWS writes in the default traffic (`aws.events.steady_writes`).** `create_log_stream` and `delete_log_stream`: a Lambda function or an ECS task opening or deleting one of its CloudWatch Logs streams as its role (`logGroupName` and `logStreamName` in the request, `responseElements` null). `ssh_public_key`: a person pushing a one-time key to an instance through EC2 Instance Connect (`SendSSHPublicKey`, from the console or the CLI, with `instanceId`, `instanceOSUser`, `sSHPublicKey` and `availabilityZone` in the request and `requestId` and `success` in the response). The default rates give them about 1.0%, 0.3% and 0.2% of a day's successful AWS writes; a rate of 0 turns one off, and leaving the block out plans none. Before, these calls appeared only in the API coverage runs. The answer key exempts all three: none changes configuration.
+
 ### Changed
 
 - **S3's `kms:Decrypt` records follow the documented KMS Decrypt shape.** The records `aws.baseline.readers.s3_user_on_behalf` and `s3_role_on_behalf` make no longer carry `requestParameters.keyId` (the ciphertext names the key), and now name the KMS key in `resources` and its `keyMaterialId` in `additionalEventData`, as the KMS developer guide's Decrypt example does. The IAM user reads with temporary credentials: an `ASIA` key and `sessionContext.attributes`, from one of many sessions that rotate, so 100,000 records over six hours carry about 1,600 distinct keys instead of one per account. Object keys follow realistic layouts. A new optional block, `aws.baseline.s3_on_behalf`, sets `session_minutes` (default 15), `sessions` (clients per account, default 64) and `object_keys` (key templates). Both readers default to 0, so default output is byte-identical. [config.md](docs/config.md)

@@ -537,3 +537,22 @@ aws:
 - **A captured read draws only the ids its record names.** It used to draw every id of the service's coverage run, up to hundreds. The preset went from about 13,000 to 55,000 events a second on the same 16-core machine; ids in captured reads differ from before for the same seed. Default output is byte-identical (`--scenarios all -n 100000`, seeds 1 and 7).
 
 `TestLargeCompanyShape` holds the first four rows over two busy hours, and checks that every write that changes something has a truth row.
+
+## Everyday log-stream and Instance Connect writes (2026-12-31)
+
+**Decision.** `aws.events.steady_writes` puts three small writes into the default traffic, by the clock: `CreateLogStream` and `DeleteLogStream` by a Lambda function or an ECS task as its role, and `SendSSHPublicKey` by a person (IAM Identity Center, `permission_sets.changes`) from the console or the AWS CLI. Before, they appeared only in the API coverage runs. The default rates (0.44 a day, 0.13 a day, 0.12 a working day) are sized against the default's successful writes (readOnly false, no errorCode: about 44 a day, console sign-ins included) to give about 1.0%, 0.3% and 0.2% of them, the shares we expect in a typical AWS day. `delete_log_stream.age_days` (7 to 30) and `ssh_public_key.console_share` (0.5) are our choice.
+
+- **Shapes.** The log stream calls follow the captured CloudWatch Logs run (`apidata/logs.json`: group and stream in the request, `responseElements` null, `apiVersion` 20140328), with Lambda's group and stream names (`/aws/lambda/<function-name>`, `YYYY/MM/DD[Function version][Execution environment GUID]`) and the ECS awslogs driver's stream (`prefix-name/container-name/ecs-task-id`). `SendSSHPublicKey` has the API's request and response members, and the public key as sent: the captured Instance Connect run (`apidata/ec2-instance-connect.json`) logs it in full, not hidden.
+- **No truth rows.** A log stream holds log data and a pushed key lasts 60 seconds; none changes configuration, so all three are in `truthExempt`.
+- **Not modelled.** The caller of a Lambda function's own `CreateLogStream` is the function's role session with the SDK user agent here; the user agent the Lambda runtime really sends is not documented. An IAM user pushing a key is possible in AWS and not drawn.
+
+**Evidence.** `generate --sources aws=1 --days 28 -n 200000 --end 2026-11-01T00:00:00Z`, successful writes (readOnly false, no errorCode):
+
+| | seed 1 | seed 7 |
+|---|---|---|
+| successful writes | 1,237 | 1,251 |
+| CreateLogStream | 12 (0.97%) | 12 (0.96%) |
+| DeleteLogStream | 4 (0.32%) | 3 (0.24%) |
+| SendSSHPublicKey | 2 (0.16%) | 2 (0.16%) |
+
+With `steady_writes` left out, the default 7-day run (`--sources aws=1 --seed 1 --end 2026-11-01T00:00:00Z`) is byte-identical to the one before the key existed (`cd40fd3`): the streams come last in the plan. `TestSteadyWritesDefaultShares` holds each share within wide bounds over 28 days.

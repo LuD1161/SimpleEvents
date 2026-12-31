@@ -116,6 +116,9 @@ type (
 	Travel                 = config.Travel
 	Weighted               = config.Weighted
 	AWSCaptured            = config.AWSCaptured
+	AWSSteadyWrites        = config.AWSSteadyWrites
+	LogStreamDelete        = config.LogStreamDelete
+	SSHPublicKey           = config.SSHPublicKey
 	WorkingHours           = config.WorkingHours
 	Workspace              = config.Workspace
 	WorkspaceAdmin         = config.WorkspaceAdmin

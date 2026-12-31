@@ -1555,6 +1555,179 @@
               },
               "required": [],
               "type": "object"
+            },
+            "steady_writes": {
+              "additionalProperties": false,
+              "description": "Small everyday writes by the clock that no planned change makes: workloads opening and deleting CloudWatch Logs streams, and people pushing a one-time SSH key to an instance through EC2 Instance Connect. Each kind is one stream; the account of each write follows baseline.prod_share. Optional: left out, none is planned.",
+              "properties": {
+                "create_log_stream": {
+                  "additionalProperties": false,
+                  "description": "A Lambda function or an ECS task (by baseline.services) opening a new CloudWatch Logs stream for its output (logs:CreateLogStream) as its role (an AssumedRole session): a Lambda function in /aws/lambda/<function> with a stream named <date>/[$LATEST]<id>, an ECS task in /ecs/<family> with ecs/<family>/<task id>. A log stream holds log data, not configuration: the answer key exempts it.",
+                  "properties": {
+                    "hour_multipliers": {
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hour": {
+                            "description": "UTC hour, from 0 to 23.",
+                            "type": "integer"
+                          },
+                          "multiplier": {
+                            "description": "Relative occurrence weight, >= 0. Unlisted hours have weight 1.",
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "hour",
+                          "multiplier"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "delete_log_stream": {
+                  "additionalProperties": false,
+                  "description": "A Lambda function or an ECS task deleting one of its old CloudWatch Logs streams (logs:DeleteLogStream), named as create_log_stream names them. The answer key exempts it, as it does create_log_stream.",
+                  "properties": {
+                    "age_days": {
+                      "additionalProperties": false,
+                      "description": "Age in days of the stream deleted, drawn uniformly in [min, max]: the date in a Lambda stream's name is this many days before the call.",
+                      "properties": {
+                        "max": {
+                          "description": "Greatest value, >= min.",
+                          "type": "number"
+                        },
+                        "min": {
+                          "description": "Least value, >= 0.",
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "min",
+                        "max"
+                      ],
+                      "type": "object"
+                    },
+                    "hour_multipliers": {
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hour": {
+                            "description": "UTC hour, from 0 to 23.",
+                            "type": "integer"
+                          },
+                          "multiplier": {
+                            "description": "Relative occurrence weight, >= 0. Unlisted hours have weight 1.",
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "hour",
+                          "multiplier"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "age_days"
+                  ],
+                  "type": "object"
+                },
+                "ssh_public_key": {
+                  "additionalProperties": false,
+                  "description": "A person (an IAM Identity Center session with permission_sets.changes) pushing a one-time SSH public key to one of the account's instances (aws.resources instances) through EC2 Instance Connect (ec2-instance-connect:SendSSHPublicKey), from the console or the AWS CLI. The key is good for 60 seconds and changes no configuration: the answer key exempts it. An account without instances has none.",
+                  "properties": {
+                    "console_share": {
+                      "description": "Share of pushes made from the EC2 console's EC2 Instance Connect page (a console session), in [0, 1]; the rest come from the AWS CLI.",
+                      "type": "number"
+                    },
+                    "hour_multipliers": {
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "hour": {
+                            "description": "UTC hour, from 0 to 23.",
+                            "type": "integer"
+                          },
+                          "multiplier": {
+                            "description": "Relative occurrence weight, >= 0. Unlisted hours have weight 1.",
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "hour",
+                          "multiplier"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "per_day": {
+                      "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_month": {
+                      "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                      "type": "number"
+                    },
+                    "per_week": {
+                      "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                      "type": "number"
+                    },
+                    "per_workday": {
+                      "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "console_share"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [],
+              "type": "object"
             }
           },
           "required": [

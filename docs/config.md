@@ -516,6 +516,35 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.reused_access_key.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
 | `aws.events.reused_access_key.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.reused_access_key.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
+| `aws.events.steady_writes` | mapping | no | none | Small everyday writes by the clock that no planned change makes: workloads opening and deleting CloudWatch Logs streams, and people pushing a one-time SSH key to an instance through EC2 Instance Connect. Each kind is one stream; the account of each write follows baseline.prod_share. Optional: left out, none is planned. |
+| `aws.events.steady_writes.create_log_stream` | mapping | no | none | A Lambda function or an ECS task (by baseline.services) opening a new CloudWatch Logs stream for its output (logs:CreateLogStream) as its role (an AssumedRole session): a Lambda function in /aws/lambda/<function> with a stream named <date>/[$LATEST]<id>, an ECS task in /ecs/<family> with ecs/<family>/<task id>. A log stream holds log data, not configuration: the answer key exempts it. |
+| `aws.events.steady_writes.create_log_stream.per_day` | number | no | `0.44` | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.events.steady_writes.create_log_stream.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.events.steady_writes.create_log_stream.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.events.steady_writes.create_log_stream.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.events.steady_writes.create_log_stream.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.steady_writes.create_log_stream.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
+| `aws.events.steady_writes.create_log_stream.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
+| `aws.events.steady_writes.delete_log_stream` | mapping | no | none | A Lambda function or an ECS task deleting one of its old CloudWatch Logs streams (logs:DeleteLogStream), named as create_log_stream names them. The answer key exempts it, as it does create_log_stream. |
+| `aws.events.steady_writes.delete_log_stream.per_day` | number | no | `0.13` | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.events.steady_writes.delete_log_stream.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.events.steady_writes.delete_log_stream.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.events.steady_writes.delete_log_stream.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.events.steady_writes.delete_log_stream.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.steady_writes.delete_log_stream.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
+| `aws.events.steady_writes.delete_log_stream.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
+| `aws.events.steady_writes.delete_log_stream.age_days` | mapping | yes | none | Age in days of the stream deleted, drawn uniformly in [min, max]: the date in a Lambda stream's name is this many days before the call. |
+| `aws.events.steady_writes.delete_log_stream.age_days.min` | number | yes | `7` | Least value, >= 0. |
+| `aws.events.steady_writes.delete_log_stream.age_days.max` | number | yes | `30` | Greatest value, >= min. |
+| `aws.events.steady_writes.ssh_public_key` | mapping | no | none | A person (an IAM Identity Center session with permission_sets.changes) pushing a one-time SSH public key to one of the account's instances (aws.resources instances) through EC2 Instance Connect (ec2-instance-connect:SendSSHPublicKey), from the console or the AWS CLI. The key is good for 60 seconds and changes no configuration: the answer key exempts it. An account without instances has none. |
+| `aws.events.steady_writes.ssh_public_key.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
+| `aws.events.steady_writes.ssh_public_key.per_workday` | number | no | `0.12` | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
+| `aws.events.steady_writes.ssh_public_key.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
+| `aws.events.steady_writes.ssh_public_key.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
+| `aws.events.steady_writes.ssh_public_key.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.steady_writes.ssh_public_key.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
+| `aws.events.steady_writes.ssh_public_key.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
+| `aws.events.steady_writes.ssh_public_key.console_share` | number | yes | `0.5` | Share of pushes made from the EC2 console's EC2 Instance Connect page (a console session), in [0, 1]; the rest come from the AWS CLI. |
 | `aws.writes` | mapping | yes | none | What a write does to a resource. |
 | `aws.writes.repeat_identical` | boolean | yes | `false` | false: every write moves the resource to a new state (a policy is attached only while detached, a rule opened only while closed), so an identical write never follows itself. true: writes are drawn from the mix regardless of the resource's state. |
 | `aws.writes.s3_bucket` | mapping | yes | none | Writes to a bucket, relative weights among those possible in its state. |
@@ -2106,6 +2135,16 @@ aws:
                     # change and take only the slots the routine changes leave (outside schedule.max_share). At the
                     # README's 20,000 events a run is about 4% of the AWS events; one a week keeps the AWS writes of the
                     # baseline at a few hundred, where the realism tests bound them.
+    # Small everyday writes no planned change makes, one stream each, in the account baseline.prod_share draws. The
+    # rates give each about its share of a typical AWS day's successful writes (readOnly false), about 44 a day here.
+    steady_writes:
+      create_log_stream: {per_day: 0.44}  # streams opened a day by a Lambda function or ECS task (CreateLogStream): about 1.0% of writes
+      delete_log_stream:           # a Lambda function or ECS task deleting an old log stream (DeleteLogStream): about 0.3%
+        per_day: 0.13              # deletions a day, both accounts together
+        age_days: {min: 7, max: 30}  # age of the stream deleted (our choice: past a week, inside a 30-day retention)
+      ssh_public_key:              # a person pushing a one-time key through EC2 Instance Connect (SendSSHPublicKey): about 0.2%
+        per_workday: 0.12          # pushes a working day, both accounts together
+        console_share: 0.5         # share from the EC2 console; the rest from the AWS CLI (our choice)
     # start_execution:              # a workload starting one Step Functions execution, per account with state machines
     #   per_day: 20                 # needs state machines (aws.generate_resources type state_machine); an account without any has none
     #   hour_multipliers: [{hour: 0, multiplier: 4}]  # one peak at 00:00 UTC, relative to the other hours

@@ -160,6 +160,8 @@ func plan(w *sdk.World) []cadence.Spec {
 				}})
 		}
 	}
+	// The steady writes come last, so turning them off leaves the draws of every object above as they are.
+	specs = append(specs, steadyPlan(w, pickAccount)...)
 	return specs
 }
 

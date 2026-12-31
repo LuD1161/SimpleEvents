@@ -242,6 +242,15 @@ func TestValidateRejectsEachRule(t *testing.T) {
 		{"states task weight negative", func(c *Config) {
 			c.AWS.Events.MachineNoise = &AWSMachineNoise{StatesTask: &StatesTask{Rate: Rate{PerDay: ptrF(1)}, Failure: ptrF(-1)}}
 		}, []string{"aws.events.machine_noise.states_task.failure: must be a number >= 0, got -1"}},
+		{"create log stream rate", func(c *Config) {
+			c.AWS.Events.SteadyWrites = &AWSSteadyWrites{CreateLogStream: &Planned{Rate: Rate{PerDay: ptrF(-1)}}}
+		}, []string{"aws.events.steady_writes.create_log_stream.per_day: must be a number >= 0, got -1"}},
+		{"delete log stream age", func(c *Config) {
+			c.AWS.Events.SteadyWrites = &AWSSteadyWrites{DeleteLogStream: &LogStreamDelete{Rate: Rate{PerDay: ptrF(1)}, AgeDays: Range{Min: 9, Max: 3}}}
+		}, []string{"aws.events.steady_writes.delete_log_stream.age_days.max: must be >= min (9), got 3"}},
+		{"ssh public key console share", func(c *Config) {
+			c.AWS.Events.SteadyWrites = &AWSSteadyWrites{SSHPublicKey: &SSHPublicKey{Rate: Rate{PerWorkday: ptrF(1)}, ConsoleShare: 1.5}}
+		}, []string{"aws.events.steady_writes.ssh_public_key.console_share: must be within [0, 1], got 1.5"}},
 		{"service iam user", func(c *Config) {
 			l := &c.AWS.Lookalikes.ServiceIAMUser
 			l.Teams, l.Policies = nil, nil

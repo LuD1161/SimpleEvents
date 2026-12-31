@@ -278,6 +278,21 @@ var awsBaseRows = []sdk.EventRow{
 	{ID: "AwsApiCall/SendTaskHeartbeat", Doc: sendTaskDoc("A task worker reports that its task is still running (`aws.events.machine_noise.states_task`, baseline machine noise). The request carries the task token alone.", "None: a worker's keep-alive, on the cadence its integration sets (Step Functions' default is 60 seconds).")},
 	{ID: "AwsApiCall/SendTaskSuccess", Doc: sendTaskDoc("A task worker reports that its task succeeded (`aws.events.machine_noise.states_task`). The request carries the task token alone; the task's output is not logged.", "None: a worker finishing its task.")},
 	{ID: "AwsApiCall/SendTaskFailure", Doc: sendTaskDoc("A task worker reports that its task failed (`aws.events.machine_noise.states_task`). The request carries the task token alone; the worker's error and cause are not logged.", "None: a worker finishing its task.")},
+	{ID: "AwsApiCall/CreateLogStream", Doc: sdk.EventDoc{
+		When:       "Baseline: a Lambda function or an ECS task opens a new CloudWatch Logs stream for its output, as its role (`aws.events.steady_writes.create_log_stream`). A Lambda stream is `YYYY/MM/DD/[$LATEST]<id>` in `/aws/lambda/<function>`, an ECS stream `ecs/<family>/<task id>` in `/ecs/<family>`.",
+		UI:         "None: the function's or the task's runtime writing its logs.",
+		Transitive: "None: a log stream holds log data, not configuration, so the answer key exempts it.",
+	}},
+	{ID: "AwsApiCall/DeleteLogStream", Doc: sdk.EventDoc{
+		When:       "Baseline: a Lambda function or an ECS task deletes one of its old CloudWatch Logs streams, as its role (`aws.events.steady_writes.delete_log_stream`).",
+		UI:         "None: a workload's own cleanup. (CloudWatch console → Log groups → Log streams → Delete is the person-side path and is not modelled.)",
+		Transitive: "The stream's log events are gone. Not configuration: the answer key exempts it.",
+	}},
+	{ID: "AwsApiCall/SendSSHPublicKey", Doc: sdk.EventDoc{
+		When:       "Baseline: a person pushes a one-time SSH public key to an instance before connecting to it (`aws.events.steady_writes.ssh_public_key`), from the console or the AWS CLI, with the permission set of hand-made changes. The key is logged as sent.",
+		UI:         "EC2 console → Instances → Connect → EC2 Instance Connect, or `aws ec2-instance-connect send-ssh-public-key`.",
+		Transitive: "The instance accepts the key for 60 seconds; the SSH session that follows is not a CloudTrail event. Changes no configuration: the answer key exempts it.",
+	}},
 	{ID: "AwsApiCall/CreateTrail", Doc: sdk.EventDoc{
 		When:       "Baseline: a CI fixture creates a short-lived `alerting-test-<hex>` trail in staging to check the audit pipeline (`aws.lookalikes.test_trail`).",
 		UI:         "CloudTrail console → Trails → Create trail, or Terraform `aws_cloudtrail`.",

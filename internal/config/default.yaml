@@ -499,6 +499,16 @@ aws:
                     # change and take only the slots the routine changes leave (outside schedule.max_share). At the
                     # README's 20,000 events a run is about 4% of the AWS events; one a week keeps the AWS writes of the
                     # baseline at a few hundred, where the realism tests bound them.
+    # Small everyday writes no planned change makes, one stream each, in the account baseline.prod_share draws. The
+    # rates give each about its share of a typical AWS day's successful writes (readOnly false), about 44 a day here.
+    steady_writes:
+      create_log_stream: {per_day: 0.44}  # streams opened a day by a Lambda function or ECS task (CreateLogStream): about 1.0% of writes
+      delete_log_stream:           # a Lambda function or ECS task deleting an old log stream (DeleteLogStream): about 0.3%
+        per_day: 0.13              # deletions a day, both accounts together
+        age_days: {min: 7, max: 30}  # age of the stream deleted (our choice: past a week, inside a 30-day retention)
+      ssh_public_key:              # a person pushing a one-time key through EC2 Instance Connect (SendSSHPublicKey): about 0.2%
+        per_workday: 0.12          # pushes a working day, both accounts together
+        console_share: 0.5         # share from the EC2 console; the rest from the AWS CLI (our choice)
     # start_execution:              # a workload starting one Step Functions execution, per account with state machines
     #   per_day: 20                 # needs state machines (aws.generate_resources type state_machine); an account without any has none
     #   hour_multipliers: [{hour: 0, multiplier: 4}]  # one peak at 00:00 UTC, relative to the other hours

@@ -108,6 +108,9 @@ var truthExempt = map[string]string{
 	"SendTaskHeartbeat":                     "a task token reported alive; changes no resource",
 	"SendTaskSuccess":                       "a task token reported succeeded; changes no resource",
 	"SendTaskFailure":                       "a task token reported failed; changes no resource",
+	"CreateLogStream":                       "a workload opening a stream for its own log output; log data, not configuration",
+	"DeleteLogStream":                       "a workload deleting one of its old log streams; log data, not configuration",
+	"SendSSHPublicKey":                      "pushes a one-time SSH key the instance accepts for 60 seconds; changes no configuration",
 }
 
 // autoChanges is the timeline truth of the successful write k by a, or nil when the table has no row for it
