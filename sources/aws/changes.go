@@ -91,6 +91,15 @@ func plan(w *sdk.World) []cadence.Spec {
 			return &cadence.Seq{Next: cadence.Lookalike("api_run", apiRun(service, repo, w.AWSStaging, region))}
 		}})
 	}
+	if ev.APIRunOnce {
+		// Every captured run once (generate --coverage-once): one background run per service, in sorted order, each
+		// starting where its share of all the runs' records begins in the window, so the runs follow each other
+		// at the pace the slots allow. Planned at fixed times, from a generator of its own, so it leaves the draws
+		// of every object above and below unchanged.
+		if sp, ok := apiRunOnceSpec(w); ok {
+			specs = append(specs, sp)
+		}
+	}
 	// The clock-based console sign-ins and service events come after the API run, so adding them left the
 	// draws of every object above unchanged.
 	if ev.ConsoleLogin != nil {
@@ -689,4 +698,42 @@ func inlineDoc(c *sdk.Ctx, r sdk.Resource) string {
 	}
 	b, _ := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{"Effect": "Allow", "Action": actions, "Resource": res}}})
 	return string(b)
+}
+
+// apiRunOnceSpec plans one API run of every service with a captured run (aws.events.api_run_once): run i, of the
+// services in sorted order, starts at the point of the window where the records of the runs before it end, if
+// records were spread evenly, so the last run starts early enough to end inside it. Each run is the CI job an
+// api_run is, from a CI repository and in a Region drawn per run. false when there is no captured run or Region.
+func apiRunOnceSpec(w *sdk.World) (cadence.Spec, bool) {
+	services, regions := apiServices(), w.AWSRegions
+	if len(services) == 0 || len(regions) == 0 {
+		return cadence.Spec{}, false
+	}
+	weights := make([]float64, len(services))
+	var total float64
+	for i, svc := range services {
+		weights[i] = float64(len(apiStepsOf(apiSpecSet()[svc])) + 1) // its records and the CI session that opens it
+		total += weights[i]
+	}
+	return cadence.Spec{Kind: "events.api_run_once", Background: true, MustFinish: true,
+		Fixed: func(start, end float64) []float64 {
+			out := make([]float64, len(services))
+			var before float64
+			for i := range services {
+				out[i] = start + (end-start)*before/total
+				before += weights[i]
+			}
+			return out
+		},
+		Make: func(r *rand.Rand, _ float64, i int) *cadence.Seq {
+			if i < 0 || i >= len(services) {
+				return nil
+			}
+			repo := 0
+			if n := len(w.CIRepos); n > 0 {
+				repo = r.IntN(n)
+			}
+			region := regions[r.IntN(len(regions))]
+			return &cadence.Seq{Next: cadence.Lookalike("api_run", apiRun(services[i], repo, w.AWSStaging, region))}
+		}}, true
 }

@@ -460,6 +460,9 @@ type AWSEventsPlanned struct {
 	// StartExecution is optional so a configuration written before it still loads; left out, none is planned.
 	StartExecution *Planned `yaml:"start_execution,omitempty" doc:"A workload starting a Step Functions execution (aws.states.StartExecution), per account with state machines: one execution of one of the account's state machines (aws.generate_resources type state_machine), drawn per execution with aws.resource_skew, by a Lambda function or an ECS task. The execution it starts is the response's executionArn, an add of the machine's executions in the timeline truth. Optional: left out, none is planned."`
 	APIRun         *Planned `yaml:"api_run,omitempty" doc:"API coverage runs: each one replays the captured coverage run of one AWS service, drawn among the services with a captured run (apidata): a CI job that calls every API the capture called, in order, so each call's CloudTrail record is in the timeline; the calls a role without permissions made follow an AssumeRole into <service>-smoke-denied. A run is a background sequence: it never delays another planned change and takes only the slots the routine changes leave, outside schedule.max_share. Optional: left out (a configuration written before the aws source had API runs), no API run is planned."`
+	// APIRunOnce is optional and off by default, so every configuration written before it loads and plans the
+	// same events.
+	APIRunOnce bool `yaml:"api_run_once,omitempty" doc:"Replay every captured API coverage run exactly once (generate --coverage-once sets it): one run per service with a captured run (apidata), in the services' sorted order, each a CI job as in api_run, their starts spread over the window in proportion to the records each run has, so every coverage call is in the timeline once, in a small output. Background sequences like api_run: each takes the slots the routine changes leave, so -n must leave the aws source enough slots (a warning names the runs that did not finish). Needs a backfill window. Cannot be set together with api_run, whose drawn runs would repeat calls. Optional: left out or false, none is planned."`
 	// MachineNoise is optional and empty by default, so every configuration written before it loads and plans
 	// the same events.
 	MachineNoise *AWSMachineNoise `yaml:"machine_noise,omitempty" doc:"Routine machine writes, replayed from captured records (apidata) by the clock: agents reporting in and CI pushing images. Optional: left out, none is planned."`
@@ -1708,6 +1711,9 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 	v.rate("aws.events.scale_out", ev.ScaleOut.Rate)
 	if ev.APIRun != nil {
 		v.rate("aws.events.api_run", ev.APIRun.Rate)
+		if ev.APIRunOnce {
+			v.addf("aws.events.api_run_once", "replays every captured run once; leave aws.events.api_run out, its drawn runs would repeat calls")
+		}
 	}
 	if ev.ConsoleLogin != nil {
 		v.rate("aws.events.console_login", ev.ConsoleLogin.Rate)

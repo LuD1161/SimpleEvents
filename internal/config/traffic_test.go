@@ -68,3 +68,25 @@ func TestChoose(t *testing.T) {
 		}
 	}
 }
+
+// aws.events.api_run_once loads on its own, and set together with aws.events.api_run it is an error: the drawn
+// runs would repeat the calls it replays once.
+func TestAPIRunOnceExcludesAPIRun(t *testing.T) {
+	const commented = "    # api_run_once: true "
+	once := edit(t, commented, "    api_run_once: true   ")
+	if msg := parseErr(t, once); !strings.Contains(msg, "aws.events.api_run_once: replays every captured run once; leave aws.events.api_run out") {
+		t.Fatalf("got %q", msg)
+	}
+	alone := strings.Replace(once, "    api_run:                       # API coverage runs", "    # api_run:                     # API coverage runs", 1)
+	alone = strings.Replace(alone, "      per_week: 1  # runs a week", "      # per_week: 1  # runs a week", 1)
+	c, err := Parse("test.yaml", []byte(alone), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.AWS.Events.APIRunOnce || c.AWS.Events.APIRun != nil {
+		t.Fatalf("api_run_once %v, api_run %+v", c.AWS.Events.APIRunOnce, c.AWS.Events.APIRun)
+	}
+	if Default().AWS.Events.APIRunOnce {
+		t.Error("the default replays every captured run once")
+	}
+}

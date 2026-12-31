@@ -88,6 +88,7 @@ var allowed = map[string]string{
 	"cadence/cadence.go:dayShares":    "the activity table's resolution (15 minutes) and the even split of an all-quiet week",
 	"cadence/cadence.go:count":        "phase from 53 random bits",
 	"cadence/cadence.go:Warnings":     "the -n suggestion: an assumed two events for a sequence nobody started, and a margin of 2",
+	"cadence/cadence.go:unfinished":   "the -n suggestion, as Warnings makes it: an assumed two events for a sequence nobody started, and a margin of 2",
 	"cadence/cadence.go:roundUp":      "rounding of the suggested -n to two significant digits",
 }
 

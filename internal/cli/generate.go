@@ -46,6 +46,7 @@ type genOpts struct {
 	timelineTruth            string
 	scenarioFiles            []string
 	strictSubjects           bool
+	coverageOnce             bool
 	fileScenarios            []string // the scenario names --scenario-file loaded, planted next to --scenarios
 	seed                     int64
 	telemetry, cpuprofile    string
@@ -91,6 +92,7 @@ func newGenerate(env *Env) *Command {
 		{"scenarios", "", "LIST", "none", "attack scenarios to plant: none (ordinary traffic only), all, or comma-separated scenario names (see `simple-events scenarios`). Nothing is planted unless you ask. A scenario named here is planted even when its source is not in --sources"},
 		{"per-scenario", "", "N", "3", "incidents per scenario. An incident that finds no free subject (every candidate is used by another incident or has no usable key at that time) is left out with a warning on stderr and counted in the telemetry (placement.left_out); a named scenario that plants none of its incidents fails the run"},
 		{"strict-subjects", "", "", "", "fail the run when an incident of a scenario named in --scenarios finds no free subject, instead of leaving it out with a warning"},
+		{"coverage-once", "", "", "", "replay every captured AWS API coverage run exactly once, so every call `simple-events calls --where coverage` lists is in the output, in the services' sorted order and spread over the window: sets aws.events.api_run_once and leaves out aws.events.api_run (its drawn runs). The runs take the aws source's free slots, so -n must leave it enough: a warning names any run that did not finish. Backfill only"},
 		{"days", "", "D", "7", "backfill window length in days, ending at --end"},
 		{"start", "", "TIME", "", "window start: RFC 3339 time (2026-11-01T00:00:00Z), a date, or `now`. The window must lie between " + windowMinText + " and " + windowMaxText + ". With --rate, a start in the future waits until then (an info line on stderr says so)"},
 		{"end", "", "TIME", "now", "window end, same formats as --start"},
@@ -124,6 +126,7 @@ func newGenerate(env *Env) *Command {
 		fs.StringVar(&o.scenarios, "scenarios", "none", "")
 		fs.IntVar(&o.perScenario, "per-scenario", 3, "")
 		fs.BoolVar(&o.strictSubjects, "strict-subjects", false, "")
+		fs.BoolVar(&o.coverageOnce, "coverage-once", false, "")
 		fs.Float64Var(&o.days, "days", 7, "")
 		fs.StringVar(&o.start, "start", "", "")
 		fs.StringVar(&o.end, "end", "", "")
@@ -391,7 +394,19 @@ func buildPlan(env *Env, o *genOpts, now time.Time) (engine.Plan, []core.Weighte
 }
 
 func runGenerate(env *Env, o *genOpts, args map[string]any) (err error) {
-	w, origin, err := loadWorld(o.config, o.allowReal)
+	if o.coverageOnce && o.rate > 0 {
+		return usageErr("--coverage-once plans its runs over a backfill window; it cannot be used with --rate")
+	}
+	w, origin, err := loadWorldWith(o.config, o.allowReal, func(c *config.Config) error {
+		if !o.coverageOnce {
+			return nil
+		}
+		if c.AWS == nil {
+			return fmt.Errorf("--coverage-once needs the aws section in the configuration (%s)", o.config)
+		}
+		c.AWS.Events.APIRun, c.AWS.Events.APIRunOnce = nil, true
+		return nil
+	})
 	if err != nil {
 		return err
 	}

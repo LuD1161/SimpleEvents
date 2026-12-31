@@ -84,6 +84,13 @@ type Spec struct {
 	// no other sequence is due, so a long job (an AWS API run: a coverage job that makes hundreds of calls)
 	// takes only the slots the routine changes leave. Its size is the configuration's to bound (its rate).
 	Background bool
+	// Fixed, when set, plans the object at the times it returns for the run's window instead of by its rate: one
+	// occurrence per time, built by Make with the time's index as its unit, each planned once whatever week it
+	// falls in. Rate, Scale, Units and InFlight are not used. A run without a window plans none.
+	Fixed func(start, end float64) []float64
+	// MustFinish says that every planned occurrence is expected to run to its end: Warnings names the ones a run
+	// planned but did not finish (dropped, unreached or cut off by the window's end), so -n can be raised.
+	MustFinish bool
 }
 
 // Planner lists a source's planned objects. It is called once per queue.
@@ -108,6 +115,8 @@ type KindStats struct {
 	// InFlight are the sequences that began before the window and emitted their first event inside it (Spec.InFlight);
 	// they are not counted in planned, started or finished.
 	InFlight int64 `json:"in_flight,omitempty"`
+	// MustFinish is Spec.MustFinish: Warnings names the planned sequences of this object that did not finish.
+	MustFinish bool `json:"-"`
 }
 
 // Stats are the counters of one source's queue.
@@ -130,7 +139,8 @@ type Queue struct {
 	stats   []KindStats
 
 	planned  bool
-	week     int64 // next week to plan
+	week     int64  // next week to plan
+	fixed    []*Seq // the occurrences of the specs with Fixed times, by time, each handed to planWeek in its week
 	upcoming []*Seq
 	active   seqHeap
 	last     float64 // time of the latest slot
@@ -146,7 +156,7 @@ type Queue struct {
 func NewQueue(stream string, s config.Schedule, w *world.World, plan Planner) *Queue {
 	q := &Queue{stream: stream, sched: s, maxWait: s.MaxWaitMinutes * 60, specs: plan(w)}
 	for _, sp := range q.specs {
-		q.stats = append(q.stats, KindStats{Kind: sp.Kind})
+		q.stats = append(q.stats, KindStats{Kind: sp.Kind, MustFinish: sp.MustFinish})
 	}
 	return q
 }
@@ -178,6 +188,7 @@ func (q *Queue) Next(c *core.Ctx, ts float64) (core.Ev, bool) {
 			q.week = min(wk, weekOf(c.Start))
 		}
 		q.planInFlight(c)
+		q.planFixed(c)
 	}
 	for ; q.week <= wk; q.week++ {
 		q.planWeek(c, q.week)
@@ -314,6 +325,9 @@ func (q *Queue) planWeek(c *core.Ctx, wk int64) {
 	shares := dayShares(c.World, start)
 	var seqs []*Seq
 	for k, sp := range q.specs {
+		if sp.Fixed != nil {
+			continue // planned once, by planFixed; its occurrences join the week they fall in below
+		}
 		unit, rate := sp.Rate.Unit()
 		if sp.Scale != 0 {
 			rate *= sp.Scale
@@ -373,8 +387,43 @@ func (q *Queue) planWeek(c *core.Ctx, wk int64) {
 			}
 		}
 	}
+	for len(q.fixed) > 0 && weekOf(q.fixed[0].At) <= wk {
+		seqs = append(seqs, q.fixed[0])
+		q.fixed = q.fixed[1:]
+	}
 	sort.SliceStable(seqs, func(i, j int) bool { return seqs[i].At < seqs[j].At })
 	q.upcoming = append(q.upcoming, seqs...)
+}
+
+// planFixed plans the occurrences of the specs with Fixed times, once for the run: each time inside the window is
+// one occurrence, built by Make with the time's index as its unit from a generator of its own, seeded by the run
+// seed and the stream, so adding such a spec leaves every weekly plan as it was. They wait in q.fixed, by time,
+// until planWeek reaches their week.
+func (q *Queue) planFixed(c *core.Ctx) {
+	if !(c.End > c.Start) {
+		return
+	}
+	r := rand.New(rand.NewPCG(c.Stable("cadence-fixed", q.stream), 0x6669786564))
+	for k, sp := range q.specs {
+		if sp.Fixed == nil {
+			continue
+		}
+		for i, t := range sp.Fixed(c.Start, c.End) {
+			if t < c.Start || t > c.End {
+				continue
+			}
+			s := sp.Make(r, t, i)
+			if s == nil {
+				continue
+			}
+			s.At, s.kind, s.background, s.inWindow = t, k, sp.Background, t < c.End
+			if s.inWindow {
+				q.stats[k].Planned++
+			}
+			q.fixed = append(q.fixed, s)
+		}
+	}
+	sort.SliceStable(q.fixed, func(i, j int) bool { return q.fixed[i].At < q.fixed[j].At })
 }
 
 // planInFlight queues the occurrences already running when the window opens (Spec.InFlight per unit), due at the
@@ -593,6 +642,7 @@ func Warnings(stats []Stats, count int) []string {
 				parts = append(parts, fmt.Sprintf("%s %d of %d", k.Kind, k.Dropped, k.Planned))
 			}
 		}
+		out = append(out, unfinished(s, count)...)
 		if dropped == 0 {
 			continue
 		}
@@ -606,6 +656,26 @@ func Warnings(stats []Stats, count int) []string {
 		suggest := roundUp(float64(count) * ratio * 2)
 		out = append(out, fmt.Sprintf("%s: the configured rates planned %d sequences (about %d events) in the window, but -n %d gave the source %d slots and %s.schedule.max_share %g lets planned events take about %d of them, so %d planned sequences were dropped (%s); raise -n to about %d or lower the rates",
 			s.Source, planned, int64(math.Round(need)), count, s.Slots, s.Source, s.MaxShare, int64(allowed), dropped, strings.Join(parts, ", "), suggest))
+	}
+	return out
+}
+
+// unfinished explains, one line per object that must finish (Spec.MustFinish), the planned sequences of s that
+// did not run to their end: dropped, unreached, or still running when the window ended.
+func unfinished(s Stats, count int) []string {
+	var out []string
+	for _, k := range s.Kinds {
+		if !k.MustFinish || k.Finished >= k.Planned {
+			continue
+		}
+		perSeq := 2.0
+		if k.Started > 0 && k.Events > 0 {
+			perSeq = float64(k.Events) / float64(k.Started)
+		}
+		need := float64(k.Planned) * perSeq
+		suggest := roundUp(float64(count) * max(2, need/float64(max(k.Events, 1))))
+		out = append(out, fmt.Sprintf("%s: %s planned %d sequences in the window and %d of them did not finish (%d started, %d finished, %d events): -n %d gave the source %d slots; raise -n to about %d",
+			s.Source, k.Kind, k.Planned, k.Planned-k.Finished, k.Started, k.Finished, k.Events, count, s.Slots, suggest))
 	}
 	return out
 }

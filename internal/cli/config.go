@@ -18,9 +18,20 @@ var (
 
 // loadWorld loads the one configuration in effect and builds the world from it.
 func loadWorld(path string, allowReal bool) (*world.World, config.Origin, error) {
+	return loadWorldWith(path, allowReal, nil)
+}
+
+// loadWorldWith is loadWorld with a change a flag makes to the configuration (generate --coverage-once), applied
+// after loading and validation: the change must keep the configuration valid.
+func loadWorldWith(path string, allowReal bool, change func(*config.Config) error) (*world.World, config.Origin, error) {
 	c, origin, err := config.Load(path, config.Options{AllowReal: allowReal})
 	if err != nil {
 		return nil, origin, fail("%v", err)
+	}
+	if change != nil {
+		if err := change(c); err != nil {
+			return nil, origin, fail("%v", err)
+		}
 	}
 	w, err := world.New(c)
 	if err != nil {

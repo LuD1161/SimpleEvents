@@ -414,6 +414,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.api_run.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.api_run.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.api_run.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
+| `aws.events.api_run_once` | boolean | no | none | Replay every captured API coverage run exactly once (generate --coverage-once sets it): one run per service with a captured run (apidata), in the services' sorted order, each a CI job as in api_run, their starts spread over the window in proportion to the records each run has, so every coverage call is in the timeline once, in a small output. Background sequences like api_run: each takes the slots the routine changes leave, so -n must leave the aws source enough slots (a warning names the runs that did not finish). Needs a backfill window. Cannot be set together with api_run, whose drawn runs would repeat calls. Optional: left out or false, none is planned. |
 | `aws.events.machine_noise` | mapping | no | none | Routine machine writes, replayed from captured records (apidata) by the clock: agents reporting in and CI pushing images. Optional: left out, none is planned. |
 | `aws.events.machine_noise.ssm_heartbeat` | mapping | no | none | Per account with instances: one of its instances (aws.resources instances, and the generated ones), drawn per burst, its SSM Agent reporting in: the captured burst of heartbeats (UpdateInstanceInformation, nine records over about six minutes) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none. |
 | `aws.events.machine_noise.ssm_heartbeat.per_day` | number | no | none | Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity. |
@@ -2139,6 +2140,7 @@ aws:
                     # change and take only the slots the routine changes leave (outside schedule.max_share). At the
                     # README's 20,000 events a run is about 4% of the AWS events; one a week keeps the AWS writes of the
                     # baseline at a few hundred, where the realism tests bound them.
+    # api_run_once: true            # every captured run once instead (generate --coverage-once): leave api_run out
     # Small everyday writes no planned change makes, one stream each, in the account baseline.prod_share draws. The
     # rates give each about its share of a typical AWS day's successful writes (readOnly false), about 44 a day here.
     steady_writes:

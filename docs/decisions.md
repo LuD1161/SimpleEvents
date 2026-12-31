@@ -556,3 +556,14 @@ aws:
 | SendSSHPublicKey | 2 (0.16%) | 2 (0.16%) |
 
 With `steady_writes` left out, the default 7-day run (`--sources aws=1 --seed 1 --end 2026-11-01T00:00:00Z`) is byte-identical to the one before the key existed (`cd40fd3`): the streams come last in the plan. `TestSteadyWritesDefaultShares` holds each share within wide bounds over 28 days.
+
+## Every coverage run once (2026-12-31)
+
+**Decision.** `aws.events.api_run_once` (set by `generate --coverage-once`) plans one API run per captured service, in the services' sorted order, at fixed times: run i starts at the point of the window where the records of the runs before it would end if records were spread evenly (`start + window * records_before_i / total_records`, each run counted as its spec's records plus its CI session). It cannot be set with `aws.events.api_run`, whose drawn runs would repeat calls.
+
+**Options.** (1) Raise `api_run` until every service is drawn: about 300 runs a day were needed to reach all 33 services, a 400,000-record output where each call appears many times. (2) Chain the runs back to back from the window's start: all of them crowd the first hours and the rest of the window is routine traffic only. (3) Evenly spaced starts: the largest runs (VPC, about 880 records) start late and do not finish before the window ends unless `-n` is large. (4) Starts by record share (chosen): with the slots spread over the window, each run starts about when the runs before it have had the slots they need.
+
+**Mechanics.** The cadence package gained `Spec.Fixed` (occurrences at given times, planned once from a generator of their own, so every weekly plan is unchanged) and `Spec.MustFinish` (the run's warnings name a planned sequence that did not finish, so `-n` can be raised). The runs stay background sequences labelled `api_run`, exactly as a drawn run.
+
+**Evidence.** `generate --coverage-once --sources aws=1 --days 1 --end 2026-12-01T00:00:00Z --seed 1 -n 12000`: 12,015 records, 19,027,311 bytes, 33 runs planned, started and finished, 8,254 run records, all 3,155 calls of `simple-events calls --where coverage` present; at `-n 10000` one run is cut off by the window's end and the warning names it. Default output is byte-identical to `22ecbd0` (`generate --scenarios all -n 100000 --end 2026-12-01T00:00:00Z`, seeds 1 and 7, events and labels). `TestAPIRunOncePlan`, `TestAPIRunOnceReplaysEveryService`, `TestAPIRunOnceCoversEveryCallOnce`, `TestFixedTimesArePlannedOnce`, `TestMustFinishIsWarned`, `TestAPIRunOnceExcludesAPIRun` and `TestGenerateCoverageOnce` hold this.
+
