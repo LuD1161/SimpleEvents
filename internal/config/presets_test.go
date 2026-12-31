@@ -98,3 +98,32 @@ func TestValidateGeneratedKeys(t *testing.T) {
 		}
 	}
 }
+
+// aws.baseline.eks.hour_multipliers is off unless given, and a file that gives it loads it as written.
+func TestEKSHourMultipliersKey(t *testing.T) {
+	t.Parallel()
+	b, err := LargeCompanyYAML()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := Parse("large-company.yaml", b, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.AWS.Baseline.EKS.HourMultipliers != nil {
+		t.Fatalf("hour_multipliers should be off by default, got %+v", c.AWS.Baseline.EKS.HourMultipliers)
+	}
+	const anchor = "      run_share: 0.05"
+	if strings.Count(string(b), anchor) != 1 {
+		t.Fatalf("the preset should set run_share once with %q", anchor)
+	}
+	edited := strings.Replace(string(b), anchor, "      hour_multipliers: [{hour: 0, multiplier: 8}, {hour: 13, multiplier: 0.5}]\n"+anchor, 1)
+	c, err = Parse("peak.yaml", []byte(edited), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []HourMultiplier{{Hour: 0, Multiplier: 8}, {Hour: 13, Multiplier: 0.5}}
+	if got := c.AWS.Baseline.EKS.HourMultipliers; len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("hour_multipliers %+v, want %+v", got, want)
+	}
+}

@@ -363,6 +363,7 @@ aws:
     #   pods: 2                    # pods per service account, each with its own sessions
     #   session_minutes: 60        # a session lasts this long; the next call opens a new one
     #   run_share: 0               # share of their calls that start a Step Functions execution (needs state machines)
+    #   hour_multipliers: [{hour: 0, multiplier: 8}]  # optional weights of run_share per UTC hour (a nightly batch peak)
     #   write_share: 0.02          # share of their calls that change a resource
     #   write_kinds: [aws_s3_bucket, aws_ssm_parameter, aws_instance]
     #   started_before_window: 0.05  # share of pods whose first session began before the window: no actor link in the truth

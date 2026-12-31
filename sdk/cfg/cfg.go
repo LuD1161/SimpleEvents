@@ -52,6 +52,7 @@ type (
 	KeyRotation         = config.KeyRotation
 	GCPInstance         = config.GCPInstance
 	GCPProject          = config.GCPProject
+	HourMultiplier      = config.HourMultiplier
 	GCPProjectRes       = config.GCPProjectRes
 	GCPReaders          = config.GCPReaders
 	GCPResource         = config.GCPResource

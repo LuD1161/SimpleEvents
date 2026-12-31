@@ -306,6 +306,9 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.baseline.eks.write_share` | number | yes | none | Share of the pods' calls that change a resource of write_kinds, in [0, 1]. run_share and write_share add up to at most 1; the other calls are reads from the reads mix. |
 | `aws.baseline.eks.write_kinds` | list of string | no | none | Terraform kinds of the resources pods change. Required when write_share is above 0. |
 | `aws.baseline.eks.started_before_window` | number | yes | none | Share of pods, in [0, 1], whose first session began before the run's window. Its AssumeRoleWithWebIdentity record is not in the output, so nothing in the log says which service account it is: the truth has no actor link for its changes, and a tool that names one is wrong. A run without a window has none. |
+| `aws.baseline.eks.hour_multipliers` | list of mappings | no | none | Optional relative weights of run_share for UTC hours 0 to 23, as hour_multipliers of a planned rate: omitted hours have weight 1, and each day keeps about the same number of executions (the weights are averaged over the day's activity). A pod's call in hour h starts an execution with share run_share times its weight over that average, at most 1 minus write_share. Pods open their sessions inside the window, so a nightly batch peak placed here keeps a traceable caller, where one on aws.events.start_execution falls to Lambda and ECS sessions whose credentials may predate the window. |
+| `aws.baseline.eks.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
+| `aws.baseline.eks.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.baseline.service_calls` | mapping | yes | none | Which call an AWS service principal makes in its own name (readers.service_calls), relative weights. |
 | `aws.baseline.service_calls.assume_role` | number | yes | `0.60` | lambda.amazonaws.com or ecs-tasks.amazonaws.com assuming the workload role (aws.baseline.workloads) whose credentials the function or task then uses. |
 | `aws.baseline.service_calls.get_bucket_acl` | number | yes | `0.25` | cloudtrail.amazonaws.com checking the ACL of the bucket it delivers logs to (trail_bucket). |
@@ -1999,6 +2002,7 @@ aws:
     #   pods: 2                    # pods per service account, each with its own sessions
     #   session_minutes: 60        # a session lasts this long; the next call opens a new one
     #   run_share: 0               # share of their calls that start a Step Functions execution (needs state machines)
+    #   hour_multipliers: [{hour: 0, multiplier: 8}]  # optional weights of run_share per UTC hour (a nightly batch peak)
     #   write_share: 0.02          # share of their calls that change a resource
     #   write_kinds: [aws_s3_bucket, aws_ssm_parameter, aws_instance]
     #   started_before_window: 0.05  # share of pods whose first session began before the window: no actor link in the truth

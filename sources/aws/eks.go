@@ -45,6 +45,10 @@ type eksState struct {
 	machines  map[string][]sdk.Resource
 	sessions  map[podKey]podSession
 	pending   []pendingCall
+	// runWeights are the 24 hourly weights of aws.baseline.eks.hour_multipliers, nil without them; dayMean is
+	// each UTC day's activity-weighted mean of them (see podRunShare).
+	runWeights *[24]float64
+	dayMean    map[int64]float64
 }
 
 type pendingCall struct {
@@ -57,7 +61,19 @@ func eks(c *sdk.Ctx) *eksState {
 		return s
 	}
 	s := &eksState{workloads: map[string][]podWorkload{}, writable: map[string][]sdk.Resource{},
-		machines: stateMachines(c.World), sessions: map[podKey]podSession{}}
+		machines: stateMachines(c.World), sessions: map[podKey]podSession{}, dayMean: map[int64]float64{}}
+	if hm := c.World.AWSBaseline.EKS.HourMultipliers; len(hm) > 0 {
+		w := [24]float64{}
+		for i := range w {
+			w[i] = 1
+		}
+		for _, h := range hm {
+			if h.Hour >= 0 && h.Hour < len(w) && h.Multiplier >= 0 {
+				w[h.Hour] = h.Multiplier
+			}
+		}
+		s.runWeights = &w
+	}
 	c.Sessions["aws.eks"] = s
 	return s
 }
@@ -210,7 +226,8 @@ func podPending(c *sdk.Ctx, ts float64) (sdk.Ev, bool) {
 // of the account's resources (write_share), or a read from the read mix.
 func podWork(c *sdk.Ctx, ts float64, a *Actor, account string) sdk.Ev {
 	e := c.World.AWSBaseline.EKS
-	switch sdk.Choose(c, e.RunShare, e.WriteShare, 1-e.RunShare-e.WriteShare) {
+	run := podRunShare(c, ts)
+	switch sdk.Choose(c, run, e.WriteShare, max(0, 1-run-e.WriteShare)) {
 	case 0:
 		if ms := eks(c).machines[account]; len(ms) > 0 {
 			return startExecution(c, ts, account, ms, func() *Actor { return a })
@@ -228,6 +245,44 @@ func podWork(c *sdk.Ctx, ts float64, a *Actor, account string) sdk.Ev {
 	params := r.params(c, account, region)
 	return Event(c, ts, a, Call{Source: r.source, Name: r.name, Region: callRegion(r.source, region), Account: account, Params: params,
 		ReadOnly: true, Err: readError(c, a, r, params, false)})
+}
+
+// podRunShare is the share of pod calls at ts that start an execution: aws.baseline.eks.run_share, and with
+// hour_multipliers run_share times the weight of ts's UTC hour over the day's mean weight. Routine calls follow the
+// company's activity, so the mean is weighted by it, per 15-minute slot of the UTC day: the day then keeps about
+// the executions it has without the weights, moved into the heavy hours. The share never passes 1 - write_share,
+// so a very sharp peak is cut there. The share takes no draw, so the weights change which call a pod makes, never
+// how many draws a call takes.
+func podRunShare(c *sdk.Ctx, ts float64) float64 {
+	e, st := c.World.AWSBaseline.EKS, eks(c)
+	w := st.runWeights
+	if w == nil {
+		return e.RunShare
+	}
+	// A UTC day, the hour a weight covers and the 15-minute slot the company's activity is kept in.
+	day, hour, slot := (24 * time.Hour).Seconds(), time.Hour.Seconds(), (15 * time.Minute).Seconds()
+	d := math.Floor(ts / day)
+	mean, ok := st.dayMean[int64(d)]
+	if !ok {
+		var num, den, plain float64
+		for i := 0; i < int(day/slot); i++ {
+			act := c.World.Activity(d*day + float64(i)*slot)
+			num += act * w[int(float64(i)*slot/hour)]
+			den += act
+		}
+		for _, x := range w {
+			plain += x
+		}
+		// A day with no activity, or activity only in hours of weight 0, has no weighted mean: the plain mean of
+		// the weights stands in (validation keeps one weight positive).
+		mean = plain / float64(len(w))
+		if den > 0 && num > 0 {
+			mean = num / den
+		}
+		st.dayMean[int64(d)] = mean
+	}
+	h := min(int((ts-d*day)/hour), len(w)-1)
+	return min(e.RunShare*w[h]/mean, 1-e.WriteShare)
 }
 
 // podWritable are the account's resources of aws.baseline.eks.write_kinds. An IAM role outside Terraform is never

@@ -148,6 +148,28 @@
               "additionalProperties": false,
               "description": "Pods of an EKS cluster per account that call AWS through IAM roles for service accounts. Required when events.eks is above 0.",
               "properties": {
+                "hour_multipliers": {
+                  "description": "Optional relative weights of run_share for UTC hours 0 to 23, as hour_multipliers of a planned rate: omitted hours have weight 1, and each day keeps about the same number of executions (the weights are averaged over the day's activity). A pod's call in hour h starts an execution with share run_share times its weight over that average, at most 1 minus write_share. Pods open their sessions inside the window, so a nightly batch peak placed here keeps a traceable caller, where one on aws.events.start_execution falls to Lambda and ECS sessions whose credentials may predate the window.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hour": {
+                        "description": "UTC hour, from 0 to 23.",
+                        "type": "integer"
+                      },
+                      "multiplier": {
+                        "description": "Relative occurrence weight, >= 0. Unlisted hours have weight 1.",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "hour",
+                      "multiplier"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
                 "namespaces": {
                   "description": "Namespaces the service accounts are spread over, 1 to 500.",
                   "type": "integer"

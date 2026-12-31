@@ -209,6 +209,12 @@ func TestValidateRejectsEachRule(t *testing.T) {
 		{"aws eks write kinds", func(c *Config) {
 			c.AWS.Baseline.EKS = &AWSEKS{Workloads: 1, Namespaces: 1, Pods: 1, SessionMinutes: 60, WriteKinds: []string{"nope"}}
 		}, []string{`aws.baseline.eks.write_kinds[0]: "nope" is not one of aws_s3_bucket`}},
+		{"aws eks hour multipliers", func(c *Config) {
+			c.AWS.Baseline.EKS = &AWSEKS{Workloads: 1, Namespaces: 1, Pods: 1, SessionMinutes: 60,
+				HourMultipliers: []HourMultiplier{{Hour: -1, Multiplier: 0}, {Hour: 5, Multiplier: math.NaN()}, {Hour: 5, Multiplier: 0}}}
+		}, []string{"aws.baseline.eks.hour_multipliers[0].hour: must be within [0, 23], got -1",
+			"aws.baseline.eks.hour_multipliers[1].multiplier: must be finite and >= 0", "aws.baseline.eks.hour_multipliers[2].hour: duplicates UTC hour 5",
+			"aws.baseline.eks.hour_multipliers: needs at least one positive multiplier"}},
 		{"aws reads mix", func(c *Config) {
 			c.AWS.Baseline.Reads = []Weighted{{Call: "s3:ListBuckets", Weight: 0}, {Call: "s3:ListBuckets", Weight: 0}}
 		}, []string{`aws.baseline.reads[1].call: duplicate "s3:ListBuckets"`, "aws.baseline.reads: needs at least one weight above 0"}},

@@ -336,6 +336,9 @@ type AWSEKS struct {
 	WriteShare          float64  `yaml:"write_share" req:"1" doc:"Share of the pods' calls that change a resource of write_kinds, in [0, 1]. run_share and write_share add up to at most 1; the other calls are reads from the reads mix."`
 	WriteKinds          []string `yaml:"write_kinds,omitempty" doc:"Terraform kinds of the resources pods change. Required when write_share is above 0."`
 	StartedBeforeWindow float64  `yaml:"started_before_window" req:"1" doc:"Share of pods, in [0, 1], whose first session began before the run's window. Its AssumeRoleWithWebIdentity record is not in the output, so nothing in the log says which service account it is: the truth has no actor link for its changes, and a tool that names one is wrong. A run without a window has none."`
+	// HourMultipliers is optional so a configuration written before it still loads; left out, run_share is the
+	// same every hour.
+	HourMultipliers []HourMultiplier `yaml:"hour_multipliers,omitempty" doc:"Optional relative weights of run_share for UTC hours 0 to 23, as hour_multipliers of a planned rate: omitted hours have weight 1, and each day keeps about the same number of executions (the weights are averaged over the day's activity). A pod's call in hour h starts an execution with share run_share times its weight over that average, at most 1 minus write_share. Pods open their sessions inside the window, so a nightly batch peak placed here keeps a traceable caller, where one on aws.events.start_execution falls to Lambda and ECS sessions whose credentials may predate the window."`
 }
 
 // AWSReaders are the shares of each kind of caller of an AWS read.
@@ -1124,12 +1127,18 @@ func (v *validator) rate(path string, r Rate) {
 	}
 	unit, x := r.Unit()
 	v.rates(path, share{unit, x})
-	if len(r.HourMultipliers) == 0 {
+	v.hourMultipliers(path, r.HourMultipliers)
+}
+
+// hourMultipliers checks the hour_multipliers list under path: hours within [0, 23] and each once, multipliers
+// finite and >= 0, at least one positive. An empty list is valid (every hour has weight 1).
+func (v *validator) hourMultipliers(path string, hm []HourMultiplier) {
+	if len(hm) == 0 {
 		return
 	}
 	seen := map[int]bool{}
 	positive := false
-	for i, h := range r.HourMultipliers {
+	for i, h := range hm {
 		p := fmt.Sprintf("%s.hour_multipliers[%d]", path, i)
 		if h.Hour < 0 || h.Hour > 23 {
 			v.addf(p+".hour", "must be within [0, 23], got %d", h.Hour)
@@ -1838,6 +1847,7 @@ func (v *validator) awsEKS(a *AWS) {
 	if e.WriteShare > 0 && len(e.WriteKinds) == 0 {
 		v.addf(p+".write_kinds", "needs at least one kind when write_share is above 0")
 	}
+	v.hourMultipliers(p, e.HourMultipliers)
 	for i, k := range e.WriteKinds {
 		if !contains(AWSChangeKinds, k) {
 			v.addf(fmt.Sprintf("%s.write_kinds[%d]", p, i), "%q is not one of %s", k, strings.Join(AWSChangeKinds, ", "))
