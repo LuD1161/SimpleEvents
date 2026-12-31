@@ -115,6 +115,18 @@ func TestRowsPreWindowUnknownStartAndSources(t *testing.T) {
 	}
 }
 
+func TestRowsKeepsActorLinkProvedBySessionEvent(t *testing.T) {
+	e := ev("aws.cloudtrail", "write-2", "i-1", t0, core.Change{
+		Subject: "arn:aws:ssm:us-east-1:111111111111:parameter/reused-key-case", Entity: "aws:parameter/reused-key-case",
+		Action: "update", ActorRaw: "arn:aws:sts::111111111111:assumed-role/example/person-b@example.com",
+		ActorEntity: "person:B", ActorSession: "assume-role-2", ActorNot: "person:A",
+	})
+	rows := Rows([]*core.Ev{e})
+	if len(rows) != 1 || rows[0].Actor.EntityKey != "person:B" || rows[0].Actor.MustNotLink != "person:A" {
+		t.Fatalf("session evidence did not preserve expected and forbidden actors: %+v", rows)
+	}
+}
+
 func TestRowsPreWindowSharedAcrossIncidents(t *testing.T) {
 	baseline := func(id string, ts float64, ch core.Change) *core.Ev {
 		e := ev("aws.cloudtrail", id, "", ts, ch)

@@ -78,6 +78,25 @@ func TestScorePerfect(t *testing.T) {
 	}
 }
 
+func TestScoreReusedKeyExpectedActorAndForbiddenActor(t *testing.T) {
+	truth := truthFixture()
+	idx := find(truth, "b5", "arn:aws:s3:::b")
+	truth[idx].Actor.EntityKey = "person:B"
+	truth[idx].Actor.MustNotLink = "person:A"
+
+	perfect := Score(truth, asPredictions(truth))
+	if perfect.Metrics["actor_links_wrong"] != 0 {
+		t.Fatalf("correct medium-confidence role-chain actor counted wrong: %v", perfect.Metrics["actor_links_wrong"])
+	}
+
+	wrong := asPredictions(truth)
+	wrong[idx].Actor.EntityKey = "tool:person:A"
+	got := Score(truth, wrong)
+	if got.Metrics["actor_links_wrong"] != 1 {
+		t.Fatalf("reused-key first actor should count as wrong, got %v", got.Metrics["actor_links_wrong"])
+	}
+}
+
 // Each mutation is one known error; all of them together are counted exactly, each where it belongs.
 func TestScoreMutations(t *testing.T) {
 	truth := truthFixture()

@@ -148,6 +148,9 @@ func TestReusedAccessKeyWrongLink(t *testing.T) {
 		if want := sdk.PersonKey(truth2.Value); who2 != want {
 			t.Fatalf("seed %d: second truth actor %q, want %q", seed, who2, want)
 		}
+		if want := sdk.PersonKey(truth1.Value); read2.Changes[0].ActorNot != want {
+			t.Fatalf("seed %d: second truth row must forbid the first session's actor: got %q, want %q", seed, read2.Changes[0].ActorNot, want)
+		}
 		if truth1.Value == truth2.Value && viaRole(truth1) == viaRole(truth2) {
 			t.Fatalf("seed %d: the two sessions have the same attribution %s via %s", seed, truth1.Value, viaRole(truth1))
 		}

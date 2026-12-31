@@ -83,7 +83,7 @@ type Change struct {
 	ActorRaw     string // the actor exactly as the record states it (an ARN, an Okta user id, an email, a login)
 	ActorEntity  string // the person or workload the actor resolves to at high confidence; "" when no automatic link is allowed
 	// ActorSession is the event id of the record that proves the link when the changing record does not name the
-	// actor itself: the AssumeRoleWithWebIdentity that issued the access key a pod signs with. "" otherwise.
+	// actor itself: an AssumeRoleWithWebIdentity or AssumeRole event that issued the session's access key. "" otherwise.
 	ActorSession string
 	ActorNot     string // a person the actor must never be linked to (a self-asserted session name), or ""
 	// Related are other entities the change touches, as the record names them (ADR-0002 "related"): the user that

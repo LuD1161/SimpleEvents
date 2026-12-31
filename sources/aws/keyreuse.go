@@ -77,6 +77,9 @@ func assumeRoleReusing(c *sdk.Ctx, ts float64, caller *Actor, account, roleName,
 		"sessionContext": map[string]any{
 			"sessionIssuer": issuer("Role", rid, roleARN, account, roleName),
 			"attributes":    attrs(sdk.ISO(ts, false), "false")}}}
+	if e.Label.EventID != nil {
+		actor.session = *e.Label.EventID // this AssumeRole row is the evidence chain for the role session's person
+	}
 	return e, actor
 }
 
@@ -133,8 +136,15 @@ func reusedKeySeq(account, firstRole, secondRole string, nonce uint64) cadence.N
 				reusedKeyAttr(p, secondRole), reusedID)
 			step++
 			return e, 60, false
-		default: // second session writes: the missing sign-in's reused key misleads a key-only join
-			return reusedKeyWrite(c, ts, secondActor, account, secondRole), 0, true
+		default: // second session writes: the change the naive join links to the first actor
+			e := reusedKeyWrite(c, ts, secondActor, account, secondRole)
+			// The reused key is the trap: a key-only join points this change at the first session's
+			// person. Keep the second session's expected actor through its AssumeRole evidence, and
+			// record the first person as a known false link for this write.
+			if firstActor != nil && firstActor.Attribution.Value != "" && firstActor.Attribution.Value != secondActor.Attribution.Value && len(e.Changes) > 0 {
+				e.Changes[0].ActorNot = sdk.PersonKey(firstActor.Attribution.Value)
+			}
+			return e, 0, true
 		}
 	}
 }
