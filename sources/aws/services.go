@@ -1,8 +1,10 @@
 package aws
 
 import (
+	"fmt"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
 	"github.com/LuD1161/SimpleEvents/sdk/cfg"
@@ -117,8 +119,12 @@ func onBehalfDecrypt(c *sdk.Ctx, ts float64, account string) sdk.Ev {
 			"encryptionContext": map[string]any{"aws:lambda:FunctionArn": fn.ARN}}})
 }
 
-// s3OnBehalfDecrypt is S3 calling KMS for a customer identity reading an encrypted object. The caller keeps its
-// IAMUser or AssumedRole identity; S3 supplies invokedBy, the source address, and the user agent.
+// s3OnBehalfDecrypt is S3 calling KMS for a customer identity reading an SSE-KMS encrypted object. The caller keeps
+// its IAMUser or AssumedRole identity; S3 supplies invokedBy, the source address, and the user agent. The record
+// follows the KMS Decrypt example in the AWS KMS developer guide ("Decrypt" under "Logging AWS KMS API calls with
+// AWS CloudTrail"): requestParameters has the encryption context (S3 puts the object's ARN in aws:s3:arn) and the
+// algorithm and no keyId, since the ciphertext names the key; responseElements is null; resources names the KMS
+// key and additionalEventData its keyMaterialId. The IAM user reads with temporary credentials: s3UserSession.
 func s3OnBehalfDecrypt(c *sdk.Ctx, ts float64, account string, asRole bool) sdk.Ev {
 	var caller *Actor
 	if asRole {
@@ -129,13 +135,57 @@ func s3OnBehalfDecrypt(c *sdk.Ctx, ts float64, account string, asRole bool) sdk.
 		if caller.dead != credValid {
 			return deadUse(c, ts, caller, account, "kms.amazonaws.com", "kms:Decrypt")
 		}
+		caller = s3UserSession(c, ts, caller, user.Name, account)
 	}
 	region := sdk.Pick(c, c.World.AWSRegions)
 	bucket := resName(c, "aws_s3_bucket", account, "example-bucket")
-	objectARN := "arn:aws:s3:::" + bucket + "/object-" + c.Hex(8)
+	objectARN := "arn:aws:s3:::" + bucket + "/" + s3ObjectKey(c, ts)
+	keyARN := kmsKeyARN(c, account, region)
 	return Event(c, ts, onBehalf(caller, "fas.s3.amazonaws.com"), Call{Source: "kms.amazonaws.com", Name: "Decrypt", Region: region,
-		Account: account, ReadOnly: true, Params: map[string]any{"keyId": kmsKeyARN(c, account, region),
-			"encryptionAlgorithm": "SYMMETRIC_DEFAULT", "encryptionContext": map[string]any{"aws:s3:arn": objectARN}}})
+		Account: account, ReadOnly: true, Params: map[string]any{"encryptionAlgorithm": "SYMMETRIC_DEFAULT",
+			"encryptionContext": map[string]any{"aws:s3:arn": objectARN}},
+		Resources: []any{map[string]any{"accountId": account, "type": "AWS::KMS::Key", "ARN": keyARN}},
+		Extra:     map[string]any{"additionalEventData": map[string]any{"keyMaterialId": kmsKeyMaterialID(c, keyARN)}}})
+}
+
+// s3UserSession is the IAM user user as one of its clients sees it at ts: the same user, with the temporary
+// credentials GetSessionToken gave that client. The identity stays IAMUser, with an ASIA key and a sessionContext
+// saying when the session began and that it was made without MFA (the CloudTrail userIdentity reference: a request
+// made with temporary credentials has sessionContext). Each account has aws.baseline.s3_on_behalf.sessions
+// clients; a client's key lasts session_minutes, its sessions offset from the other clients', and is stable for
+// the seed, so the same seed gives the same keys.
+func s3UserSession(c *sdk.Ctx, ts float64, base *Actor, user, account string) *Actor {
+	so := c.World.AWS.Baseline.S3OnBehalf
+	length := so.Minutes() * 60
+	client := strconv.Itoa(c.Intn(so.Count())) // at least 1: validated
+	offset := float64(c.Stable("s3-session-offset", account, user, client) % uint64(length))
+	n := math.Floor((ts + offset) / length)
+	k := "ASIA" + "EXAMPLE" + c.StableB32(9, "s3-session-key", account, user, client, strconv.FormatFloat(n, 'f', 0, 64))
+	ident := cloneMap(base.Identity)
+	ident["accessKeyId"] = k
+	ident["sessionContext"] = map[string]any{"attributes": attrs(sdk.ISO(n*length-offset, false), "false")}
+	a := *base
+	a.Kind, a.Identity, a.AccessKey = "iam_session", ident, k
+	return &a
+}
+
+// s3ObjectKey is the key of the object read at ts: one of aws.baseline.s3_on_behalf.object_keys, its placeholders
+// filled with the read's UTC date and hour, a random UUID and a part number.
+func s3ObjectKey(c *sdk.Ctx, ts float64) string {
+	tmpl := sdk.Pick(c, c.World.AWS.Baseline.S3OnBehalf.Keys())
+	if !strings.Contains(tmpl, "{") {
+		return tmpl
+	}
+	iso := sdk.ISO(ts, false) // 2026-11-01T21:36:00Z
+	return strings.NewReplacer("{yyyy}", iso[0:4], "{mm}", iso[5:7], "{dd}", iso[8:10], "{hh}", iso[11:13],
+		"{uuid}", c.UUID(), "{part}", fmt.Sprintf("%05d", c.Intn(1000))).Replace(tmpl)
+}
+
+// kmsKeyMaterialID is the id of the key material of keyARN: 64 hex digits, stable per key, as a KMS key's material
+// stays the same between calls until it is rotated.
+func kmsKeyMaterialID(c *sdk.Ctx, keyARN string) string {
+	return fmt.Sprintf("%016x%016x%016x%016x", c.Stable("kms-key-material", keyARN, "0"), c.Stable("kms-key-material", keyARN, "1"),
+		c.Stable("kms-key-material", keyARN, "2"), c.Stable("kms-key-material", keyARN, "3"))
 }
 
 // crossAccountAssume is the staging account assuming a prod role. Prod's trail sees the caller only as

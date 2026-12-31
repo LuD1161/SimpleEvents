@@ -272,6 +272,8 @@ type AWSBaseline struct {
 	Readers      AWSReaders   `yaml:"readers" req:"1" doc:"Who makes a read. Shares that must sum to 1."`
 	Services     AWSServices  `yaml:"services" req:"1" doc:"Which AWS service or workload makes a services read, relative weights."`
 	Workloads    AWSWorkloads `yaml:"workloads" req:"1" doc:"The IAM roles workloads call with."`
+	// S3OnBehalf is optional so a configuration written before it still loads; left out, every key has its default.
+	S3OnBehalf *AWSS3OnBehalf `yaml:"s3_on_behalf,omitempty" doc:"The kms:Decrypt records S3 writes for a caller reading an SSE-KMS encrypted object (readers.s3_user_on_behalf and s3_role_on_behalf). Optional; each key left out takes its default."`
 	// EKS is optional so a configuration written before it still loads and generates the same events.
 	EKS              *AWSEKS          `yaml:"eks,omitempty" doc:"Pods of an EKS cluster per account that call AWS through IAM roles for service accounts. Required when events.eks is above 0."`
 	ServiceCalls     AWSServiceCalls  `yaml:"service_calls" req:"1" doc:"Which call an AWS service principal makes in its own name (readers.service_calls), relative weights."`
@@ -348,8 +350,67 @@ type AWSReaders struct {
 	OnBehalf       float64 `yaml:"on_behalf" req:"1" doc:"Lambda calling kms:Decrypt for a person or script reading a function: the caller's identity plus invokedBy, the service as address and user agent, no tlsDetails."`
 	CrossAccount   float64 `yaml:"cross_account" req:"1" doc:"The staging account assuming cross_account_role in prod: userIdentity type AWSAccount."`
 	ServiceEvents  float64 `yaml:"service_events,omitempty" doc:"EC2 service events (eventType AwsServiceEvent) whose userIdentity has accountId and invokedBy and no type, as a share of reads. 0 by default: aws.events.service_event plans them by the clock, per account. Kept for configurations written before that key; left out, 0. Set together with aws.events.service_event, the two add up."`
-	S3UserOnBehalf float64 `yaml:"s3_user_on_behalf,omitempty" doc:"S3 calling kms:Decrypt for an IAM user reading an encrypted object: IAMUser identity plus invokedBy fas.s3.amazonaws.com."`
+	S3UserOnBehalf float64 `yaml:"s3_user_on_behalf,omitempty" doc:"S3 calling kms:Decrypt for an IAM user reading an encrypted object: IAMUser identity with the temporary credentials of one of the user's sessions (an ASIA key and sessionContext; see s3_on_behalf) plus invokedBy fas.s3.amazonaws.com."`
 	S3RoleOnBehalf float64 `yaml:"s3_role_on_behalf,omitempty" doc:"S3 calling kms:Decrypt for an assumed role reading an encrypted object: AssumedRole identity plus invokedBy fas.s3.amazonaws.com."`
+}
+
+// Defaults of aws.baseline.s3_on_behalf, used for each key a configuration leaves out.
+const (
+	DefaultS3OnBehalfSessionMinutes = 15
+	DefaultS3OnBehalfSessions       = 64
+)
+
+// AWSS3OnBehalf shapes the kms:Decrypt records S3 writes on behalf of a caller reading an SSE-KMS object. The IAM
+// user reads with temporary credentials (GetSessionToken), so its key is an ASIA key that rotates with its
+// session; sessions are the user's clients that hold a session at the same time.
+type AWSS3OnBehalf struct {
+	SessionMinutes *float64 `yaml:"session_minutes,omitempty" doc:"How long one of the IAM user's temporary sessions (GetSessionToken) keeps its access key, in minutes, 15 to 2160 (the durations STS allows); left out, 15. Each client's sessions are offset from the others', so they do not all roll over at once."`
+	Sessions       *int     `yaml:"sessions,omitempty" doc:"Clients per account that read through the IAM user at the same time, each with a temporary session and access key of its own, 1 to 10000; left out, 64. The distinct access keys in a window are about sessions times the window over session_minutes."`
+	ObjectKeys     []string `yaml:"object_keys,omitempty" doc:"Key templates of the objects read, drawn equally; the object's ARN goes into the encryption context (aws:s3:arn). Placeholders: {yyyy}, {mm}, {dd} and {hh} (the read's UTC date and hour), {uuid} (a random UUID) and {part} (a five-digit part number). Left out, four built-in templates: a Spark table partitioned by hour, daily report exports, user uploads and database backups."`
+}
+
+// DefaultS3ObjectKeys are the object key templates of aws.baseline.s3_on_behalf.object_keys when it is left out:
+// layouts common in S3 (a Spark table partitioned by date and hour, exports by date, uploads under an id, backups).
+var DefaultS3ObjectKeys = []string{
+	"warehouse/events/year={yyyy}/month={mm}/day={dd}/hour={hh}/part-{part}-{uuid}.c000.snappy.parquet",
+	"exports/reports/{yyyy}/{mm}/{dd}/daily-report-{uuid}.csv.gz",
+	"uploads/user-content/{uuid}/original.jpg",
+	"backups/postgres/{yyyy}-{mm}-{dd}/base-{hh}0000-{uuid}.tar.zst",
+}
+
+// S3ObjectKeyPlaceholders are the placeholders an object_keys template may use.
+var S3ObjectKeyPlaceholders = []string{"{yyyy}", "{mm}", "{dd}", "{hh}", "{uuid}", "{part}"}
+
+// s3KeyRest is template k with its known placeholders removed: any brace left is an unknown placeholder.
+func s3KeyRest(k string) string {
+	for _, ph := range S3ObjectKeyPlaceholders {
+		k = strings.ReplaceAll(k, ph, "")
+	}
+	return k
+}
+
+// Keys is object_keys, or DefaultS3ObjectKeys when left out.
+func (s *AWSS3OnBehalf) Keys() []string {
+	if s == nil || len(s.ObjectKeys) == 0 {
+		return DefaultS3ObjectKeys
+	}
+	return s.ObjectKeys
+}
+
+// Minutes is session_minutes, or its default when left out.
+func (s *AWSS3OnBehalf) Minutes() float64 {
+	if s == nil || s.SessionMinutes == nil {
+		return DefaultS3OnBehalfSessionMinutes
+	}
+	return *s.SessionMinutes
+}
+
+// Count is sessions, or its default when left out.
+func (s *AWSS3OnBehalf) Count() int {
+	if s == nil || s.Sessions == nil {
+		return DefaultS3OnBehalfSessions
+	}
+	return *s.Sessions
 }
 
 // AWSServiceCalls weighs the calls an AWS service principal makes in its own name (type AWSService, invokedBy).
@@ -1582,6 +1643,18 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 	}
 	if h := b.Workloads.CredentialHours; bad(h) || h < 1 || h > 12 {
 		v.addf(p+".workloads.credential_hours", "must be within [1, 12], got %v", h)
+	}
+	if m := b.S3OnBehalf.Minutes(); bad(m) || m < 15 || m > 2160 {
+		v.addf(p+".s3_on_behalf.session_minutes", "must be within [15, 2160] (the session lengths STS allows for GetSessionToken), got %v", m)
+	}
+	if n := b.S3OnBehalf.Count(); n < 1 || n > 10000 {
+		v.addf(p+".s3_on_behalf.sessions", "must be within [1, 10000], got %d", n)
+	}
+	for i, k := range b.S3OnBehalf.Keys() {
+		if rest := s3KeyRest(k); strings.TrimSpace(k) == "" || strings.ContainsAny(rest, "{}") {
+			v.addf(fmt.Sprintf("%s.s3_on_behalf.object_keys[%d]", p, i), "must be a non-empty key whose only placeholders are %s, got %q",
+				strings.Join(S3ObjectKeyPlaceholders, ", "), k)
+		}
 	}
 	v.mix(p+".reads", b.Reads)
 	v.captured(p+".captured", b.Captured, b.Reads)

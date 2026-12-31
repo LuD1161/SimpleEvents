@@ -31,6 +31,7 @@ type (
 	AWSLookalikes       = config.AWSLookalikes
 	AWSPermissionSet    = config.AWSPermissionSet
 	AWSReaders          = config.AWSReaders
+	AWSS3OnBehalf       = config.AWSS3OnBehalf
 	AWSResource         = config.AWSResource
 	AWSServices         = config.AWSServices
 	AWSUserAgents       = config.AWSUserAgents

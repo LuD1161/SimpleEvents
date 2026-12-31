@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Changed
+
+- **S3's `kms:Decrypt` records follow the documented KMS Decrypt shape.** The records `aws.baseline.readers.s3_user_on_behalf` and `s3_role_on_behalf` make no longer carry `requestParameters.keyId` (the ciphertext names the key), and now name the KMS key in `resources` and its `keyMaterialId` in `additionalEventData`, as the KMS developer guide's Decrypt example does. The IAM user reads with temporary credentials: an `ASIA` key and `sessionContext.attributes`, from one of many sessions that rotate, so 100,000 records over six hours carry about 1,600 distinct keys instead of one per account. Object keys follow realistic layouts. A new optional block, `aws.baseline.s3_on_behalf`, sets `session_minutes` (default 15), `sessions` (clients per account, default 64) and `object_keys` (key templates). Both readers default to 0, so default output is byte-identical. [config.md](docs/config.md)
+
 ## v0.6.0 - 2026-12-31
 
 ### TL;DR

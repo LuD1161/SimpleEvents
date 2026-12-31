@@ -332,7 +332,7 @@
                   "type": "number"
                 },
                 "s3_user_on_behalf": {
-                  "description": "S3 calling kms:Decrypt for an IAM user reading an encrypted object: IAMUser identity plus invokedBy fas.s3.amazonaws.com.",
+                  "description": "S3 calling kms:Decrypt for an IAM user reading an encrypted object: IAMUser identity with the temporary credentials of one of the user's sessions (an ASIA key and sessionContext; see s3_on_behalf) plus invokedBy fas.s3.amazonaws.com.",
                   "type": "number"
                 },
                 "service_calls": {
@@ -380,6 +380,29 @@
                 "type": "object"
               },
               "type": "array"
+            },
+            "s3_on_behalf": {
+              "additionalProperties": false,
+              "description": "The kms:Decrypt records S3 writes for a caller reading an SSE-KMS encrypted object (readers.s3_user_on_behalf and s3_role_on_behalf). Optional; each key left out takes its default.",
+              "properties": {
+                "object_keys": {
+                  "description": "Key templates of the objects read, drawn equally; the object's ARN goes into the encryption context (aws:s3:arn). Placeholders: {yyyy}, {mm}, {dd} and {hh} (the read's UTC date and hour), {uuid} (a random UUID) and {part} (a five-digit part number). Left out, four built-in templates: a Spark table partitioned by hour, daily report exports, user uploads and database backups.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "session_minutes": {
+                  "description": "How long one of the IAM user's temporary sessions (GetSessionToken) keeps its access key, in minutes, 15 to 2160 (the durations STS allows); left out, 15. Each client's sessions are offset from the others', so they do not all roll over at once.",
+                  "type": "number"
+                },
+                "sessions": {
+                  "description": "Clients per account that read through the IAM user at the same time, each with a temporary session and access key of its own, 1 to 10000; left out, 64. The distinct access keys in a window are about sessions times the window over session_minutes.",
+                  "type": "integer"
+                }
+              },
+              "required": [],
+              "type": "object"
             },
             "service_calls": {
               "additionalProperties": false,

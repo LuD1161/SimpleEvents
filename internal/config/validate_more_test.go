@@ -193,6 +193,11 @@ func TestValidateRejectsEachRule(t *testing.T) {
 			[]string{"aws.baseline.permission_sets.reads: needs at least one permission set"}},
 		{"aws workloads", func(c *Config) { c.AWS.Baseline.Workloads.ECSTasks, c.AWS.Baseline.Workloads.CredentialHours = 0, 13 },
 			[]string{"aws.baseline.workloads.ecs_tasks: must be within [1, 64], got 0", "aws.baseline.workloads.credential_hours: must be within [1, 12], got 13"}},
+		{"aws s3 on behalf", func(c *Config) {
+			m, n := 10.0, 0
+			c.AWS.Baseline.S3OnBehalf = &AWSS3OnBehalf{SessionMinutes: &m, Sessions: &n, ObjectKeys: []string{"ok/{uuid}", " ", "x/{bad}"}}
+		}, []string{"aws.baseline.s3_on_behalf.session_minutes: must be within [15, 2160]", "aws.baseline.s3_on_behalf.sessions: must be within [1, 10000], got 0",
+			`aws.baseline.s3_on_behalf.object_keys[1]: must be a non-empty key`, `aws.baseline.s3_on_behalf.object_keys[2]: must be a non-empty key whose only placeholders are {yyyy}`}},
 		{"aws eks share without the block", func(c *Config) { c.AWS.Baseline.Events = AWSEvents{Reads: 0.5, EKS: 0.5} },
 			[]string{"aws.baseline.eks: is required when events.eks is above 0"}},
 		{"aws eks", func(c *Config) {

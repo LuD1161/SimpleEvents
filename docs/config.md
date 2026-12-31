@@ -280,7 +280,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.baseline.readers.on_behalf` | number | yes | `0.02` | Lambda calling kms:Decrypt for a person or script reading a function: the caller's identity plus invokedBy, the service as address and user agent, no tlsDetails. |
 | `aws.baseline.readers.cross_account` | number | yes | `0.01` | The staging account assuming cross_account_role in prod: userIdentity type AWSAccount. |
 | `aws.baseline.readers.service_events` | number | no | none | EC2 service events (eventType AwsServiceEvent) whose userIdentity has accountId and invokedBy and no type, as a share of reads. 0 by default: aws.events.service_event plans them by the clock, per account. Kept for configurations written before that key; left out, 0. Set together with aws.events.service_event, the two add up. |
-| `aws.baseline.readers.s3_user_on_behalf` | number | no | `0` | S3 calling kms:Decrypt for an IAM user reading an encrypted object: IAMUser identity plus invokedBy fas.s3.amazonaws.com. |
+| `aws.baseline.readers.s3_user_on_behalf` | number | no | `0` | S3 calling kms:Decrypt for an IAM user reading an encrypted object: IAMUser identity with the temporary credentials of one of the user's sessions (an ASIA key and sessionContext; see s3_on_behalf) plus invokedBy fas.s3.amazonaws.com. |
 | `aws.baseline.readers.s3_role_on_behalf` | number | no | `0` | S3 calling kms:Decrypt for an assumed role reading an encrypted object: AssumedRole identity plus invokedBy fas.s3.amazonaws.com. |
 | `aws.baseline.services` | mapping | yes | none | Which AWS service or workload makes a services read, relative weights. |
 | `aws.baseline.services.lambda` | number | yes | `1` | A Lambda function's code, with its execution role (AssumedRole, session named after the function). |
@@ -293,6 +293,10 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.baseline.workloads.ecs_task_role` | string | yes | `data-pipeline-role` | Task role of the account's ECS tasks. |
 | `aws.baseline.workloads.ecs_tasks` | integer | yes | `2` | Running ECS tasks per account, 1 to 64; each is its own role session (named by its task id). |
 | `aws.baseline.workloads.credential_hours` | number | yes | `6` | Hours a workload's role credentials last before they rotate (a new access key), 1 to 12. |
+| `aws.baseline.s3_on_behalf` | mapping | no | none | The kms:Decrypt records S3 writes for a caller reading an SSE-KMS encrypted object (readers.s3_user_on_behalf and s3_role_on_behalf). Optional; each key left out takes its default. |
+| `aws.baseline.s3_on_behalf.session_minutes` | number | no | none | How long one of the IAM user's temporary sessions (GetSessionToken) keeps its access key, in minutes, 15 to 2160 (the durations STS allows); left out, 15. Each client's sessions are offset from the others', so they do not all roll over at once. |
+| `aws.baseline.s3_on_behalf.sessions` | integer | no | none | Clients per account that read through the IAM user at the same time, each with a temporary session and access key of its own, 1 to 10000; left out, 64. The distinct access keys in a window are about sessions times the window over session_minutes. |
+| `aws.baseline.s3_on_behalf.object_keys` | list of string | no | none | Key templates of the objects read, drawn equally; the object's ARN goes into the encryption context (aws:s3:arn). Placeholders: {yyyy}, {mm}, {dd} and {hh} (the read's UTC date and hour), {uuid} (a random UUID) and {part} (a five-digit part number). Left out, four built-in templates: a Spark table partitioned by hour, daily report exports, user uploads and database backups. |
 | `aws.baseline.eks` | mapping | no | none | Pods of an EKS cluster per account that call AWS through IAM roles for service accounts. Required when events.eks is above 0. |
 | `aws.baseline.eks.workloads` | integer | yes | none | Service accounts per account, each with its own IAM role, 1 to 5000. Which one calls follows aws.resource_skew, in an order drawn from the seed. |
 | `aws.baseline.eks.namespaces` | integer | yes | none | Namespaces the service accounts are spread over, 1 to 500. |
@@ -1956,6 +1960,10 @@ aws:
       ecs_task_role: data-pipeline-role  # task role of ECS tasks
       ecs_tasks: 2                 # running ECS tasks per account, one role session each
       credential_hours: 6          # role credentials of a workload rotate this often
+    # s3_on_behalf:                # the kms:Decrypt records S3 writes for readers.s3_user_on_behalf / s3_role_on_behalf
+    #   session_minutes: 15        # the IAM user's temporary session (GetSessionToken) keeps its ASIA key this long
+    #   sessions: 64               # clients per account holding a session at once, each with its own key
+    #   object_keys: []            # key templates of the objects read ({yyyy} {mm} {dd} {hh} {uuid} {part}); empty: built-in list
     # eks:                         # pods calling through IAM roles for service accounts, one cluster per account; off here
     #   workloads: 100             # service accounts per account, each with its own role
     #   namespaces: 12             # namespaces they are spread over

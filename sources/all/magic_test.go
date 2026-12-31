@@ -68,6 +68,7 @@ var allowed = map[string]string{
 	"github/org.go:workflowRun":                "run ids and run numbers; the duration of a run before its completion record",
 	"github/org.go:personAction":               "pull request numbers start somewhere in the repository's history",
 	"okta/okta.go:lowerB32:32":                 "the base32 alphabet's size",
+	"aws/services.go:s3ObjectKey:1000":         "the range of the part number in an object key, written as five digits (record content: a format)",
 	"aws/actors.go:workload:1":                 "at least one task: a guard, the count is aws.baseline.workloads.ecs_tasks",
 	"github/org.go:orgAdmin:0":                 "no busy horizon: a single event",
 	"github/org.go:tokenRequest:0":             "no busy horizon: the request is a single event by the requester",

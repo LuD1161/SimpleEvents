@@ -377,6 +377,10 @@ aws:
       ecs_task_role: data-pipeline-role  # task role of ECS tasks
       ecs_tasks: 2                 # running ECS tasks per account, one role session each
       credential_hours: 6          # role credentials of a workload rotate this often
+    # s3_on_behalf:                # the kms:Decrypt records S3 writes for readers.s3_user_on_behalf / s3_role_on_behalf
+    #   session_minutes: 15        # the IAM user's temporary session (GetSessionToken) keeps its ASIA key this long
+    #   sessions: 64               # clients per account holding a session at once, each with its own key
+    #   object_keys: []            # key templates of the objects read ({yyyy} {mm} {dd} {hh} {uuid} {part}); empty: built-in list
     # eks:                         # pods calling through IAM roles for service accounts, one cluster per account; off here
     #   workloads: 100             # service accounts per account, each with its own role
     #   namespaces: 12             # namespaces they are spread over
