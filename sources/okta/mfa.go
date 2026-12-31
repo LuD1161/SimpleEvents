@@ -225,8 +225,9 @@ func (f *authnFlow) start(c *sdk.Ctx, ts float64, ok bool, uri string) sdk.Ev {
 
 // mfaStep is the next step of a sign-in in progress: due is the earliest time it may take an event slot.
 type mfaStep struct {
-	due  float64
-	next func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool)
+	due    float64
+	handle string // the person signing in: the sign-in ends unfinished once they have left (left_at)
+	next   func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool)
 }
 
 // mfaPending holds the sign-ins in progress of one run, in c.Sessions.
@@ -257,9 +258,14 @@ func nextStep(c *sdk.Ctx, ts float64) (sdk.Ev, bool) {
 	}
 	s := q.steps[at]
 	q.steps = append(q.steps[:at], q.steps[at+1:]...)
+	if c.Lifecycle.Left(s.handle, ts) {
+		// The person left between two steps: nobody answers the rest of the sign-in, so it ends here and the
+		// slot goes to the next due step, or to routine traffic.
+		return nextStep(c, ts)
+	}
 	e, gap, done := s.next(c, ts)
 	if !done {
-		q.steps = append(q.steps, mfaStep{due: ts + gap, next: s.next})
+		q.steps = append(q.steps, mfaStep{due: ts + gap, handle: s.handle, next: s.next})
 	}
 	return e, true
 }
@@ -270,7 +276,7 @@ func signIn(c *sdk.Ctx, ts float64, p sdk.Person) sdk.Ev {
 	e, gap, done := next(c, ts)
 	if !done {
 		q := pending(c)
-		q.steps = append(q.steps, mfaStep{due: ts + gap, next: next})
+		q.steps = append(q.steps, mfaStep{due: ts + gap, handle: p.Handle, next: next})
 	}
 	return e
 }

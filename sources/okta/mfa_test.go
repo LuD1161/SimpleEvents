@@ -254,3 +254,44 @@ func TestMFASettingsFallBack(t *testing.T) {
 		t.Fatal("no factor verification in the baseline")
 	}
 }
+
+// A sign-in in progress when its person leaves (left_at) ends there: no step of it is written after the person
+// left. Half the people leave at the same instant, in the middle of a working day of a sign-in-only run, so many
+// sign-ins are between two steps at that moment.
+func TestSignInEndsWhenThePersonLeaves(t *testing.T) {
+	t.Parallel()
+	const leftAt = "2026-10-29T15:00:00Z"
+	left := 1_793_286_000.0 // leftAt as epoch seconds
+	gone := map[string]bool{}
+	w, err := sdktest.NewWorld(func(c *cfg.Config) {
+		for i := range c.People {
+			if i%2 == 0 && !c.People[i].Offboarded {
+				c.People[i].LeftAt = leftAt
+				gone[c.People[i].Handle+"@"+c.Company.Domain] = true
+			}
+		}
+		c.Okta.Baseline.Events = cfg.OktaEvents{SignIns: 1}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := left + 9*3600
+	plan := sdktest.Plan{Count: 20000, Start: end - 86400, End: end, Mix: []sdktest.Weighted{{Name: "okta", Weight: 1}}}
+	it, err := sdktest.Generate(sdk.NewCtx(2, w), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := 0
+	for _, e := range it {
+		if e.NoEvent || e.Label.Attribution == nil || !gone[e.Label.Attribution.Value] {
+			continue
+		}
+		if e.TS >= left {
+			t.Fatalf("%s acts at %s, after leaving at %s: %v", e.Label.Attribution.Value, sdk.ISO(e.TS, false), leftAt, at(rec(*e), "eventType"))
+		}
+		before++
+	}
+	if before == 0 {
+		t.Fatal("no leaver signed in before leaving, so the test shows nothing")
+	}
+}
