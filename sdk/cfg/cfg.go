@@ -9,7 +9,11 @@
 // Experimental: may change before v1.0.
 package cfg
 
-import "github.com/LuD1161/SimpleEvents/internal/config"
+import (
+	"slices"
+
+	"github.com/LuD1161/SimpleEvents/internal/config"
+)
 
 // Configuration value types.
 type (
@@ -25,6 +29,8 @@ type (
 	AWSEventsPlanned    = config.AWSEventsPlanned
 	AWSMachineNoise     = config.AWSMachineNoise
 	AWSReusedAccessKey  = config.AWSReusedAccessKey
+	PostureDrift        = config.PostureDrift
+	AWSScenarios        = config.AWSScenarios
 	SSMHeartbeat        = config.SSMHeartbeat
 	StatesTask          = config.StatesTask
 	AWSGenerated        = config.AWSGenerated
@@ -173,3 +179,6 @@ func SyntheticDomain(d string) bool { return config.SyntheticDomain(d) }
 // RegisterCatalog records the calls a configuration path (for example aws.baseline.reads) may name. A source
 // calls it at init; validation then rejects configured call mixes that name a call outside the catalog.
 func RegisterCatalog(path string, calls []string) { config.RegisterCatalog(path, calls) }
+
+// PostureDriftChanges returns the changes aws.scenarios.posture_drift can name, in the built-in order.
+func PostureDriftChanges() []string { return slices.Clone(config.PostureDriftChanges) }

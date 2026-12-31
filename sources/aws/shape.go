@@ -89,7 +89,14 @@ func addShape(c *sdk.Ctx, ts float64, a *Actor, k *Call, rec map[string]any) {
 	if k.Source == "ec2.amazonaws.com" && k.Keyset == nil && !k.ReadOnly && k.Err == nil && rec["eventType"] == "AwsApiCall" {
 		if resp, ok := rec["responseElements"].(map[string]any); ok {
 			resp = cloneMap(resp)
-			resp["requestId"] = rec["requestID"]
+			if inner, wrapped := resp[k.Name+"Response"].(map[string]any); wrapped {
+				// Newer EC2 actions log their response inside <Action>Response, which carries the requestId.
+				inner = cloneMap(inner)
+				inner["requestId"] = rec["requestID"]
+				resp[k.Name+"Response"] = inner
+			} else {
+				resp["requestId"] = rec["requestID"]
+			}
 			rec["responseElements"] = resp
 		}
 	}

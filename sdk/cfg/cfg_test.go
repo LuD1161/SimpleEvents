@@ -164,3 +164,15 @@ func TestRegisterCatalogDrivesValidation(t *testing.T) {
 		t.Fatalf("full catalog still rejected: %v", err)
 	}
 }
+
+// The posture_drift change list is a copy: a caller cannot change the configuration's own list.
+func TestPostureDriftChangesIsACopy(t *testing.T) {
+	a := cfg.PostureDriftChanges()
+	if len(a) == 0 {
+		t.Fatal("no posture_drift changes")
+	}
+	a[0] = "changed"
+	if cfg.PostureDriftChanges()[0] == "changed" {
+		t.Fatal("PostureDriftChanges returned the configuration's own slice")
+	}
+}

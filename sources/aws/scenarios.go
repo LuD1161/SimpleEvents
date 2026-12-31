@@ -424,5 +424,5 @@ func (source) Scenarios() []sdk.Scenario {
 			[]string{"break_glass_used"}, "", "T1078.004", 180+600, nil, scBreakGlass, sdk.ClassAttack, "AwsApiCall/AssumeRole", "AwsApiCall/DetachRolePolicy"),
 		sc("ambiguous_iam_user", "Two untagged IAM users carry display-name tags that fit the same person (Wei Chen, Chen Wei): attribution none, never guessed.", nil, "", "", 0, planTwin, scAmbiguousUser, sdk.ClassAttributionCase),
 		revokedKeyScenario(),
-	}, append(changeScenarios(), attrplantScenarios()...)...)
+	}, append(append(changeScenarios(), attrplantScenarios()...), postureDriftScenario())...)
 }

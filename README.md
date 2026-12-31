@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/go-1.27-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.27">
 <!-- BEGIN GENERATED: badges (go generate; do not edit) -->
   <img src="https://img.shields.io/badge/log%20sources-5-2443FF" alt="5 log sources">
-  <a href="docs/scenarios.md#scenarios"><img src="https://img.shields.io/badge/scenarios-62-F5A300" alt="62 scenarios"></a>
+  <a href="docs/scenarios.md#scenarios"><img src="https://img.shields.io/badge/scenarios-63-F5A300" alt="63 scenarios"></a>
 <!-- END GENERATED: badges -->
   <a href="eval/results/accuracy.md"><img src="https://img.shields.io/badge/schema%20violations-0-2ea44f" alt="0 vendor schema violations"></a>
   <img src="https://img.shields.io/badge/data-100%25%20synthetic-57606a" alt="100% synthetic data">
@@ -61,7 +61,7 @@ I wanted a way to throw a realistic night of logs at my rules and get a straight
 What you get:
 
 - Logs in each vendor's own format, checked against their published schemas in CI, so they go through your parsers as they are.
-- 62 scenarios you can plant: attacks and misconfigurations from impossible travel in Okta to someone switching off CloudTrail, and benign changes for tools that work out who changed what.
+- 63 scenarios you can plant: attacks and misconfigurations from impossible travel in Okta to someone switching off CloudTrail, and benign changes for tools that work out who changed what.
 - Harmless lookalikes around every attack, so a rule that only matches an event name gets caught out.
 - An answer key for every event, and a `score` command that grades your alerts against it.
 
@@ -211,13 +211,13 @@ One row per log source. "Everyday traffic" is what the fictional company does on
 <!-- BEGIN GENERATED: coverage (go generate; do not edit) -->
 | Source | `--sources` | Everyday traffic | Planted scenarios | Event names | Scenarios |
 |---|---|---|---|---|---|
-| AWS CloudTrail (management events)<br>`aws.cloudtrail` | `aws` | `backup`, `cloudtrail`, `codeartifact`, `ec2`, `ec2-instance-connect`, `elasticloadbalancing`, `iam`, `inspector2`, `kinesis`, `kms`, `lambda`, `logs`, `s3`, `secretsmanager`, `signin`, `ssm`, `states`, `sts`, `tagging`<br>API coverage replays: `access-analyzer`, `aoss`, `bedrock`, `cloudformation`, `cloudtrail`, `config`, `dynamodb`, `ec2`, `ec2-instance-connect`, `ecr`, `ecs`, `eks`, `events`, `firehose`, `guardduty`, `iam`, `identitystore`, `kms`, `lambda`, `logs`, `monitoring`, `organizations`, `rds`, `route53`, `route53domains`, `route53resolver`, `s3`, `s3express`, `secretsmanager`, `securityhub`, `signin`, `sns`, `sqs`, `ssm`, `sso`, `sso-oauth`, `sts` | `cloudtrail`, `ec2`, `iam`, `lambda`, `s3`, `signin`, `ssm`, `sts` | 3067 | 25, plus 4 cross-source stories |
+| AWS CloudTrail (management events)<br>`aws.cloudtrail` | `aws` | `backup`, `cloudtrail`, `codeartifact`, `ec2`, `ec2-instance-connect`, `elasticloadbalancing`, `iam`, `inspector2`, `kinesis`, `kms`, `lambda`, `logs`, `s3`, `secretsmanager`, `signin`, `ssm`, `states`, `sts`, `tagging`<br>API coverage replays: `access-analyzer`, `aoss`, `bedrock`, `cloudformation`, `cloudtrail`, `config`, `dynamodb`, `ec2`, `ec2-instance-connect`, `ecr`, `ecs`, `eks`, `events`, `firehose`, `guardduty`, `iam`, `identitystore`, `kms`, `lambda`, `logs`, `monitoring`, `organizations`, `rds`, `route53`, `route53domains`, `route53resolver`, `s3`, `s3express`, `secretsmanager`, `securityhub`, `signin`, `sns`, `sqs`, `ssm`, `sso`, `sso-oauth`, `sts` | `bedrock`, `cloudtrail`, `ec2`, `ecs`, `guardduty`, `iam`, `lambda`, `rds`, `s3`, `signin`, `sns`, `ssm`, `sts` | 3067 | 26, plus 4 cross-source stories |
 | Google Cloud Audit Logs<br>`gcp.audit` | `gcp` | Audit log streams: Admin Activity, Data Access, System Event, Policy Denied<br>Services: `appengine.googleapis.com`, `bigquery.googleapis.com`, `cloudfunctions.googleapis.com`, `cloudkms.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudsql.googleapis.com`, `compute.googleapis.com`, `container.googleapis.com`, `iam.googleapis.com`, `iamcredentials.googleapis.com`, `logging.googleapis.com`, `run.googleapis.com`, `secretmanager.googleapis.com`, `storage.googleapis.com`, `sts.googleapis.com` | `bigquery.googleapis.com`, `cloudkms.googleapis.com`, `cloudresourcemanager.googleapis.com`, `cloudsql.googleapis.com`, `compute.googleapis.com`, `container.googleapis.com`, `iam.googleapis.com`, `iamcredentials.googleapis.com`, `logging.googleapis.com`, `run.googleapis.com`, `secretmanager.googleapis.com`, `storage.googleapis.com`, `sts.googleapis.com` | 84 | 20, plus 1 cross-source story |
 | GitHub organization audit log<br>`github.audit` | `github` | `api.*`, `git.*`, `oauth_application.*`, `org.*`, `personal_access_token.*`, `protected_branch.*`, `pull_request.*`, `pull_request_review.*`, `repo.*`, `repository_vulnerability_alerts.*`, `required_status_check.*`, `team.*`, `workflows.*` | `oauth_application.*`, `protected_branch.*`, `repo.*`, `repository_vulnerability_alerts.*`, `team.*` | 33 | 3, plus 1 cross-source story |
 | Okta System Log<br>`okta.system_log` | `okta` | `app.*`, `policy.*`, `system.*`, `user.*` | `application.*`, `group.*`, `policy.*`, `system.*`, `user.*` | 18 | 6, plus 4 cross-source stories |
 | Google Workspace (Admin SDK Reports)<br>`google.workspace` | `workspace` | `admin`, `login` | `admin`, `login` | 9 | 3, plus 2 cross-source stories |
 
-62 scenarios in all, 5 of them cross-source stories.
+63 scenarios in all, 5 of them cross-source stories.
 <!-- END GENERATED: coverage -->
 
 ## AWS API coverage

@@ -2563,6 +2563,88 @@
               ],
               "type": "object"
             },
+            "posture_drift": {
+              "additionalProperties": false,
+              "description": "posture_drift: a person weakens the security settings of resources from the console, one documented setting after another, each labelled with the posture checks it breaks. Left out, the built-in values apply.",
+              "properties": {
+                "audit_role": {
+                  "description": "Existing role the security team audits the account with: SecurityAudit is detached from it.",
+                  "type": "string"
+                },
+                "changes": {
+                  "description": "Changes each incident makes, in order; the built-in configuration lists every one (docs/config.md). A change that needs a resource the incident has not made yet makes it first (a bucket, a role, a security group, a function).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "deprecated_runtime": {
+                  "description": "Lambda runtime identifier a new function is created with: one past its deprecation date that Lambda still lets you create functions with (python3.9: deprecated 2025-12-15, function creation blocked from 2027-07-29, https://docs.aws.amazon.com/lambda/latest/dg/runtime-support-policy.html).",
+                  "type": "string"
+                },
+                "external_account": {
+                  "description": "Account id outside the organization that a new role trusts (the cross-account ReadOnlyAccess change). 12 digits, one repeated digit unless --allow-real-values, and not one of aws.accounts.",
+                  "type": "string"
+                },
+                "gap_seconds": {
+                  "additionalProperties": false,
+                  "description": "Seconds between two records of an incident.",
+                  "properties": {
+                    "max": {
+                      "description": "Greatest value, >= min.",
+                      "type": "number"
+                    },
+                    "min": {
+                      "description": "Least value, >= 0.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "type": "object"
+                },
+                "host_cidr": {
+                  "description": "Public /32 a security group rule admits on every port (ingress from one internet address). A documentation (RFC 5737) address unless --allow-real-values.",
+                  "type": "string"
+                },
+                "http_endpoint": {
+                  "description": "Plain http:// URL an SNS subscription delivers to (no TLS). Its host must be under a reserved example domain unless --allow-real-values.",
+                  "type": "string"
+                },
+                "iam_group": {
+                  "description": "Existing IAM group AdministratorAccess is attached to.",
+                  "type": "string"
+                },
+                "name_prefix": {
+                  "description": "Prefix of the names of the resources an incident creates (<prefix>-<hex>): lowercase letters, digits and hyphens, 3 to 20 characters.",
+                  "type": "string"
+                },
+                "permission_set": {
+                  "description": "IAM Identity Center permission set of the person who makes the changes, from aws.sso_permission_sets. It must allow writes to IAM: AdministratorAccess.",
+                  "type": "string"
+                },
+                "wide_cidr": {
+                  "description": "Wide public range a security group rule admits on SSH (not 0.0.0.0/0). Synthetic values allow at most a documentation (RFC 5737) /24; a wider range such as a /8 needs --allow-real-values.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "changes",
+                "gap_seconds",
+                "permission_set",
+                "name_prefix",
+                "host_cidr",
+                "wide_cidr",
+                "external_account",
+                "http_endpoint",
+                "deprecated_runtime",
+                "iam_group",
+                "audit_role"
+              ],
+              "type": "object"
+            },
             "revoked_key_used": {
               "additionalProperties": false,
               "description": "revoked_key_used: a stolen key mints a backup key, is disabled, is tried again and fails, and the backup key takes over.",

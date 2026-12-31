@@ -49,6 +49,9 @@ func TestShapeValues(t *testing.T) {
 		case src == "ec2.amazonaws.com" && r["readOnly"] == false && r["errorCode"] == nil && r["eventType"] == "AwsApiCall":
 			if resp, ok := r["responseElements"].(map[string]any); ok {
 				seen["ec2"]++
+				if inner, wrapped := resp[name+"Response"].(map[string]any); wrapped {
+					resp = inner // newer actions carry the requestId inside <Action>Response
+				}
 				if resp["requestId"] != r["requestID"] {
 					t.Fatalf("EC2 %s responseElements.requestId %v, record requestID %v", name, resp["requestId"], r["requestID"])
 				}

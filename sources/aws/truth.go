@@ -36,7 +36,7 @@ var awsWrites = map[string]awsWrite{
 	// EC2
 	"RunInstances":                  {action: "create", path: "instanceType", known: true, entities: runInstances},
 	"AutomatedDefaultVpcCreation":   {action: "create"},
-	"AuthorizeSecurityGroupIngress": {action: "update", path: "ipPermissions", op: "add", known: true},
+	"AuthorizeSecurityGroupIngress": {action: "update", path: "ipPermissions", op: "add", known: true, entities: securityGroupRef},
 	"RevokeSecurityGroupIngress":    {action: "update", path: "ipPermissions", op: "remove", known: true, entities: securityGroupEntities},
 	"CreateTags":                    {action: "update", path: "tags", op: "add", known: true, entities: ec2TagEntities},
 	"DeleteTags":                    {action: "update", path: "tags", op: "remove", known: true, entities: ec2TagEntities},

@@ -195,7 +195,8 @@ func CrossRules() []Rule {
 				}
 				var out []string
 				walkStrings(r.M, "", func(path, s string) {
-					if ip, err := netip.ParseAddr(s); err == nil {
+					// A four-part engine version (Neptune's 1.4.5.1) parses as an address but is none.
+					if ip, err := netip.ParseAddr(s); err == nil && !strings.HasSuffix(path, "ngineVersion") {
 						if !sanity.SyntheticIP(ip) && (!defaultVPC.Contains(ip) || !strings.HasSuffix(path, ".privateIpAddress")) {
 							out = append(out, fmt.Sprintf("%s: address %s is outside the documentation ranges", path[1:], s))
 						}

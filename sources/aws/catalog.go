@@ -358,7 +358,26 @@ func sendTaskDoc(when, ui string) sdk.EventDoc {
 
 // awsEventRows documents every aws.cloudtrail event: the rows above, with the API runs added to the rows of the
 // operations a flow above already emits, and a row for each of the others.
-var awsEventRows = withAPIRunRows(slices.Clone(awsBaseRows))
+var awsEventRows = withAPIRunRows(withPostureRows(slices.Clone(awsBaseRows)))
+
+// withPostureRows adds the writes of posture_drift: a row an earlier flow already has names the scenario as one
+// more way it is made; another event gets a row of its own.
+func withPostureRows(rows []sdk.EventRow) []sdk.EventRow {
+	const when = "A person weakens a security setting by hand from the console in `posture_drift` (opt-in; the changes are aws.scenarios.posture_drift.changes): the record carries the posture checks it breaks as detections."
+	index := make(map[string]int, len(rows))
+	for i, r := range rows {
+		index[r.ID] = i
+	}
+	for _, name := range postureEventNames() {
+		id := "AwsApiCall/" + name
+		if i, ok := index[id]; ok {
+			rows[i].Doc.When = strings.TrimSuffix(rows[i].Doc.When, ".") + "; " + strings.ToLower(when[:1]) + when[1:]
+			continue
+		}
+		rows = append(rows, sdk.EventRow{ID: id, Doc: sdk.EventDoc{When: when, UI: "The service's console page for the setting (inferred; AWS does not document console-to-API mappings)."}})
+	}
+	return rows
+}
 
 // withAPIRunRows adds the API runs to the base rows. A row is keyed by the event name alone, so an operation a
 // flow above already emits keeps its row and gains the run as one more way it is made; each other operation

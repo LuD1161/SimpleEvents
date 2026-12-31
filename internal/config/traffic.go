@@ -632,6 +632,8 @@ type AWSScenarios struct {
 	RevokedKeyUsed RevokedKeyUsed `yaml:"revoked_key_used" req:"1" doc:"revoked_key_used: a stolen key mints a backup key, is disabled, is tried again and fails, and the backup key takes over."`
 	// Optional so a configuration written before the scenario existed still loads: AWS.GitLabDeploySettings falls back.
 	GitLabOIDCDeploy *GitLabOIDCDeploy `yaml:"ci_gitlab_oidc_deploy,omitempty" doc:"ci_gitlab_oidc_deploy: a GitLab CI pipeline gets AWS role credentials through GitLab's OIDC provider and changes unmanaged resources. Left out, the built-in values apply."`
+	// Optional so a configuration written before the scenario existed still loads: AWS.PostureDriftSettings falls back.
+	PostureDrift *PostureDrift `yaml:"posture_drift,omitempty" doc:"posture_drift: a person weakens the security settings of resources from the console, one documented setting after another, each labelled with the posture checks it breaks. Left out, the built-in values apply."`
 }
 
 // RevokedKeyUsed is the timing of the revoked_key_used scenario. The scenario is never squeezed (its minimum scale
@@ -1886,6 +1888,9 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 		v.rng(rp+".pivot_gap_seconds", r.PivotGapSeconds, 0)
 		if g := sc.GitLabOIDCDeploy; g != nil {
 			v.gitlabOIDCDeploy("aws.scenarios.ci_gitlab_oidc_deploy", *g)
+		}
+		if p := sc.PostureDrift; p != nil {
+			v.postureDrift("aws.scenarios.posture_drift", *p)
 		}
 	}
 	l := a.Lookalikes.ServiceIAMUser

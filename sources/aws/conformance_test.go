@@ -62,6 +62,11 @@ var unmodelledParams = map[string]bool{
 	// the model has ImageId, MinCount and MaxCount at the top. Verified in the EC2 coverage capture
 	// (apidata/ec2.json).
 	"ec2.amazonaws.com:RunInstances.instancesSet": true,
+	// Logged by ECS on a recorded RegisterTaskDefinition (dryrun false), though the botocore model has no such member.
+	"ecs.amazonaws.com:RegisterTaskDefinition.dryrun": true,
+	// S3 logs the x-amz-grant-* headers of a request under accessControlList, a key the model and sdk/ctmodel's
+	// S3 rules do not name (the S3 coverage capture, apidata/s3.json, logs it on a PutObject with a grant header).
+	"s3.amazonaws.com:PutBucketAcl.accessControlList": true,
 }
 
 // Events the generator emits that no public dataset or checked API model covers yet.
@@ -93,6 +98,19 @@ var allowedUnverifiedEvents = map[string]bool{
 	"inspector2.amazonaws.com:ListFindings": true, "kinesis.amazonaws.com:ListShards": true,
 	"ssm.amazonaws.com:ListInstanceAssociations": true, "states.amazonaws.com:DescribeStateMachine": true,
 	"states.amazonaws.com:ListExecutions": true, "states.amazonaws.com:ListTagsForResource": true,
+	// posture_drift's writes in EC2, S3 and Bedrock Agents, whose models stay out of the check above (EC2's and S3's
+	// parameters do not follow their models; Bedrock's event source spans several models). Each record's keys are the
+	// input and output members of the botocore model named here (ec2 2016-11-15, s3 2006-03-01, s3control
+	// 2018-08-20, bedrock-agent 2023-06-05), laid out as the coverage captures in sources/aws/apidata log the same
+	// operation (ec2.json, vpc.json, s3.json, bedrock.json; the EC2 ones and CreateAgent refused there, so their
+	// successful responses follow the model alone).
+	"ec2.amazonaws.com:CreateLaunchTemplate": true, "ec2.amazonaws.com:CreateSecurityGroup": true,
+	"ec2.amazonaws.com:CreateVpcEndpoint": true, "ec2.amazonaws.com:CreateClientVpnEndpoint": true,
+	"ec2.amazonaws.com:ModifyClientVpnEndpoint": true, "ec2.amazonaws.com:CreateTransitGateway": true,
+	"ec2.amazonaws.com:ModifyTransitGateway": true, "ec2.amazonaws.com:ModifyVpcEndpointServicePermissions": true,
+	"ec2.amazonaws.com:CreateDefaultVpc": true, "ec2.amazonaws.com:CreateDefaultSubnet": true,
+	"s3.amazonaws.com:CreateAccessPoint": true, "s3.amazonaws.com:PutBucketOwnershipControls": true,
+	"bedrock.amazonaws.com:CreateAgent": true, "bedrock.amazonaws.com:UpdateAgent": true,
 }
 
 func load(t *testing.T, name string, into any) {

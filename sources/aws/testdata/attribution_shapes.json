@@ -60,6 +60,9 @@
  "platform_remediation": [
   "confidence:string,kind:string,value:string"
  ],
+ "posture_drift": [
+  "confidence:string,kind:string,value:string"
+ ],
  "revoked_key_used": [
   "confidence:string,kind:string,value:null",
   "confidence:string,kind:string,value:string"

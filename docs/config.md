@@ -682,6 +682,20 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.scenarios.ci_gitlab_oidc_deploy.gap_seconds` | mapping | yes | none | Seconds before each write. writes.max times gap_seconds.max must fit in the one-hour session the guide's --duration-seconds 3600 asks for. |
 | `aws.scenarios.ci_gitlab_oidc_deploy.gap_seconds.min` | number | yes | `5` | Least value, >= 0. |
 | `aws.scenarios.ci_gitlab_oidc_deploy.gap_seconds.max` | number | yes | `90` | Greatest value, >= min. |
+| `aws.scenarios.posture_drift` | mapping | no | none | posture_drift: a person weakens the security settings of resources from the console, one documented setting after another, each labelled with the posture checks it breaks. Left out, the built-in values apply. |
+| `aws.scenarios.posture_drift.changes` | list of string | yes | `[s3_public_access_block_off, s3_acls_enabled, s3_acl_all_users_read, s3_acl_authenticated_users_write, s3_acl_grant_header_write, s3_mfa_delete_off, s3_access_point_public, ecs_privileged_container, ecs_host_pid_ipc, ecs_host_network_root, ecs_log_blocking_mode, guardduty_runtime_monitoring_off, guardduty_eks_runtime_monitoring_off, guardduty_lambda_protection_off, guardduty_rds_protection_off, guardduty_ai_protection_off, launch_template_public_ip, sg_launch_wizard, sg_ingress_public_host, sg_ingress_public_wide, vpc_endpoint_single_subnet, client_vpn_no_logging, client_vpn_logging_off, transit_gateway_auto_accept, transit_gateway_auto_accept_on, endpoint_service_any_principal, default_vpc_created, default_subnet_created, iam_cross_account_readonly, iam_bedrock_full_access, iam_cloudshell_full_access, iam_group_admin, iam_security_audit_detached, iam_inline_admin, iam_trust_any_principal, iam_admin_version_promoted, sns_http_subscription, aurora_mysql_no_backtrack, docdb_cluster_weak, neptune_cluster_weak, rds_read_replica_public, rds_restore_snapshot_public, rds_restore_pitr_public, rds_restore_s3_unencrypted, rds_cluster_restore_s3_unencrypted, rds_cluster_pitr_unprotected, bedrock_agent_no_guardrail, bedrock_agent_guardrail_removed, lambda_deprecated_runtime, lambda_url_cors_any_origin]` | Changes each incident makes, in order; the built-in configuration lists every one (docs/config.md). A change that needs a resource the incident has not made yet makes it first (a bucket, a role, a security group, a function). |
+| `aws.scenarios.posture_drift.gap_seconds` | mapping | yes | none | Seconds between two records of an incident. |
+| `aws.scenarios.posture_drift.gap_seconds.min` | number | yes | `20` | Least value, >= 0. |
+| `aws.scenarios.posture_drift.gap_seconds.max` | number | yes | `180` | Greatest value, >= min. |
+| `aws.scenarios.posture_drift.permission_set` | string | yes | `AdministratorAccess` | IAM Identity Center permission set of the person who makes the changes, from aws.sso_permission_sets. It must allow writes to IAM: AdministratorAccess. |
+| `aws.scenarios.posture_drift.name_prefix` | string | yes | `drift` | Prefix of the names of the resources an incident creates (<prefix>-<hex>): lowercase letters, digits and hyphens, 3 to 20 characters. |
+| `aws.scenarios.posture_drift.host_cidr` | string | yes | `203.0.113.77/32` | Public /32 a security group rule admits on every port (ingress from one internet address). A documentation (RFC 5737) address unless --allow-real-values. |
+| `aws.scenarios.posture_drift.wide_cidr` | string | yes | `198.51.100.0/24` | Wide public range a security group rule admits on SSH (not 0.0.0.0/0). Synthetic values allow at most a documentation (RFC 5737) /24; a wider range such as a /8 needs --allow-real-values. |
+| `aws.scenarios.posture_drift.external_account` | string | yes | `333333333333` | Account id outside the organization that a new role trusts (the cross-account ReadOnlyAccess change). 12 digits, one repeated digit unless --allow-real-values, and not one of aws.accounts. |
+| `aws.scenarios.posture_drift.http_endpoint` | string | yes | `http://hooks.example.com/sns` | Plain http:// URL an SNS subscription delivers to (no TLS). Its host must be under a reserved example domain unless --allow-real-values. |
+| `aws.scenarios.posture_drift.deprecated_runtime` | string | yes | `python3.9` | Lambda runtime identifier a new function is created with: one past its deprecation date that Lambda still lets you create functions with (python3.9: deprecated 2025-12-15, function creation blocked from 2027-07-29, https://docs.aws.amazon.com/lambda/latest/dg/runtime-support-policy.html). |
+| `aws.scenarios.posture_drift.iam_group` | string | yes | `ops-admins` | Existing IAM group AdministratorAccess is attached to. |
+| `aws.scenarios.posture_drift.audit_role` | string | yes | `security-audit` | Existing role the security team audits the account with: SecurityAudit is detached from it. |
 | `gcp` | mapping | no | none | GCP Cloud Audit Logs. Left out, the gcp source is unavailable. |
 | `gcp.projects` | list of mappings | yes | none | Projects. Envs prod and staging are both required. |
 | `gcp.projects[].id` | string | yes | none | Project id. |
@@ -2265,6 +2279,69 @@ aws:
       resource_kinds: [aws_s3_bucket, aws_security_group]  # only resources outside Terraform state are picked
       writes: {min: 1, max: 3}     # writes per pipeline run
       gap_seconds: {min: 5, max: 90}  # before each write; writes.max x this max must fit the 3600 s session
+    # --- posture drift: a person weakens security settings by hand (opt-in scenario posture_drift) ---
+    posture_drift:                 # each weakening record is labelled with the posture checks it breaks
+      changes:                     # made in this order; a change that needs a resource the incident lacks makes it first
+        - s3_public_access_block_off        # PutBucketPublicAccessBlock, all four settings false
+        - s3_acls_enabled                   # PutBucketOwnershipControls ObjectWriter: ACLs apply again
+        - s3_acl_all_users_read             # PutBucketAcl: AllUsers READ (anyone lists the bucket)
+        - s3_acl_authenticated_users_write  # PutBucketAcl: AuthenticatedUsers WRITE
+        - s3_acl_grant_header_write         # PutBucketAcl: x-amz-grant-write to AllUsers
+        - s3_mfa_delete_off                 # PutBucketVersioning MfaDelete Disabled, by the root user
+        - s3_access_point_public            # CreateAccessPoint with its public access block off
+        - ecs_privileged_container          # RegisterTaskDefinition: privileged container
+        - ecs_host_pid_ipc                  # RegisterTaskDefinition: pidMode and ipcMode host
+        - ecs_host_network_root             # RegisterTaskDefinition: networkMode host, user root
+        - ecs_log_blocking_mode             # RegisterTaskDefinition: awslogs mode blocking
+        - guardduty_runtime_monitoring_off  # UpdateDetector: RUNTIME_MONITORING DISABLED
+        - guardduty_eks_runtime_monitoring_off  # UpdateDetector: EKS_RUNTIME_MONITORING DISABLED
+        - guardduty_lambda_protection_off   # UpdateDetector: LAMBDA_NETWORK_LOGS DISABLED
+        - guardduty_rds_protection_off      # UpdateDetector: RDS_LOGIN_EVENTS DISABLED
+        - guardduty_ai_protection_off       # UpdateDetector: AI_PROTECTION DISABLED
+        - launch_template_public_ip         # CreateLaunchTemplate: network interface with a public IPv4 address
+        - sg_launch_wizard                  # CreateSecurityGroup named launch-wizard-<n>
+        - sg_ingress_public_host            # AuthorizeSecurityGroupIngress: all ports from host_cidr
+        - sg_ingress_public_wide            # AuthorizeSecurityGroupIngress: SSH from wide_cidr
+        - vpc_endpoint_single_subnet        # CreateVpcEndpoint: Interface endpoint in one subnet (one Availability Zone)
+        - client_vpn_no_logging             # CreateClientVpnEndpoint: connection logging off
+        - client_vpn_logging_off            # ModifyClientVpnEndpoint: connection logging turned off
+        - transit_gateway_auto_accept       # CreateTransitGateway: AutoAcceptSharedAttachments enable
+        - transit_gateway_auto_accept_on    # ModifyTransitGateway: AutoAcceptSharedAttachments enable
+        - endpoint_service_any_principal    # ModifyVpcEndpointServicePermissions: allowed principal "*"
+        - default_vpc_created               # CreateDefaultVpc
+        - default_subnet_created            # CreateDefaultSubnet (public IPv4 on launch)
+        - iam_cross_account_readonly        # CreateRole trusting external_account, then ReadOnlyAccess attached
+        - iam_bedrock_full_access           # AttachRolePolicy AmazonBedrockFullAccess
+        - iam_cloudshell_full_access        # AttachRolePolicy AWSCloudShellFullAccess
+        - iam_group_admin                   # AttachGroupPolicy AdministratorAccess to iam_group
+        - iam_security_audit_detached       # DetachRolePolicy SecurityAudit from audit_role
+        - iam_inline_admin                  # PutRolePolicy: Allow * on *
+        - iam_trust_any_principal           # UpdateAssumeRolePolicy: Principal AWS "*"
+        - iam_admin_version_promoted        # SetDefaultPolicyVersion makes an Allow * on * version live
+        - sns_http_subscription             # Subscribe with protocol http
+        - aurora_mysql_no_backtrack         # CreateDBCluster aurora-mysql, backtrackWindow 0
+        - docdb_cluster_weak                # CreateDBCluster docdb: unencrypted, no deletion protection, no log export
+        - neptune_cluster_weak              # CreateDBCluster neptune: unencrypted, no deletion protection, no IAM auth
+        - rds_read_replica_public           # CreateDBInstanceReadReplica publiclyAccessible true
+        - rds_restore_snapshot_public       # RestoreDBInstanceFromDBSnapshot publiclyAccessible true
+        - rds_restore_pitr_public           # RestoreDBInstanceToPointInTime public, no deletion protection
+        - rds_restore_s3_unencrypted        # RestoreDBInstanceFromS3: unencrypted, master user admin
+        - rds_cluster_restore_s3_unencrypted  # RestoreDBClusterFromS3: unencrypted
+        - rds_cluster_pitr_unprotected      # RestoreDBClusterToPointInTime: deletionProtection false
+        - bedrock_agent_no_guardrail        # CreateAgent without a guardrail
+        - bedrock_agent_guardrail_removed   # UpdateAgent without a guardrail
+        - lambda_deprecated_runtime         # CreateFunction with deprecated_runtime
+        - lambda_url_cors_any_origin        # CreateFunctionUrlConfig: CORS allowOrigins "*"
+      gap_seconds: {min: 20, max: 180}     # between two records of an incident
+      permission_set: AdministratorAccess  # the person's Identity Center permission set (the IAM changes need it)
+      name_prefix: drift                   # names of the resources an incident creates: drift-<hex>
+      host_cidr: 203.0.113.77/32           # one internet address admitted on every port
+      wide_cidr: 198.51.100.0/24           # a wide public range admitted on SSH (a /8 needs --allow-real-values)
+      external_account: "333333333333"     # account outside the organization a new role trusts
+      http_endpoint: http://hooks.example.com/sns  # an unencrypted SNS endpoint
+      deprecated_runtime: python3.9        # deprecated 2025-12-15; Lambda blocks new functions from 2027-07-29
+      iam_group: ops-admins                # existing group AdministratorAccess is attached to
+      audit_role: security-audit           # existing role SecurityAudit is detached from
 
 # GCP Cloud Audit Logs. Leave the section out to make the gcp source unavailable.
 gcp:
