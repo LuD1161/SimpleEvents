@@ -12,6 +12,7 @@ So every fixture directory carries a `PROVENANCE.json` that says where each file
 |---|---|
 | `sources/<name>/testdata/` | Per-source fixtures: scrubbed captures (`real/records.json`), pinned shapes, scenario files |
 | `sources/<name>/apidata/` | AWS API run specs, one per service |
+| `sources/<name>/posturedata/` | Synthetic, documented AWS posture-write specs used only by `--coverage-once` |
 | `corpus/` | Shapes and statistics of public datasets and one-off captures (see [corpus/SOURCES.md](../corpus/SOURCES.md)) |
 
 A new directory that matches one of these patterns fails the test until it has a `PROVENANCE.json`. So does a new file in a directory that no record lists. Markdown notes (`README.md`) are not fixtures and need no record.
@@ -65,9 +66,9 @@ The test also scans every string in the record for values that look real: emails
 
 | Kind | Sets today | Review every | Why |
 |---|---|---|---|
-| `capture` | Okta System Log, GCP Cloud Audit Logs, 33 AWS API run specs, the AWS test-account shapes, the GitHub audit-log shapes | 90 days | Vendors change their formats without notice: new fields, new event types, changed enumerations. A quarter is short enough to catch that before it misleads a detection |
+| `capture` | Okta System Log, GCP Cloud Audit Logs, 33 captured AWS API run specs, the AWS test-account shapes, the GitHub audit-log shapes | 90 days | Vendors change their formats without notice: new fields, new event types, changed enumerations. A quarter is short enough to catch that before it misleads a detection |
 | `public` | AWS CloudTrail shapes (Stratus Red Team and Splunk), botocore input members, flaws.cloud statistics | 365 days | Published datasets are frozen releases. The review asks whether a newer release or model exists |
-| `synthetic` | AWS attribution shapes and drift scenarios, cross-source scenario files | 180 days | They only change with this repository, and their own tests fail when the generator moves. The review asks whether they still cover what they were written for |
+| `synthetic` | AWS attribution shapes and drift scenarios, 11 AWS posture-write API-run specs, cross-source scenario files | 180 days | They only change with this repository, and their own tests fail when the generator moves. The review asks whether they still cover what they were written for |
 
 ## How the overdue check picks its date
 

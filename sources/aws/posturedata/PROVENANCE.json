@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "fixtures": [
+    {
+      "id": "aws-posture-write-api-runs",
+      "kind": "synthetic",
+      "source": "aws",
+      "files": [
+        "apigateway.json",
+        "autoscaling.json",
+        "codebuild.json",
+        "cloudfront.json",
+        "dms.json",
+        "elb.json",
+        "elbv2.json",
+        "redshift.json",
+        "waf-regional.json",
+        "waf.json",
+        "wafv2.json"
+      ],
+      "summary": "Documented synthetic posture-write API-run specs for coverage-once only; they are excluded from captured calls and routine api_run.",
+      "recipe": "Build each request and response from its public AWS API model and CloudTrail examples cited in that file's about field. Keep only synthetic placeholders and reviewed field casing; do not use account captures. DMS and Redshift CloudTrail serialization is unverified, WAF Regional casing follows the documented Classic WAF example, and API Gateway evidence is partial.",
+      "captured": "2026-12-31",
+      "reviewed": "2026-12-31",
+      "review_every_days": 180,
+      "next_review_due": "2027-06-29"
+    }
+  ]
+}
