@@ -143,7 +143,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `identities.lifecycle.credentials.long_lived_key.rotate.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `identities.lifecycle.credentials.long_lived_key.rotate.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `identities.lifecycle.credentials.long_lived_key.rotate.per_month` | number | no | `0.33` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `identities.lifecycle.credentials.long_lived_key.rotate.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `identities.lifecycle.credentials.long_lived_key.rotate.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `identities.lifecycle.credentials.long_lived_key.rotate.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `identities.lifecycle.credentials.long_lived_key.rotate.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `identities.lifecycle.credentials.long_lived_key.overlap_hours` | mapping | yes | none | Hours from creating the new key to moving the callers to it. |
@@ -343,7 +343,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.deploy.per_workday` | number | no | `3` | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.deploy.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.deploy.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.deploy.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.deploy.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.deploy.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.deploy.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.deploy.resources` | mapping | yes | none | Resources one deploy changes, drawn uniformly in [min, max], 1 to 50; capped by the resources the repository owns. |
@@ -363,7 +363,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.hand_change.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.hand_change.per_week` | number | no | `0.75` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.hand_change.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.hand_change.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.hand_change.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.hand_change.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.hand_change.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.hand_change.resource_kinds` | list of string | no | `[aws_s3_bucket, aws_security_group, aws_lambda_function, aws_ssm_parameter, aws_instance]` | Kinds people change by hand. aws: aws_iam_role is left out by default (people do not change roles by hand; the only unmanaged role is break-glass, and touching it is the break_glass_used scenario). gcp: left out, every kind. |
@@ -376,7 +376,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.scale_out.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.scale_out.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.scale_out.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.scale_out.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.scale_out.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.scale_out.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.scale_out.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.console_login` | mapping | no | none | A console sign-in through IAM Identity Center, per active person (ConsoleLogin, eventType AwsConsoleSignIn): each person signs in at this rate. By the clock, so the number of sign-ins follows the number of people and the window, not -n. Optional: left out, none is planned. Set together with baseline.events.console_logins, the two add up: the share draws sign-ins on top of the planned ones. |
@@ -384,7 +384,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.console_login.per_workday` | number | no | `1` | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.console_login.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.console_login.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.console_login.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.console_login.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.console_login.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.console_login.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.service_event` | mapping | no | none | An EC2 service event, per account: a default VPC created for a newly enabled Region (AutomatedDefaultVpcCreation) or a volume created from a snapshot another account shared (SharedSnapshotVolumeCreated), each equally likely; userIdentity has accountId and invokedBy and no type. Optional: left out, none is planned. Set together with baseline.readers.service_events, the two add up: the share draws events on top of the planned ones. |
@@ -392,7 +392,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.service_event.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.service_event.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.service_event.per_month` | number | no | `1` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.service_event.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.service_event.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.service_event.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.service_event.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.start_execution` | mapping | no | none | A workload starting a Step Functions execution (aws.states.StartExecution), per account with state machines: one execution of one of the account's state machines (aws.generate_resources type state_machine), drawn per execution with aws.resource_skew, by a Lambda function or an ECS task. The execution it starts is the response's executionArn, an add of the machine's executions in the timeline truth. Optional: left out, none is planned. |
@@ -400,7 +400,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.start_execution.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.start_execution.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.start_execution.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.start_execution.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.start_execution.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.start_execution.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.start_execution.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.api_run` | mapping | no | none | API coverage runs: each one replays the captured coverage run of one AWS service, drawn among the services with a captured run (apidata): a CI job that calls every API the capture called, in order, so each call's CloudTrail record is in the timeline; the calls a role without permissions made follow an AssumeRole into <service>-smoke-denied. A run is a background sequence: it never delays another planned change and takes only the slots the routine changes leave, outside schedule.max_share. Optional: left out (a configuration written before the aws source had API runs), no API run is planned. |
@@ -408,7 +408,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.api_run.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.api_run.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.api_run.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.api_run.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.api_run.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.api_run.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.api_run.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.machine_noise` | mapping | no | none | Routine machine writes, replayed from captured records (apidata) by the clock: agents reporting in and CI pushing images. Optional: left out, none is planned. |
@@ -417,7 +417,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.machine_noise.ssm_heartbeat.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.machine_noise.ssm_heartbeat.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.machine_noise.ssm_heartbeat.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.machine_noise.ssm_heartbeat.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.machine_noise.ssm_heartbeat.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.machine_noise.ssm_heartbeat.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.machine_noise.ssm_heartbeat.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.machine_noise.ssm_heartbeat.instance_role` | string | yes | none | The role of the instances' instance profile, the role the agent's session is in: an iam_roles entry of every account with instances. |
@@ -426,7 +426,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.machine_noise.ecr_push.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.machine_noise.ecr_push.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.machine_noise.ecr_push.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.machine_noise.ecr_push.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.machine_noise.ecr_push.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.machine_noise.ecr_push.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.machine_noise.ecr_push.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.machine_noise.states_task` | mapping | no | none | Per account with state machines (aws.generate_resources type state_machine): Step Functions task tokens reported back (SendTaskHeartbeat, SendTaskSuccess, SendTaskFailure, default weights 3:2:1, configurable with heartbeat, success and failure), drawn per slot, by a Lambda function or an ECS task. A task token changes no resource: the answer key exempts the calls. An account without state machines has none. |
@@ -434,7 +434,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.machine_noise.states_task.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.machine_noise.states_task.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.machine_noise.states_task.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.machine_noise.states_task.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.machine_noise.states_task.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.machine_noise.states_task.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.machine_noise.states_task.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.machine_noise.states_task.heartbeat` | number | no | none | Relative weight of SendTaskHeartbeat; left out, 3. A weight of 0 is never picked. |
@@ -445,7 +445,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.machine_noise.ssm_association.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.machine_noise.ssm_association.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.machine_noise.ssm_association.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.machine_noise.ssm_association.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.machine_noise.ssm_association.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.machine_noise.ssm_association.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.machine_noise.ssm_association.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.machine_noise.ssm_association.instance_role` | string | yes | none | The role of the instances' instance profile, the role the agent's session is in: an iam_roles entry of every account with instances. |
@@ -454,7 +454,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.machine_noise.ssm_inventory.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.machine_noise.ssm_inventory.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.machine_noise.ssm_inventory.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.machine_noise.ssm_inventory.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.machine_noise.ssm_inventory.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.machine_noise.ssm_inventory.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.machine_noise.ssm_inventory.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.machine_noise.ssm_inventory.instance_role` | string | yes | none | The role of the instances' instance profile, the role the agent's session is in: an iam_roles entry of every account with instances. |
@@ -463,7 +463,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.machine_noise.ssm_command.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.machine_noise.ssm_command.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.machine_noise.ssm_command.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.machine_noise.ssm_command.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.machine_noise.ssm_command.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.machine_noise.ssm_command.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.machine_noise.ssm_command.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.machine_noise.kms_create_grant` | mapping | no | none | Per account: a CI job granting one of the account's Terraform-managed roles Decrypt on the account's application key in a Region drawn per grant (CreateGrant, the captured record) in a CI OIDC session. A real change: its answer-key row sets the grant's own path on the key, grants/<grantId> (the id from the response). |
@@ -471,7 +471,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.machine_noise.kms_create_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.machine_noise.kms_create_grant.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.machine_noise.kms_create_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.machine_noise.kms_create_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.machine_noise.kms_create_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.machine_noise.kms_create_grant.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.machine_noise.kms_create_grant.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.machine_noise.kms_retire_grant` | mapping | no | none | Per account: a CI job retiring a grant on the account's application key in a Region drawn per retirement (RetireGrant, the captured record: the key in resources and responseElements, the grant id in additionalEventData) in a CI OIDC session. A real change: its answer-key row removes the grant's own path on the key, grants/<grantId>. |
@@ -479,7 +479,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.machine_noise.kms_retire_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.machine_noise.kms_retire_grant.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.machine_noise.kms_retire_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.machine_noise.kms_retire_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.machine_noise.kms_retire_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.machine_noise.kms_retire_grant.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.machine_noise.kms_retire_grant.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.machine_noise.ssm_compliance` | mapping | no | none | Per account with instances: one of its instances, drawn per report, its SSM Agent reporting a State Manager association's compliance (PutComplianceItems, the captured record: the instance, the document and COMPLIANT status) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none. |
@@ -487,7 +487,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.machine_noise.ssm_compliance.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.machine_noise.ssm_compliance.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.machine_noise.ssm_compliance.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.machine_noise.ssm_compliance.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.machine_noise.ssm_compliance.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.machine_noise.ssm_compliance.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.machine_noise.ssm_compliance.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.machine_noise.ssm_compliance.instance_role` | string | yes | none | The role of the instances' instance profile, the role the agent's session is in: an iam_roles entry of every account with instances. |
@@ -496,7 +496,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.machine_noise.ssm_patch_snapshot.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.machine_noise.ssm_patch_snapshot.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.machine_noise.ssm_patch_snapshot.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.machine_noise.ssm_patch_snapshot.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.machine_noise.ssm_patch_snapshot.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.machine_noise.ssm_patch_snapshot.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.machine_noise.ssm_patch_snapshot.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.machine_noise.ssm_patch_snapshot.instance_role` | string | yes | none | The role of the instances' instance profile, the role the agent's session is in: an iam_roles entry of every account with instances. |
@@ -505,7 +505,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.machine_noise.config_evaluations.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.machine_noise.config_evaluations.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.machine_noise.config_evaluations.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.machine_noise.config_evaluations.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.machine_noise.config_evaluations.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.machine_noise.config_evaluations.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.machine_noise.config_evaluations.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.reused_access_key` | mapping | no | none | The attribution edge case where two unrelated sessions reuse a temporary access key id. Each case logs the first AssumeRole and its write, then a session with the second role's ARN but a different key; the second role's real AssumeRole sign-in is missing, and its write reuses the first session's key id. A key-only join links the second write to the first actor; a session-ARN-aware join can still find the right role from the logged session. By the clock, so the number of cases follows the window, not -n. Optional: left out, none is planned. |
@@ -513,7 +513,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.reused_access_key.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.reused_access_key.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.reused_access_key.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.reused_access_key.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.reused_access_key.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.reused_access_key.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.reused_access_key.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.steady_writes` | mapping | no | none | Small everyday writes by the clock that no planned change makes: workloads opening and deleting CloudWatch Logs streams, and people pushing a one-time SSH key to an instance through EC2 Instance Connect. Each kind is one stream; the account of each write follows baseline.prod_share. Optional: left out, none is planned. |
@@ -522,7 +522,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.steady_writes.create_log_stream.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.steady_writes.create_log_stream.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.steady_writes.create_log_stream.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.steady_writes.create_log_stream.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.steady_writes.create_log_stream.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.steady_writes.create_log_stream.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.steady_writes.create_log_stream.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.steady_writes.delete_log_stream` | mapping | no | none | A Lambda function or an ECS task deleting one of its old CloudWatch Logs streams (logs:DeleteLogStream), named as create_log_stream names them. The answer key exempts it, as it does create_log_stream. |
@@ -530,7 +530,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.steady_writes.delete_log_stream.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.steady_writes.delete_log_stream.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.steady_writes.delete_log_stream.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.steady_writes.delete_log_stream.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.steady_writes.delete_log_stream.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.steady_writes.delete_log_stream.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.steady_writes.delete_log_stream.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.steady_writes.delete_log_stream.age_days` | mapping | yes | none | Age in days of the stream deleted, drawn uniformly in [min, max]: the date in a Lambda stream's name is this many days before the call. |
@@ -541,7 +541,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.events.steady_writes.ssh_public_key.per_workday` | number | no | `0.12` | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.events.steady_writes.ssh_public_key.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.events.steady_writes.ssh_public_key.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.events.steady_writes.ssh_public_key.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.events.steady_writes.ssh_public_key.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.events.steady_writes.ssh_public_key.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.events.steady_writes.ssh_public_key.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.events.steady_writes.ssh_public_key.console_share` | number | yes | `0.5` | Share of pushes made from the EC2 console's EC2 Instance Connect page (a console session), in [0, 1]; the rest come from the AWS CLI. |
@@ -581,7 +581,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.lookalikes.service_iam_user.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.lookalikes.service_iam_user.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.lookalikes.service_iam_user.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.lookalikes.service_iam_user.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.lookalikes.service_iam_user.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.lookalikes.service_iam_user.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.lookalikes.service_iam_user.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.lookalikes.service_iam_user.teams` | list of string | yes | `[platform, security]` | Teams whose people create service users (anyone when nobody is in them). |
@@ -595,7 +595,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.lookalikes.test_trail.per_workday` | number | no | `1` | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.lookalikes.test_trail.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.lookalikes.test_trail.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.lookalikes.test_trail.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.lookalikes.test_trail.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.lookalikes.test_trail.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.lookalikes.test_trail.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.lookalikes.test_trail.gap_seconds` | mapping | yes | none | Seconds between two calls of the sequence. |
@@ -606,7 +606,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.lookalikes.bucket_policy_update.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.lookalikes.bucket_policy_update.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.lookalikes.bucket_policy_update.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.lookalikes.bucket_policy_update.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.lookalikes.bucket_policy_update.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.lookalikes.bucket_policy_update.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.lookalikes.bucket_policy_update.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.lookalikes.bucket_policy_update.gap_seconds` | mapping | yes | none | Seconds between two calls of the sequence. |
@@ -617,7 +617,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.lookalikes.root_account_check.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.lookalikes.root_account_check.per_week` | number | no | `1.5` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.lookalikes.root_account_check.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.lookalikes.root_account_check.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.lookalikes.root_account_check.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.lookalikes.root_account_check.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.lookalikes.root_account_check.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.lookalikes.root_account_check.gap_seconds` | mapping | yes | none | Seconds between two calls of the sequence. |
@@ -628,7 +628,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.lookalikes.log_delivery_acl.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `aws.lookalikes.log_delivery_acl.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `aws.lookalikes.log_delivery_acl.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `aws.lookalikes.log_delivery_acl.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `aws.lookalikes.log_delivery_acl.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `aws.lookalikes.log_delivery_acl.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `aws.lookalikes.log_delivery_acl.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `aws.scenarios` | mapping | no | none | Timing of the planted AWS scenarios that take it from configuration. Left out, the built-in values apply. |
@@ -740,7 +740,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.events.deploy.per_workday` | number | no | `2` | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.events.deploy.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.events.deploy.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.events.deploy.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.events.deploy.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.events.deploy.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.events.deploy.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.events.deploy.resources` | mapping | yes | none | Resources one deploy changes, drawn uniformly in [min, max], 1 to 50; capped by the resources the repository owns. |
@@ -760,7 +760,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.events.hand_change.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.events.hand_change.per_week` | number | no | `0.5` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.events.hand_change.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.events.hand_change.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.events.hand_change.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.events.hand_change.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.events.hand_change.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.events.hand_change.resource_kinds` | list of string | no | none | Kinds people change by hand. aws: aws_iam_role is left out by default (people do not change roles by hand; the only unmanaged role is break-glass, and touching it is the break_glass_used scenario). gcp: left out, every kind. |
@@ -776,7 +776,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.lookalikes.internal_firewall.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.lookalikes.internal_firewall.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.lookalikes.internal_firewall.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.lookalikes.internal_firewall.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.lookalikes.internal_firewall.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.lookalikes.internal_firewall.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.lookalikes.internal_firewall.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.lookalikes.debug_sink` | mapping | yes | none | An engineer creates a temporary log sink (debug-<hex>) to debug an export, and deletes it again (DeleteSink on a sink that is not a configured log_sinks entry; the planted gcp_logging_sink_deleted deletes the configured export sink). |
@@ -784,7 +784,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.lookalikes.debug_sink.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.lookalikes.debug_sink.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.lookalikes.debug_sink.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.lookalikes.debug_sink.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.lookalikes.debug_sink.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.lookalikes.debug_sink.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.lookalikes.debug_sink.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.lookalikes.debug_sink.keep_minutes` | mapping | yes | none | Minutes from creating the sink to deleting it. |
@@ -795,7 +795,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.lookalikes.sa_key_rotation.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.lookalikes.sa_key_rotation.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.lookalikes.sa_key_rotation.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.lookalikes.sa_key_rotation.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.lookalikes.sa_key_rotation.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.lookalikes.sa_key_rotation.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.lookalikes.sa_key_rotation.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.lookalikes.sa_key_rotation.rotator` | string | yes | `key-rotator` | Name of the service account the rotation job runs as (the part before @<project>.iam.gserviceaccount.com). |
@@ -808,7 +808,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.lookalikes.bucket_group_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.lookalikes.bucket_group_grant.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.lookalikes.bucket_group_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.lookalikes.bucket_group_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.lookalikes.bucket_group_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.lookalikes.bucket_group_grant.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.lookalikes.bucket_group_grant.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.gke` | mapping | no | none | Google Kubernetes Engine traffic: node pool sizes, temporary node pools and clusters, and the GKE lookalikes. The clusters themselves are gcp.resources[].gke_clusters. Left out, the gcp source emits no GKE entries; it is required when a project lists gke_clusters. |
@@ -821,7 +821,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.gke.batch_node_pool.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.gke.batch_node_pool.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.gke.batch_node_pool.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.gke.batch_node_pool.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.gke.batch_node_pool.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.gke.batch_node_pool.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.gke.batch_node_pool.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.gke.batch_node_pool.keep_minutes` | mapping | yes | none | Minutes from creating it to deleting it. |
@@ -832,7 +832,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.gke.test_cluster.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.gke.test_cluster.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.gke.test_cluster.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.gke.test_cluster.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.gke.test_cluster.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.gke.test_cluster.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.gke.test_cluster.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.gke.test_cluster.keep_minutes` | mapping | yes | none | Minutes from creating it to deleting it. |
@@ -844,7 +844,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.gke.lookalikes.authorized_networks.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.gke.lookalikes.authorized_networks.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.gke.lookalikes.authorized_networks.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.gke.lookalikes.authorized_networks.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.gke.lookalikes.authorized_networks.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.gke.lookalikes.authorized_networks.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.gke.lookalikes.authorized_networks.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.gke.lookalikes.legacy_abac_off` | mapping | yes | none | Terraform in CI turns legacy ABAC off on a managed cluster (SetLegacyAbac with enabled false); an apply finding it already off sets the cluster's authorized networks instead (the authorized_networks lookalike's write). The planted gcp_gke_legacy_abac_enabled turns it on with gcloud. |
@@ -852,7 +852,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.gke.lookalikes.legacy_abac_off.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.gke.lookalikes.legacy_abac_off.per_week` | number | no | `4` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.gke.lookalikes.legacy_abac_off.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.gke.lookalikes.legacy_abac_off.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.gke.lookalikes.legacy_abac_off.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.gke.lookalikes.legacy_abac_off.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.gke.lookalikes.legacy_abac_off.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.gcloud_commands` | list of mappings | yes | none | The gcloud command a person runs for each method they call from gcloud. It is the command/<command> part of the gcloud user agent (requestMetadata.callerSuppliedUserAgent). Every method the gcp source lets a person call from gcloud needs an entry; a method left out gets the entry of the built-in default.yaml, so a configuration written before the source learned a method keeps loading, and an entry given here always wins. |
@@ -872,7 +872,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.secret_manager.rotation.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.secret_manager.rotation.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.secret_manager.rotation.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.secret_manager.rotation.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.secret_manager.rotation.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.secret_manager.rotation.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.secret_manager.rotation.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.secret_manager.rotation.rotator` | string | yes | `secret-rotator` | Name of the service account the rotation job runs as (the part before @<project>.iam.gserviceaccount.com). |
@@ -884,7 +884,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.secret_manager.access_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.secret_manager.access_grant.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.secret_manager.access_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.secret_manager.access_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.secret_manager.access_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.secret_manager.access_grant.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.secret_manager.access_grant.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.secret_manager.temp_secret` | mapping | yes | none | An engineer creates a temporary secret tmp-<hex> with gcloud (CreateSecret, then AddSecretVersion) and deletes it again (DeleteSecret). |
@@ -892,7 +892,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.secret_manager.temp_secret.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.secret_manager.temp_secret.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.secret_manager.temp_secret.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.secret_manager.temp_secret.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.secret_manager.temp_secret.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.secret_manager.temp_secret.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.secret_manager.temp_secret.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.secret_manager.temp_secret.add_after_seconds` | mapping | yes | none | Seconds from CreateSecret to the AddSecretVersion that stores its first value. |
@@ -906,7 +906,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.secret_manager.startup_reads.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.secret_manager.startup_reads.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.secret_manager.startup_reads.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.secret_manager.startup_reads.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.secret_manager.startup_reads.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.secret_manager.startup_reads.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.secret_manager.startup_reads.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.secret_manager.startup_reads.secrets` | mapping | yes | none | Secrets one start reads, 1 to 100; capped by the secrets of the project. |
@@ -932,7 +932,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.network.ephemeral.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.network.ephemeral.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.network.ephemeral.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.network.ephemeral.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.network.ephemeral.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.network.ephemeral.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.network.ephemeral.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.network.ephemeral.keep_hours` | mapping | yes | none | Hours from creating the network to destroying it. |
@@ -949,7 +949,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.audit_streams.system_event.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.audit_streams.system_event.per_week` | number | no | `0.5` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.audit_streams.system_event.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.audit_streams.system_event.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.audit_streams.system_event.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.audit_streams.system_event.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.audit_streams.system_event.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.audit_streams.system_event.calls` | list of mappings | yes | none | Which System Event a host event is: each method (from the catalog the gcp source knows) and its relative weight. compute.instances.migrateOnHostMaintenance is a live migration; compute.instances.hostError is a host failure, always followed by compute.instances.automaticRestart. |
@@ -970,7 +970,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.audit_streams.policy.ci_denials.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.audit_streams.policy.ci_denials.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.audit_streams.policy.ci_denials.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.audit_streams.policy.ci_denials.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.audit_streams.policy.ci_denials.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.audit_streams.policy.ci_denials.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.audit_streams.policy.ci_denials.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.audit_streams.policy.ci_denials.attempts` | mapping | yes | none | Denied calls one pipeline run makes before it gives up, 1 to 100. |
@@ -984,7 +984,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.audit_streams.policy.org_policy_dry_run.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.audit_streams.policy.org_policy_dry_run.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.audit_streams.policy.org_policy_dry_run.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.audit_streams.policy.org_policy_dry_run.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.audit_streams.policy.org_policy_dry_run.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.audit_streams.policy.org_policy_dry_run.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.audit_streams.policy.org_policy_dry_run.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.audit_streams.policy.org_policy_dry_run.constraint` | string | yes | `constraints/gcp.restrictServiceUsage` | The list constraint the dry-run policy sets (metadata.constraint), for example constraints/gcp.restrictServiceUsage. |
@@ -1017,7 +1017,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.serverless.deploy.per_workday` | number | no | `3` | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.serverless.deploy.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.serverless.deploy.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.serverless.deploy.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.serverless.deploy.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.serverless.deploy.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.serverless.deploy.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.serverless.deploy.gap_seconds` | mapping | yes | none | Seconds between two calls of one deploy (token exchange, access token, write). |
@@ -1028,7 +1028,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.serverless.hand_change.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.serverless.hand_change.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.serverless.hand_change.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.serverless.hand_change.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.serverless.hand_change.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.serverless.hand_change.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.serverless.hand_change.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.serverless.hand_change.terraform_managed` | number | yes | `0.3` | Share of hand changes made to a service or function in Terraform (drift), in [0, 1]; the rest go to ones outside Terraform. |
@@ -1037,7 +1037,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.serverless.invoker_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.serverless.invoker_grant.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.serverless.invoker_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.serverless.invoker_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.serverless.invoker_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.serverless.invoker_grant.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.serverless.invoker_grant.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.serverless.invoker_grant.invokers` | list of string | yes | `[app-runtime]` | Service accounts granted roles/run.invoker: service_accounts entries of every project that has services or functions. |
@@ -1046,7 +1046,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.serverless.viewer_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.serverless.viewer_grant.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.serverless.viewer_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.serverless.viewer_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.serverless.viewer_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.serverless.viewer_grant.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.serverless.viewer_grant.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.serverless.viewer_grant.groups` | list of string | yes | `[data-team, backend-team, platform-team]` | Google groups granted roles/cloudfunctions.viewer: the part before @<company domain>. |
@@ -1055,7 +1055,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.serverless.temp_function.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.serverless.temp_function.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.serverless.temp_function.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.serverless.temp_function.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.serverless.temp_function.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.serverless.temp_function.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.serverless.temp_function.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.serverless.temp_function.keep_seconds` | mapping | yes | none | Seconds from creating the function to deleting it. |
@@ -1066,7 +1066,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.serverless.preview.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.serverless.preview.per_week` | number | no | `4` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.serverless.preview.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.serverless.preview.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.serverless.preview.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.serverless.preview.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.serverless.preview.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.serverless.preview.keep_hours` | mapping | yes | none | Hours from creating the preview service to deleting it. |
@@ -1103,7 +1103,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.bigquery.dataset_update.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.bigquery.dataset_update.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.bigquery.dataset_update.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.bigquery.dataset_update.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.bigquery.dataset_update.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.bigquery.dataset_update.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.bigquery.dataset_update.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.bigquery.access_grant` | mapping | yes | none | Terraform in CI grants a team's Google group roles/bigquery.dataViewer on a managed dataset or one of its tables (SetIamPolicy). |
@@ -1111,7 +1111,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.bigquery.access_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.bigquery.access_grant.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.bigquery.access_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.bigquery.access_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.bigquery.access_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.bigquery.access_grant.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.bigquery.access_grant.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.bigquery.access_grant.groups` | list of string | yes | `[data-team, analytics-team, finance-team]` | Google groups of the company granted read access: the part before @<company.domain>. |
@@ -1121,7 +1121,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.bigquery.ephemeral_dataset.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.bigquery.ephemeral_dataset.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.bigquery.ephemeral_dataset.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.bigquery.ephemeral_dataset.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.bigquery.ephemeral_dataset.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.bigquery.ephemeral_dataset.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.bigquery.ephemeral_dataset.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.bigquery.ephemeral_dataset.prefix` | string | yes | `preview_` | Dataset ids start with this prefix, then six hex digits. |
@@ -1137,7 +1137,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.bigquery.partner_share.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.bigquery.partner_share.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.bigquery.partner_share.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.bigquery.partner_share.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.bigquery.partner_share.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.bigquery.partner_share.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.bigquery.partner_share.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.bigquery.partner_share.dataset` | string | yes | `partner_reporting` | The prod dataset shared with the partner. Leave it out of Terraform: a console change to a managed dataset would be drift. |
@@ -1150,7 +1150,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.bigquery.scheduled_export.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.bigquery.scheduled_export.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.bigquery.scheduled_export.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.bigquery.scheduled_export.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.bigquery.scheduled_export.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.bigquery.scheduled_export.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.bigquery.scheduled_export.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.bigquery.scheduled_export.bytes` | mapping | yes | none | Bytes the extract reads (jobStats.extractStats.totalInputBytes). |
@@ -1174,7 +1174,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.cloud_sql.office_network.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.cloud_sql.office_network.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.cloud_sql.office_network.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.cloud_sql.office_network.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.cloud_sql.office_network.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.cloud_sql.office_network.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.cloud_sql.office_network.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.cloud_sql.backups` | mapping | yes | none | A person takes an on-demand backup of an instance with gcloud (cloudsql.backupRuns.create). |
@@ -1182,7 +1182,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.cloud_sql.backups.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.cloud_sql.backups.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.cloud_sql.backups.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.cloud_sql.backups.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.cloud_sql.backups.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.cloud_sql.backups.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.cloud_sql.backups.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.cloud_sql.temp_user` | mapping | yes | none | An engineer creates a temporary database user with gcloud (cloudsql.users.create) and deletes it again (cloudsql.users.delete). |
@@ -1190,7 +1190,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.cloud_sql.temp_user.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.cloud_sql.temp_user.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.cloud_sql.temp_user.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.cloud_sql.temp_user.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.cloud_sql.temp_user.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.cloud_sql.temp_user.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.cloud_sql.temp_user.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.cloud_sql.temp_user.keep_seconds` | mapping | yes | none | Seconds from creating the user to deleting it. |
@@ -1201,7 +1201,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.cloud_sql.ephemeral.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.cloud_sql.ephemeral.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.cloud_sql.ephemeral.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.cloud_sql.ephemeral.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.cloud_sql.ephemeral.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.cloud_sql.ephemeral.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.cloud_sql.ephemeral.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.cloud_sql.ephemeral.keep_hours` | mapping | yes | none | Hours from creating the instance to destroying it. |
@@ -1235,7 +1235,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.kms.rotation.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.kms.rotation.per_week` | number | no | `1` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.kms.rotation.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.kms.rotation.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.kms.rotation.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.kms.rotation.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.kms.rotation.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.kms.rotation.gap_seconds` | mapping | yes | none | Seconds from creating the new version to making it primary. |
@@ -1246,7 +1246,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.kms.retire.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.kms.retire.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.kms.retire.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.kms.retire.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.kms.retire.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.kms.retire.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.kms.retire.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.kms.retire.restore_share` | number | yes | `0.1` | Share of retirements a person later undoes with gcloud (RestoreCryptoKeyVersion), within [0, 1]. |
@@ -1258,7 +1258,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.kms.key_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.kms.key_grant.per_week` | number | no | `0.5` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.kms.key_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.kms.key_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.kms.key_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.kms.key_grant.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.kms.key_grant.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.kms.new_key` | mapping | yes | none | Terraform in CI creates a key (CreateCryptoKey), now and then in a new key ring it creates first (CreateKeyRing). |
@@ -1266,7 +1266,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `gcp.kms.new_key.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `gcp.kms.new_key.per_week` | number | no | `0.25` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `gcp.kms.new_key.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `gcp.kms.new_key.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `gcp.kms.new_key.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `gcp.kms.new_key.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `gcp.kms.new_key.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `gcp.kms.new_key.new_ring_share` | number | yes | `0.5` | Share of new keys that go into a new key ring, created first; the rest go into a configured key ring of the project. Within [0, 1]. |
@@ -1324,7 +1324,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `okta.lookalikes.helpdesk_mfa_reset.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `okta.lookalikes.helpdesk_mfa_reset.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `okta.lookalikes.helpdesk_mfa_reset.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `okta.lookalikes.helpdesk_mfa_reset.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `okta.lookalikes.helpdesk_mfa_reset.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `okta.lookalikes.helpdesk_mfa_reset.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `okta.lookalikes.helpdesk_mfa_reset.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `okta.lookalikes.helpdesk_mfa_reset.enrol_after_seconds` | mapping | yes | none | Seconds from the reset to the re-enrolment. |
@@ -1338,7 +1338,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `okta.lookalikes.mistyped_password.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `okta.lookalikes.mistyped_password.per_week` | number | no | `4` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `okta.lookalikes.mistyped_password.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `okta.lookalikes.mistyped_password.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `okta.lookalikes.mistyped_password.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `okta.lookalikes.mistyped_password.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `okta.lookalikes.mistyped_password.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `okta.lookalikes.mistyped_password.failures` | mapping | yes | none | Failed attempts before the success, drawn uniformly in [min, max], 1 to 20. |
@@ -1352,7 +1352,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `okta.lookalikes.temporary_admin_grant.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `okta.lookalikes.temporary_admin_grant.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `okta.lookalikes.temporary_admin_grant.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `okta.lookalikes.temporary_admin_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `okta.lookalikes.temporary_admin_grant.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `okta.lookalikes.temporary_admin_grant.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `okta.lookalikes.temporary_admin_grant.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `okta.lookalikes.temporary_admin_grant.revoke_after_hours` | mapping | yes | none | Hours from the grant to the revocation. |
@@ -1363,7 +1363,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `okta.lookalikes.test_account_cleanup.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `okta.lookalikes.test_account_cleanup.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `okta.lookalikes.test_account_cleanup.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `okta.lookalikes.test_account_cleanup.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `okta.lookalikes.test_account_cleanup.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `okta.lookalikes.test_account_cleanup.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `okta.lookalikes.test_account_cleanup.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `okta.lookalikes.test_account_cleanup.login_prefix` | string | yes | `qa-e2e-` | Start of the test accounts' logins; the account is <prefix><hex>@e2e.<company domain>. It must not be the start of a configured person's handle. |
@@ -1421,7 +1421,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.events.org_invite_member.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.events.org_invite_member.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `github.events.org_invite_member.per_month` | number | no | `3` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `github.events.org_invite_member.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `github.events.org_invite_member.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `github.events.org_invite_member.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `github.events.org_invite_member.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `github.events.org_invite_member.accept_hours` | mapping | yes | none | Hours from the invitation to the team.add_member after the invitee accepts. |
@@ -1432,7 +1432,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.events.team_add_member.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.events.team_add_member.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `github.events.team_add_member.per_month` | number | no | `2` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `github.events.team_add_member.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `github.events.team_add_member.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `github.events.team_add_member.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `github.events.team_add_member.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `github.events.team_remove_member` | mapping | yes | none | team.remove_member by an owner. |
@@ -1440,7 +1440,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.events.team_remove_member.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.events.team_remove_member.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `github.events.team_remove_member.per_month` | number | no | `2` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `github.events.team_remove_member.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `github.events.team_remove_member.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `github.events.team_remove_member.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `github.events.team_remove_member.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `github.events.repo_add_member` | mapping | yes | none | repo.add_member by an owner. |
@@ -1448,7 +1448,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.events.repo_add_member.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.events.repo_add_member.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `github.events.repo_add_member.per_month` | number | no | `2` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `github.events.repo_add_member.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `github.events.repo_add_member.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `github.events.repo_add_member.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `github.events.repo_add_member.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `github.events.repo_create` | mapping | yes | none | repo.create (private) by a person. |
@@ -1456,7 +1456,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.events.repo_create.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.events.repo_create.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `github.events.repo_create.per_month` | number | no | `2` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `github.events.repo_create.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `github.events.repo_create.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `github.events.repo_create.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `github.events.repo_create.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `github.events.repo_add_topic` | mapping | yes | none | repo.add_topic by a person. |
@@ -1464,7 +1464,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.events.repo_add_topic.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.events.repo_add_topic.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `github.events.repo_add_topic.per_month` | number | no | `4` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `github.events.repo_add_topic.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `github.events.repo_add_topic.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `github.events.repo_add_topic.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `github.events.repo_add_topic.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `github.events.repo_remove_topic` | mapping | yes | none | repo.remove_topic by a person. |
@@ -1472,7 +1472,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.events.repo_remove_topic.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.events.repo_remove_topic.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `github.events.repo_remove_topic.per_month` | number | no | `2` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `github.events.repo_remove_topic.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `github.events.repo_remove_topic.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `github.events.repo_remove_topic.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `github.events.repo_remove_topic.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `github.events.token_request` | mapping | yes | none | personal_access_token.request_created by a person, then access_granted by an owner. |
@@ -1480,7 +1480,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.events.token_request.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.events.token_request.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `github.events.token_request.per_month` | number | no | `4` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `github.events.token_request.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `github.events.token_request.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `github.events.token_request.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `github.events.token_request.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `github.events.token_request.approve_minutes` | mapping | yes | none | Minutes from the request to the owner's approval. |
@@ -1491,7 +1491,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.events.branch_protection_update.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.events.branch_protection_update.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `github.events.branch_protection_update.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `github.events.branch_protection_update.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `github.events.branch_protection_update.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `github.events.branch_protection_update.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `github.events.branch_protection_update.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `github.events.branch_protection_update.settings` | mapping | yes | none | Settings one call changes, drawn uniformly in [min, max], 1 to 11. Each logs its own entry. |
@@ -1515,7 +1515,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.lookalikes.internal_oauth_app.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.lookalikes.internal_oauth_app.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `github.lookalikes.internal_oauth_app.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `github.lookalikes.internal_oauth_app.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `github.lookalikes.internal_oauth_app.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `github.lookalikes.internal_oauth_app.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `github.lookalikes.internal_oauth_app.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `github.lookalikes.release_branch_unprotect` | mapping | yes | none | An owner removes branch protection from a retired release/<version> branch (protected_branch.destroy on a branch that is not main, which the planted github_protected_branch_destroyed hits). |
@@ -1523,7 +1523,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.lookalikes.release_branch_unprotect.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.lookalikes.release_branch_unprotect.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `github.lookalikes.release_branch_unprotect.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `github.lookalikes.release_branch_unprotect.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `github.lookalikes.release_branch_unprotect.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `github.lookalikes.release_branch_unprotect.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `github.lookalikes.release_branch_unprotect.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `github.lookalikes.archived_repo_delete` | mapping | yes | none | An owner deletes an archived repository (repo.destroy by an active person; the planted github_offboarded_repo_destroyed is an offboarded person's account). |
@@ -1531,7 +1531,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `github.lookalikes.archived_repo_delete.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `github.lookalikes.archived_repo_delete.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `github.lookalikes.archived_repo_delete.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `github.lookalikes.archived_repo_delete.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `github.lookalikes.archived_repo_delete.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `github.lookalikes.archived_repo_delete.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `github.lookalikes.archived_repo_delete.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `github.fan_out` | mapping | yes | none | Entries one call logs besides its own (a captured organization: repo.create logs repository merge settings first, repo.destroy is followed by a vulnerability-alerts entry). |
@@ -1572,7 +1572,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `workspace.events.admin.change_application_setting.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `workspace.events.admin.change_application_setting.per_week` | number | no | `2` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `workspace.events.admin.change_application_setting.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `workspace.events.admin.change_application_setting.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `workspace.events.admin.change_application_setting.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `workspace.events.admin.change_application_setting.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `workspace.events.admin.change_application_setting.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `workspace.events.admin.rename_user` | mapping | yes | none | RENAME_USER. |
@@ -1580,7 +1580,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `workspace.events.admin.rename_user.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `workspace.events.admin.rename_user.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `workspace.events.admin.rename_user.per_month` | number | no | `1` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `workspace.events.admin.rename_user.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `workspace.events.admin.rename_user.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `workspace.events.admin.rename_user.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `workspace.events.admin.rename_user.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `workspace.events.admin.create_group` | mapping | yes | none | CREATE_GROUP. |
@@ -1588,7 +1588,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `workspace.events.admin.create_group.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `workspace.events.admin.create_group.per_week` | number | no | none | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `workspace.events.admin.create_group.per_month` | number | no | `2` | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `workspace.events.admin.create_group.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `workspace.events.admin.create_group.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `workspace.events.admin.create_group.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `workspace.events.admin.create_group.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `workspace.lookalikes` | mapping | yes | none | Benign, unlabelled sequences that resemble planted attacks; they follow the clock. |
@@ -1597,7 +1597,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `workspace.lookalikes.mistyped_password.per_workday` | number | no | none | Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few. |
 | `workspace.lookalikes.mistyped_password.per_week` | number | no | `3` | Occurrences per week, >= 0, at times that follow the company's activity. |
 | `workspace.lookalikes.mistyped_password.per_month` | number | no | none | Occurrences per month (12 months to 52 weeks), >= 0, planned per week. |
-| `workspace.lookalikes.mistyped_password.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. |
+| `workspace.lookalikes.mistyped_password.hour_multipliers` | list of mappings | no | none | Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. |
 | `workspace.lookalikes.mistyped_password.hour_multipliers[].hour` | integer | yes | none | UTC hour, from 0 to 23. |
 | `workspace.lookalikes.mistyped_password.hour_multipliers[].multiplier` | number | yes | none | Relative occurrence weight, >= 0. Unlisted hours have weight 1. |
 | `workspace.lookalikes.mistyped_password.failures` | mapping | yes | none | Failed attempts before the success, drawn uniformly in [min, max], 1 to 20. |

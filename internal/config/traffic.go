@@ -81,7 +81,7 @@ type Rate struct {
 	PerWorkday      *float64         `yaml:"per_workday,omitempty" doc:"Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few."`
 	PerWeek         *float64         `yaml:"per_week,omitempty" doc:"Occurrences per week, >= 0, at times that follow the company's activity."`
 	PerMonth        *float64         `yaml:"per_month,omitempty" doc:"Occurrences per month (12 months to 52 weeks), >= 0, planned per week."`
-	HourMultipliers []HourMultiplier `yaml:"hour_multipliers,omitempty" doc:"Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged."`
+	HourMultipliers []HourMultiplier `yaml:"hour_multipliers,omitempty" doc:"Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour."`
 }
 
 // HourMultiplier changes the relative rate of one UTC hour without changing the planned total.

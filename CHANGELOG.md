@@ -15,6 +15,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 ### Fixed
 
 - **Okta sign-ins stop when their person leaves.** A routine sign-in spans several records (password, push, answer, session start) over a minute or two. One that began just before a person's `left_at` went on writing its later steps after it, as the person. Now the sign-in ends at the first step due after `left_at`, so no record acts as a person who has left.
+- **`hour_multipliers` says when a peak stays sharp.** The configuration reference now notes that a sharp peak needs a higher `schedule.max_share`: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour. `TestSelfUpdateReplaces` now passes on macOS, where the temp dir is reached through a symlink (`/var` to `/private/var`); the self-update itself was not affected.
 
 ## v0.6.0 - 2026-12-31
 

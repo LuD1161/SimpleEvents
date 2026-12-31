@@ -530,7 +530,7 @@
               "description": "API coverage runs: each one replays the captured coverage run of one AWS service, drawn among the services with a captured run (apidata): a CI job that calls every API the capture called, in order, so each call's CloudTrail record is in the timeline; the calls a role without permissions made follow an AssumeRole into <service>-smoke-denied. A run is a background sequence: it never delays another planned change and takes only the slots the routine changes leave, outside schedule.max_share. Optional: left out (a configuration written before the aws source had API runs), no API run is planned.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -576,7 +576,7 @@
               "description": "A console sign-in through IAM Identity Center, per active person (ConsoleLogin, eventType AwsConsoleSignIn): each person signs in at this rate. By the clock, so the number of sign-ins follows the number of people and the window, not -n. Optional: left out, none is planned. Set together with baseline.events.console_logins, the two add up: the share draws sign-ins on top of the planned ones.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -660,7 +660,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -743,7 +743,7 @@
               "description": "A person changing a resource from the CLI, per active person: a read to look, then the write.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -825,7 +825,7 @@
                   "description": "Per account with an S3 bucket (aws.resources s3_buckets): AWS Config recording a rule evaluation of one of the account's buckets (PutEvaluations, the captured request shape) as the AWS Config service (AWSService, invokedBy config.amazonaws.com), in the account's Region. Changes no configuration: the answer key exempts it. An account with no bucket has none.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -871,7 +871,7 @@
                   "description": "Per account with an ECR repository managed in Terraform (aws.resources ecr_repositories): a CI job pushing one image to one of them, drawn per push, in the repository's Region: the captured docker push (GetAuthorizationToken, BatchCheckLayerAvailability, then InitiateLayerUpload, UploadLayerPart and CompleteLayerUpload per layer, then PutImage) in a CI OIDC session, tagged with a short commit id drawn per push. The layer uploads change nothing on their own; PutImage points the tag at a new digest, an update of the repository with its answer-key row. An account without such a repository has none.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -917,7 +917,7 @@
                   "description": "Per account: a CI job granting one of the account's Terraform-managed roles Decrypt on the account's application key in a Region drawn per grant (CreateGrant, the captured record) in a CI OIDC session. A real change: its answer-key row sets the grant's own path on the key, grants/<grantId> (the id from the response).",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -963,7 +963,7 @@
                   "description": "Per account: a CI job retiring a grant on the account's application key in a Region drawn per retirement (RetireGrant, the captured record: the key in resources and responseElements, the grant id in additionalEventData) in a CI OIDC session. A real change: its answer-key row removes the grant's own path on the key, grants/<grantId>.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -1009,7 +1009,7 @@
                   "description": "Per account with instances: one of its instances, drawn per report, its SSM Agent reporting a State Manager association's status (UpdateInstanceAssociationStatus, the captured record: the association id, the instance and the execution result) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -1061,7 +1061,7 @@
                   "description": "Per account with instances: a CI job running a shell script on one of its instances, drawn per command, through Run Command (SendCommand with AWS-RunShellScript, the captured record; the script is logged as HIDDEN_DUE_TO_SECURITY_REASONS) in a CI OIDC session, in the instance's Region. A real change: its answer-key row adds ssmCommands/<commandId> (the response's commandId) to the instance with the document name as its after value. An account without instances has none.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -1107,7 +1107,7 @@
                   "description": "Per account with instances: one of its instances, drawn per report, its SSM Agent reporting a State Manager association's compliance (PutComplianceItems, the captured record: the instance, the document and COMPLIANT status) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -1159,7 +1159,7 @@
                   "description": "Per account with instances: one of its instances (aws.resources instances, and the generated ones), drawn per burst, its SSM Agent reporting in: the captured burst of heartbeats (UpdateInstanceInformation, nine records over about six minutes) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -1211,7 +1211,7 @@
                   "description": "Per account with instances: one of its instances, drawn per report, its SSM Agent sending inventory (PutInventory: the instance and one item, its AWS inventory type drawn per report among AWS:Application, AWS:AWSComponent, AWS:InstanceInformation, AWS:Network and AWS:Service) in the instance profile role's session, in the instance's Region. The request shape is the captured PutInventory's; the agent as its caller is synthetic (the capture's was a CI job). Changes no configuration: the answer key exempts it. An account without instances has none.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -1263,7 +1263,7 @@
                   "description": "Per account with instances: one of its instances, drawn per report, its SSM Agent asking for an instance's patch snapshot (GetDeployablePatchSnapshotForInstance, the captured request shape) in the instance profile role's session, named by the instance id, in the instance's Region. Changes no configuration: the answer key exempts it. An account without instances has none.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -1323,7 +1323,7 @@
                       "type": "number"
                     },
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -1377,7 +1377,7 @@
               "description": "The attribution edge case where two unrelated sessions reuse a temporary access key id. Each case logs the first AssumeRole and its write, then a session with the second role's ARN but a different key; the second role's real AssumeRole sign-in is missing, and its write reuses the first session's key id. A key-only join links the second write to the first actor; a session-ARN-aware join can still find the right role from the logged session. By the clock, so the number of cases follows the window, not -n. Optional: left out, none is planned.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -1423,7 +1423,7 @@
               "description": "Auto Scaling launching one instance (RunInstances by its service-linked role).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -1469,7 +1469,7 @@
               "description": "An EC2 service event, per account: a default VPC created for a newly enabled Region (AutomatedDefaultVpcCreation) or a volume created from a snapshot another account shared (SharedSnapshotVolumeCreated), each equally likely; userIdentity has accountId and invokedBy and no type. Optional: left out, none is planned. Set together with baseline.readers.service_events, the two add up: the share draws events on top of the planned ones.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -1515,7 +1515,7 @@
               "description": "A workload starting a Step Functions execution (aws.states.StartExecution), per account with state machines: one execution of one of the account's state machines (aws.generate_resources type state_machine), drawn per execution with aws.resource_skew, by a Lambda function or an ECS task. The execution it starts is the response's executionArn, an add of the machine's executions in the timeline truth. Optional: left out, none is planned.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -1565,7 +1565,7 @@
                   "description": "A Lambda function or an ECS task (by baseline.services) opening a new CloudWatch Logs stream for its output (logs:CreateLogStream) as its role (an AssumedRole session): a Lambda function in /aws/lambda/<function> with a stream named <date>/[$LATEST]<id>, an ECS task in /ecs/<family> with ecs/<family>/<task id>. A log stream holds log data, not configuration: the answer key exempts it.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -1630,7 +1630,7 @@
                       "type": "object"
                     },
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -1682,7 +1682,7 @@
                       "type": "number"
                     },
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -1826,7 +1826,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -1874,7 +1874,7 @@
               "description": "Terraform in CI sets the ACL of a managed bucket so S3 server access logs can be delivered to it (PutBucketAcl granting the LogDelivery group). The planted offboarded_user_active calls PutBucketAcl with an offboarded person's key and grants AllUsers.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -1939,7 +1939,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -2006,7 +2006,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -2094,7 +2094,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -3352,7 +3352,7 @@
                       "type": "object"
                     },
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -3405,7 +3405,7 @@
                       "type": "string"
                     },
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -3544,7 +3544,7 @@
                   "type": "array"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -3717,7 +3717,7 @@
                   "type": "array"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -3770,7 +3770,7 @@
               "description": "Terraform in CI updates the labels of a Terraform-managed dataset (PatchDataset).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -3869,7 +3869,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -4099,7 +4099,7 @@
                   "type": "string"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -4201,7 +4201,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -4276,7 +4276,7 @@
               "description": "A person takes an on-demand backup of an instance with gcloud (cloudsql.backupRuns.create).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -4345,7 +4345,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -4419,7 +4419,7 @@
               "description": "Benign lookalike of gcp_cloudsql_open_to_world: Terraform in CI adds an office range to a managed instance's authorized networks (cloudsql.instances.update), or removes it again.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -4501,7 +4501,7 @@
               "description": "An engineer creates a temporary database user with gcloud (cloudsql.users.create) and deletes it again (cloudsql.users.delete).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -4630,7 +4630,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -4713,7 +4713,7 @@
               "description": "A person changing a resource with gcloud, per active person.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -4824,7 +4824,7 @@
               "description": "A person creates a temporary node pool (batch-<hex>) in a cluster with gcloud for a batch job, and deletes it again (CreateNodePool, then DeleteNodePool).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -4895,7 +4895,7 @@
                   "description": "Terraform in CI sets a managed cluster's control-plane authorized networks to the company's VPN and CI ranges (UpdateCluster). The planted gcp_gke_control_plane_open_to_world adds 0.0.0.0/0 from the console.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -4941,7 +4941,7 @@
                   "description": "Terraform in CI turns legacy ABAC off on a managed cluster (SetLegacyAbac with enabled false); an apply finding it already off sets the cluster's authorized networks instead (the authorized_networks lookalike's write). The planted gcp_gke_legacy_abac_enabled turns it on with gcloud.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -5020,7 +5020,7 @@
               "description": "Terraform in CI creates a short-lived cluster (ci-test-<hex>) in the staging project for integration tests, and deletes it again (CreateCluster, then DeleteCluster).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -5119,7 +5119,7 @@
               "description": "Terraform in CI grants a workload's service account roles/cloudkms.cryptoKeyEncrypterDecrypter on a managed key (SetIamPolicy).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -5246,7 +5246,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -5299,7 +5299,7 @@
               "description": "Benign lookalike of gcp_kms_key_destruction_scheduled: Terraform in CI schedules the destruction of an old version that is no longer primary (DestroyCryptoKeyVersion). Now and then a person restores it with gcloud.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -5390,7 +5390,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -5483,7 +5483,7 @@
               "description": "Terraform in CI grants a team's Google group read access to a managed bucket (storage.setIamPermissions adding group:<team>@<domain>). The planted gcs_bucket_made_public adds allUsers from the console.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -5529,7 +5529,7 @@
               "description": "An engineer creates a temporary log sink (debug-<hex>) to debug an export, and deletes it again (DeleteSink on a sink that is not a configured log_sinks entry; the planted gcp_logging_sink_deleted deletes the configured export sink).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -5596,7 +5596,7 @@
               "description": "Terraform in CI creates a firewall rule (v1.compute.firewalls.insert) open to internal ranges or Google's health check ranges on a service port. The planted gcp_firewall_open_to_world opens SSH and RDP to 0.0.0.0/0.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -5661,7 +5661,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -5758,7 +5758,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -6214,7 +6214,7 @@
               "description": "Terraform in CI grants a workload's service account roles/secretmanager.secretAccessor on a managed secret (SetIamPolicy).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -6354,7 +6354,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -6452,7 +6452,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -6539,7 +6539,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -6643,7 +6643,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -6732,7 +6732,7 @@
               "description": "A person changes a service's or function's memory limit from the console (UpdateService, UpdateFunction).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -6788,7 +6788,7 @@
               "description": "Terraform in CI grants a service account roles/run.invoker on a managed service (Services.SetIamPolicy), or revokes one once every pair is granted.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -6869,7 +6869,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -6976,7 +6976,7 @@
               "description": "An engineer creates a test function from the console (CreateFunction) and deletes it again (DeleteFunction).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -7050,7 +7050,7 @@
                   "type": "array"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -7273,7 +7273,7 @@
               "description": "The remediation tool's GitHub app re-applying branch protection: one call logs one protected_branch.update_<setting> entry per changed setting (GitHub logs no protected_branch.update).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -7424,7 +7424,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -7472,7 +7472,7 @@
               "description": "repo.add_member by an owner.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -7518,7 +7518,7 @@
               "description": "repo.add_topic by a person.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -7564,7 +7564,7 @@
               "description": "repo.create (private) by a person.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -7610,7 +7610,7 @@
               "description": "repo.remove_topic by a person.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -7656,7 +7656,7 @@
               "description": "team.add_member by an owner.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -7702,7 +7702,7 @@
               "description": "team.remove_member by an owner.",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -7767,7 +7767,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -7872,7 +7872,7 @@
               "description": "An owner deletes an archived repository (repo.destroy by an active person; the planted github_offboarded_repo_destroyed is an offboarded person's account).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -7918,7 +7918,7 @@
               "description": "An owner (github.owner_teams) registers an OAuth app for an internal tool's sign-in, from their usual address. The record has the planted github_oauth_app_created's shape (a registration names no scopes); the planted one is an owner session from an unfamiliar network (networks.unfamiliar).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -7964,7 +7964,7 @@
               "description": "An owner removes branch protection from a retired release/<version> branch (protected_branch.destroy on a branch that is not main, which the planted github_protected_branch_destroyed hits).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -8214,7 +8214,7 @@
                       "description": "How often each user's key is rotated: per_day, per_week or per_month.",
                       "properties": {
                         "hour_multipliers": {
-                          "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                          "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                           "items": {
                             "additionalProperties": false,
                             "properties": {
@@ -9045,7 +9045,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -9151,7 +9151,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -9200,7 +9200,7 @@
               "description": "An admin grants a person the Read-only Administrator role for an audit or a support task and revokes it hours later (user.account.privilege.grant, then user.account.privilege.revoke; the planted okta_admin_role_granted grants Super Administrator).",
               "properties": {
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -9271,7 +9271,7 @@
                   "type": "string"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -9675,7 +9675,7 @@
                   "description": "CHANGE_APPLICATION_SETTING.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -9721,7 +9721,7 @@
                   "description": "CREATE_GROUP.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -9767,7 +9767,7 @@
                   "description": "RENAME_USER.",
                   "properties": {
                     "hour_multipliers": {
-                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                      "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -9869,7 +9869,7 @@
                   "type": "object"
                 },
                 "hour_multipliers": {
-                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged.",
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {

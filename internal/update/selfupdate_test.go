@@ -161,8 +161,18 @@ func TestSelfUpdateReplaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !r.Updated || !r.Newer || r.Current != "0.1.0" || r.Latest != "0.2.0" || r.Path != exe || r.Leftover != "" {
-		t.Fatalf("%+v", r)
+	// SelfUpdate resolves the link, and every symlink on the way: on macOS the temp dir is under /var, a link to
+	// /private/var. Compare the resolved paths so the check holds wherever the temp dir lives.
+	want, err := filepath.EvalSymlinks(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := filepath.EvalSymlinks(r.Path)
+	if err != nil {
+		t.Fatalf("%+v: %v", r, err)
+	}
+	if !r.Updated || !r.Newer || r.Current != "0.1.0" || r.Latest != "0.2.0" || got != want || r.Leftover != "" {
+		t.Fatalf("%+v (resolved path %q, want %q)", r, got, want)
 	}
 	if b, _ := os.ReadFile(exe); string(b) != newBinary {
 		t.Fatalf("executable not replaced: %q", b)
