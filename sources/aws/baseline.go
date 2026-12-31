@@ -297,7 +297,7 @@ var reads = []read{
 		return map[string]any{"domain": codeArtifactDomain, "domainOwner": account}
 	}},
 	{"backup.amazonaws.com", "ListTags", func(c *sdk.Ctx, account, region string) map[string]any {
-		return map[string]any{"ResourceArn": backupVaultARN(c, account, region)}
+		return map[string]any{"ResourceArn": backupVaultARN(account, region)}
 	}},
 	{"elasticloadbalancing.amazonaws.com", "DescribeTargetHealth", func(c *sdk.Ctx, account, region string) map[string]any {
 		return map[string]any{"targetGroupArn": targetGroupARN(c, account, region)}
@@ -308,7 +308,7 @@ func stateMachineARN(c *sdk.Ctx, account, region string) string {
 	return "arn:aws:states:" + region + ":" + account + ":stateMachine:" + resName(c, "aws_sfn_state_machine", account, "app-workflow")
 }
 
-func backupVaultARN(c *sdk.Ctx, account, region string) string {
+func backupVaultARN(account, region string) string {
 	return "arn:aws:backup:" + region + ":" + account + ":backup-vault:daily"
 }
 
