@@ -1,0 +1,57 @@
+{
+  "about": "Synthetic API model subset. AWS documents management event logging at https://docs.aws.amazon.com/apigateway/latest/developerguide/cloudtrail.html; the CreateRestApi response name is documented at https://www.sumologic.com/help/docs/observability/aws/integrations/aws-api-gateway/.",
+  "service": "apigateway",
+  "source": "apigateway.amazonaws.com",
+  "model": "apigateway/2015-07-09",
+  "operations": {
+    "CreateRestApi": {
+      "readOnly": false,
+      "logged": "yes"
+    }
+  },
+  "names": {
+    "{r1}": {
+      "key": "name"
+    }
+  },
+  "ids": {},
+  "shapes": {
+    "s1": {
+      "name": "{r1}"
+    },
+    "s2": {
+      "name": "{r1}",
+      "id": "example123"
+    }
+  },
+  "keysets": [
+    [
+      "awsRegion",
+      "eventCategory",
+      "eventID",
+      "eventName",
+      "eventSource",
+      "eventTime",
+      "eventType",
+      "eventVersion",
+      "managementEvent",
+      "readOnly",
+      "recipientAccountId",
+      "requestID",
+      "requestParameters",
+      "responseElements",
+      "sourceIPAddress",
+      "userAgent",
+      "userIdentity"
+    ]
+  ],
+  "calls": [
+    {
+      "op": "CreateRestApi",
+      "caller": "ci",
+      "params": "s1",
+      "response": "s2",
+      "keys": 0
+    }
+  ]
+}

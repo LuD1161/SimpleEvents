@@ -1,0 +1,68 @@
+{
+  "about": "Synthetic API model template from https://docs.aws.amazon.com/dms/latest/APIReference/API_CreateEndpoint.html. CloudTrail serialization for this operation is unverified.",
+  "service": "dms",
+  "source": "dms.amazonaws.com",
+  "model": "dms/2016-01-01",
+  "operations": {
+    "CreateEndpoint": {
+      "readOnly": false,
+      "logged": "yes"
+    }
+  },
+  "names": {
+    "{r1}": {
+      "key": "endpointIdentifier"
+    }
+  },
+  "ids": {},
+  "shapes": {
+    "s1": {
+      "endpointIdentifier": "{r1}",
+      "endpointType": "target",
+      "engineName": "s3",
+      "s3Settings": {
+        "bucketName": "example-dms-export",
+        "serviceAccessRoleArn": "arn:aws:iam::{account}:role/example-dms-export"
+      }
+    },
+    "s2": {
+      "endpoint": {
+        "endpointIdentifier": "{r1}",
+        "endpointType": "TARGET",
+        "engineName": "s3",
+        "status": "active",
+        "endpointArn": "arn:aws:dms:{region}:{account}:endpoint:EXAMPLE0000000000000000000"
+      }
+    }
+  },
+  "keysets": [
+    [
+      "awsRegion",
+      "eventCategory",
+      "eventID",
+      "eventName",
+      "eventSource",
+      "eventTime",
+      "eventType",
+      "eventVersion",
+      "managementEvent",
+      "readOnly",
+      "recipientAccountId",
+      "requestID",
+      "requestParameters",
+      "responseElements",
+      "sourceIPAddress",
+      "userAgent",
+      "userIdentity"
+    ]
+  ],
+  "calls": [
+    {
+      "op": "CreateEndpoint",
+      "caller": "ci",
+      "params": "s1",
+      "response": "s2",
+      "keys": 0
+    }
+  ]
+}

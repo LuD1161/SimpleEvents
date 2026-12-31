@@ -1,0 +1,113 @@
+{
+  "about": "Synthetic subset of the AWS CloudTrail UpdateDistribution example: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/logging_using_cloudtrail.html",
+  "service": "cloudfront",
+  "source": "cloudfront.amazonaws.com",
+  "model": "cloudfront/2020-05-31",
+  "operations": {
+    "UpdateDistribution": {
+      "readOnly": false,
+      "logged": "yes"
+    }
+  },
+  "names": {},
+  "ids": {},
+  "shapes": {
+    "s1": {
+      "id": "E0000000000000",
+      "distributionConfig": {
+        "defaultRootObject": "index.html",
+        "defaultCacheBehavior": {
+          "viewerProtocolPolicy": "redirect-to-https",
+          "targetOriginId": "example-origin"
+        },
+        "enabled": true,
+        "comment": "HIDDEN_DUE_TO_SECURITY_REASONS",
+        "callerReference": "example-coverage-distribution",
+        "origins": {
+          "quantity": 1,
+          "items": [
+            {
+              "id": "example-origin",
+              "domainName": "origin.example.com"
+            }
+          ]
+        },
+        "logging": {
+          "enabled": true,
+          "bucket": "logs.example.com",
+          "prefix": "cloudfront/",
+          "includeCookies": false
+        },
+        "viewerCertificate": {
+          "minimumProtocolVersion": "TLSv1.2_2021"
+        }
+      },
+      "ifMatch": "E0000000000000"
+    },
+    "s2": {
+      "distribution": {
+        "id": "E0000000000000",
+        "aRN": "arn:aws:cloudfront::{account}:distribution/E0000000000000",
+        "distributionConfig": {
+          "defaultRootObject": "index.html",
+          "defaultCacheBehavior": {
+            "viewerProtocolPolicy": "redirect-to-https",
+            "targetOriginId": "example-origin"
+          },
+          "enabled": true,
+          "comment": "HIDDEN_DUE_TO_SECURITY_REASONS",
+          "callerReference": "example-coverage-distribution",
+          "origins": {
+            "quantity": 1,
+            "items": [
+              {
+                "id": "example-origin",
+                "domainName": "origin.example.com"
+              }
+            ]
+          },
+          "logging": {
+            "enabled": true,
+            "bucket": "logs.example.com",
+            "prefix": "cloudfront/",
+            "includeCookies": false
+          },
+          "viewerCertificate": {
+            "minimumProtocolVersion": "TLSv1.2_2021"
+          }
+        }
+      }
+    }
+  },
+  "keysets": [
+    [
+      "awsRegion",
+      "eventCategory",
+      "eventID",
+      "eventName",
+      "eventSource",
+      "eventTime",
+      "eventType",
+      "eventVersion",
+      "managementEvent",
+      "readOnly",
+      "recipientAccountId",
+      "requestID",
+      "requestParameters",
+      "responseElements",
+      "sourceIPAddress",
+      "userAgent",
+      "userIdentity"
+    ]
+  ],
+  "calls": [
+    {
+      "op": "UpdateDistribution",
+      "caller": "ci",
+      "params": "s1",
+      "response": "s2",
+      "keys": 0,
+      "region": "{region}"
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "about": "Synthetic subset of the AWS CloudTrail CreateProject example: https://docs.aws.amazon.com/codebuild/latest/userguide/understanding-service-name-entries.html",
+  "service": "codebuild",
+  "source": "codebuild.amazonaws.com",
+  "model": "codebuild/2016-10-06",
+  "operations": {
+    "CreateProject": {
+      "readOnly": false,
+      "logged": "yes"
+    }
+  },
+  "names": {
+    "{r1}": {
+      "key": "name"
+    }
+  },
+  "ids": {},
+  "shapes": {
+    "s1": {
+      "awsActId": "{account}"
+    },
+    "s2": {
+      "project": {
+        "name": "{r1}",
+        "arn": "arn:aws:codebuild:{region}:{account}:project/{r1}",
+        "environment": {
+          "image": "aws/codebuild/standard:7.0",
+          "computeType": "BUILD_GENERAL1_SMALL",
+          "type": "LINUX_CONTAINER",
+          "environmentVariables": []
+        }
+      }
+    }
+  },
+  "keysets": [
+    [
+      "awsRegion",
+      "eventCategory",
+      "eventID",
+      "eventName",
+      "eventSource",
+      "eventTime",
+      "eventType",
+      "eventVersion",
+      "managementEvent",
+      "readOnly",
+      "recipientAccountId",
+      "requestID",
+      "requestParameters",
+      "responseElements",
+      "sourceIPAddress",
+      "userAgent",
+      "userIdentity"
+    ]
+  ],
+  "calls": [
+    {
+      "op": "CreateProject",
+      "caller": "ci",
+      "params": "s1",
+      "response": "s2",
+      "keys": 0
+    }
+  ]
+}

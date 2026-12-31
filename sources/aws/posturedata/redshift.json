@@ -1,0 +1,59 @@
+{
+  "about": "Synthetic API model template. Request members and empty response follow https://docs.aws.amazon.com/redshift/latest/APIReference/API_CreateTags.html. CloudTrail serialization for this operation is unverified.",
+  "service": "redshift",
+  "source": "redshift.amazonaws.com",
+  "model": "redshift/2012-12-01",
+  "operations": {
+    "CreateTags": {
+      "readOnly": false,
+      "logged": "yes"
+    }
+  },
+  "names": {
+    "{r1}": {
+      "key": "clusterIdentifier"
+    }
+  },
+  "ids": {},
+  "shapes": {
+    "s1": {
+      "resourceName": "arn:aws:redshift:{region}:{account}:cluster:{r1}",
+      "tags": [
+        {
+          "key": "owner",
+          "value": "data-platform"
+        }
+      ]
+    }
+  },
+  "keysets": [
+    [
+      "awsRegion",
+      "eventCategory",
+      "eventID",
+      "eventName",
+      "eventSource",
+      "eventTime",
+      "eventType",
+      "eventVersion",
+      "managementEvent",
+      "readOnly",
+      "recipientAccountId",
+      "requestID",
+      "requestParameters",
+      "responseElements",
+      "sourceIPAddress",
+      "userAgent",
+      "userIdentity"
+    ]
+  ],
+  "calls": [
+    {
+      "op": "CreateTags",
+      "caller": "ci",
+      "params": "s1",
+      "response": null,
+      "keys": 0
+    }
+  ]
+}
