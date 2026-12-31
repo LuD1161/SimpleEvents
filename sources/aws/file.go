@@ -767,7 +767,43 @@ func (g *fileGen) render(e sdk.FileEvent, ts float64) sdk.Ev {
 		g.lives[arn] = life
 		changes = []sdk.Change{{Subject: arn, Entity: "aws:" + arn, Action: "create", SourceAction: "CreateUser", ActorRaw: actorRaw(a),
 			Lifetime: life, Cause: inc}}
-	case "aws.sts.AssumeRole", "aws.sts.AssumeRoleWithSAML", "aws.sts.AssumeRoleWithWebIdentity":
+	case "aws.sts.AssumeRoleWithWebIdentity":
+		role := g.ents[fileEntOf(e, "role")].res
+		repo := sdk.CIRepo{Repo: fileValue(e, "repo"), Ref: "refs/heads/main"}
+		seconds := time.Hour.Seconds()
+		if d, err := time.ParseDuration(fileValue(e, "duration")); err == nil && d > 0 {
+			seconds = d.Seconds()
+		}
+		session := fileName(c, fileValue(e, "session_name"))
+		rec, actor := webIdentitySession(c, ts, role.Account, role.Name, repo, seconds, session)
+		if s := fileEntOf(e, "session"); s >= 0 {
+			g.actors[s] = actor
+			g.ents[s].account = role.Account
+		}
+		lab := sdk.NewLabel(rec["eventID"].(string), Kind, sdk.LabelOpts{
+			Scenario: g.cp.Name, Incident: inc, Attribution: actor.Attribution, CI: true, Detections: e.Detections,
+		})
+		return sdk.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: role.Account, Region: "us-east-1"}
+	case "aws.sts.AssumeRoleWithSAML":
+		role := g.ents[fileEntOf(e, "role")].res
+		email := a.Attribution.Value
+		sess := cmpOr(fileName(c, fileValue(e, "session_name")), email)
+		sess = cmpOr(sess, "session-"+c.Hex(6))
+		seconds := time.Hour.Seconds()
+		if d, err := time.ParseDuration(fileValue(e, "duration")); err == nil && d > 0 {
+			seconds = d.Seconds()
+		}
+		rec, actor := samlSession(c, ts, role.Account, role.Name, email, sess, seconds, a.IP)
+		if s := fileEntOf(e, "session"); s >= 0 {
+			g.actors[s] = actor
+			g.ents[s].account = role.Account
+			// a later action by this session starts from the assumed role, not the person's sign-in
+		}
+		lab := sdk.NewLabel(rec["eventID"].(string), Kind, sdk.LabelOpts{
+			Scenario: g.cp.Name, Incident: inc, Attribution: actor.Attribution, Detections: e.Detections,
+		})
+		return sdk.Ev{TS: ts, Source: Kind, Record: rec, Label: lab, Account: role.Account, Region: "us-east-1"}
+	case "aws.sts.AssumeRole":
 		role := g.ents[fileEntOf(e, "role")].res
 		sess := cmpOr(fileName(c, fileValue(e, "session_name")), a.Attribution.Value)
 		sess = cmpOr(sess, "session-"+c.Hex(6))

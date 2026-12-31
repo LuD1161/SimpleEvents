@@ -112,16 +112,25 @@ func ssoActor(person sdk.Person, account, permset string, console bool, rid, k, 
 // ciSession is a GitHub Actions OIDC session lasting seconds: the AssumeRoleWithWebIdentity record plus the actor
 // that follows it. Every later call by the actor carries the access key the record's response minted.
 func ciSession(c *sdk.Ctx, ts float64, account string, repo sdk.CIRepo, seconds float64) (map[string]any, *Actor) {
+	return webIdentitySession(c, ts, account, c.World.CIRole, repo, seconds, "")
+}
+
+// webIdentitySession is an OIDC session for a repository assuming roleName. Most generated CI uses the world CI
+// role through ciSession; scenario files can name a role explicitly and use this constructor directly. A non-empty
+// sessionName overrides the default GitHubActions / gha@<owner>@<repo>@<commit> session name.
+func webIdentitySession(c *sdk.Ctx, ts float64, account, roleName string, repo sdk.CIRepo, seconds float64, sessionName string) (map[string]any, *Actor) {
 	sub := sdk.GitHubSubject(c, repo) // plain or immutable per repository; the label keeps owner/name
 	provider := "arn:aws:iam::" + account + ":oidc-provider/token.actions.githubusercontent.com"
 	rid, k := roleID(c), key(c, true)
 	// GitHubActions is the session name aws-actions/configure-aws-credentials sets unless the workflow names one.
 	session, named := githubSessionName(c, repo.Repo)
-	if !named {
+	if sessionName != "" {
+		session, named = sessionName, false
+	} else if !named {
 		session = "GitHubActions"
 	}
-	roleARN := "arn:aws:iam::" + account + ":role/" + c.World.CIRole
-	sessionARN := "arn:aws:sts::" + account + ":assumed-role/" + c.World.CIRole + "/" + session
+	roleARN := "arn:aws:iam::" + account + ":role/" + roleName
+	sessionARN := "arn:aws:sts::" + account + ":assumed-role/" + roleName + "/" + session
 	attr := sdk.Attribution{Kind: "repo", Value: repo.Repo + "@" + repo.Ref, Confidence: "high"}
 	ip := c.IPIn(c.World.Net.CI)
 	assume := &Actor{Kind: "ci", IP: ip, UA: jsUA, Attribution: attr, Identity: map[string]any{
@@ -136,10 +145,36 @@ func ciSession(c *sdk.Ctx, ts float64, account string, repo sdk.CIRepo, seconds 
 	actor := &Actor{Kind: "ci", IP: ip, UA: tfUA, Attribution: attr, AccessKey: k, named: named, Identity: map[string]any{
 		"type": "AssumedRole", "principalId": rid + ":" + session, "arn": sessionARN, "accountId": account, "accessKeyId": k,
 		"sessionContext": map[string]any{
-			"sessionIssuer":       issuer("Role", rid, roleARN, account, c.World.CIRole),
+			"sessionIssuer":       issuer("Role", rid, roleARN, account, roleName),
 			"webIdFederationData": map[string]any{"federatedProvider": provider, "attributes": map[string]any{}},
 			"attributes":          attrs(sdk.ISO(ts, false), "false"),
 		}}}
+	return rec, actor
+}
+
+// samlSession is a person's AssumeRoleWithSAML sign-in: the SAMLUser record (the IdP asserts the email) and the
+// assumed-role actor whose calls follow. callerIP is the address the person signed in from.
+func samlSession(c *sdk.Ctx, ts float64, account, roleName, email, sessionName string, seconds float64, callerIP string) (map[string]any, *Actor) {
+	provider := "arn:aws:iam::" + account + ":saml-provider/ExampleIdP"
+	rid, k := roleID(c), key(c, true)
+	roleARN := "arn:aws:iam::" + account + ":role/" + roleName
+	sessionARN := "arn:aws:sts::" + account + ":assumed-role/" + roleName + "/" + sessionName
+	attr := sdk.Attribution{Kind: "person", Value: email, Confidence: "high"}
+	caller := &Actor{Kind: "saml", IP: callerIP, UA: consoleUA, Attribution: attr, Identity: map[string]any{
+		"type": "SAMLUser", "principalId": samlProviderID + ":" + email, "userName": email, "identityProvider": samlProviderID}}
+	creds := sessionCreds(c, ts, k)
+	creds["expiration"] = sdk.ISO(ts+seconds, false)
+	rec := record(c, ts, caller, &Call{Source: "sts.amazonaws.com", Name: "AssumeRoleWithSAML", Region: "us-east-1", Account: account,
+		Params: map[string]any{"roleArn": roleARN, "principalArn": provider, "samlAssertionID": "_" + c.Hex(32), "durationSeconds": int(seconds)},
+		Response: map[string]any{"credentials": creds,
+			"assumedRoleUser": map[string]any{"assumedRoleId": rid + ":" + sessionName, "arn": sessionARN},
+			"subject":         email, "subjectType": "persistent", "issuer": "https://idp.example.com/saml",
+			"audience": "https://signin.aws.amazon.com/saml", "nameQualifier": c.B32(28)},
+		Resources: []any{roleResource(account, roleARN)}, ReadOnly: true})
+	actor := &Actor{Kind: "saml_session", IP: callerIP, UA: cliUA, Attribution: attr, AccessKey: k, Identity: map[string]any{
+		"type": "AssumedRole", "principalId": rid + ":" + sessionName, "arn": sessionARN, "accountId": account, "accessKeyId": k,
+		"sessionContext": map[string]any{"sessionIssuer": issuer("Role", rid, roleARN, account, roleName),
+			"attributes": attrs(sdk.ISO(ts, false), "false")}}}
 	return rec, actor
 }
 

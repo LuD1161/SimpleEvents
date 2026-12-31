@@ -127,6 +127,29 @@ func TestErrorRowsFollowTheCatalog(t *testing.T) {
 	}
 }
 
+// A call-specific error share applies even when the global share disables errors.
+func TestCallErrorShareOverridesGlobal(t *testing.T) {
+	t.Parallel()
+	one := 1.0
+	w, err := sdktest.NewWorld(func(cf *cfg.Config) {
+		cf.AWS.Baseline.Errors.Share = 0
+		cf.AWS.Baseline.Errors.Codes = []cfg.AWSErrorCode{{
+			Call: "ecr:DescribeImageScanFindings", Code: "ThrottlingException", Message: "Rate exceeded", Weight: 1, Share: &one,
+		}}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := sdk.NewCtx(7, w)
+	a := &Actor{Identity: map[string]any{"arn": "arn:aws:iam::111111111111:user/ci"}}
+	r := read{source: "ecr.amazonaws.com", name: "DescribeImageScanFindings"}
+	for i := 0; i < 20; i++ {
+		if e := readError(c, a, r, nil, false); e == nil || e.Code != "ThrottlingException" {
+			t.Fatalf("call share ignored global zero: %+v", e)
+		}
+	}
+}
+
 // rootEvents runs four weeks of AWS baseline on w and returns every record whose identity is the root user.
 func rootEvents(t *testing.T, w *sdk.World) []sdk.Ev {
 	t.Helper()

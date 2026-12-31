@@ -277,6 +277,44 @@ var reads = []read{
 			map[string]any{"key": "env", "values": []any{c.World.AWSAccounts[account]}}}}
 	}},
 	{"inspector2.amazonaws.com", "ListCoverage", fixed(map[string]any{"maxResults": 200})},
+	{"inspector2.amazonaws.com", "ListFindings", fixed(map[string]any{"maxResults": 100})},
+	{"states.amazonaws.com", "ListExecutions", func(c *sdk.Ctx, account, region string) map[string]any {
+		return map[string]any{"stateMachineArn": stateMachineARN(c, account, region)}
+	}},
+	{"states.amazonaws.com", "DescribeStateMachine", func(c *sdk.Ctx, account, region string) map[string]any {
+		return map[string]any{"stateMachineArn": stateMachineARN(c, account, region)}
+	}},
+	{"states.amazonaws.com", "ListTagsForResource", func(c *sdk.Ctx, account, region string) map[string]any {
+		return map[string]any{"resourceArn": stateMachineARN(c, account, region)}
+	}},
+	{"kinesis.amazonaws.com", "ListShards", func(c *sdk.Ctx, account, region string) map[string]any {
+		return map[string]any{"streamName": resName(c, "aws_kinesis_stream", account, "events"), "maxResults": 100}
+	}},
+	{"ssm.amazonaws.com", "ListInstanceAssociations", func(c *sdk.Ctx, account, _ string) map[string]any {
+		return map[string]any{"InstanceId": resName(c, "aws_instance", account, "i-0"+c.Hex(16))}
+	}},
+	{"codeartifact.amazonaws.com", "GetAuthorizationToken", func(c *sdk.Ctx, account, _ string) map[string]any {
+		return map[string]any{"domain": codeArtifactDomain, "domainOwner": account}
+	}},
+	{"backup.amazonaws.com", "ListTags", func(c *sdk.Ctx, account, region string) map[string]any {
+		return map[string]any{"ResourceArn": backupVaultARN(c, account, region)}
+	}},
+	{"elasticloadbalancing.amazonaws.com", "DescribeTargetHealth", func(c *sdk.Ctx, account, region string) map[string]any {
+		return map[string]any{"targetGroupArn": targetGroupARN(c, account, region)}
+	}},
+}
+
+func stateMachineARN(c *sdk.Ctx, account, region string) string {
+	return "arn:aws:states:" + region + ":" + account + ":stateMachine:" + resName(c, "aws_sfn_state_machine", account, "app-workflow")
+}
+
+func backupVaultARN(c *sdk.Ctx, account, region string) string {
+	return "arn:aws:backup:" + region + ":" + account + ":backup-vault:daily"
+}
+
+func targetGroupARN(c *sdk.Ctx, account, region string) string {
+	id := c.StableB32(12, "target-group", account, region)
+	return "arn:aws:elasticloadbalancing:" + region + ":" + account + ":targetgroup/app/" + id
 }
 
 // The CodeArtifact domain and repository the package reads name (synthetic): the domain is owned by the account
@@ -413,7 +451,8 @@ func baselineRead(c *sdk.Ctx, ts float64, account string) sdk.Ev {
 	var actor *Actor
 	notGranted := false
 	rd := b.Readers
-	switch sdk.Choose(c, rd.Services, rd.People, rd.CI, rd.IAMUsers, rd.ServiceCalls, rd.OnBehalf, rd.CrossAccount, rd.ServiceEvents) {
+	switch sdk.Choose(c, rd.Services, rd.People, rd.CI, rd.IAMUsers, rd.ServiceCalls, rd.OnBehalf, rd.CrossAccount,
+		rd.ServiceEvents, rd.S3UserOnBehalf, rd.S3RoleOnBehalf) {
 	case 4:
 		return serviceCall(c, ts, account)
 	case 5:
@@ -422,6 +461,10 @@ func baselineRead(c *sdk.Ctx, ts float64, account string) sdk.Ev {
 		return crossAccountAssume(c, ts)
 	case 7:
 		return ec2ServiceEvent(c, ts, account)
+	case 8:
+		return s3OnBehalfDecrypt(c, ts, account, false)
+	case 9:
+		return s3OnBehalfDecrypt(c, ts, account, true)
 	case 0:
 		actor = serviceActor(c, ts, account)
 	case 1:
@@ -497,8 +540,9 @@ func errorTable(c *sdk.Ctx) errorRows {
 func readError(c *sdk.Ctx, a *Actor, r read, params map[string]any, notGranted bool) *ErrInfo {
 	t := errorTable(c)
 	never := r.source == "sts.amazonaws.com" && r.name == "GetCallerIdentity"
+	callRows, serviceRows := t[readName(r)], t[hostPrefix(r.source)]
 	var rows []cfg.AWSErrorCode
-	for _, e := range append(append([]cfg.AWSErrorCode(nil), t[readName(r)]...), t[hostPrefix(r.source)]...) {
+	for _, e := range append(append([]cfg.AWSErrorCode(nil), callRows...), serviceRows...) {
 		if (notGranted && !e.Denied) || (never && e.Denied) || !(e.Weight > 0) {
 			continue
 		}
@@ -510,7 +554,7 @@ func readError(c *sdk.Ctx, a *Actor, r read, params map[string]any, notGranted b
 		}
 		return nil
 	}
-	if !notGranted && !(c.Float() < c.World.AWSBaseline.Errors.Share) {
+	if !notGranted && !(c.Float() < effectiveErrorShare(callRows, serviceRows, c.World.AWSBaseline.Errors.Share)) {
 		return nil
 	}
 	ws := make([]float64, len(rows))
@@ -519,6 +563,18 @@ func readError(c *sdk.Ctx, a *Actor, r read, params map[string]any, notGranted b
 	}
 	e := rows[cfg.ChooseWeighted(c.Float(), ws...)]
 	return &ErrInfo{e.Code, errorMessage(e.Message, a, hostPrefix(r.source)+":"+apiName(r.name), params)}
+}
+
+// effectiveErrorShare lets a call-specific row override its service row, which in turn overrides the global rate.
+func effectiveErrorShare(callRows, serviceRows []cfg.AWSErrorCode, fallback float64) float64 {
+	for _, rows := range [][]cfg.AWSErrorCode{callRows, serviceRows} {
+		for _, e := range rows {
+			if e.Share != nil {
+				return *e.Share
+			}
+		}
+	}
+	return fallback
 }
 
 // errorMessage fills a configured message: {caller} is the caller's ARN (an AWS service's name when it has none),

@@ -10,7 +10,7 @@ import (
 
 // awsAPIRunGap is the gap of every row the AWS API runs add: the captured calls of a service, replayed as
 // baseline traffic; AWS schema 1 has no entity or action for them yet.
-const awsReadGap = "only the Go aws source renders it (an aws.baseline.reads catalog read, in no default mix); AWS schema 1 has no action for it"
+const awsReadGap = "only the Go aws source renders it (an aws.baseline.reads catalog read); AWS schema 1 has no action for it"
 
 const awsAPIRunGap = "replayed only by the AWS API coverage run (aws.events.api_run); AWS schema 1 has no action for it"
 
@@ -86,6 +86,15 @@ var catalogGaps = map[string]string{
 		"aws.iam.DeleteRole action yet",
 	"aws.cloudtrail/AwsApiCall/ReadFromRepository":        awsReadGap,
 	"aws.cloudtrail/AwsApiCall/ListPackageVersions":       awsReadGap,
+	"aws.cloudtrail/AwsApiCall/ListExecutions":            awsReadGap,
+	"aws.cloudtrail/AwsApiCall/DescribeStateMachine":      awsReadGap,
+	"aws.cloudtrail/AwsApiCall/ListShards":                awsReadGap,
+	"aws.cloudtrail/AwsApiCall/DescribeTargetHealth":      awsReadGap,
+	"aws.cloudtrail/AwsApiCall/ListTagsForResource":       awsReadGap,
+	"aws.cloudtrail/AwsApiCall/ListTags":                  awsReadGap,
+	"aws.cloudtrail/AwsApiCall/ListFindings":              awsReadGap,
+	"aws.cloudtrail/AwsApiCall/GetAuthorizationToken":     awsReadGap,
+	"aws.cloudtrail/AwsApiCall/ListInstanceAssociations":  awsReadGap,
 	"aws.cloudtrail/AwsApiCall/GetResources":              awsReadGap,
 	"aws.cloudtrail/AwsApiCall/SendTaskHeartbeat":         "only the Go aws source renders it (aws.events.machine_noise.states_task): a task token reported alive is machine noise, not a call a scenario actor makes",
 	"aws.cloudtrail/AwsApiCall/SendTaskSuccess":           "only the Go aws source renders it (aws.events.machine_noise.states_task): a task token reported succeeded is machine noise, not a call a scenario actor makes",

@@ -215,3 +215,21 @@ func TestBackgroundWaitsForItsTime(t *testing.T) {
 		t.Fatalf("alone %+v, both %+v, job records %v", a, b, jobAt)
 	}
 }
+
+func TestTimesByHourUsesRelativeWeights(t *testing.T) {
+	r := rand.New(rand.NewPCG(7, 11))
+	times := TimesByHour(r, start, 27_000, []config.HourMultiplier{{Hour: 0, Multiplier: 4}})
+	var midnight, nextHour int
+	for _, ts := range times {
+		hour := int((ts - start) / 3600)
+		if hour == 0 {
+			midnight++
+		}
+		if hour == 1 {
+			nextHour++
+		}
+	}
+	if midnight < 3700 || midnight > 4300 || nextHour < 850 || nextHour > 1150 {
+		t.Fatalf("hour counts: 00Z=%d, 01Z=%d; want about four times as much at 00Z", midnight, nextHour)
+	}
+}

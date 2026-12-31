@@ -117,6 +117,27 @@ func onBehalfDecrypt(c *sdk.Ctx, ts float64, account string) sdk.Ev {
 			"encryptionContext": map[string]any{"aws:lambda:FunctionArn": fn.ARN}}})
 }
 
+// s3OnBehalfDecrypt is S3 calling KMS for a customer identity reading an encrypted object. The caller keeps its
+// IAMUser or AssumedRole identity; S3 supplies invokedBy, the source address, and the user agent.
+func s3OnBehalfDecrypt(c *sdk.Ctx, ts float64, account string, asRole bool) sdk.Ev {
+	var caller *Actor
+	if asRole {
+		caller = workload(c, ts, "lambda", account)
+	} else {
+		user := c.World.OwnedIamUser()
+		caller = baselineIAMUser(c, ts, user, account)
+		if caller.dead != credValid {
+			return deadUse(c, ts, caller, account, "kms.amazonaws.com", "kms:Decrypt")
+		}
+	}
+	region := sdk.Pick(c, c.World.AWSRegions)
+	bucket := resName(c, "aws_s3_bucket", account, "example-bucket")
+	objectARN := "arn:aws:s3:::" + bucket + "/object-" + c.Hex(8)
+	return Event(c, ts, onBehalf(caller, "fas.s3.amazonaws.com"), Call{Source: "kms.amazonaws.com", Name: "Decrypt", Region: region,
+		Account: account, ReadOnly: true, Params: map[string]any{"keyId": kmsKeyARN(c, account, region),
+			"encryptionAlgorithm": "SYMMETRIC_DEFAULT", "encryptionContext": map[string]any{"aws:s3:arn": objectARN}}})
+}
+
 // crossAccountAssume is the staging account assuming a prod role. Prod's trail sees the caller only as
 // userIdentity type AWSAccount: the other account's id and the caller's principal id, no ARN. Who it was is in
 // staging's own trail, which this record does not link to, so attribution is none. The caller is the staging

@@ -221,6 +221,12 @@ func TestValidateRejectsEachRule(t *testing.T) {
 			[]string{"aws.events.scale_out: needs exactly one of per_day, per_workday, per_week, per_month, got 0"}},
 		{"start execution rate", func(c *Config) { c.AWS.Events.StartExecution = &Planned{Rate: Rate{PerDay: ptrF(-1)}} },
 			[]string{"aws.events.start_execution.per_day: must be a number >= 0, got -1"}},
+		{"hour multiplier out of range", func(c *Config) {
+			c.AWS.Events.StartExecution = &Planned{Rate: Rate{PerDay: ptrF(1), HourMultipliers: []HourMultiplier{{Hour: 24, Multiplier: 2}}}}
+		}, []string{"aws.events.start_execution.hour_multipliers[0].hour: must be within [0, 23], got 24"}},
+		{"duplicate hour multiplier", func(c *Config) {
+			c.AWS.Events.StartExecution = &Planned{Rate: Rate{PerDay: ptrF(1), HourMultipliers: []HourMultiplier{{Hour: 0, Multiplier: 2}, {Hour: 0, Multiplier: 4}}}}
+		}, []string{"aws.events.start_execution.hour_multipliers[1].hour: duplicates UTC hour 0"}},
 		{"states task rate", func(c *Config) {
 			c.AWS.Events.MachineNoise = &AWSMachineNoise{StatesTask: &StatesTask{Rate: Rate{PerWeek: ptrF(-2)}}}
 		}, []string{"aws.events.machine_noise.states_task.per_week: must be a number >= 0, got -2"}},

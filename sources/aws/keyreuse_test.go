@@ -80,11 +80,10 @@ func TestReusedAccessKeyOffByDefault(t *testing.T) {
 	}
 }
 
-// A reused-key case is two sessions of two different roles that carry the same temporary access key id, the first
-// session's lifetime entirely before the second's, each making a PutParameter write. The answer key attributes
-// each session's write to that session's own actor, so a tool that attributes the key id to one actor by joining
-// on userIdentity.accessKeyId alone links the second session's write to the first session's actor and names the
-// wrong one.
+// A reused-key case logs the first role session and its write. After expiry it logs another session of the second
+// role with a different key, but the actual second session's AssumeRole record is absent and its write reuses the
+// first session's key. The answer key attributes each write to its own actor, so a key-only join gets the second
+// write wrong while an ARN-aware join can use the logged session with the matching ARN.
 func TestReusedAccessKeyWrongLink(t *testing.T) {
 	t.Parallel()
 	w := reusedKeyWorld(t)
@@ -92,7 +91,7 @@ func TestReusedAccessKeyWrongLink(t *testing.T) {
 		unit := int(seed % 2)
 		evs := reusedKeyCase(t, w, unit, seed)
 		if len(evs) != 4 {
-			t.Fatalf("seed %d: %d events, want AssumeRole, write, AssumeRole, write", seed, len(evs))
+			t.Fatalf("seed %d: %d events, want AssumeRole, write, logged second-role session, write", seed, len(evs))
 		}
 		assume1, read1, assume2, read2 := evs[0], evs[1], evs[2], evs[3]
 		for i, e := range []sdk.Ev{read1, read2} {
@@ -110,6 +109,11 @@ func TestReusedAccessKeyWrongLink(t *testing.T) {
 		key := accessKeyID(read1)
 		if key == "" || key != accessKeyID(read2) {
 			t.Fatalf("seed %d: reads carry different key ids: %q vs %q", seed, key, accessKeyID(read2))
+		}
+		loggedARN := str(sub(sub(rec(assume2), "responseElements"), "assumedRoleUser"), "arn")
+		loggedKey := str(sub(sub(rec(assume2), "responseElements"), "credentials"), "accessKeyId")
+		if loggedKey == key || loggedARN != str(ident(read2), "arn") {
+			t.Fatalf("seed %d: second session record should log the same ARN with a different key", seed)
 		}
 		role1, role2 := sessionRoleARN(read1), sessionRoleARN(read2)
 		if role1 == role2 || !strings.Contains(role1, ":role/") || !strings.Contains(role2, ":role/") {

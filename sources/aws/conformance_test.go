@@ -36,6 +36,7 @@ var unverifiedIdentityTypes = map[string]bool{"SAMLUser": true}
 var unmodelledParams = map[string]bool{
 	"sts.amazonaws.com:AssumeRoleWithSAML.samlAssertionID":           true,
 	"sts.amazonaws.com:AssumeRoleWithWebIdentity.webIdentityTokenId": true,
+	"ssm.amazonaws.com:ListInstanceAssociations.InstanceId":          true,
 	// Logged by RDS for a call its botocore model takes without this member (the 2026-12-20 coverage capture:
 	// DescribeDataGroups answered InvalidAction and logged requestParameters with includeShared).
 	"rds.amazonaws.com:DescribeDataGroups.includeShared": true,
@@ -80,6 +81,12 @@ var allowedUnverifiedEvents = map[string]bool{
 	// Lambda logs an asynchronous invocation as InvokeExecution, made by itself (userIdentity type AWSService), as
 	// its 2026-12-20 coverage capture shows: no API model lists it.
 	"lambda.amazonaws.com:InvokeExecution": true,
+	// These low-rate baseline reads are API operations but absent from the checked dataset/model subset; they are
+	// synthetic CloudTrail records using the corresponding AWS API operation names.
+	"backup.amazonaws.com:ListTags": true, "elasticloadbalancing.amazonaws.com:DescribeTargetHealth": true,
+	"inspector2.amazonaws.com:ListFindings": true, "kinesis.amazonaws.com:ListShards": true,
+	"ssm.amazonaws.com:ListInstanceAssociations": true, "states.amazonaws.com:DescribeStateMachine": true,
+	"states.amazonaws.com:ListExecutions": true, "states.amazonaws.com:ListTagsForResource": true,
 }
 
 func load(t *testing.T, name string, into any) {

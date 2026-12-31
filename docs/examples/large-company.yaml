@@ -357,6 +357,8 @@ aws:
       service_calls: 0.04          # an AWS service principal in its own name (service_calls below)
       on_behalf: 0.02              # Lambda decrypting a function's environment for its reader (invokedBy)
       cross_account: 0.01          # staging assuming cross_account_role in prod (type AWSAccount)
+      s3_user_on_behalf: 0         # S3 calling KMS for an IAM user reading an encrypted object
+      s3_role_on_behalf: 0         # S3 calling KMS for an assumed role reading an encrypted object
       # service_events: 0          # EC2 service events as a share of reads; events.service_event plans them by the clock instead
     services:                      # which service or workload makes a services read (weights)
       lambda: 1                    # Lambda function code, as its execution role (AssumedRole)
@@ -479,6 +481,15 @@ aws:
       - {call: kms:ListResourceTags, weight: 0.5}
       - {call: ssm:DescribeInstanceInformation, weight: 1}
       - {call: secretsmanager:ListSecrets, weight: 1}
+      - {call: inspector2:ListFindings, weight: 0.5}
+      - {call: states:ListExecutions, weight: 0.25}
+      - {call: states:DescribeStateMachine, weight: 0.25}
+      - {call: kinesis:ListShards, weight: 0.05}
+      - {call: ssm:ListInstanceAssociations, weight: 0.05}
+      - {call: codeartifact:GetAuthorizationToken, weight: 0.01}
+      - {call: states:ListTagsForResource, weight: 0.01}
+      - {call: backup:ListTags, weight: 0.01}
+      - {call: elasticloadbalancing:DescribeTargetHealth, weight: 0.01}
     # Large company: more read calls, in the shapes the API coverage runs captured. Weights share the pool of the
     # reads above; they are our choice: a call every tool makes is common, a posture scanner's calls are each rare.
     captured:
@@ -882,6 +893,7 @@ aws:
                     # baseline at a few hundred, where the realism tests bound them.
     # start_execution:              # a workload starting one Step Functions execution, per account with state machines
     #   per_day: 20                 # needs state machines (aws.generate_resources type state_machine); an account without any has none
+    #   hour_multipliers: [{hour: 0, multiplier: 4}]  # one peak at 00:00 UTC, relative to the other hours
     start_execution:               # Large company: Lambda functions and ECS tasks starting executions
       per_day: 200                 # per account
     machine_noise:                 # Large company: agents and pipelines; rates are per account

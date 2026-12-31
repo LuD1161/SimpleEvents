@@ -89,6 +89,116 @@ func TestFileScenariosRender(t *testing.T) {
 	}
 }
 
+func TestFileScenarioWebIdentityUsesRepositoryOIDC(t *testing.T) {
+	cp := fileScenarios(t)["../../examples/aws/ci_terraform_apply.scenario.yaml"]
+	if cp == nil {
+		t.Fatal("ci_terraform_apply scenario was not compiled")
+	}
+	sc, _, err := FileScenario(cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var assume sdk.Ev
+	for _, e := range sdk.GenerateIncident(sdktest.Ctx(3), sc, end-30*86400, sc.Name+"-1") {
+		if rec(e)["eventName"] == "AssumeRoleWithWebIdentity" {
+			assume = e
+			break
+		}
+	}
+	if assume.Record == nil {
+		t.Fatal("scenario did not render AssumeRoleWithWebIdentity")
+	}
+	r := rec(assume)
+	if got := str0(ident(assume), "type"); got != "WebIdentityUser" {
+		t.Fatalf("identity type %q, want WebIdentityUser", got)
+	}
+	sub := str0(r["responseElements"].(map[string]any), "subjectFromWebIdentityToken")
+	if !strings.Contains(sub, "repo:example-org@") || !strings.Contains(sub, "/infra@") || !strings.Contains(sub, ":ref:refs/heads/main") {
+		t.Fatalf("token subject %q does not identify the scenario repository", sub)
+	}
+	if assume.Label.Attribution.Kind != "repo" || assume.Label.Attribution.Value != "example-org/infra@refs/heads/main" {
+		t.Fatalf("label attribution %+v does not identify the scenario repository", assume.Label.Attribution)
+	}
+}
+
+func TestFileScenarioSAMLUsesSAMLUser(t *testing.T) {
+	cp := fileScenarios(t)["../../examples/aws/saml_federation.scenario.yaml"]
+	if cp == nil {
+		t.Fatal("saml_federation scenario was not compiled")
+	}
+	sc, _, err := FileScenario(cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evs := sdk.GenerateIncident(sdktest.Ctx(3), sc, end-30*86400, sc.Name+"-1")
+	var assume, write sdk.Ev
+	for _, e := range evs {
+		name := fmt.Sprint(rec(e)["eventName"])
+		if name == "AssumeRoleWithSAML" {
+			assume = e
+		} else if strings.HasPrefix(name, "UpdateFunctionConfiguration") {
+			write = e
+		}
+	}
+	if assume.Record == nil {
+		t.Fatal("scenario did not render AssumeRoleWithSAML")
+	}
+	r := rec(assume)
+	if got := str0(ident(assume), "type"); got != "SAMLUser" {
+		t.Fatalf("identity type %q, want SAMLUser", got)
+	}
+	sessionARN := str(sub(r["responseElements"].(map[string]any), "assumedRoleUser"), "arn")
+	if !strings.Contains(sessionARN, ":assumed-role/") {
+		t.Fatalf("session arn %q", sessionARN)
+	}
+	if write.Record == nil {
+		var names []string
+		for _, e := range evs {
+			names = append(names, fmt.Sprint(rec(e)["eventName"]))
+		}
+		t.Fatalf("no follow-on write; events %v", names)
+	}
+	if str0(ident(write), "arn") != sessionARN || str0(ident(write), "type") != "AssumedRole" {
+		t.Fatalf("follow-on write identity %v, want AssumedRole with arn %s", ident(write), sessionARN)
+	}
+	if assume.Label.Attribution.Kind != "person" || assume.Label.Attribution.Confidence != "high" {
+		t.Fatalf("label attribution %+v", assume.Label.Attribution)
+	}
+}
+
+func TestFileScenarioWebIdentityHonorsSessionName(t *testing.T) {
+	src, err := os.ReadFile("../../examples/aws/ci_terraform_apply.scenario.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(string(src), "repo: example-org/infra, duration: 1h}", "repo: example-org/infra, duration: 1h, session_name: chosen-session}", 1)
+	if edited == string(src) {
+		t.Fatal("scenario anchor not found")
+	}
+	path := filepath.Join(t.TempDir(), "web_identity_session_name.scenario.yaml")
+	if err := os.WriteFile(path, []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cp, err := sdk.CompileScenarioFile(path, map[string]fs.FS{"aws": awsschema.FS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, _, err := FileScenario(cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range sdk.GenerateIncident(sdktest.Ctx(3), sc, end-30*86400, sc.Name+"-1") {
+		if rec(e)["eventName"] != "AssumeRoleWithWebIdentity" {
+			continue
+		}
+		if got := str(sub(rec(e)["responseElements"].(map[string]any), "assumedRoleUser"), "arn"); !strings.HasSuffix(got, "/chosen-session") {
+			t.Fatalf("session arn %q does not carry the scenario session_name", got)
+		}
+		return
+	}
+	t.Fatal("scenario did not render AssumeRoleWithWebIdentity")
+}
+
 // A regional scenario resource's record always carries that resource's region: bind: {region: ...} selects the
 // world resource in that region, and the record, its truth subject and its ARN all agree. A region value the
 // schema does not know, or a bind key the entity type does not have, is rejected by the checker.

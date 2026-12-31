@@ -10,10 +10,10 @@ import (
 // Reused access key id (aws.events.reused_access_key). In real CloudTrail, STS access key ids are not unique
 // forever: AWS can hand the same ASIA... id to two unrelated sessions, hours apart. When it does, a tool that
 // attributes a key id to a single actor by joining on userIdentity.accessKeyId alone names the wrong actor for the
-// second session. This optional, off-by-default event plants that case so the gap can be measured: a first role's
-// session, and after it has expired a second, different role's session that reuses the id. The answer key
-// attributes each session's events to that session's own actor, so the second session's real owner is the second
-// role, which the naive join misses.
+// second session. This optional, off-by-default event plants that case: the first session and sign-in are logged;
+// after it expires, the second session's sign-in is absent, but another logged session has the same session ARN
+// and a different key. The second session's calls reuse the first session's key. The answer key attributes those
+// calls to their actual second-role session, so a key-only join is wrong while an ARN-aware join can still succeed.
 
 // The gap between the two sessions, longer than a session (sessionCreds lasts an hour), so the first session's
 // creation and expiry fall entirely before the second's. The two roles are two distinct IAM roles of the world
@@ -96,12 +96,13 @@ func reusedKeyWrite(c *sdk.Ctx, ts float64, a *Actor, account, value string) sdk
 		Resources: []any{map[string]any{"ARN": arn, "type": "AWS::SSM::Parameter", "accountId": account}}})
 }
 
-// reusedKeySeq emits one reused-key case for account: a first role's session assumes and writes, then after
-// reusedKeyGapHours (the first session expired) a second, different role's session reuses the same access key id
-// and writes. nonce seeds the shared key id and the two people, so each case is its own.
+// reusedKeySeq emits one reused-key case for account: a first role's session assumes and writes, then after the
+// first session expires a second role's sign-in is absent while a different logged session has the same ARN. The
+// second session writes with the first session's key id. nonce seeds the shared key id and the two people, so each
+// case is its own.
 func reusedKeySeq(account, firstRole, secondRole string, nonce uint64) cadence.Next {
 	var (
-		key                     string
+		reusedID                string
 		firstActor, secondActor *Actor
 		step                    int
 		gapSec                  = float64(reusedKeyGapSeconds)
@@ -109,24 +110,30 @@ func reusedKeySeq(account, firstRole, secondRole string, nonce uint64) cadence.N
 	return func(c *sdk.Ctx, ts float64) (sdk.Ev, float64, bool) {
 		switch step {
 		case 0: // first session: one role assumed, its key minted into id key
-			key = reusedKeyID(c, account, nonce)
+			reusedID = reusedKeyID(c, account, nonce)
 			p := reusedKeyPerson(c, nonce, 0)
 			e, a := assumeRoleReusing(c, ts, reusedKeyCaller(c, account, p), account, firstRole, p.Email(),
-				reusedKeyAttr(p, firstRole), key)
+				reusedKeyAttr(p, firstRole), reusedID)
 			firstActor = a
 			step++
 			return e, 60, false
 		case 1: // first session writes, then expires over the gap
 			step++
 			return reusedKeyWrite(c, ts, firstActor, account, firstRole), gapSec, false
-		case 2: // second session: a different role reuses the same access key id
+		case 2: // the second session's sign-in is missing; a different key logs the same role/session ARN
 			p := reusedKeyPerson(c, nonce, 1)
-			e, a := assumeRoleReusing(c, ts, reusedKeyCaller(c, account, p), account, secondRole, p.Email(),
-				reusedKeyAttr(p, secondRole), key)
-			secondActor = a
+			session := p.Email()
+			loggedKey := key(c, true)
+			for loggedKey == reusedID {
+				loggedKey = key(c, true)
+			}
+			e, _ := assumeRoleReusing(c, ts, reusedKeyCaller(c, account, p), account, secondRole, session,
+				reusedKeyAttr(p, secondRole), loggedKey)
+			_, secondActor = assumeRoleReusing(c, ts, reusedKeyCaller(c, account, p), account, secondRole, session,
+				reusedKeyAttr(p, secondRole), reusedID)
 			step++
 			return e, 60, false
-		default: // second session writes: the change the naive join links to the first actor
+		default: // second session writes: the missing sign-in's reused key misleads a key-only join
 			return reusedKeyWrite(c, ts, secondActor, account, secondRole), 0, true
 		}
 	}

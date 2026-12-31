@@ -37,6 +37,9 @@ const Week = 7 * 86400
 // day is one UTC day in seconds. Weeks start at a multiple of Week, which is midnight UTC.
 const day = 86400
 
+// secondsPerHour converts an hour-based UTC bucket to seconds.
+const secondsPerHour = 3600
+
 // WeeksPerMonth converts a monthly rate to a weekly one (52 weeks over 12 months).
 const WeeksPerMonth = 52.0 / 12.0
 
@@ -338,7 +341,14 @@ func (q *Queue) planWeek(c *core.Ctx, wk int64) {
 			for d := 0; d < 7; d++ {
 				lo, hi := cum(d), cum(d+1)
 				n := q.count(c, r, sp.Kind, u, lo, hi)
-				for _, t := range Times(r, c.World, start+float64(d)*day, day, n) {
+				var times []float64
+				dayStart := start + float64(d)*day
+				if len(sp.Rate.HourMultipliers) > 0 {
+					times = TimesByHour(r, dayStart, n, sp.Rate.HourMultipliers)
+				} else {
+					times = Times(r, c.World, dayStart, day, n)
+				}
+				for _, t := range times {
 					s := sp.Make(r, t, u)
 					if s == nil {
 						continue
@@ -483,6 +493,38 @@ func Times(r *rand.Rand, w *world.World, start, length float64, n int) []float64
 	}
 	for len(out) < n {
 		out = append(out, start+r.Float64()*length)
+	}
+	return out
+}
+
+// TimesByHour samples within a UTC day according to relative hour weights. Omitted hours have weight 1; the
+// caller has already planned the day's count, so multipliers change timing without changing volume.
+func TimesByHour(r *rand.Rand, start float64, n int, overrides []config.HourMultiplier) []float64 {
+	weights := [24]float64{}
+	for i := range weights {
+		weights[i] = 1
+	}
+	for _, h := range overrides {
+		if h.Hour >= 0 && h.Hour < len(weights) && h.Multiplier >= 0 {
+			weights[h.Hour] = h.Multiplier
+		}
+	}
+	var total float64
+	for _, weight := range weights {
+		total += weight
+	}
+	if total <= 0 {
+		return nil
+	}
+	out := make([]float64, n)
+	for i := range out {
+		x := r.Float64() * total
+		hour := 0
+		for hour < len(weights)-1 && x >= weights[hour] {
+			x -= weights[hour]
+			hour++
+		}
+		out[i] = start + float64(hour)*secondsPerHour + r.Float64()*secondsPerHour
 	}
 	return out
 }

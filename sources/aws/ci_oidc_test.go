@@ -64,3 +64,45 @@ func TestCIImmutableSubject(t *testing.T) {
 		t.Fatal("no AssumeRoleWithWebIdentity generated")
 	}
 }
+
+func TestS3KMSDecryptOnBehalfReaderShapes(t *testing.T) {
+	for _, tc := range []struct {
+		name, identity string
+		edit           func(*cfg.Config)
+	}{
+		{"iam_user", "IAMUser", func(c *cfg.Config) { c.AWS.Baseline.Readers = cfg.AWSReaders{S3UserOnBehalf: 1} }},
+		{"role", "AssumedRole", func(c *cfg.Config) { c.AWS.Baseline.Readers = cfg.AWSReaders{S3RoleOnBehalf: 1} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, err := sdktest.NewWorld(tc.edit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := sdk.NewCtx(1, w)
+			for i := 0; i < 100; i++ {
+				e := baselineRead(c, end-float64(i), prod(c))
+				r := rec(e)
+				if r["eventSource"] != "kms.amazonaws.com" || r["eventName"] != "Decrypt" {
+					t.Fatalf("unexpected call %s:%s", r["eventSource"], r["eventName"])
+				}
+				if got := str0(ident(e), "type"); got != tc.identity {
+					t.Fatalf("identity type %q, want %q", got, tc.identity)
+				}
+				if got := str0(ident(e), "invokedBy"); got != "fas.s3.amazonaws.com" {
+					t.Fatalf("invokedBy %q", got)
+				}
+				if r["sourceIPAddress"] != "fas.s3.amazonaws.com" || r["userAgent"] != "fas.s3.amazonaws.com" {
+					t.Fatalf("service caller fields: IP %v, UA %v", r["sourceIPAddress"], r["userAgent"])
+				}
+				if _, ok := r["tlsDetails"]; ok {
+					t.Fatal("service-on-behalf call has tlsDetails")
+				}
+				params := r["requestParameters"].(map[string]any)
+				ctx := params["encryptionContext"].(map[string]any)
+				if !strings.HasPrefix(ctx["aws:s3:arn"].(string), "arn:aws:s3:::") {
+					t.Fatalf("S3 encryption context %v", ctx)
+				}
+			}
+		})
+	}
+}

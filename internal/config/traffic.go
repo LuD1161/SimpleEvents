@@ -77,10 +77,17 @@ type IntRange struct {
 // clock, not -n: a week has the same number whatever the event count (see <source>.schedule for what happens when
 // -n is too small to carry them).
 type Rate struct {
-	PerDay     *float64 `yaml:"per_day,omitempty" doc:"Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity."`
-	PerWorkday *float64 `yaml:"per_workday,omitempty" doc:"Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few."`
-	PerWeek    *float64 `yaml:"per_week,omitempty" doc:"Occurrences per week, >= 0, at times that follow the company's activity."`
-	PerMonth   *float64 `yaml:"per_month,omitempty" doc:"Occurrences per month (12 months to 52 weeks), >= 0, planned per week."`
+	PerDay          *float64         `yaml:"per_day,omitempty" doc:"Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity."`
+	PerWorkday      *float64         `yaml:"per_workday,omitempty" doc:"Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few."`
+	PerWeek         *float64         `yaml:"per_week,omitempty" doc:"Occurrences per week, >= 0, at times that follow the company's activity."`
+	PerMonth        *float64         `yaml:"per_month,omitempty" doc:"Occurrences per month (12 months to 52 weeks), >= 0, planned per week."`
+	HourMultipliers []HourMultiplier `yaml:"hour_multipliers,omitempty" doc:"Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged."`
+}
+
+// HourMultiplier changes the relative rate of one UTC hour without changing the planned total.
+type HourMultiplier struct {
+	Hour       int     `yaml:"hour" req:"1" doc:"UTC hour, from 0 to 23."`
+	Multiplier float64 `yaml:"multiplier" req:"1" doc:"Relative occurrence weight, >= 0. Unlisted hours have weight 1."`
 }
 
 // Rate units, as Unit returns them.
@@ -295,11 +302,12 @@ type AWSErrors struct {
 
 // AWSErrorCode is one error a call or a service returns.
 type AWSErrorCode struct {
-	Call    string  `yaml:"call" req:"1" doc:"A service (its eventSource host prefix, ec2) or one read (service:Name, from aws.baseline.reads or the captured reads of aws.baseline.captured)."`
-	Code    string  `yaml:"code" req:"1" doc:"The errorCode CloudTrail records, for example AccessDenied or, for EC2, Client.UnauthorizedOperation."`
-	Message string  `yaml:"message" req:"1" doc:"The errorMessage. {caller} becomes the caller's ARN, {action} the IAM action (service:Name) and {p.<key>} the request parameter <key>."`
-	Denied  bool    `yaml:"denied,omitempty" doc:"true: an authorization failure; the code a call gets when the caller's permission set does not grant it."`
-	Weight  float64 `yaml:"weight" req:"1" doc:"Relative weight, >= 0."`
+	Call    string   `yaml:"call" req:"1" doc:"A service (its eventSource host prefix, ec2) or one read (service:Name, from aws.baseline.reads or the captured reads of aws.baseline.captured)."`
+	Code    string   `yaml:"code" req:"1" doc:"The errorCode CloudTrail records, for example AccessDenied or, for EC2, Client.UnauthorizedOperation."`
+	Message string   `yaml:"message" req:"1" doc:"The errorMessage. {caller} becomes the caller's ARN, {action} the IAM action (service:Name) and {p.<key>} the request parameter <key>."`
+	Denied  bool     `yaml:"denied,omitempty" doc:"true: an authorization failure; the code a call gets when the caller's permission set does not grant it."`
+	Weight  float64  `yaml:"weight" req:"1" doc:"Relative weight, >= 0."`
+	Share   *float64 `yaml:"share,omitempty" doc:"Optional share of calls with this exact call that fail. All rows for that call must use the same share; when omitted, aws.baseline.errors.share applies."`
 }
 
 // Weighted is one named choice and its relative weight.
@@ -336,10 +344,12 @@ type AWSReaders struct {
 	IAMUsers float64 `yaml:"iam_users" req:"1" doc:"The long-lived IAM user owned by an active person (a script with an access key)."`
 	// The slots below are not customer reads: they are the places AWS services and other accounts appear in a
 	// customer's trail (CloudTrail userIdentity reference). Each makes its own call instead of the drawn read.
-	ServiceCalls  float64 `yaml:"service_calls" req:"1" doc:"An AWS service principal calling in its own name (userIdentity type AWSService); which call is service_calls."`
-	OnBehalf      float64 `yaml:"on_behalf" req:"1" doc:"Lambda calling kms:Decrypt for a person or script reading a function: the caller's identity plus invokedBy, the service as address and user agent, no tlsDetails."`
-	CrossAccount  float64 `yaml:"cross_account" req:"1" doc:"The staging account assuming cross_account_role in prod: userIdentity type AWSAccount."`
-	ServiceEvents float64 `yaml:"service_events,omitempty" doc:"EC2 service events (eventType AwsServiceEvent) whose userIdentity has accountId and invokedBy and no type, as a share of reads. 0 by default: aws.events.service_event plans them by the clock, per account. Kept for configurations written before that key; left out, 0. Set together with aws.events.service_event, the two add up."`
+	ServiceCalls   float64 `yaml:"service_calls" req:"1" doc:"An AWS service principal calling in its own name (userIdentity type AWSService); which call is service_calls."`
+	OnBehalf       float64 `yaml:"on_behalf" req:"1" doc:"Lambda calling kms:Decrypt for a person or script reading a function: the caller's identity plus invokedBy, the service as address and user agent, no tlsDetails."`
+	CrossAccount   float64 `yaml:"cross_account" req:"1" doc:"The staging account assuming cross_account_role in prod: userIdentity type AWSAccount."`
+	ServiceEvents  float64 `yaml:"service_events,omitempty" doc:"EC2 service events (eventType AwsServiceEvent) whose userIdentity has accountId and invokedBy and no type, as a share of reads. 0 by default: aws.events.service_event plans them by the clock, per account. Kept for configurations written before that key; left out, 0. Set together with aws.events.service_event, the two add up."`
+	S3UserOnBehalf float64 `yaml:"s3_user_on_behalf,omitempty" doc:"S3 calling kms:Decrypt for an IAM user reading an encrypted object: IAMUser identity plus invokedBy fas.s3.amazonaws.com."`
+	S3RoleOnBehalf float64 `yaml:"s3_role_on_behalf,omitempty" doc:"S3 calling kms:Decrypt for an assumed role reading an encrypted object: AssumedRole identity plus invokedBy fas.s3.amazonaws.com."`
 }
 
 // AWSServiceCalls weighs the calls an AWS service principal makes in its own name (type AWSService, invokedBy).
@@ -391,7 +401,7 @@ type AWSEventsPlanned struct {
 	MachineNoise *AWSMachineNoise `yaml:"machine_noise,omitempty" doc:"Routine machine writes, replayed from captured records (apidata) by the clock: agents reporting in and CI pushing images. Optional: left out, none is planned."`
 	// ReusedAccessKey is optional and off by default, so every configuration written before it loads and plans
 	// the same events.
-	ReusedAccessKey *AWSReusedAccessKey `yaml:"reused_access_key,omitempty" doc:"The attribution edge case where AWS mints the same temporary access key id for two unrelated sessions, hours apart: a first role's session, and after it has expired a second, different role's session that reuses the key id (STS access key ids are not unique forever). Each case is two AssumeRole records and a PutParameter write in each session; the first session's creation and expiry fall entirely before the second's, and the answer key attributes each session's events to that session's own actor, so the second session's real owner is the second role. A tool that attributes a key id to a single actor by joining on userIdentity.accessKeyId alone links the second session's events to the first session's actor and names the wrong one. By the clock, so the number of cases follows the window, not -n. Optional: left out, none is planned."`
+	ReusedAccessKey *AWSReusedAccessKey `yaml:"reused_access_key,omitempty" doc:"The attribution edge case where two unrelated sessions reuse a temporary access key id. Each case logs the first AssumeRole and its write, then a session with the second role's ARN but a different key; the second role's real AssumeRole sign-in is missing, and its write reuses the first session's key id. A key-only join links the second write to the first actor; a session-ARN-aware join can still find the right role from the logged session. By the clock, so the number of cases follows the window, not -n. Optional: left out, none is planned."`
 }
 
 // AWSReusedAccessKey shapes aws.events.reused_access_key. The roles are the first two distinct IAM roles of the
@@ -1031,6 +1041,29 @@ func (v *validator) rate(path string, r Rate) {
 	}
 	unit, x := r.Unit()
 	v.rates(path, share{unit, x})
+	if len(r.HourMultipliers) == 0 {
+		return
+	}
+	seen := map[int]bool{}
+	positive := false
+	for i, h := range r.HourMultipliers {
+		p := fmt.Sprintf("%s.hour_multipliers[%d]", path, i)
+		if h.Hour < 0 || h.Hour > 23 {
+			v.addf(p+".hour", "must be within [0, 23], got %d", h.Hour)
+		}
+		if seen[h.Hour] {
+			v.addf(p+".hour", "duplicates UTC hour %d", h.Hour)
+		}
+		seen[h.Hour] = true
+		if bad(h.Multiplier) || h.Multiplier < 0 {
+			v.addf(p+".multiplier", "must be finite and >= 0, got %v", h.Multiplier)
+		} else if h.Multiplier > 0 {
+			positive = true
+		}
+	}
+	if !positive {
+		v.addf(path+".hour_multipliers", "needs at least one positive multiplier")
+	}
 }
 
 // rng checks a Range: finite, lo <= min <= max.
@@ -1491,7 +1524,8 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 	r := b.Readers
 	v.shares(p+".readers", true, share{"services", r.Services}, share{"people", r.People}, share{"ci", r.CI},
 		share{"iam_users", r.IAMUsers}, share{"service_calls", r.ServiceCalls}, share{"on_behalf", r.OnBehalf},
-		share{"cross_account", r.CrossAccount}, share{"service_events", r.ServiceEvents})
+		share{"cross_account", r.CrossAccount}, share{"service_events", r.ServiceEvents},
+		share{"s3_user_on_behalf", r.S3UserOnBehalf}, share{"s3_role_on_behalf", r.S3RoleOnBehalf})
 	sc := b.ServiceCalls
 	v.weights(p+".service_calls", share{"assume_role", sc.AssumeRole}, share{"get_bucket_acl", sc.GetBucketAcl},
 		share{"generate_data_key", sc.GenerateDataKey})
@@ -1726,6 +1760,7 @@ func (v *validator) awsErrors(a *AWS) {
 		services[svc] = true
 	}
 	denied := map[string]bool{} // calls and services with a denied row
+	callShares := map[string]float64{}
 	p := "aws.baseline.errors.codes"
 	for i, e := range a.Baseline.Errors.Codes {
 		ep := fmt.Sprintf("%s[%d]", p, i)
@@ -1737,6 +1772,15 @@ func (v *validator) awsErrors(a *AWS) {
 		}
 		if bad(e.Weight) || e.Weight < 0 {
 			v.addf(ep+".weight", "must be a number >= 0, got %v", e.Weight)
+		}
+		if e.Share != nil {
+			if bad(*e.Share) || *e.Share < 0 || *e.Share > 1 {
+				v.addf(ep+".share", "must be within [0, 1], got %v", *e.Share)
+			} else if prior, ok := callShares[e.Call]; ok && prior != *e.Share {
+				v.addf(ep+".share", "must match other error rows for %q", e.Call)
+			} else {
+				callShares[e.Call] = *e.Share
+			}
 		}
 		if e.Denied && e.Weight > 0 {
 			denied[e.Call] = true
