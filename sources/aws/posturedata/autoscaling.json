@@ -1,0 +1,75 @@
+{
+  "about": "Synthetic write based on the AWS CloudTrail example at https://docs.aws.amazon.com/autoscaling/ec2/userguide/logging-using-cloudtrail.html",
+  "service": "autoscaling",
+  "source": "autoscaling.amazonaws.com",
+  "model": "autoscaling/2011-01-01",
+  "operations": {
+    "CreateLaunchConfiguration": {
+      "readOnly": false,
+      "logged": "yes"
+    }
+  },
+  "names": {
+    "r1": {
+      "key": "launchConfigurationName"
+    }
+  },
+  "ids": {
+    "i1": {
+      "prefix": "ami-",
+      "kind": "hex",
+      "n": 17
+    },
+    "i2": {
+      "prefix": "sg-",
+      "kind": "hex",
+      "n": 17
+    }
+  },
+  "shapes": {
+    "s1": {
+      "launchConfigurationName": "{r1}",
+      "imageId": "{i1}",
+      "instanceType": "t3.micro",
+      "instanceMonitoring": {
+        "enabled": true
+      },
+      "securityGroups": [
+        "{i2}"
+      ]
+    }
+  },
+  "calls": [
+    {
+      "op": "CreateLaunchConfiguration",
+      "caller": "ci",
+      "params": "s1",
+      "response": null,
+      "keys": 0
+    }
+  ],
+  "keysets": [
+    [
+      "apiVersion",
+      "awsRegion",
+      "eventCategory",
+      "eventID",
+      "eventName",
+      "eventSource",
+      "eventTime",
+      "eventType",
+      "eventVersion",
+      "managementEvent",
+      "readOnly",
+      "recipientAccountId",
+      "requestID",
+      "requestParameters",
+      "responseElements",
+      "sourceIPAddress",
+      "tlsDetails",
+      "userAgent",
+      "userIdentity"
+    ]
+  ],
+  "services": {}
+}

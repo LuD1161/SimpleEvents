@@ -1,0 +1,74 @@
+{
+  "about": "Synthetic write based on the AWS CloudTrail example at https://docs.aws.amazon.com/waf/latest/developerguide/understanding-waf-entries.html",
+  "service": "waf",
+  "source": "waf.amazonaws.com",
+  "model": "waf/2015-08-24",
+  "operations": {
+    "CreateRule": {
+      "readOnly": false,
+      "logged": "yes"
+    }
+  },
+  "names": {
+    "r1": {
+      "key": "name"
+    }
+  },
+  "ids": {
+    "i1": {
+      "kind": "uuid"
+    },
+    "i2": {
+      "kind": "uuid"
+    }
+  },
+  "shapes": {
+    "s1": {
+      "name": "{r1}",
+      "metricName": "PostureRule",
+      "changeToken": "{i1}"
+    },
+    "s2": {
+      "rule": {
+        "name": "{r1}",
+        "metricName": "PostureRule",
+        "ruleId": "{i2}",
+        "predicates": []
+      },
+      "changeToken": "{i1}"
+    }
+  },
+  "calls": [
+    {
+      "op": "CreateRule",
+      "caller": "ci",
+      "params": "s1",
+      "response": "s2",
+      "keys": 0
+    }
+  ],
+  "keysets": [
+    [
+      "apiVersion",
+      "awsRegion",
+      "eventCategory",
+      "eventID",
+      "eventName",
+      "eventSource",
+      "eventTime",
+      "eventType",
+      "eventVersion",
+      "managementEvent",
+      "readOnly",
+      "recipientAccountId",
+      "requestID",
+      "requestParameters",
+      "responseElements",
+      "sourceIPAddress",
+      "tlsDetails",
+      "userAgent",
+      "userIdentity"
+    ]
+  ],
+  "services": {}
+}

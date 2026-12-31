@@ -1,0 +1,80 @@
+{
+  "about": "Synthetic write based on the AWS CloudTrail example at https://docs.aws.amazon.com/waf/latest/developerguide/understanding-waf-entries.html",
+  "service": "wafv2",
+  "source": "wafv2.amazonaws.com",
+  "model": "wafv2/2019-07-29",
+  "operations": {
+    "UpdateWebACL": {
+      "readOnly": false,
+      "logged": "yes"
+    }
+  },
+  "names": {
+    "r1": {
+      "key": "name"
+    }
+  },
+  "ids": {
+    "i1": {
+      "kind": "uuid"
+    },
+    "i2": {
+      "kind": "uuid"
+    },
+    "i3": {
+      "kind": "uuid"
+    }
+  },
+  "shapes": {
+    "s1": {
+      "name": "{r1}",
+      "scope": "REGIONAL",
+      "id": "{i1}",
+      "defaultAction": {
+        "block": {}
+      },
+      "visibilityConfig": {
+        "sampledRequestsEnabled": true,
+        "cloudWatchMetricsEnabled": true,
+        "metricName": "PostureACL"
+      },
+      "lockToken": "{i2}"
+    },
+    "s2": {
+      "nextLockToken": "{i3}"
+    }
+  },
+  "calls": [
+    {
+      "op": "UpdateWebACL",
+      "caller": "ci",
+      "params": "s1",
+      "response": "s2",
+      "keys": 0
+    }
+  ],
+  "keysets": [
+    [
+      "apiVersion",
+      "awsRegion",
+      "eventCategory",
+      "eventID",
+      "eventName",
+      "eventSource",
+      "eventTime",
+      "eventType",
+      "eventVersion",
+      "managementEvent",
+      "readOnly",
+      "recipientAccountId",
+      "requestID",
+      "requestParameters",
+      "responseElements",
+      "sourceIPAddress",
+      "tlsDetails",
+      "userAgent",
+      "userIdentity"
+    ]
+  ],
+  "services": {}
+}

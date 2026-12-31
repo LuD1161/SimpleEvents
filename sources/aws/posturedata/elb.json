@@ -1,0 +1,83 @@
+{
+  "about": "Synthetic write based on the AWS CloudTrail example at https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/cloudtrail-logs.html",
+  "service": "elb",
+  "source": "elasticloadbalancing.amazonaws.com",
+  "model": "elb/2012-06-01",
+  "operations": {
+    "CreateLoadBalancer": {
+      "readOnly": false,
+      "logged": "yes"
+    }
+  },
+  "names": {
+    "r1": {
+      "key": "loadBalancerName"
+    }
+  },
+  "ids": {
+    "i1": {
+      "prefix": "subnet-",
+      "kind": "hex",
+      "n": 17
+    },
+    "i2": {
+      "prefix": "subnet-",
+      "kind": "hex",
+      "n": 17
+    }
+  },
+  "shapes": {
+    "s1": {
+      "subnets": [
+        "{i1}",
+        "{i2}"
+      ],
+      "loadBalancerName": "{r1}",
+      "listeners": [
+        {
+          "protocol": "HTTP",
+          "loadBalancerPort": 80,
+          "instanceProtocol": "HTTP",
+          "instancePort": 80
+        }
+      ],
+      "scheme": "internal"
+    },
+    "s2": {
+      "dNSName": "internal-{r1}-001.{region}.elb.amazonaws.com"
+    }
+  },
+  "calls": [
+    {
+      "op": "CreateLoadBalancer",
+      "caller": "ci",
+      "params": "s1",
+      "response": "s2",
+      "keys": 0
+    }
+  ],
+  "keysets": [
+    [
+      "apiVersion",
+      "awsRegion",
+      "eventCategory",
+      "eventID",
+      "eventName",
+      "eventSource",
+      "eventTime",
+      "eventType",
+      "eventVersion",
+      "managementEvent",
+      "readOnly",
+      "recipientAccountId",
+      "requestID",
+      "requestParameters",
+      "responseElements",
+      "sourceIPAddress",
+      "tlsDetails",
+      "userAgent",
+      "userIdentity"
+    ]
+  ],
+  "services": {}
+}
