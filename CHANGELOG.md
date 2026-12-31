@@ -13,6 +13,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 - **Truth and scoring follow every write.** Timeline truth for every successful AWS write, `kind` on truth rows, more-specific `score-timeline` paths, console sign-ins and EC2 service events on the clock, and the README/catalog coverage fixes.
 - **Tooling and results.** `simple-events calls`, the public Sigma benchmark re-run on v0.4.1, and the SIEM scorer fix.
 
+[![SimpleEvents v0.6.0: closer to a real busy AWS account](https://raw.githubusercontent.com/LuD1161/SimpleEvents/v0.6.0/docs/images/release-v0.6.0.svg)](https://raw.githubusercontent.com/LuD1161/SimpleEvents/v0.6.0/docs/images/release-v0.6.0.svg)
+
 ### Added
 
 - **Scenario files can sign in through OIDC or SAML.** `aws.sts.AssumeRoleWithWebIdentity` now writes the real `AssumeRoleWithWebIdentity` record: `WebIdentityUser` identity, the repository in the token subject, and the `repo` field honored. `aws.sts.AssumeRoleWithSAML` now writes the real `AssumeRoleWithSAML` record: `SAMLUser` identity, the person's email as the token subject and the assumed-role session that follows. `session_name` is honored on both actions.
