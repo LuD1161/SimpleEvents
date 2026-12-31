@@ -37,7 +37,7 @@ var awsWrites = map[string]awsWrite{
 	"RunInstances":                  {action: "create", path: "instanceType", known: true, entities: runInstances},
 	"AutomatedDefaultVpcCreation":   {action: "create"},
 	"AuthorizeSecurityGroupIngress": {action: "update", path: "ipPermissions", op: "add", known: true},
-	"RevokeSecurityGroupIngress":    {action: "update", path: "ipPermissions", op: "remove", known: true},
+	"RevokeSecurityGroupIngress":    {action: "update", path: "ipPermissions", op: "remove", known: true, entities: securityGroupEntities},
 	"CreateTags":                    {action: "update", path: "tags", op: "add", known: true, entities: ec2TagEntities},
 	"DeleteTags":                    {action: "update", path: "tags", op: "remove", known: true, entities: ec2TagEntities},
 	"ModifyInstanceAttribute":       {action: "update", known: true, paths: paramsBut("instanceId")},
@@ -52,6 +52,8 @@ var awsWrites = map[string]awsWrite{
 	"PutBucketVersioning":           {action: "update", path: "VersioningConfiguration", known: true},
 	"PutBucketPublicAccessBlock":    {action: "update", path: "PublicAccessBlockConfiguration", known: true},
 	"DeleteBucketPublicAccessBlock": {action: "update", path: "PublicAccessBlockConfiguration"},
+	"PutBucketEncryption":           {action: "update", path: "ServerSideEncryptionConfiguration", known: true},
+	"PutBucketLogging":              {action: "update", path: "BucketLoggingStatus", known: true},
 	// IAM: a role is keyed without its path (role names are unique per account), as the change stories key it
 	"AttachRolePolicy":   {action: "update", path: "attachedPolicies", op: "add", known: true, entities: iamRole},
 	"DetachRolePolicy":   {action: "update", path: "attachedPolicies", op: "remove", known: true, entities: iamRole},
@@ -81,6 +83,21 @@ var awsWrites = map[string]awsWrite{
 	// (the response names the id), RetireGrant removes it (additionalEventData names the id)
 	"CreateGrant": {action: "update", known: true, paths: kmsGrantPath},
 	"RetireGrant": {action: "update", op: "remove", known: true, paths: kmsGrantPath},
+	// Posture writes (aws.events.posture_writes), from captured records: a KMS key and its rotation and tags, a
+	// DynamoDB table's point-in-time recovery and a secret's rotation (each names its entity in resources or its
+	// response), a log group's retention, a VPC flow log, and the account-wide settings that have no ARN
+	"CreateKey":                       {action: "create"},
+	"EnableKeyRotation":               {action: "update", path: "keyRotationEnabled", known: true},
+	"TagResource":                     {action: "update", path: "tags", op: "add", known: true},
+	"UpdateContinuousBackups":         {action: "update", path: "pointInTimeRecoverySpecification", known: true},
+	"RotateSecret":                    {action: "update", path: "rotationRules", known: true, entities: secretEntities},
+	"PutSecretValue":                  {action: "update", path: "value", entities: secretEntities}, // the value is never logged
+	"UpdateSecretVersionStage":        {action: "update", path: "versionStages", known: true, entities: secretEntities},
+	"PutRetentionPolicy":              {action: "update", path: "retentionInDays", known: true, entities: logGroupEntities},
+	"CreateFlowLogs":                  {action: "create", entities: flowLogEntities},
+	"EnableEbsEncryptionByDefault":    {action: "update", path: "ebsEncryptionByDefault", known: true, entities: accountSetting("ec2", "ebs-encryption-by-default")},
+	"EnableSnapshotBlockPublicAccess": {action: "update", path: "state", known: true, entities: accountSetting("ec2", "snapshot-block-public-access")},
+	"UpdateAccountPasswordPolicy":     {action: "update", path: "passwordPolicy", known: true, entities: accountSetting("iam", "password-policy")},
 	// CloudTrail
 	"CreateTrail":  {action: "create"},
 	"DeleteTrail":  {action: "delete"},
@@ -111,6 +128,8 @@ var truthExempt = map[string]string{
 	"CreateLogStream":                       "a workload opening a stream for its own log output; log data, not configuration",
 	"DeleteLogStream":                       "a workload deleting one of its old log streams; log data, not configuration",
 	"SendSSHPublicKey":                      "pushes a one-time SSH key the instance accepts for 60 seconds; changes no configuration",
+	"RotationStarted":                       "Secrets Manager reporting that a rotation began; the secret's change is RotateSecret's, PutSecretValue's and UpdateSecretVersionStage's rows",
+	"RotationSucceeded":                     "Secrets Manager reporting that a rotation ended; the secret's change is RotateSecret's, PutSecretValue's and UpdateSecretVersionStage's rows",
 }
 
 // autoChanges is the timeline truth of the successful write k by a, or nil when the table has no row for it
@@ -309,6 +328,77 @@ func resourceEntities(k *Call) []entityRef {
 		}
 	}
 	return out
+}
+
+// securityGroupEntities is the security group a call names: its resources, else the request's groupId in the call's
+// Region and account (a captured record lists no resources).
+func securityGroupEntities(k *Call) []entityRef {
+	if out := resourceEntities(k); len(out) > 0 {
+		return out
+	}
+	if id, _ := k.Params["groupId"].(string); id != "" {
+		arn := "arn:aws:ec2:" + k.Region + ":" + k.Account + ":security-group/" + id
+		return []entityRef{{arn, "aws:" + arn}}
+	}
+	return nil
+}
+
+// secretEntities is the secret a Secrets Manager call names: its resources, else the ARN its response names.
+func secretEntities(k *Call) []entityRef {
+	if out := resourceEntities(k); len(out) > 0 {
+		return out
+	}
+	if arn := str(k.Response, "arn"); arn != "" {
+		return []entityRef{{arn, "aws:" + arn}}
+	}
+	return nil
+}
+
+// logGroupEntities is the log group a CloudWatch Logs call names by its logGroupName, keyed by its ARN.
+func logGroupEntities(k *Call) []entityRef {
+	if out := resourceEntities(k); len(out) > 0 {
+		return out
+	}
+	if name, _ := k.Params["logGroupName"].(string); name != "" {
+		arn := "arn:aws:logs:" + k.Region + ":" + k.Account + ":log-group:" + name
+		return []entityRef{{arn, "aws:" + arn}}
+	}
+	return nil
+}
+
+// flowLogEntities are the flow logs a CreateFlowLogs response names in flowLogIdSet, each keyed by its ARN.
+func flowLogEntities(k *Call) []entityRef {
+	set := sub(sub(k.Response, "CreateFlowLogsResponse"), "flowLogIdSet")
+	var ids []string
+	switch v := set["item"].(type) {
+	case string:
+		ids = append(ids, v)
+	case []any:
+		for _, x := range v {
+			if id, _ := x.(string); id != "" {
+				ids = append(ids, id)
+			}
+		}
+	}
+	var out []entityRef
+	for _, id := range ids {
+		arn := "arn:aws:ec2:" + k.Region + ":" + k.Account + ":vpc-flow-log/" + id
+		out = append(out, entityRef{arn, "aws:" + arn})
+	}
+	return out
+}
+
+// accountSetting keys an account-wide setting, which has no ARN: aws:account-setting/<account>/<service>/<setting>
+// for a global service (IAM's password policy), with the Region before the service for a Regional one (EC2's EBS
+// encryption by default and snapshot block public access are per Region).
+func accountSetting(service, setting string) func(k *Call) []entityRef {
+	return func(k *Call) []entityRef {
+		key := "account-setting/" + k.Account + "/" + service + "/" + setting
+		if service != "iam" {
+			key = "account-setting/" + k.Account + "/" + k.Region + "/" + service + "/" + setting
+		}
+		return []entityRef{{key, "aws:" + key}}
+	}
 }
 
 // ec2ARNTypes maps an EC2 resource id's prefix to the resource type in its ARN.

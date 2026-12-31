@@ -1,0 +1,53 @@
+#@ before:     # start_execution:              # a workload starting one Step Functions execution, per account with state machines
+    # Posture noise: routine security-posture writes CI makes on a normal day (docs/examples/posture-noise.yaml adds
+    # this block to the built-in default; every other key is the default's). Each is a successful write a CI caller
+    # made in the captured coverage runs, replayed with its captured request and response; where picks the captured
+    # form. Every write below makes the account stricter, records more, or only labels a resource: none opens access,
+    # turns a control off or shortens what is kept. Weights are our choice, not a measurement: bucket and tag
+    # changes are common, account-wide settings rare.
+    posture_writes:
+      per_day: 48                  # about two an hour, by the company's activity
+      calls:
+        # S3. A new bucket: S3 blocks public access and encrypts every new bucket by default (since April 2023).
+        - {call: "s3:CreateBucket", weight: 2}
+        # Default encryption with a KMS key and an S3 Bucket Key.
+        - {call: "s3:PutBucketEncryption", weight: 2, where: ["ServerSideEncryptionConfiguration.Rule.ApplyServerSideEncryptionByDefault.SSEAlgorithm=aws:kms"]}
+        # Default encryption with S3-managed keys (SSE-S3).
+        - {call: "s3:PutBucketEncryption", weight: 1, where: ["ServerSideEncryptionConfiguration.Rule.ApplyServerSideEncryptionByDefault.SSEAlgorithm=AES256"]}
+        # Block Public Access with all four settings on.
+        - {call: "s3:PutBucketPublicAccessBlock", weight: 2, where: ["PublicAccessBlockConfiguration.BlockPublicAcls=true", "PublicAccessBlockConfiguration.BlockPublicPolicy=true", "PublicAccessBlockConfiguration.IgnorePublicAcls=true", "PublicAccessBlockConfiguration.RestrictPublicBuckets=true"]}
+        # Versioning turned on (Enabled, not Suspended).
+        - {call: "s3:PutBucketVersioning", weight: 1, where: ["VersioningConfiguration.Status=Enabled"]}
+        # Server access logging turned on, to a log bucket under logs/ (an empty BucketLoggingStatus would turn it off).
+        - {call: "s3:PutBucketLogging", weight: 1, where: ["BucketLoggingStatus.LoggingEnabled.TargetPrefix=logs/"]}
+        # A cost or owner tag on a bucket.
+        - {call: "s3:PutBucketTagging", weight: 2}
+        # KMS. A new symmetric encryption key.
+        - {call: "kms:CreateKey", weight: 1, where: ["keySpec=SYMMETRIC_DEFAULT", "keyUsage=ENCRYPT_DECRYPT"]}
+        # Automatic rotation of the account's application key turned on, every 90 days.
+        - {call: "kms:EnableKeyRotation", weight: 1, where: ["rotationPeriodInDays=90"]}
+        # A tag on the application key.
+        - {call: "kms:TagResource", weight: 1}
+        # EC2 and VPC. A rule that let RDP (3389) in from anywhere, IPv4 and IPv6, removed from a security group.
+        - {call: "ec2:RevokeSecurityGroupIngress", weight: 2, where: ["ipPermissions.items.0.fromPort=3389", "ipPermissions.items.0.ipRanges.items.0.cidrIp=0.0.0.0/0"]}
+        # A tag on an EC2 resource.
+        - {call: "ec2:CreateTags", weight: 2}
+        # Flow logs of all traffic of a VPC, to CloudWatch Logs.
+        - {call: "ec2:CreateFlowLogs", weight: 1, where: ["CreateFlowLogsRequest.ResourceType=VPC", "CreateFlowLogsRequest.TrafficType=ALL", "CreateFlowLogsRequest.LogDestinationType=cloud-watch-logs"]}
+        # EBS encryption by default turned on for the Region.
+        - {call: "ec2:EnableEbsEncryptionByDefault", weight: 0.5}
+        # Block public access for EBS snapshots, blocking all sharing.
+        - {call: "ec2:EnableSnapshotBlockPublicAccess", weight: 0.5, where: ["EnableSnapshotBlockPublicAccessRequest.State=block-all-sharing"]}
+        # CloudTrail. Log file validation turned on for a trail.
+        - {call: "cloudtrail:UpdateTrail", weight: 0.5, where: ["enableLogFileValidation=true"]}
+        # A trail's logging started.
+        - {call: "cloudtrail:StartLogging", weight: 0.5}
+        # CloudWatch Logs. A log group's retention set to ten years (3653 days).
+        - {call: "logs:PutRetentionPolicy", weight: 1, where: ["retentionInDays=3653"]}
+        # Secrets Manager. Rotation every 30 days with a rotation function, rotating now (the rotation's own records follow).
+        - {call: "secretsmanager:RotateSecret", weight: 1, where: ["rotateImmediately=true", "rotationRules.automaticallyAfterDays=30"]}
+        # IAM. The account password policy: at least 24 characters with upper and lower case, numbers and symbols,
+        # 90-day expiry, the last 5 passwords not reused, users may change their own.
+        - {call: "iam:UpdateAccountPasswordPolicy", weight: 0.5, where: ["minimumPasswordLength=24"]}
+        # DynamoDB. Point-in-time recovery turned on for a table.
+        - {call: "dynamodb:UpdateContinuousBackups", weight: 0.5, where: ["pointInTimeRecoverySpecification.pointInTimeRecoveryEnabled=true"]}

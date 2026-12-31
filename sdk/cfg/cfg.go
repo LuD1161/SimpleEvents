@@ -120,6 +120,8 @@ type (
 	AWSSteadyWrites        = config.AWSSteadyWrites
 	LogStreamDelete        = config.LogStreamDelete
 	SSHPublicKey           = config.SSHPublicKey
+	AWSPostureWrite        = config.AWSPostureWrite
+	AWSPostureWrites       = config.AWSPostureWrites
 	WorkingHours           = config.WorkingHours
 	Workspace              = config.Workspace
 	WorkspaceAdmin         = config.WorkspaceAdmin
@@ -127,6 +129,9 @@ type (
 	WorkspaceEventsPlanned = config.WorkspaceEventsPlanned
 	WorkspaceLookalikes    = config.WorkspaceLookalikes
 )
+
+// PostureStepsCatalog is the catalog path of the captured forms aws.events.posture_writes may name.
+const PostureStepsCatalog = config.PostureStepsCatalog
 
 // Units of a Rate.
 const (

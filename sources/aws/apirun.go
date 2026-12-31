@@ -108,8 +108,17 @@ func apiDeniedRole(service string) string { return service + "-smoke-denied" }
 // hyphen and six characters) is that name and a suffix, the name it extends drawn first; one that extends
 // another under a domain (EC2's DNS name of an instance's private address) is that name in a DNS name. A name
 // that is a path (an SSM parameter's, which its ARN names without the leading slash) is drawn behind a slash.
-func apiNames(c *sdk.Ctx, spec *apispec.Spec) map[string]string {
-	r := rand.New(rand.NewPCG(c.Stable("aws-api-run", spec.Service, "names"), 0))
+func apiNames(c *sdk.Ctx, spec *apispec.Spec) map[string]string { return apiNamesOf(c, spec, 0) }
+
+// apiNamesOf is apiNames with a nonce: 0 draws the names of the service's run, any other value another set of
+// names, the same in every run of a seed (a replay that is not the coverage job, aws.events.posture_writes, names
+// other resources each time).
+func apiNamesOf(c *sdk.Ctx, spec *apispec.Spec, nonce uint64) map[string]string {
+	seed := c.Stable("aws-api-run", spec.Service, "names")
+	if nonce != 0 {
+		seed = c.Stable("aws-api-run", spec.Service, "names", strconv.FormatUint(nonce, 16))
+	}
+	r := rand.New(rand.NewPCG(seed, 0))
 	keys := make([]string, 0, len(spec.Names))
 	for ph := range spec.Names {
 		keys = append(keys, ph)
@@ -1138,6 +1147,8 @@ func apiRun(service string, repo int, account, region string) cadence.Next {
 type apiReplayOpts struct {
 	ci, truth bool
 	bind      func(c *sdk.Ctx, names, ids map[string]string)
+	// nonce, when not 0, draws the replay's names apart from the service's run (apiNamesOf).
+	nonce uint64
 }
 
 // apiReplay replays the records of spec, as apiRun does a service's whole capture.
@@ -1183,7 +1194,7 @@ func apiReplay(spec *apispec.Spec, service string, repo int, account, region str
 				a.UA = sdkUA
 				ci = a
 			}
-			names, ids = apiNames(c, spec), apiIDs(c, spec)
+			names, ids = apiNamesOf(c, spec, o.nonce), apiIDs(c, spec)
 			if o.bind != nil {
 				o.bind(c, names, ids)
 			}

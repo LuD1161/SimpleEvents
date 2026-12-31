@@ -53,6 +53,23 @@ func LargeCompanyWorld(edit func(*cfg.Config)) (*sdk.World, error) {
 	return world.New(c)
 }
 
+// PostureNoiseWorld builds a private world from the posture-noise preset (docs/examples/posture-noise.yaml): the
+// default plus routine posture writes by CI. edit changes it first, and may be nil.
+func PostureNoiseWorld(edit func(*cfg.Config)) (*sdk.World, error) {
+	b, err := config.PostureNoiseYAML()
+	if err != nil {
+		return nil, err
+	}
+	c, err := config.Parse("posture-noise.yaml", b, config.Options{})
+	if err != nil {
+		return nil, err
+	}
+	if edit != nil {
+		edit(c)
+	}
+	return world.New(c)
+}
+
 // World returns the built-in default world.
 func World() *sdk.World { return world.Default() }
 

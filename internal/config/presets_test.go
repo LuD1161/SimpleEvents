@@ -40,6 +40,70 @@ func TestLargeCompanyPreset(t *testing.T) {
 	}
 }
 
+// The posture-noise preset parses and validates, carries the posture writes and nothing else of the large company,
+// and the copy in docs/examples is the generated one.
+func TestPostureNoisePreset(t *testing.T) {
+	t.Parallel()
+	b, err := PostureNoiseYAML()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := Parse("posture-noise.yaml", b, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pw := c.AWS.Events.PostureWrites
+	if pw == nil || len(pw.Calls) == 0 {
+		t.Fatal("the preset should turn on aws.events.posture_writes")
+	}
+	if c.AWS.GenerateResources != nil || c.AWS.Events.MachineNoise != nil || Default().AWS.Events.PostureWrites != nil {
+		t.Error("the preset should change only the posture writes, and the default leave them off")
+	}
+	onDisk, err := os.ReadFile(filepath.Join("..", "..", "docs", "examples", "posture-noise.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(onDisk, b) {
+		t.Error("docs/examples/posture-noise.yaml is stale: run go generate ./...")
+	}
+}
+
+// Validation of aws.events.posture_writes against registered catalogs: an unknown call, a malformed or unmet
+// where, a negative weight, a duplicate, and no weight above 0 are errors.
+func TestValidatePostureWrites(t *testing.T) {
+	RegisterCatalog("aws.events.posture_writes", []string{"kms:EnableKeyRotation", "s3:PutBucketVersioning"})
+	RegisterCatalog(PostureStepsCatalog, []string{"kms:EnableKeyRotation\x00rotationPeriodInDays=90", "s3:PutBucketVersioning\x00VersioningConfiguration.Status=Enabled"})
+	defer func() {
+		RegisterCatalog("aws.events.posture_writes", nil)
+		RegisterCatalog(PostureStepsCatalog, nil)
+	}()
+	perDay := 4.0
+	for _, tc := range []struct {
+		name  string
+		calls []AWSPostureWrite
+		want  []string
+	}{
+		{"valid", []AWSPostureWrite{{Call: "kms:EnableKeyRotation", Weight: 1, Where: []string{"rotationPeriodInDays=90"}}, {Call: "s3:PutBucketVersioning", Weight: 0}}, nil},
+		{"none", nil, []string{"aws.events.posture_writes.calls: needs at least one call"}},
+		{"unknown", []AWSPostureWrite{{Call: "kms:EnableKeyRotatio", Weight: 1}}, []string{`"kms:EnableKeyRotatio" is not a captured successful write of a CI caller (did you mean "kms:EnableKeyRotation"?)`}},
+		{"unmet", []AWSPostureWrite{{Call: "s3:PutBucketVersioning", Weight: 1, Where: []string{"VersioningConfiguration.Status=Suspended"}}}, []string{"calls[0].where: no captured s3:PutBucketVersioning meets VersioningConfiguration.Status=Suspended"}},
+		{"malformed", []AWSPostureWrite{{Call: "s3:PutBucketVersioning", Weight: 1, Where: []string{"Status"}}}, []string{`calls[0].where[0]: must be path=value, got "Status"`}},
+		{"weights", []AWSPostureWrite{{Call: "s3:PutBucketVersioning", Weight: -1}, {Call: "s3:PutBucketVersioning", Weight: -1}}, []string{"calls[0].weight: must be a number >= 0, got -1", `calls[1]: duplicate "s3:PutBucketVersioning" with the same where`, "aws.events.posture_writes.calls: needs at least one weight above 0"}},
+	} {
+		c := Default()
+		c.AWS.Events.PostureWrites = &AWSPostureWrites{Rate: Rate{PerDay: &perDay}, Calls: tc.calls}
+		msg := validateStruct(c, Options{})
+		if tc.want == nil && msg != "" {
+			t.Errorf("%s: want valid, got:\n%s", tc.name, msg)
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(msg, w) {
+				t.Errorf("%s: want %q in:\n%s", tc.name, w, msg)
+			}
+		}
+	}
+}
+
 func TestLargeCompanyNeedsAnchor(t *testing.T) {
 	saved := defaultYAML
 	defer func() { defaultYAML = saved }()

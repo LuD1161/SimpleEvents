@@ -63,6 +63,22 @@ simple-events generate --config docs/examples/large-company.yaml --sources aws=1
 
 To take only part of it, copy the blocks you want into your own file; [config.md](config.md) describes each key.
 
+### Preset: posture noise
+
+[docs/examples/posture-noise.yaml](examples/posture-noise.yaml) is the built-in default with routine security-posture writes by CI turned on (`aws.events.posture_writes`, 48 a day): new buckets, default encryption, Block Public Access with all four settings on, versioning and access logging turned on, a new KMS key, key rotation turned on, an RDP rule open to the internet revoked, VPC flow logs, EBS encryption by default, snapshot block public access, trail log file validation, ten-year log retention, a secret rotated, a strong account password policy, point-in-time recovery on a table, and tags. Each is a successful write the API coverage runs captured, replayed with its captured request and response against one of the company's buckets, security groups or its KMS key where the call names one; the preset's comments say what each write does. None opens access or turns a control off, so a posture detection that fires on this traffic is a false positive to look at. A day of it:
+
+```bash
+simple-events generate --config docs/examples/posture-noise.yaml --sources aws=1 -n 200000 --days 1 > events.jsonl
+```
+
+### Every coverage call once
+
+`generate --coverage-once` replays each captured API coverage run once (one per service, `aws.events.api_run_once`), so every call `simple-events calls --where coverage` lists is in a small output. Give the aws source enough slots for the runs and their pauses; a warning names a run that did not finish:
+
+```bash
+simple-events generate --coverage-once --sources aws=1 --days 1 -n 12000 > coverage.jsonl
+```
+
 ### Which AWS calls you can name
 
 `aws.baseline.reads` takes the hand-built reads, and `aws.baseline.captured` takes about a thousand more read-only calls in the shapes the API coverage runs captured. `simple-events calls` lists every call the `aws` source can emit and where each can be used: the read mix (`reads`, `captured` or both), the scenario file action that makes it, and whether a coverage run makes it. `--where mix`, `--where scenario` or `--where coverage` keeps only the calls usable there, and `--json` prints one object per call:

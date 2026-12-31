@@ -466,11 +466,27 @@ type AWSEventsPlanned struct {
 	// MachineNoise is optional and empty by default, so every configuration written before it loads and plans
 	// the same events.
 	MachineNoise *AWSMachineNoise `yaml:"machine_noise,omitempty" doc:"Routine machine writes, replayed from captured records (apidata) by the clock: agents reporting in and CI pushing images. Optional: left out, none is planned."`
+	// PostureWrites is optional and off by default, so every configuration written before it loads and plans the
+	// same events.
+	PostureWrites *AWSPostureWrites `yaml:"posture_writes,omitempty" doc:"Routine security-posture writes by CI, replayed from the captured coverage runs (apidata) by the clock: each occurrence is a CI job (an OIDC session) making one captured successful write, drawn among calls by their weights, against one of the account's resources where the call names one this world has (an S3 bucket, a security group, the account's application KMS key; else names drawn per write), in a CI OIDC session, in the account drawn by baseline.prod_share. Each write gets its answer-key row. docs/examples/posture-noise.yaml sets a benign mix. Optional: left out, none is planned."`
 	// ReusedAccessKey is optional and off by default, so every configuration written before it loads and plans
 	// the same events.
 	ReusedAccessKey *AWSReusedAccessKey `yaml:"reused_access_key,omitempty" doc:"The attribution edge case where two unrelated sessions reuse a temporary access key id. Each case logs the first AssumeRole and its write, then a session with the second role's ARN but a different key; the second role's real AssumeRole sign-in is missing, and its write reuses the first session's key id. A key-only join links the second write to the first actor; a session-ARN-aware join can still find the right role from the logged session. By the clock, so the number of cases follows the window, not -n. Optional: left out, none is planned."`
 	// SteadyWrites is optional so a configuration written before it still loads and plans the same events.
 	SteadyWrites *AWSSteadyWrites `yaml:"steady_writes,omitempty" doc:"Small everyday writes by the clock that no planned change makes: workloads opening and deleting CloudWatch Logs streams, and people pushing a one-time SSH key to an instance through EC2 Instance Connect. Each kind is one stream; the account of each write follows baseline.prod_share. Optional: left out, none is planned."`
+}
+
+// AWSPostureWrites shapes aws.events.posture_writes: how often, and which captured writes in what shares.
+type AWSPostureWrites struct {
+	Rate  `yaml:",inline"`
+	Calls []AWSPostureWrite `yaml:"calls" req:"1" doc:"The captured writes, each with its weight (the share of the writes is its weight over the sum) and, to pick one captured form of a call, where. At least one weight above 0."`
+}
+
+// AWSPostureWrite is one captured write of aws.events.posture_writes.
+type AWSPostureWrite struct {
+	Call   string   `yaml:"call" req:"1" doc:"The call: service:Name (kms:EnableKeyRotation), from the successful writes the API coverage runs captured from a CI caller (simple-events calls --where coverage lists every coverage call)."`
+	Weight float64  `yaml:"weight" req:"1" doc:"Relative weight, >= 0, among calls."`
+	Where  []string `yaml:"where,omitempty" doc:"Which captured form of the call to replay: path=value conditions on the captured request (requestParameters), a dot between members and a list index as a member (ipPermissions.items.0.fromPort=3389); the first captured call that meets all of them is replayed. Left out, the first captured successful call. A condition no captured form meets is an error."`
 }
 
 // AWSReusedAccessKey shapes aws.events.reused_access_key. The roles are the first two distinct IAM roles of the
@@ -1304,6 +1320,76 @@ func (v *validator) captured(path string, cs []AWSCaptured, reads []Weighted) {
 	}
 }
 
+// PostureStepsCatalog is the catalog path under which the aws source registers every captured form of the calls
+// aws.events.posture_writes may name: one entry per form, the call and then its request's path=value literals,
+// separated by NUL bytes.
+const PostureStepsCatalog = "aws.events.posture_writes.steps"
+
+// postureWrites checks the posture writes: known calls, a weight >= 0 with one above 0, well-formed where
+// conditions that some captured form of the call meets, and no call and where given twice.
+func (v *validator) postureWrites(path string, ws []AWSPostureWrite) {
+	known, forms := catalog("aws.events.posture_writes"), catalog(PostureStepsCatalog)
+	if len(ws) == 0 {
+		v.addf(path, "needs at least one call")
+		return
+	}
+	seen := map[string]bool{}
+	positive := false
+	for i, x := range ws {
+		p := fmt.Sprintf("%s[%d]", path, i)
+		if bad(x.Weight) || x.Weight < 0 {
+			v.addf(p+".weight", "must be a number >= 0, got %v", x.Weight)
+		} else if x.Weight > 0 {
+			positive = true
+		}
+		key := x.Call + "\x00" + strings.Join(x.Where, "\x00")
+		if seen[key] {
+			v.addf(p, "duplicate %q with the same where", x.Call)
+		}
+		seen[key] = true
+		if len(known) > 0 && !contains(known, x.Call) {
+			msg := fmt.Sprintf("%q is not a captured successful write of a CI caller", x.Call)
+			if s := Suggest(x.Call, known); s != "" {
+				msg += fmt.Sprintf(" (did you mean %q?)", s)
+			}
+			v.addf(p+".call", "%s", msg)
+			continue
+		}
+		for j, w := range x.Where {
+			if k, _, ok := strings.Cut(w, "="); !ok || k == "" {
+				v.addf(fmt.Sprintf("%s.where[%d]", p, j), "must be path=value, got %q", w)
+			}
+		}
+		if len(forms) > 0 && len(x.Where) > 0 && !postureFormMet(forms, x.Call, x.Where) {
+			v.addf(p+".where", "no captured %s meets %s", x.Call, strings.Join(x.Where, ", "))
+		}
+	}
+	if !positive {
+		v.addf(path, "needs at least one weight above 0")
+	}
+}
+
+// postureFormMet says whether one of the captured forms of call (PostureStepsCatalog entries) meets every where.
+func postureFormMet(forms []string, call string, where []string) bool {
+	for _, f := range forms {
+		parts := strings.Split(f, "\x00")
+		if parts[0] != call {
+			continue
+		}
+		met := true
+		for _, w := range where {
+			if !contains(parts[1:], w) {
+				met = false
+				break
+			}
+		}
+		if met {
+			return true
+		}
+	}
+	return false
+}
+
 func (v *validator) deploy(path string, d Deploy, kinds []string) {
 	v.rate(path, d.Rate)
 	v.irng(path+".resources", d.Resources, 50)
@@ -1739,6 +1825,10 @@ func (v *validator) validateAWSTraffic(a *AWS) {
 			v.rate("aws.events.steady_writes.ssh_public_key", k.Rate)
 			v.shares("aws.events.steady_writes.ssh_public_key", false, share{"console_share", k.ConsoleShare})
 		}
+	}
+	if pw := ev.PostureWrites; pw != nil {
+		v.rate("aws.events.posture_writes", pw.Rate)
+		v.postureWrites("aws.events.posture_writes.calls", pw.Calls)
 	}
 	if n := ev.MachineNoise; n != nil {
 		if h := n.SSMHeartbeat; h != nil {

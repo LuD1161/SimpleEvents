@@ -104,6 +104,13 @@ func run(root string) error {
 	if err := os.WriteFile(filepath.Join(root, "docs", "examples", "large-company.yaml"), large, 0o644); err != nil {
 		return err
 	}
+	posture, err := config.PostureNoiseYAML()
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(root, "docs", "examples", "posture-noise.yaml"), posture, 0o644); err != nil {
+		return err
+	}
 	if err := replaceInFile(filepath.Join(root, "docs", "scenarios.md"), begin, end, ScenarioTable(reg)); err != nil {
 		return err
 	}

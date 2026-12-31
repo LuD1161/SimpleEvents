@@ -1398,6 +1398,83 @@
               "required": [],
               "type": "object"
             },
+            "posture_writes": {
+              "additionalProperties": false,
+              "description": "Routine security-posture writes by CI, replayed from the captured coverage runs (apidata) by the clock: each occurrence is a CI job (an OIDC session) making one captured successful write, drawn among calls by their weights, against one of the account's resources where the call names one this world has (an S3 bucket, a security group, the account's application KMS key; else names drawn per write), in a CI OIDC session, in the account drawn by baseline.prod_share. Each write gets its answer-key row. docs/examples/posture-noise.yaml sets a benign mix. Optional: left out, none is planned.",
+              "properties": {
+                "calls": {
+                  "description": "The captured writes, each with its weight (the share of the writes is its weight over the sum) and, to pick one captured form of a call, where. At least one weight above 0.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "call": {
+                        "description": "The call: service:Name (kms:EnableKeyRotation), from the successful writes the API coverage runs captured from a CI caller (simple-events calls --where coverage lists every coverage call).",
+                        "type": "string"
+                      },
+                      "weight": {
+                        "description": "Relative weight, >= 0, among calls.",
+                        "type": "number"
+                      },
+                      "where": {
+                        "description": "Which captured form of the call to replay: path=value conditions on the captured request (requestParameters), a dot between members and a list index as a member (ipPermissions.items.0.fromPort=3389); the first captured call that meets all of them is replayed. Left out, the first captured successful call. A condition no captured form meets is an error.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "call",
+                      "weight"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "hour_multipliers": {
+                  "description": "Optional relative occurrence weights for UTC hours 0 to 23. Omitted hours have weight 1; the daily count stays unchanged. A sharp peak needs a higher schedule.max_share: with the default 0.1 a 00:00 peak spreads over about three hours, at 0.4 it stays in one hour.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "hour": {
+                        "description": "UTC hour, from 0 to 23.",
+                        "type": "integer"
+                      },
+                      "multiplier": {
+                        "description": "Relative occurrence weight, >= 0. Unlisted hours have weight 1.",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "hour",
+                      "multiplier"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "per_day": {
+                  "description": "Occurrences per UTC day, every day of the week, >= 0. Times within the day follow the company's activity.",
+                  "type": "number"
+                },
+                "per_month": {
+                  "description": "Occurrences per month (12 months to 52 weeks), >= 0, planned per week.",
+                  "type": "number"
+                },
+                "per_week": {
+                  "description": "Occurrences per week, >= 0, at times that follow the company's activity.",
+                  "type": "number"
+                },
+                "per_workday": {
+                  "description": "Occurrences per working day (company.working_hours.weekdays), >= 0. Planned per week as this times the working days, at times that follow the company's activity, so weekends see few.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "calls"
+              ],
+              "type": "object"
+            },
             "reused_access_key": {
               "additionalProperties": false,
               "description": "The attribution edge case where two unrelated sessions reuse a temporary access key id. Each case logs the first AssumeRole and its write, then a session with the second role's ARN but a different key; the second role's real AssumeRole sign-in is missing, and its write reuses the first session's key id. A key-only join links the second write to the first actor; a session-ARN-aware join can still find the right role from the logged session. By the clock, so the number of cases follows the window, not -n. Optional: left out, none is planned.",
