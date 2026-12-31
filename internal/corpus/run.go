@@ -20,7 +20,7 @@ needs no network.
 
 commands:
   shapes       corpus/aws_cloudtrail_shapes.json from Stratus Red Team and Splunk attack_data (GH_TOKEN advised)
-  api-params   corpus/api_input_members.json from the botocore service models
+  api-params   corpus/api_input_members.json and sdk/ctmodel/models/<service>.json from the botocore service models
   api-spec     sources/aws/apidata/<service>.json from one local coverage run and the botocore service models
   flaws-stats  corpus/flaws_stats.json from the flaws.cloud CloudTrail tar (about 250 MB, streamed)
 
@@ -40,13 +40,15 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string, cf
 	cmd := args[0]
 	fs := flag.NewFlagSet("corpus-tools "+cmd, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	var out, tarPath string
+	var out, tarPath, modelsDir string
 	var api captureArgs
 	switch cmd {
 	case "shapes":
 		fs.StringVar(&out, "out", "corpus/aws_cloudtrail_shapes.json", "output file")
 	case "api-params":
 		fs.StringVar(&out, "out", "corpus/api_input_members.json", "output file")
+		fs.StringVar(&modelsDir, "models", filepath.Join("sdk", "ctmodel", "models"), "folder for the compact per-service models sdk/ctmodel embeds (empty: skip)")
+		fs.StringVar(&cfg.BotocoreRef, "ref", BotocoreRef, "botocore commit to read the models at")
 	case "api-spec":
 		fs.StringVar(&api.capture, "capture", "", "run folder of one coverage run: raw/calls.jsonl, raw/calls-vs-cloudtrail.csv, operations.csv and cloudtrail/")
 		fs.StringVar(&api.botocore, "botocore", "", "botocore data directory (site-packages/botocore/data)")
@@ -87,7 +89,7 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string, cf
 	if cfg.GitHubToken == "" {
 		cfg.GitHubToken = getenv("GH_TOKEN")
 	}
-	if err := execute(cmd, out, tarPath, api, &cfg); err != nil {
+	if err := execute(cmd, out, tarPath, modelsDir, api, &cfg); err != nil {
 		_, _ = fmt.Fprintf(stderr, "corpus-tools %s: %v\n", cmd, err)
 		return 1
 	}
@@ -98,7 +100,7 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string, cf
 // captureArgs are the local inputs of api-spec.
 type captureArgs struct{ capture, botocore, service, models, source, review, report string }
 
-func execute(cmd, out, tarPath string, api captureArgs, cfg *Config) error {
+func execute(cmd, out, tarPath, modelsDir string, api captureArgs, cfg *Config) error {
 	var doc interface{}
 	var err error
 	indent := 1
@@ -106,7 +108,7 @@ func execute(cmd, out, tarPath string, api captureArgs, cfg *Config) error {
 	case "shapes":
 		doc, err = cfg.BuildShapes()
 	case "api-params":
-		doc, err = cfg.BuildAPIParams()
+		return cfg.writeAPIModels(out, modelsDir)
 	case "api-spec":
 		var models []string
 		if api.models != "" {

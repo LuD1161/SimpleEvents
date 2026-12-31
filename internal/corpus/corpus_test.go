@@ -115,7 +115,7 @@ func fakeGitHub(t *testing.T) *Config {
 	svc := func(op string, extra string) string {
 		return `{"operations":{"` + op + `":{"input":{"shape":"In"}},"NoInput":{}},"shapes":{"In":{"members":{"UserName":{},"Path":{"locationName":"PathPrefix"},"X":{"locationName":""}}}}` + extra + `}`
 	}
-	mux.HandleFunc("/raw/boto/botocore/develop/botocore/data/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/raw/boto/botocore/"+BotocoreRef+"/botocore/data/", func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/kms/") {
 			http.NotFound(w, r)
 			return
@@ -263,11 +263,89 @@ func TestBuildAPIParams(t *testing.T) {
 	if got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
-	if keys := svcs.(*shapes.Obj).Keys(); len(keys) != 8 || keys[0] != "iam.amazonaws.com" || keys[7] != "rds.amazonaws.com" {
+	if keys := svcs.(*shapes.Obj).Keys(); len(keys) != len(apiModels)-1 || keys[0] != "iam.amazonaws.com" || keys[7] != "rds.amazonaws.com" || keys[len(keys)-1] != "waf-regional.amazonaws.com" {
 		t.Errorf("service order %v", keys)
+	}
+	elb, _ := svcs.(*shapes.Obj).Get("elasticloadbalancing.amazonaws.com")
+	if got := compactJSON(t, elb); got != `{"model":"elbv2/2015-12-01+elb/2012-06-01","operations":{"GetUser":["","path","pathPrefix","userName","x"],"NoInput":[],"Zed":[]}}` {
+		t.Errorf("merged eventSource %s", got)
+	}
+	if ref, _ := doc.Get("botocore"); ref != BotocoreRef {
+		t.Errorf("botocore ref %v", ref)
 	}
 	if lowerFirst("") != "" || lowerFirst("ÀB") != "àB" {
 		t.Error("lowerFirst")
+	}
+}
+
+// The compact model keeps what the protocol rules need, picks the protocol CloudTrail follows, and writes one
+// shape per line.
+func TestCTFile(t *testing.T) {
+	raw := `{"metadata":{"protocol":"smithy-rpc-v2-cbor","protocols":["smithy-rpc-v2-cbor","json"]},
+	"operations":{"Put":{"input":{"shape":"PutIn"},"output":{"shape":"PutOut"},"http":{"requestUri":"/{B}?tagging"}},"Bare":{}},
+	"shapes":{
+	 "PutIn":{"type":"structure","required":["B"],"payload":"Body","members":{"B":{"shape":"S","location":"uri","locationName":"Bucket"},
+	   "Body":{"shape":"Doc","xmlNamespace":{"uri":"http://example.com/ns"}},"L":{"shape":"Ls","locationName":"Item","queryName":"Item","flattened":true},
+	   "M":{"shape":"Mp"},"Secret":{"shape":"S","sensitive":true},"Gone":{"shape":"Missing"}}},
+	 "PutOut":{"type":"structure","members":{}},
+	 "Doc":{"type":"structure","locationName":"Doc","members":{"E":{"shape":"En"}}},
+	 "Ls":{"type":"list","member":{"shape":"S","locationName":"item"},"flattened":true},
+	 "Mp":{"type":"map","key":{"shape":"S"},"value":{"shape":"S"}},
+	 "En":{"type":"string","enum":["a","b"],"sensitive":true},
+	 "S":{"type":"string","documentation":"dropped"},
+	 "Unused":{"type":"string"}}}`
+	var m botocoreFull
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		t.Fatal(err)
+	}
+	f := ctFile(apiModel{"x.amazonaws.com", "x", "2020-01-01"}, &m, "ref", "sum")
+	if f.Protocol != "json" || f.Model != "x/2020-01-01" || len(f.Operations) != 2 {
+		t.Errorf("header %+v", f)
+	}
+	if _, ok := f.Shapes["Unused"]; ok {
+		t.Error("unreached shape kept")
+	}
+	if f.Operations["Put"].URI != "" {
+		t.Error("URI kept for a JSON protocol")
+	}
+	b, err := encodeCTFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(b)
+	for _, want := range []string{`"protocol": "json"`, `"PutIn": {"type":"structure","members":{"B":{"shape":"S","location":"uri","locationName":"Bucket"}`,
+		`"xmlNamespace":"http://example.com/ns"`, `"En": {"type":"string","enum":["a","b"],"sensitive":true}`, `"Ls": {"type":"list","member":{"shape":"S","locationName":"item"},"flattened":true}`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %s in\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "dropped") {
+		t.Error("documentation kept")
+	}
+	m.Metadata.Protocols = nil
+	m.Metadata.Protocol = "rest-xml"
+	if f := ctFile(apiModel{"x", "x", "v"}, &m, "", ""); f.Protocol != "rest-xml" || f.Operations["Put"].URI != "/{B}?tagging" {
+		t.Errorf("rest-xml %+v", f.Operations)
+	}
+	m.Metadata.Protocol = "smithy-rpc-v2-cbor"
+	if f := ctFile(apiModel{"x", "x", "v"}, &m, "", ""); f.Protocol != "smithy-rpc-v2-cbor" {
+		t.Errorf("unknown protocol kept as is: %s", f.Protocol)
+	}
+	assertNoLeaks(t, "compact model", text)
+}
+
+// The committed compact models carry no identifier either.
+func TestCommittedModelsHaveNoValues(t *testing.T) {
+	files, _ := filepath.Glob("../../sdk/ctmodel/models/[a-z]*.json")
+	if len(files) != len(apiModels) {
+		t.Fatalf("%d compact models, want %d", len(files), len(apiModels))
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertNoLeaks(t, f, string(b))
 	}
 }
 
@@ -489,11 +567,23 @@ func TestRunErrors(t *testing.T) {
 	}
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = fmt.Fprint(w, `{"operations":{},"shapes":{}}`) }))
 	defer api.Close()
-	if code := Run([]string{"api-params", "-out", filepath.Join(dir, "no", "such", "dir.json")}, &so, &se, env(nil), Config{GitHubRaw: api.URL}); code != 1 {
+	if code := Run([]string{"api-params", "-out", filepath.Join(dir, "no", "such", "dir.json"), "-models", ""}, &so, &se, env(nil), Config{GitHubRaw: api.URL}); code != 1 {
 		t.Errorf("unwritable out: %d", code)
 	}
-	if code := Run([]string{"api-params", "-out", filepath.Join(dir, "ok.json")}, &so, &se, env(nil), Config{GitHubRaw: api.URL}); code != 0 {
+	if code := Run([]string{"api-params", "-out", filepath.Join(dir, "ok.json"), "-models", filepath.Join(dir, "no", "such")}, &so, &se, env(nil), Config{GitHubRaw: api.URL}); code != 1 {
+		t.Errorf("unwritable models folder: %d", code)
+	}
+	models := t.TempDir()
+	if code := Run([]string{"api-params", "-out", filepath.Join(dir, "ok.json"), "-models", models, "-ref", "abc"}, &so, &se, env(nil), Config{GitHubRaw: api.URL}); code != 0 {
 		t.Errorf("api-params ok: %d %s", code, se.String())
+	}
+	if files, _ := filepath.Glob(filepath.Join(models, "*.json")); len(files) != len(apiModels) {
+		t.Errorf("models written: %v", files)
+	}
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = fmt.Fprint(w, `{"operations":[]}`) }))
+	defer bad.Close()
+	if code := Run([]string{"api-params", "-out", filepath.Join(dir, "ok.json"), "-models", ""}, &so, &se, env(nil), Config{GitHubRaw: bad.URL}); code != 1 {
+		t.Errorf("undecodable model: %d", code)
 	}
 }
 

@@ -583,3 +583,26 @@ With `steady_writes` left out, the default 7-day run (`--sources aws=1 --seed 1 
 
 **Evidence.** Preset day: `generate --config docs/examples/posture-noise.yaml --sources aws=1 --days 1 --end 2026-12-01T00:00:00Z --seed 1 -n 2000000`: 2,001,990 records, 48 posture jobs planned and finished (109 records). Stress day, the preset with `per_day: 2000`, `-n 400000`: 400,422 records, 2,000 jobs, each call within about one percentage point of its configured share (counted from the CI role's successful writes, which include a few routine deploy writes). A posture rule set run over the output: preset day 5 hits (4 medium, 1 low), stress day 113 (112 medium, 1 low), no high or critical in either. Hits on posture writes: SSE-S3 (`AES256`) default encryption flagged by a KMS-only encryption check (2 and 68), and the password policy's `passwordReusePrevention` 5 flagged by a reuse-24 check (0 and 42); both are stricter-than-AWS-default settings that the rules' thresholds rank below their target, and are reported as findings, not changed. The other 3 hits are the default's planned lookalikes (`test_trail`, `service_iam_user`). Default output is byte-identical (`generate --scenarios all -n 100000 --end 2026-12-01T00:00:00Z --timeline-truth`, seeds 1 and 7, events, labels and truth). `TestPosturePresetResolves`, `TestPostureNoiseWrites` (3,000 jobs: shares within four standard deviations, no weakening form, every write with its truth row, targets the account's own), `TestPostureWritesWithoutTargets`, `TestPostureNoisePreset` and `TestValidatePostureWrites` hold this.
 
+## CloudTrail parameters from the AWS API models: sdk/ctmodel (2026-12-31)
+
+**Decision.** `sdk/ctmodel` builds a call's `requestParameters` and `responseElements` from the botocore service models, by the rules of each service's wire protocol, and rejects any key the model does not have. Its data is a compact copy of the same models `corpus/api_input_members.json` comes from, written by the same `corpus-tools api-params` run into `sdk/ctmodel/models/` (25 services, 3.5 MB: operations, shape trees, wire names, enums, sensitive flags; no documentation). The run now reads botocore at a pinned commit (`corpus.BotocoreRef`) instead of its moving `develop` branch, and each file records that commit and the sha256 of its source. Existing generators are unchanged; new ones can use it instead of writing the maps by hand.
+
+**Why the botocore models, not a second pipeline.** The corpus already reads botocore for `api_input_members.json`, the conformance test already checks records against it, and the API run specs (`sources/aws/apidata`) name their botocore model. A second source of the same models (the Smithy JSON in `aws/api-models-aws`) would have to agree with the first and would add nothing the protocol rules need. Same license (Apache-2.0), no new dependency, no network at run time.
+
+**Shared eventSource.** Classic Load Balancing (`elb`) and ELBv2 both log as `elasticloadbalancing.amazonaws.com`; `api_input_members.json` merges their operations under it, and `ctmodel.Load` resolves the eventSource to ELBv2 (load `elb` by name).
+
+**Why the data sits under `sdk/`.** `go:embed` reads only files below the package, and sources may not import `internal/`. `internal/provenance` now discovers `sdk/<name>/models/`, so the files have a provenance record and a review date like every other fixture.
+
+**What the rules rest on.** Every rule was checked against the record shapes of the captured coverage runs (`TestCTModelRulesAgainstCapturedRuns`, 1,806 operations of 22 services). Two facts are not in the models at all, and come from those captures: which EC2 operations CloudTrail wraps in `<Operation>Request` (a heuristic, lower-case `locationName`s mark the original API, right for 634 of 647 captured operations, plus an override list for the other 13), and the original EC2 API's own list names (`instancesSet`, `imagesSet`; 58 entries). Placed share of captured keys per protocol, each missed key counted once without its children:
+
+| protocol | request | response |
+|---|---|---|
+| ec2 | 98.3% of 4,737 | 98.8% of 2,314 |
+| json (awsJson1_0, awsJson1_1) | 97.6% of 3,147 | 95.1% of 2,297 |
+| query (awsQuery) | 99.2% of 1,760 | 98.8% of 3,777 |
+| rest-json | 98.5% of 894 | 98.8% of 511 |
+| rest-xml (S3) | 99.5% of 1,095 | 100% of 18 |
+
+Before the EC2 list-name table, EC2 requests were at 95.0%; before RDS's unwrapped responses, query responses were at 48.3%. The EC2 figures are partly circular: the list-name table was read from the same captures. What is left unplaced is fields CloudTrail logs that no model has (ECS's `dryrun`, KMS's `keyId` in responses of calls without output, newer response fields the pinned models predate).
+
+**Evidence.** `go test ./sources/aws -run TestCTModel -v` prints the table and every mismatch; floors in the test keep a change to the rules from placing fewer keys.

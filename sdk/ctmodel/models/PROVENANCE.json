@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "fixtures": [
+    {
+      "id": "ctmodel-botocore-models",
+      "kind": "public",
+      "source": "aws",
+      "files": [
+        "*.json"
+      ],
+      "summary": "Compact AWS API models (operations, input and output shape trees, wire names, enums, sensitive flags; no documentation) of 25 services, embedded by sdk/ctmodel to build CloudTrail requestParameters and responseElements.",
+      "recipe": "`go run ./cmd/corpus-tools api-params` over the botocore service models (github.com/boto/botocore, Apache-2.0) at the pinned commit `corpus.BotocoreRef`. Each file records the commit and the sha256 of the service-2.json it was derived from.",
+      "captured": "2026-12-31",
+      "format_version": "botocore service-2.json at the pinned commit (one API version per service)",
+      "outcomes": [
+        "not applicable: API model, not log records"
+      ],
+      "scrub": "No log data: shapes, member names and enum values from published API models only; documentation text dropped.",
+      "reviewed": "2026-12-31",
+      "review_every_days": 365,
+      "next_review_due": "2027-12-31"
+    }
+  ]
+}

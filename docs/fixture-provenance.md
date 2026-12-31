@@ -13,6 +13,7 @@ So every fixture directory carries a `PROVENANCE.json` that says where each file
 | `sources/<name>/testdata/` | Per-source fixtures: scrubbed captures (`real/records.json`), pinned shapes, scenario files |
 | `sources/<name>/apidata/` | AWS API run specs, one per service |
 | `sources/<name>/posturedata/` | Synthetic, documented AWS posture-write specs used only by `--coverage-once` |
+| `sdk/<name>/models/` | Data an SDK package embeds: the compact AWS API models of `sdk/ctmodel` |
 | `corpus/` | Shapes and statistics of public datasets and one-off captures (see [corpus/SOURCES.md](../corpus/SOURCES.md)) |
 
 A new directory that matches one of these patterns fails the test until it has a `PROVENANCE.json`. So does a new file in a directory that no record lists. Markdown notes (`README.md`) are not fixtures and need no record.

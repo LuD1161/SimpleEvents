@@ -173,7 +173,7 @@ func TestCheckAndCoverage(t *testing.T) {
 
 func TestDiscover(t *testing.T) {
 	root := t.TempDir()
-	for _, d := range []string{"sources/okta/testdata/real", "sources/aws/apidata", "sources/_template/testdata", "corpus"} {
+	for _, d := range []string{"sources/okta/testdata/real", "sources/aws/apidata", "sources/_template/testdata", "corpus", "sdk/ctmodel/models"} {
 		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -188,7 +188,7 @@ func TestDiscover(t *testing.T) {
 		r, _ := filepath.Rel(root, d)
 		rel = append(rel, filepath.ToSlash(r))
 	}
-	if got, want := strings.Join(rel, ","), "corpus,sources/aws/apidata,sources/okta/testdata"; got != want {
+	if got, want := strings.Join(rel, ","), "corpus,sdk/ctmodel/models,sources/aws/apidata,sources/okta/testdata"; got != want {
 		t.Fatalf("Discover = %s, want %s", got, want)
 	}
 	if _, err := Discover("[bad"); err == nil {

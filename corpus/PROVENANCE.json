@@ -28,17 +28,17 @@
       "files": [
         "api_input_members.json"
       ],
-      "summary": "Input member names per operation from the botocore service models.",
-      "recipe": "`go run ./cmd/corpus-tools api-params` over the botocore service models (github.com/boto/botocore).",
-      "captured": "2026-12-20",
-      "format_version": "botocore service models as of the build date (one API version per service)",
+      "summary": "Input member names per operation from the botocore service models of 25 AWS services.",
+      "recipe": "`go run ./cmd/corpus-tools api-params` over the botocore service models (github.com/boto/botocore) at the pinned commit `corpus.BotocoreRef`; the same run writes sdk/ctmodel/models/.",
+      "captured": "2026-12-31",
+      "format_version": "botocore service models at the pinned commit (one API version per service)",
       "outcomes": [
         "not applicable: API model, not log records"
       ],
       "scrub": "No log data: member names from published API models only.",
-      "reviewed": "2026-12-24",
+      "reviewed": "2026-12-31",
       "review_every_days": 365,
-      "next_review_due": "2027-12-24"
+      "next_review_due": "2027-12-31"
     },
     {
       "id": "corpus-flaws-stats",

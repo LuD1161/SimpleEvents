@@ -30,6 +30,7 @@ type Config struct {
 	GitHubToken  string       // optional; only sent to GitHubAPI
 	Log          io.Writer    // progress lines; default io.Discard
 	SplunkPerCap int          // max records per Splunk file; default 3000
+	BotocoreRef  string       // botocore commit the API models are read at; default BotocoreRef
 }
 
 const (

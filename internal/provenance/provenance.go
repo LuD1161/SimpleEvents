@@ -261,11 +261,11 @@ func Check(dir string) (File, []error) {
 }
 
 // Discover lists the fixture directories under a SimpleEvents checkout: every sources/<name>/testdata and
-// sources/<name>/apidata directory, and corpus/. Template folders (names starting with an underscore) are
+// sources/<name>/apidata directory, every sdk/<name>/models directory (data an SDK package embeds), and corpus/. Template folders (names starting with an underscore) are
 // skipped, as ./... skips them.
 func Discover(root string) ([]string, error) {
 	var dirs []string
-	for _, pattern := range []string{"sources/*/testdata", "sources/*/apidata"} {
+	for _, pattern := range []string{"sources/*/testdata", "sources/*/apidata", "sdk/*/models"} {
 		m, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(pattern)))
 		if err != nil {
 			return nil, err

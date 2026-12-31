@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/LuD1161/SimpleEvents/sdk/ctmodel"
 )
 
 // Identity types AWS documents that no public dataset we use contains. They stay unverified until a real capture
@@ -56,6 +58,10 @@ var unmodelledParams = map[string]bool{
 	"lambda.amazonaws.com:InvokeExecution.logType":                                         true,
 	"lambda.amazonaws.com:InvokeExecution.sourceAccount":                                   true,
 	"lambda.amazonaws.com:InvokeExecution.sourceArn":                                       true,
+	// RunInstances logs the image and the instance counts under instancesSet, as the original EC2 API named them;
+	// the model has ImageId, MinCount and MaxCount at the top. Verified in the EC2 coverage capture
+	// (apidata/ec2.json).
+	"ec2.amazonaws.com:RunInstances.instancesSet": true,
 }
 
 // Events the generator emits that no public dataset or checked API model covers yet.
@@ -481,6 +487,22 @@ func TestAgainstRealShapes(t *testing.T) {
 				continue
 			}
 			op := suffix.ReplaceAllString(r["eventName"].(string), "")
+			// EC2 and S3 do not log their input members by name: EC2 wraps newer calls in <Operation>Request and
+			// logs lists under their XML names (instancesSet), S3 logs URI, header and sub-resource keys
+			// (bucketName, x-amz-acl, tagging). sdk/ctmodel applies those protocol rules; its top-level keys are
+			// compared here.
+			if m, err := ctmodel.Load(r["eventSource"].(string)); err == nil && (m.Protocol == "ec2" || m.Protocol == "rest-xml") {
+				got, err := ctmodel.CheckRequest(m.Source, op, params)
+				if err != nil {
+					continue // no operation of that name: the event-name check above covers it
+				}
+				for _, x := range got {
+					if !strings.ContainsAny(x.Path, ".[") {
+						bad[fmt.Sprintf("%s:%s.%s", r["eventSource"], op, x.Path)] = true
+					}
+				}
+				continue
+			}
 			members := map[string]bool{}
 			for _, m := range svc.Operations[op] {
 				members[strings.ToLower(m)] = true
