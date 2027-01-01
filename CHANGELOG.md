@@ -4,6 +4,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+## v0.7.0 - 2026-12-31
+
+### TL;DR
+
+- **Add every coverage call once and posture noise.** `generate --coverage-once` replays each of the 33 captured API coverage runs and 11 documented posture-write runs once, and the posture noise preset (`aws.events.posture_writes`) plans 48 benign security-posture writes a day across 21 forms, both off by default.
+- **Add the opt-in `posture_drift` scenario with ground truth.** A person weakens security settings by hand, each weakening record names the posture checks it breaks and every write has a timeline truth row.
+- **Add `sdk/ctmodel`.** Build CloudTrail `requestParameters` and `responseElements` from the AWS API models of 25 services.
+- **Update AWS and Okta traffic.** Write log streams and EC2 Instance Connect keys by default (`aws.events.steady_writes`), weigh EKS pod runs by UTC hour (`hour_multipliers`), follow the documented KMS Decrypt shape for S3's `kms:Decrypt` records and end Okta sign-ins when their person leaves.
+
 ### Added
 
 - **Three everyday AWS writes in the default traffic (`aws.events.steady_writes`).** `create_log_stream` and `delete_log_stream`: a Lambda function or an ECS task opening or deleting one of its CloudWatch Logs streams as its role (`logGroupName` and `logStreamName` in the request, `responseElements` null). `ssh_public_key`: a person pushing a one-time key to an instance through EC2 Instance Connect (`SendSSHPublicKey`, from the console or the CLI, with `instanceId`, `instanceOSUser`, `sSHPublicKey` and `availabilityZone` in the request and `requestId` and `success` in the response). The default rates give them about 1.0%, 0.3% and 0.2% of a day's successful AWS writes; a rate of 0 turns one off, and leaving the block out plans none. Before, these calls appeared only in the API coverage runs. The answer key exempts all three: none changes configuration.
