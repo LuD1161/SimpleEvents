@@ -13,6 +13,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 - **Add `sdk/ctmodel`.** Build CloudTrail `requestParameters` and `responseElements` from the AWS API models of 25 services.
 - **Update AWS and Okta traffic.** Write log streams and EC2 Instance Connect keys by default (`aws.events.steady_writes`), weigh EKS pod runs by UTC hour (`hour_multipliers`), follow the documented KMS Decrypt shape for S3's `kms:Decrypt` records and end Okta sign-ins when their person leaves.
 
+[![SimpleEvents v0.7.0: posture writes with ground truth](docs/images/release-v0.7.0.svg)](docs/images/release-v0.7.0.svg)
+
 ### Added
 
 - **Three everyday AWS writes in the default traffic (`aws.events.steady_writes`).** `create_log_stream` and `delete_log_stream`: a Lambda function or an ECS task opening or deleting one of its CloudWatch Logs streams as its role (`logGroupName` and `logStreamName` in the request, `responseElements` null). `ssh_public_key`: a person pushing a one-time key to an instance through EC2 Instance Connect (`SendSSHPublicKey`, from the console or the CLI, with `instanceId`, `instanceOSUser`, `sSHPublicKey` and `availabilityZone` in the request and `requestId` and `success` in the response). The default rates give them about 1.0%, 0.3% and 0.2% of a day's successful AWS writes; a rate of 0 turns one off, and leaving the block out plans none. Before, these calls appeared only in the API coverage runs. The answer key exempts all three: none changes configuration.
