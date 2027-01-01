@@ -17,7 +17,7 @@ jobs:
   endpoint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Resolve the release tag
         id: tag
         env:
@@ -31,7 +31,7 @@ jobs:
           if [ -z "$version" ]; then echo "no release tag found" >&2; exit 1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "endpoint version: $version"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Deploy the update-check Worker
