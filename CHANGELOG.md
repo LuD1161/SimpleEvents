@@ -4,6 +4,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates a
 
 ## Unreleased
 
+### Fixed
+
+- **The README quick start gives the same output every day.** Its `generate` commands now pin `--end 2026-12-01T00:00:00Z`. Without `--end` the week ends when the command runs, so the output changed from day to day, against the README's own "same `--seed`, same bytes". A week that opened on a weekend also left one planned GCP sequence out at `-n 20000`, with a warning. The quick-start test now runs at a weekday, Saturday, Sunday and first-of-month clock and checks that the bytes match.
+
 ## v0.7.0 - 2026-12-31
 
 ### TL;DR

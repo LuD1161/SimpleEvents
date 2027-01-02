@@ -11,8 +11,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/LuD1161/SimpleEvents/internal/core"
 )
 
 // quickstartMarker precedes each fenced block of the README quick start that this test runs.
@@ -22,11 +26,41 @@ const quickstartMarker = "<!-- quickstart:"
 // jq; if the README's command changes, this constant and standIn must change with it.
 const standInJQ = `jq -c 'select(.event_id != null and .duplicate != true) | {event_id, detections}' truth.jsonl > pred.jsonl`
 
+// quickstartClocks are the wall clocks the README quick start runs at: a weekday, a Saturday (the time of day a
+// window ending "now" once opened on a quiet weekend and left a planned gcp sequence out), a Sunday and the first
+// of a month. Every generate line pins --end, so each clock must give the same bytes.
+var quickstartClocks = []struct{ name, now string }{
+	{"weekday", "2026-12-09T15:00:00Z"},
+	{"saturday", "2027-01-02T00:40:52Z"},
+	{"sunday", "2027-01-03T09:00:00Z"},
+	{"first of month", "2027-02-01T00:00:00Z"},
+}
+
 // TestReadmeQuickStart runs the README quick start as written: the default mix and scenario sizes must keep
-// planting scenarios at the README's -n, and the stand-in predictions must pass the README's gate.
+// planting scenarios at the README's -n, and the stand-in predictions must pass the README's gate. Each generate
+// line must pin --end, so the quick start gives the same bytes on any day ("same --seed, same bytes"); the test
+// runs it at several wall clocks and compares what each generate line wrote.
 func TestReadmeQuickStart(t *testing.T) {
 	cmds := quickstartCommands(t, filepath.Join("..", "..", "README.md"))
 	readme, _ := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	for _, line := range cmds {
+		if strings.HasPrefix(line, "simple-events generate ") && !strings.Contains(line, " --end ") {
+			t.Fatalf("README quick start generate line has no --end, so its output changes with the day it runs: %s", line)
+		}
+	}
+	first := map[string]string{} // generate line -> what it wrote at the first clock
+	for _, clock := range quickstartClocks {
+		now, err := time.Parse(time.RFC3339, clock.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Run(clock.name, func(t *testing.T) { runQuickstart(t, cmds, readme, now, first) })
+	}
+}
+
+// runQuickstart runs the quick start commands once with the wall clock at now. first holds, per generate line,
+// the stdout and labels of the first clock's run; a later clock must write the same.
+func runQuickstart(t *testing.T, cmds []string, readme []byte, now time.Time, first map[string]string) {
 	dir := t.TempDir()
 	ran := map[string]bool{}
 	for _, line := range cmds {
@@ -52,7 +86,7 @@ func TestReadmeQuickStart(t *testing.T) {
 				args = append(args, f)
 			}
 		}
-		r := runDefault(t, context.Background(), nil, args...) // exactly as written: no --scenarios added
+		r := runAt(now, args...) // exactly as written: no --scenarios added
 		if r.code != 0 || strings.Contains(r.err, "FAIL:") {
 			t.Fatalf("README quick start fails: %s\nexit %d\n%s", line, r.code, r.err)
 		}
@@ -63,6 +97,19 @@ func TestReadmeQuickStart(t *testing.T) {
 		}
 		switch args[0] {
 		case "generate":
+			got := r.out
+			if i := slices.Index(args, "--labels"); i >= 0 && i+1 < len(args) {
+				labels, err := os.ReadFile(args[i+1])
+				if err != nil {
+					t.Fatal(err)
+				}
+				got += "\x00" + string(labels)
+			}
+			if want, ok := first[line]; !ok {
+				first[line] = got
+			} else if got != want {
+				t.Errorf("README quick start writes different bytes at %s: %s", now.Format(time.RFC3339), line)
+			}
 			// The README says every planted event fits, so there must be no warning about planting fewer (or none).
 			if strings.Contains(r.err, "warning:") || strings.Contains(r.err, "planted no scenarios") {
 				t.Fatalf("README quick start plants fewer scenarios than it promises: %s\n%s", line, r.err)
@@ -102,6 +149,14 @@ func TestReadmeQuickStart(t *testing.T) {
 			t.Errorf("README quick start has no %s step under a %q marker", want, quickstartMarker)
 		}
 	}
+}
+
+// runAt runs the command line exactly as given, with the wall clock at now.
+func runAt(now time.Time, args ...string) result {
+	var out, errb bytes.Buffer
+	env := &Env{Ctx: context.Background(), Registry: core.Default, Stdout: &out, Stderr: &errb, Now: func() time.Time { return now }}
+	code := Main(env, args)
+	return result{out.String(), errb.String(), code}
 }
 
 // quickstartCommands returns the command lines of every fenced block that directly follows a quickstart marker.

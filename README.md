@@ -87,9 +87,9 @@ Start with a normal week. No attacks, just a company going about its day:
 
 <!-- quickstart: the simple-events and jq lines run in internal/cli/readme_test.go -->
 ```bash
-# a week of AWS, GCP and Okta logs for a fictional company
-simple-events generate -n 20000 --seed 1 > events.jsonl
-simple-events: 20,020 events in 0.6s (33,089/s); peak heap 37 MB, peak RSS 69 MB
+# a week of AWS, GCP and Okta logs for a fictional company: the week up to --end
+simple-events generate -n 20000 --seed 1 --end 2026-12-01T00:00:00Z > events.jsonl
+simple-events: 20,019 events in 0.6s (33,089/s); peak heap 37 MB, peak RSS 69 MB
 simple-events: no attack scenarios planted (ordinary traffic only); add --scenarios all, or names from `simple-events scenarios`
 ```
 
@@ -98,12 +98,12 @@ Only care about CloudTrail? Or want a mix? `--sources` takes a name and a share:
 <!-- quickstart: the simple-events and jq lines run in internal/cli/readme_test.go -->
 ```bash
 # only AWS CloudTrail
-simple-events generate -n 20000 --seed 1 --sources aws=1 > cloudtrail.jsonl
+simple-events generate -n 20000 --seed 1 --end 2026-12-01T00:00:00Z --sources aws=1 > cloudtrail.jsonl
 # 70% AWS, 30% Okta
-simple-events generate -n 20000 --seed 1 --sources aws=0.7,okta=0.3 > mix.jsonl
+simple-events generate -n 20000 --seed 1 --end 2026-12-01T00:00:00Z --sources aws=0.7,okta=0.3 > mix.jsonl
 ```
 
-The sources are `aws`, `gcp`, `okta`, `github` and `workspace`. Same `--seed`, same bytes, every time.
+The sources are `aws`, `gcp`, `okta`, `github` and `workspace`. Same `--seed` and `--end`, same bytes, every time. Without `--end` the week ends when you run the command, so the output changes with it.
 
 Now the fun part. Nothing gets planted unless you ask for it, so pick a couple of attacks and keep the answer key:
 
@@ -116,8 +116,8 @@ s3_bucket_made_public        attack    aws.cloudtrail    s3_bucket_public
     Public access block removed, then a bucket policy with Principal "*".
 ...
 # plant two of each, and write the answer key
-simple-events generate -n 20000 --seed 1 --scenarios okta_suspicious_session,s3_bucket_made_public --per-scenario 2 --labels truth.jsonl > attack.jsonl
-simple-events: 20,014 events in 0.5s (36,961/s); 10 from 2 scenarios; peak heap 38 MB, peak RSS 68 MB
+simple-events generate -n 20000 --seed 1 --end 2026-12-01T00:00:00Z --scenarios okta_suspicious_session,s3_bucket_made_public --per-scenario 2 --labels truth.jsonl > attack.jsonl
+simple-events: 20,020 events in 0.5s (36,961/s); 10 from 2 scenarios; peak heap 38 MB, peak RSS 68 MB
 ```
 
 `truth.jsonl` has one row per event. Normal traffic says `baseline`, and every planted event says which attack it belongs to and what a good detector should raise.
@@ -127,8 +127,8 @@ Then point your detector at the logs and let `score` grade it. Before you have a
 <!-- quickstart: the simple-events and jq lines run in internal/cli/readme_test.go -->
 ```bash
 # every scenario, three incidents each
-simple-events generate -n 20000 --seed 1 --scenarios all --labels truth.jsonl > events.jsonl
-simple-events: 20,022 events in 0.6s (35,825/s); 593 from 47 scenarios; 10 no-event labels; peak heap 42 MB, peak RSS 72 MB
+simple-events generate -n 20000 --seed 1 --end 2026-12-01T00:00:00Z --scenarios all --labels truth.jsonl > events.jsonl
+simple-events: 20,023 events in 0.6s (35,825/s); 593 from 47 scenarios; 10 no-event labels; peak heap 42 MB, peak RSS 72 MB
 # a fake detector that just repeats the answer key
 jq -c 'select(.event_id != null and .duplicate != true) | {event_id, detections}' truth.jsonl > pred.jsonl
 simple-events score --truth truth.jsonl --predictions pred.jsonl --fail-under detection_f1=0.9
