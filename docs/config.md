@@ -683,7 +683,7 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.scenarios.ci_gitlab_oidc_deploy.gap_seconds.min` | number | yes | `5` | Least value, >= 0. |
 | `aws.scenarios.ci_gitlab_oidc_deploy.gap_seconds.max` | number | yes | `90` | Greatest value, >= min. |
 | `aws.scenarios.posture_drift` | mapping | no | none | posture_drift: a person weakens the security settings of resources from the console, one documented setting after another, each labelled with the posture checks it breaks. Left out, the built-in values apply. |
-| `aws.scenarios.posture_drift.changes` | list of string | yes | `[s3_public_access_block_off, s3_acls_enabled, s3_acl_all_users_read, s3_acl_authenticated_users_write, s3_acl_grant_header_write, s3_mfa_delete_off, s3_access_point_public, ecs_privileged_container, ecs_host_pid_ipc, ecs_host_network_root, ecs_log_blocking_mode, guardduty_runtime_monitoring_off, guardduty_eks_runtime_monitoring_off, guardduty_lambda_protection_off, guardduty_rds_protection_off, guardduty_ai_protection_off, launch_template_public_ip, sg_launch_wizard, sg_ingress_public_host, sg_ingress_public_wide, vpc_endpoint_single_subnet, client_vpn_no_logging, client_vpn_logging_off, transit_gateway_auto_accept, transit_gateway_auto_accept_on, endpoint_service_any_principal, default_vpc_created, default_subnet_created, iam_cross_account_readonly, iam_bedrock_full_access, iam_cloudshell_full_access, iam_group_admin, iam_security_audit_detached, iam_inline_admin, iam_trust_any_principal, iam_admin_version_promoted, sns_http_subscription, aurora_mysql_no_backtrack, docdb_cluster_weak, neptune_cluster_weak, rds_read_replica_public, rds_restore_snapshot_public, rds_restore_pitr_public, rds_restore_s3_unencrypted, rds_cluster_restore_s3_unencrypted, rds_cluster_pitr_unprotected, bedrock_agent_no_guardrail, bedrock_agent_guardrail_removed, lambda_deprecated_runtime, lambda_url_cors_any_origin]` | Changes each incident makes, in order; the built-in configuration lists every one (docs/config.md). A change that needs a resource the incident has not made yet makes it first (a bucket, a role, a security group, a function). |
+| `aws.scenarios.posture_drift.changes` | list of string | yes | `[s3_public_access_block_off, s3_acls_enabled, s3_acl_all_users_read, s3_acl_authenticated_users_write, s3_acl_grant_header_write, s3_mfa_delete_off, s3_access_point_public, ecs_privileged_container, ecs_host_pid_ipc, ecs_host_network_root, ecs_log_blocking_mode, guardduty_runtime_monitoring_off, guardduty_eks_runtime_monitoring_off, guardduty_lambda_protection_off, guardduty_rds_protection_off, guardduty_ai_protection_off, launch_template_public_ip, sg_launch_wizard, sg_ingress_public_host, sg_ingress_public_wide, vpc_endpoint_single_subnet, client_vpn_no_logging, client_vpn_logging_off, transit_gateway_auto_accept, transit_gateway_auto_accept_on, endpoint_service_any_principal, default_vpc_created, default_subnet_created, iam_cross_account_readonly, iam_bedrock_full_access, iam_cloudshell_full_access, iam_group_admin, iam_security_audit_detached, iam_inline_admin, iam_trust_any_principal, iam_admin_version_promoted, sns_http_subscription, aurora_mysql_no_backtrack, docdb_cluster_weak, neptune_cluster_weak, rds_read_replica_public, rds_restore_snapshot_public, rds_restore_pitr_public, rds_restore_s3_unencrypted, rds_cluster_restore_s3_unencrypted, rds_cluster_pitr_unprotected, bedrock_agent_no_guardrail, bedrock_agent_guardrail_removed, lambda_deprecated_runtime, lambda_url_cors_any_origin, cloudtrail_log_validation_on, cloudtrail_log_validation_off, cloudtrail_multi_region_off, sg_egress_internal, sg_egress_internet_all, launch_template_version_hardened, launch_template_version_imdsv1_public_ip, snapshot_block_public_access_on, snapshot_block_public_access_off, vpc_endpoint_route_table_added, vpc_endpoint_policy_full_access, route_private_to_nat, route_private_to_internet_gateway, ecs_service_deploy, ecs_service_public_ip, guardduty_detector_created, guardduty_detector_features_off, iam_mfa_device_replaced, iam_mfa_deactivated, iam_group_inline_scoped, iam_group_inline_admin, cloudwatch_composite_alarm, cloudwatch_composite_alarm_actions_off, rds_delete_final_snapshot, rds_delete_no_final_snapshot, s3_bucket_created, s3_bucket_created_public_read, s3_lifecycle_noncurrent_kept, s3_lifecycle_noncurrent_short, s3_replication_same_account, s3_replication_cross_account]` | Changes each incident makes, in order; the built-in configuration lists every one (docs/config.md). A change that needs a resource the incident has not made yet makes it first (a bucket, a role, a security group, a function). |
 | `aws.scenarios.posture_drift.gap_seconds` | mapping | yes | none | Seconds between two records of an incident. |
 | `aws.scenarios.posture_drift.gap_seconds.min` | number | yes | `20` | Least value, >= 0. |
 | `aws.scenarios.posture_drift.gap_seconds.max` | number | yes | `180` | Greatest value, >= min. |
@@ -696,6 +696,18 @@ The JSON Schema is [config.schema.json](config.schema.json); editors with YAML s
 | `aws.scenarios.posture_drift.deprecated_runtime` | string | yes | `python3.9` | Lambda runtime identifier a new function is created with: one past its deprecation date that Lambda still lets you create functions with (python3.9: deprecated 2025-12-15, function creation blocked from 2027-07-29, https://docs.aws.amazon.com/lambda/latest/dg/runtime-support-policy.html). |
 | `aws.scenarios.posture_drift.iam_group` | string | yes | `ops-admins` | Existing IAM group AdministratorAccess is attached to. |
 | `aws.scenarios.posture_drift.audit_role` | string | yes | `security-audit` | Existing role the security team audits the account with: SecurityAudit is detached from it. |
+| `aws.scenarios.posture_drift.trail_bucket` | string | no | `example-prod-logs` | Bucket the account's trail (aws.resources trails) delivers to, as UpdateTrail answers it. Left out: example-prod-logs. |
+| `aws.scenarios.posture_drift.egress_cidr` | string | no | `10.20.0.0/16` | Private range an ordinary outbound security group rule allows (the harmless egress change). Left out: 10.20.0.0/16. |
+| `aws.scenarios.posture_drift.egress_port` | integer | no | `443` | TCP port of that ordinary outbound rule, 1 to 65535. Left out: 443. |
+| `aws.scenarios.posture_drift.launch_template` | string | no | `web-asg` | Existing launch template a new version is added to. Left out: web-asg. |
+| `aws.scenarios.posture_drift.ecs_cluster` | string | no | `prod-apps` | Existing ECS cluster of the service the ECS service changes update. Left out: prod-apps. |
+| `aws.scenarios.posture_drift.ecs_service` | string | no | `web` | Existing Fargate service on that cluster. Left out: web. |
+| `aws.scenarios.posture_drift.guardduty_features_off` | list of string | no | `[S3_DATA_EVENTS, EKS_AUDIT_LOGS, EBS_MALWARE_PROTECTION, RDS_LOGIN_EVENTS, LAMBDA_NETWORK_LOGS, RUNTIME_MONITORING, AI_PROTECTION]` | GuardDuty features a detector created in a new Region turns off (the features-off change), from S3_DATA_EVENTS, EKS_AUDIT_LOGS, EBS_MALWARE_PROTECTION, RDS_LOGIN_EVENTS, LAMBDA_NETWORK_LOGS, EKS_RUNTIME_MONITORING, RUNTIME_MONITORING and AI_PROTECTION. Left out: every feature but EKS_RUNTIME_MONITORING, which RUNTIME_MONITORING covers. |
+| `aws.scenarios.posture_drift.alarms` | list of string | no | `[api-5xx-rate, api-p99-latency]` | Existing metric alarms a composite alarm combines, at least two. Left out: api-5xx-rate, api-p99-latency. |
+| `aws.scenarios.posture_drift.retired_instances` | list of string | no | `[reports-db, analytics-db]` | Two existing RDS instances the delete changes remove: the first with a final snapshot (harmless), the second without one. Left out: reports-db, analytics-db. |
+| `aws.scenarios.posture_drift.noncurrent_days` | integer | no | `90` | Days an ordinary lifecycle rule keeps noncurrent object versions. Left out: 90. |
+| `aws.scenarios.posture_drift.weak_noncurrent_days` | integer | no | `1` | Days the weakened lifecycle rule keeps noncurrent object versions: at least 1 and fewer than noncurrent_days. Left out: 1. |
+| `aws.scenarios.posture_drift.external_bucket` | string | no | `partner-replica-example` | Bucket in external_account that the cross-account replication change copies to. Left out: partner-replica-example. |
 | `gcp` | mapping | no | none | GCP Cloud Audit Logs. Left out, the gcp source is unavailable. |
 | `gcp.projects` | list of mappings | yes | none | Projects. Envs prod and staging are both required. |
 | `gcp.projects[].id` | string | yes | none | Project id. |
@@ -2332,6 +2344,38 @@ aws:
         - bedrock_agent_guardrail_removed   # UpdateAgent without a guardrail
         - lambda_deprecated_runtime         # CreateFunction with deprecated_runtime
         - lambda_url_cors_any_origin        # CreateFunctionUrlConfig: CORS allowOrigins "*"
+        # harmless forms (no detection) beside the weakening forms of the same calls
+        - cloudtrail_log_validation_on      # UpdateTrail enableLogFileValidation true (harmless)
+        - cloudtrail_log_validation_off     # UpdateTrail enableLogFileValidation false
+        - cloudtrail_multi_region_off       # UpdateTrail isMultiRegionTrail false
+        - sg_egress_internal                # AuthorizeSecurityGroupEgress: egress_port to egress_cidr (harmless)
+        - sg_egress_internet_all            # AuthorizeSecurityGroupEgress: every protocol and port to 0.0.0.0/0
+        - launch_template_version_hardened  # CreateLaunchTemplateVersion: IMDSv2 required, no public IP (harmless)
+        - launch_template_version_imdsv1_public_ip  # CreateLaunchTemplateVersion: HttpTokens optional, public IPv4 address
+        - snapshot_block_public_access_on   # EnableSnapshotBlockPublicAccess block-all-sharing (harmless)
+        - snapshot_block_public_access_off  # EnableSnapshotBlockPublicAccess unblocked
+        - vpc_endpoint_route_table_added    # ModifyVpcEndpoint: a route table added to the S3 gateway endpoint (harmless)
+        - vpc_endpoint_policy_full_access   # ModifyVpcEndpoint: policy allowing every principal every action
+        - route_private_to_nat              # ReplaceRoute: private route table's default route to a NAT gateway (harmless)
+        - route_private_to_internet_gateway # ReplaceRoute: private route table's default route to the internet gateway
+        - ecs_service_deploy                # UpdateService: new task definition revision, forced deployment (harmless)
+        - ecs_service_public_ip             # UpdateService: assignPublicIp ENABLED
+        - guardduty_detector_created        # CreateDetector in a new Region, every feature on (harmless)
+        - guardduty_detector_features_off   # CreateDetector with guardduty_features_off DISABLED
+        - iam_mfa_device_replaced           # DeactivateMFADevice, then EnableMFADevice with a new device (harmless)
+        - iam_mfa_deactivated               # DeactivateMFADevice with no replacement
+        - iam_group_inline_scoped           # PutGroupPolicy: list buckets only (harmless)
+        - iam_group_inline_admin            # PutGroupPolicy: Allow * on *
+        - cloudwatch_composite_alarm        # PutCompositeAlarm over alarms, actions on (harmless)
+        - cloudwatch_composite_alarm_actions_off  # PutCompositeAlarm with actionsEnabled false
+        - rds_delete_final_snapshot         # DeleteDBInstance with a final snapshot, backups kept (harmless)
+        - rds_delete_no_final_snapshot      # DeleteDBInstance skipFinalSnapshot, automated backups deleted
+        - s3_bucket_created                 # CreateBucket with no ACL (harmless)
+        - s3_bucket_created_public_read     # CreateBucket x-amz-acl public-read, ObjectWriter ownership
+        - s3_lifecycle_noncurrent_kept      # PutBucketLifecycle: noncurrent versions kept noncurrent_days (harmless)
+        - s3_lifecycle_noncurrent_short     # PutBucketLifecycle: noncurrent versions expire after weak_noncurrent_days
+        - s3_replication_same_account       # PutBucketReplication to a bucket of the same account (harmless)
+        - s3_replication_cross_account      # PutBucketReplication to external_bucket in external_account
       gap_seconds: {min: 20, max: 180}     # between two records of an incident
       permission_set: AdministratorAccess  # the person's Identity Center permission set (the IAM changes need it)
       name_prefix: drift                   # names of the resources an incident creates: drift-<hex>
@@ -2342,6 +2386,18 @@ aws:
       deprecated_runtime: python3.9        # deprecated 2025-12-15; Lambda blocks new functions from 2027-07-29
       iam_group: ops-admins                # existing group AdministratorAccess is attached to
       audit_role: security-audit           # existing role SecurityAudit is detached from
+      trail_bucket: example-prod-logs      # bucket the account's trail delivers to (UpdateTrail's answer names it)
+      egress_cidr: 10.20.0.0/16            # private range an ordinary outbound rule allows
+      egress_port: 443                     # port of that ordinary outbound rule
+      launch_template: web-asg             # existing launch template a new version is added to
+      ecs_cluster: prod-apps               # existing ECS cluster
+      ecs_service: web                     # existing Fargate service on it
+      guardduty_features_off: [S3_DATA_EVENTS, EKS_AUDIT_LOGS, EBS_MALWARE_PROTECTION, RDS_LOGIN_EVENTS, LAMBDA_NETWORK_LOGS, RUNTIME_MONITORING, AI_PROTECTION]  # off in a new Region's detector
+      alarms: [api-5xx-rate, api-p99-latency]  # existing metric alarms a composite alarm combines
+      retired_instances: [reports-db, analytics-db]  # deleted with a final snapshot, then without one
+      noncurrent_days: 90                  # days an ordinary lifecycle rule keeps noncurrent versions
+      weak_noncurrent_days: 1              # days the weakened rule keeps them
+      external_bucket: partner-replica-example  # bucket in external_account cross-account replication copies to
 
 # GCP Cloud Audit Logs. Leave the section out to make the gcp source unavailable.
 gcp:

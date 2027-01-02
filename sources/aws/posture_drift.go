@@ -73,7 +73,7 @@ type postureChange struct {
 
 // postureSetupEvents bounds the records of the resources changes make on first use (the ensure* helpers below,
 // one record each, the managed policy two), plus the console sign-in.
-const postureSetupEvents = 1 + 13
+const postureSetupEvents = 1 + 14
 
 // postureChanges is every change, by name (internal/config PostureDriftChanges lists the names).
 var postureChanges = map[string]postureChange{}
@@ -113,7 +113,7 @@ func postureChecks() []string {
 func postureDriftScenario() sdk.Scenario {
 	return sdk.Scenario{
 		Name: postureDriftName, Source: Kind, Class: sdk.ClassMisconfiguration, Detections: postureChecks(),
-		Summary: "A person in the console weakens security settings one after another (aws.scenarios.posture_drift.changes): public S3 ACL grants and access point, MFA delete off, privileged and host-namespace ECS tasks, GuardDuty protections off, public launch templates and security group rules, Client VPN logging off, transit gateway auto-accept, an endpoint service open to every principal, broad IAM policies and trust, an http SNS subscription, weak RDS, DocumentDB and Neptune clusters and public restores, a Bedrock agent without a guardrail, a deprecated Lambda runtime and a CORS * function URL. Each weakening record names the posture checks it breaks.",
+		Summary: "A person in the console weakens security settings one after another (aws.scenarios.posture_drift.changes): public S3 ACL grants and access point, MFA delete off, privileged and host-namespace ECS tasks, GuardDuty protections off, public launch templates and security group rules, Client VPN logging off, transit gateway auto-accept, an endpoint service open to every principal, broad IAM policies and trust, an http SNS subscription, weak RDS, DocumentDB and Neptune clusters and public restores, a Bedrock agent without a guardrail, a deprecated Lambda runtime and a CORS * function URL; then, each beside its harmless form, CloudTrail log file validation and multi-Region off, egress to the internet on every port, an IMDSv1 launch template version with a public IP, EBS snapshot public access unblocked, a full-access VPC endpoint policy, a private route to the internet gateway, an ECS service with a public IP, a GuardDuty detector with its features off, MFA deactivated, an Allow * group policy, a composite alarm with actions off, an RDS delete without a final snapshot, a public-read bucket, noncurrent versions expired after a day and replication to another account. Each weakening record names the posture checks it breaks; a harmless record names none.",
 		MaxSpan: postureMaxSpan,
 		Gen:     scPostureDrift,
 		OptIn:   true,
@@ -135,6 +135,10 @@ type drift struct {
 	bucket, role, sgID, sgName, function, agentID, vpnID, tgwID, policyARN, defaultVPC string
 	pabOff, aclsOn                                                                     bool
 	vpc, subnet, detector                                                              string
+	// the added changes' state (posture_drift_forms.go)
+	trailNoValidation, trailSingleRegion, ecsPublic, versioningOn bool
+	egressSG, mfaSerial, alarm                                    string
+	ltVersion, ecsRev, detectors                                  int
 }
 
 // scPostureDrift signs a person in to the console and makes the configured changes in order.
@@ -776,7 +780,7 @@ func (d *drift) clusterCreate(engine, version, pg string, port int, extra map[st
 
 // postureChangeList is every change, in the order of internal/config PostureDriftChanges. The detection ids are
 // the posture checks each record breaks, named by what the check asks.
-var postureChangeList = []postureChange{
+var postureChangeList = slices.Concat([]postureChange{
 	{"s3_public_access_block_off", 1, []string{"s3_bucket_level_public_access_block"}, func(d *drift) { d.ensurePublicAccessBlockOff() }},
 	{"s3_acls_enabled", 1, []string{"s3_bucket_acl_prohibited"}, func(d *drift) { d.ensureACLsEnabled() }},
 	{"s3_acl_all_users_read", 1, []string{"s3_bucket_public_list_acl", "s3_bucket_level_public_access_block", "s3_bucket_acl_prohibited"}, func(d *drift) {
@@ -947,7 +951,7 @@ var postureChangeList = []postureChange{
 				"functionUrl": "https://" + d.c.B32(32) + ".lambda-url." + d.region + ".on.aws/"}},
 			"awslambda_function_url_cors_policy")
 	}},
-}
+}, postureChangesAdded)
 
 // postureEventNames are the event names posture_drift writes, sorted (the event catalog documents them).
 func postureEventNames() []string {
@@ -959,7 +963,10 @@ func postureEventNames() []string {
 			"AttachRolePolicy", "AttachGroupPolicy", "DetachRolePolicy", "PutRolePolicy", "UpdateAssumeRolePolicy", "CreatePolicy",
 			"CreatePolicyVersion", "SetDefaultPolicyVersion", "Subscribe", "CreateDBCluster", "CreateDBInstanceReadReplica",
 			"RestoreDBInstanceFromDBSnapshot", "RestoreDBInstanceToPointInTime", "RestoreDBInstanceFromS3", "RestoreDBClusterFromS3",
-			"RestoreDBClusterToPointInTime", "CreateAgent", "UpdateAgent", "CreateFunction20150331", "CreateFunctionUrlConfig"} {
+			"RestoreDBClusterToPointInTime", "CreateAgent", "UpdateAgent", "CreateFunction20150331", "CreateFunctionUrlConfig",
+			"UpdateTrail", "AuthorizeSecurityGroupEgress", "CreateLaunchTemplateVersion", "EnableSnapshotBlockPublicAccess", "ModifyVpcEndpoint",
+			"ReplaceRoute", "UpdateService", "CreateDetector", "DeactivateMFADevice", "EnableMFADevice", "PutGroupPolicy", "PutCompositeAlarm",
+			"DeleteDBInstance", "PutBucketLifecycle", "PutBucketReplication"} {
 			if !yield(n) {
 				return
 			}
@@ -1005,11 +1012,13 @@ var postureWrites = map[string]awsWrite{
 }
 
 func init() {
-	for name, w := range postureWrites { // fills a lookup table; nothing is emitted in map order
-		if _, dup := awsWrites[name]; dup {
-			panic("posture write " + name + " is already in awsWrites")
+	for _, table := range []map[string]awsWrite{postureWrites, postureWritesAdded} {
+		for name, w := range table { // fills a lookup table; nothing is emitted in map order
+			if _, dup := awsWrites[name]; dup {
+				panic("posture write " + name + " is already in awsWrites")
+			}
+			awsWrites[name] = w
 		}
-		awsWrites[name] = w
 	}
 }
 

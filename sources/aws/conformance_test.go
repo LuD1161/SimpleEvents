@@ -64,6 +64,8 @@ var unmodelledParams = map[string]bool{
 	"ec2.amazonaws.com:RunInstances.instancesSet": true,
 	// Logged by ECS on a recorded RegisterTaskDefinition (dryrun false), though the botocore model has no such member.
 	"ecs.amazonaws.com:RegisterTaskDefinition.dryrun": true,
+	// The same on a recorded UpdateService (the ECS coverage capture, apidata/ecs.json).
+	"ecs.amazonaws.com:UpdateService.dryrun": true,
 }
 
 // Events the generator emits that no public dataset or checked API model covers yet.
@@ -89,6 +91,9 @@ var allowedUnverifiedEvents = map[string]bool{
 	// Lambda logs an asynchronous invocation as InvokeExecution, made by itself (userIdentity type AWSService), as
 	// its 2026-12-20 coverage capture shows: no API model lists it.
 	"lambda.amazonaws.com:InvokeExecution": true,
+	// CloudWatch's PutCompositeAlarm is in the CloudWatch coverage capture (apidata/cloudwatch.json),
+	// whose record layout posture_drift follows; the monitoring model is not in the checked subset.
+	"monitoring.amazonaws.com:PutCompositeAlarm": true,
 	// These low-rate baseline reads are API operations but absent from the checked dataset/model subset; they are
 	// synthetic CloudTrail records using the corresponding AWS API operation names.
 	"backup.amazonaws.com:ListTags": true, "elasticloadbalancing.amazonaws.com:DescribeTargetHealth": true,

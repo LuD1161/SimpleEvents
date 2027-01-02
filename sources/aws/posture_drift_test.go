@@ -27,7 +27,7 @@ func TestPostureChangesHaveBuilders(t *testing.T) {
 	var names []string
 	for _, ch := range postureChangeList {
 		names = append(names, ch.name)
-		if ch.events < 1 || len(ch.checks) == 0 || ch.build == nil {
+		if ch.events < 1 || ch.build == nil || len(ch.checks) == 0 && !postureHarmless(ch.name) {
 			t.Errorf("%s: incomplete catalog entry", ch.name)
 		}
 	}
@@ -76,8 +76,8 @@ func TestPostureDriftEachChange(t *testing.T) {
 			if e.Label.Scenario != postureDriftName || e.Label.Incident == nil || *e.Label.Incident != postureDriftName+"-1" {
 				t.Errorf("%s: label %+v", ch.name, e.Label)
 			}
-			if len(e.Label.Detections) > 0 && len(e.Changes) == 0 {
-				t.Errorf("%s: %v carries detections but no timeline truth row", ch.name, r["eventName"])
+			if len(e.Changes) == 0 {
+				t.Errorf("%s: %v is a write with no timeline truth row", ch.name, r["eventName"])
 			}
 			for _, d := range e.Label.Detections {
 				got[d] = true
@@ -86,7 +86,13 @@ func TestPostureDriftEachChange(t *testing.T) {
 				}
 			}
 		}
+		if postureHarmless(ch.name) && len(got) > 0 {
+			t.Errorf("%s: a harmless change labelled %v", ch.name, got)
+		}
 		for _, d := range ch.checks {
+			if ch.name == "guardduty_detector_features_off" && !slices.Contains(postureFeatureChecks(p.GuardDutyFeaturesOff), d) {
+				continue // a feature the configuration leaves on
+			}
 			if !got[d] && !slices.Contains([]string{"s3_bucket_level_public_access_block", "s3_bucket_acl_prohibited", "ec2_securitygroup_from_launch_wizard",
 				"awslambda_function_using_supported_runtimes"}, d) {
 				t.Errorf("%s: no record labelled %s", ch.name, d)
@@ -123,7 +129,7 @@ func TestPostureDriftFullIncident(t *testing.T) {
 			t.Errorf("the full incident never labels %s", d)
 		}
 	}
-	for name, want := range map[string]int{"CreateBucket": 1, "CreateAgent": 1, "CreateClientVpnEndpoint": 1, "CreateTransitGateway": 1,
+	for name, want := range map[string]int{"CreateBucket": 3, "CreateDetector": 2, "UpdateTrail": 3, "DeactivateMFADevice": 2, "EnableMFADevice": 1, "CreateAgent": 1, "CreateClientVpnEndpoint": 1, "CreateTransitGateway": 1,
 		"CreateSecurityGroup": 1, "CreateFunction20150331": 1, "PutBucketPublicAccessBlock": 1, "PutBucketOwnershipControls": 1, "UpdateDetector": 5,
 		"PutBucketAcl": 3, "RegisterTaskDefinition": 4} {
 		if counts[name] != want {
@@ -179,4 +185,20 @@ func postureDriftWorld(p cfg.PostureDrift) *sdk.World {
 	a.Scenarios = &sc
 	w.AWS = &a
 	return &w
+}
+
+// postureHarmless says whether a change is the harmless form of a call: it labels no detection.
+func postureHarmless(name string) bool {
+	return slices.Contains([]string{"cloudtrail_log_validation_on", "sg_egress_internal", "launch_template_version_hardened",
+		"snapshot_block_public_access_on", "vpc_endpoint_route_table_added", "route_private_to_nat", "ecs_service_deploy",
+		"guardduty_detector_created", "iam_mfa_device_replaced", "iam_group_inline_scoped", "cloudwatch_composite_alarm",
+		"rds_delete_final_snapshot", "s3_bucket_created", "s3_lifecycle_noncurrent_kept", "s3_replication_same_account"}, name)
+}
+
+func postureFeatureChecks(features []string) []string {
+	var out []string
+	for _, f := range features {
+		out = append(out, guardDutyFeatureChecks[f])
+	}
+	return out
 }

@@ -2567,6 +2567,13 @@
               "additionalProperties": false,
               "description": "posture_drift: a person weakens the security settings of resources from the console, one documented setting after another, each labelled with the posture checks it breaks. Left out, the built-in values apply.",
               "properties": {
+                "alarms": {
+                  "description": "Existing metric alarms a composite alarm combines, at least two. Left out: api-5xx-rate, api-p99-latency.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "audit_role": {
                   "description": "Existing role the security team audits the account with: SecurityAudit is detached from it.",
                   "type": "string"
@@ -2582,8 +2589,28 @@
                   "description": "Lambda runtime identifier a new function is created with: one past its deprecation date that Lambda still lets you create functions with (python3.9: deprecated 2025-12-15, function creation blocked from 2027-07-29, https://docs.aws.amazon.com/lambda/latest/dg/runtime-support-policy.html).",
                   "type": "string"
                 },
+                "ecs_cluster": {
+                  "description": "Existing ECS cluster of the service the ECS service changes update. Left out: prod-apps.",
+                  "type": "string"
+                },
+                "ecs_service": {
+                  "description": "Existing Fargate service on that cluster. Left out: web.",
+                  "type": "string"
+                },
+                "egress_cidr": {
+                  "description": "Private range an ordinary outbound security group rule allows (the harmless egress change). Left out: 10.20.0.0/16.",
+                  "type": "string"
+                },
+                "egress_port": {
+                  "description": "TCP port of that ordinary outbound rule, 1 to 65535. Left out: 443.",
+                  "type": "integer"
+                },
                 "external_account": {
                   "description": "Account id outside the organization that a new role trusts (the cross-account ReadOnlyAccess change). 12 digits, one repeated digit unless --allow-real-values, and not one of aws.accounts.",
+                  "type": "string"
+                },
+                "external_bucket": {
+                  "description": "Bucket in external_account that the cross-account replication change copies to. Left out: partner-replica-example.",
                   "type": "string"
                 },
                 "gap_seconds": {
@@ -2605,6 +2632,13 @@
                   ],
                   "type": "object"
                 },
+                "guardduty_features_off": {
+                  "description": "GuardDuty features a detector created in a new Region turns off (the features-off change), from S3_DATA_EVENTS, EKS_AUDIT_LOGS, EBS_MALWARE_PROTECTION, RDS_LOGIN_EVENTS, LAMBDA_NETWORK_LOGS, EKS_RUNTIME_MONITORING, RUNTIME_MONITORING and AI_PROTECTION. Left out: every feature but EKS_RUNTIME_MONITORING, which RUNTIME_MONITORING covers.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "host_cidr": {
                   "description": "Public /32 a security group rule admits on every port (ingress from one internet address). A documentation (RFC 5737) address unless --allow-real-values.",
                   "type": "string"
@@ -2617,13 +2651,36 @@
                   "description": "Existing IAM group AdministratorAccess is attached to.",
                   "type": "string"
                 },
+                "launch_template": {
+                  "description": "Existing launch template a new version is added to. Left out: web-asg.",
+                  "type": "string"
+                },
                 "name_prefix": {
                   "description": "Prefix of the names of the resources an incident creates (<prefix>-<hex>): lowercase letters, digits and hyphens, 3 to 20 characters.",
                   "type": "string"
                 },
+                "noncurrent_days": {
+                  "description": "Days an ordinary lifecycle rule keeps noncurrent object versions. Left out: 90.",
+                  "type": "integer"
+                },
                 "permission_set": {
                   "description": "IAM Identity Center permission set of the person who makes the changes, from aws.sso_permission_sets. It must allow writes to IAM: AdministratorAccess.",
                   "type": "string"
+                },
+                "retired_instances": {
+                  "description": "Two existing RDS instances the delete changes remove: the first with a final snapshot (harmless), the second without one. Left out: reports-db, analytics-db.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "trail_bucket": {
+                  "description": "Bucket the account's trail (aws.resources trails) delivers to, as UpdateTrail answers it. Left out: example-prod-logs.",
+                  "type": "string"
+                },
+                "weak_noncurrent_days": {
+                  "description": "Days the weakened lifecycle rule keeps noncurrent object versions: at least 1 and fewer than noncurrent_days. Left out: 1.",
+                  "type": "integer"
                 },
                 "wide_cidr": {
                   "description": "Wide public range a security group rule admits on SSH (not 0.0.0.0/0). Synthetic values allow at most a documentation (RFC 5737) /24; a wider range such as a /8 needs --allow-real-values.",

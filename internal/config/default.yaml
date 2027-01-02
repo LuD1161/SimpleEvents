@@ -666,6 +666,38 @@ aws:
         - bedrock_agent_guardrail_removed   # UpdateAgent without a guardrail
         - lambda_deprecated_runtime         # CreateFunction with deprecated_runtime
         - lambda_url_cors_any_origin        # CreateFunctionUrlConfig: CORS allowOrigins "*"
+        # harmless forms (no detection) beside the weakening forms of the same calls
+        - cloudtrail_log_validation_on      # UpdateTrail enableLogFileValidation true (harmless)
+        - cloudtrail_log_validation_off     # UpdateTrail enableLogFileValidation false
+        - cloudtrail_multi_region_off       # UpdateTrail isMultiRegionTrail false
+        - sg_egress_internal                # AuthorizeSecurityGroupEgress: egress_port to egress_cidr (harmless)
+        - sg_egress_internet_all            # AuthorizeSecurityGroupEgress: every protocol and port to 0.0.0.0/0
+        - launch_template_version_hardened  # CreateLaunchTemplateVersion: IMDSv2 required, no public IP (harmless)
+        - launch_template_version_imdsv1_public_ip  # CreateLaunchTemplateVersion: HttpTokens optional, public IPv4 address
+        - snapshot_block_public_access_on   # EnableSnapshotBlockPublicAccess block-all-sharing (harmless)
+        - snapshot_block_public_access_off  # EnableSnapshotBlockPublicAccess unblocked
+        - vpc_endpoint_route_table_added    # ModifyVpcEndpoint: a route table added to the S3 gateway endpoint (harmless)
+        - vpc_endpoint_policy_full_access   # ModifyVpcEndpoint: policy allowing every principal every action
+        - route_private_to_nat              # ReplaceRoute: private route table's default route to a NAT gateway (harmless)
+        - route_private_to_internet_gateway # ReplaceRoute: private route table's default route to the internet gateway
+        - ecs_service_deploy                # UpdateService: new task definition revision, forced deployment (harmless)
+        - ecs_service_public_ip             # UpdateService: assignPublicIp ENABLED
+        - guardduty_detector_created        # CreateDetector in a new Region, every feature on (harmless)
+        - guardduty_detector_features_off   # CreateDetector with guardduty_features_off DISABLED
+        - iam_mfa_device_replaced           # DeactivateMFADevice, then EnableMFADevice with a new device (harmless)
+        - iam_mfa_deactivated               # DeactivateMFADevice with no replacement
+        - iam_group_inline_scoped           # PutGroupPolicy: list buckets only (harmless)
+        - iam_group_inline_admin            # PutGroupPolicy: Allow * on *
+        - cloudwatch_composite_alarm        # PutCompositeAlarm over alarms, actions on (harmless)
+        - cloudwatch_composite_alarm_actions_off  # PutCompositeAlarm with actionsEnabled false
+        - rds_delete_final_snapshot         # DeleteDBInstance with a final snapshot, backups kept (harmless)
+        - rds_delete_no_final_snapshot      # DeleteDBInstance skipFinalSnapshot, automated backups deleted
+        - s3_bucket_created                 # CreateBucket with no ACL (harmless)
+        - s3_bucket_created_public_read     # CreateBucket x-amz-acl public-read, ObjectWriter ownership
+        - s3_lifecycle_noncurrent_kept      # PutBucketLifecycle: noncurrent versions kept noncurrent_days (harmless)
+        - s3_lifecycle_noncurrent_short     # PutBucketLifecycle: noncurrent versions expire after weak_noncurrent_days
+        - s3_replication_same_account       # PutBucketReplication to a bucket of the same account (harmless)
+        - s3_replication_cross_account      # PutBucketReplication to external_bucket in external_account
       gap_seconds: {min: 20, max: 180}     # between two records of an incident
       permission_set: AdministratorAccess  # the person's Identity Center permission set (the IAM changes need it)
       name_prefix: drift                   # names of the resources an incident creates: drift-<hex>
@@ -676,6 +708,18 @@ aws:
       deprecated_runtime: python3.9        # deprecated 2025-12-15; Lambda blocks new functions from 2027-07-29
       iam_group: ops-admins                # existing group AdministratorAccess is attached to
       audit_role: security-audit           # existing role SecurityAudit is detached from
+      trail_bucket: example-prod-logs      # bucket the account's trail delivers to (UpdateTrail's answer names it)
+      egress_cidr: 10.20.0.0/16            # private range an ordinary outbound rule allows
+      egress_port: 443                     # port of that ordinary outbound rule
+      launch_template: web-asg             # existing launch template a new version is added to
+      ecs_cluster: prod-apps               # existing ECS cluster
+      ecs_service: web                     # existing Fargate service on it
+      guardduty_features_off: [S3_DATA_EVENTS, EKS_AUDIT_LOGS, EBS_MALWARE_PROTECTION, RDS_LOGIN_EVENTS, LAMBDA_NETWORK_LOGS, RUNTIME_MONITORING, AI_PROTECTION]  # off in a new Region's detector
+      alarms: [api-5xx-rate, api-p99-latency]  # existing metric alarms a composite alarm combines
+      retired_instances: [reports-db, analytics-db]  # deleted with a final snapshot, then without one
+      noncurrent_days: 90                  # days an ordinary lifecycle rule keeps noncurrent versions
+      weak_noncurrent_days: 1              # days the weakened rule keeps them
+      external_bucket: partner-replica-example  # bucket in external_account cross-account replication copies to
 
 # GCP Cloud Audit Logs. Leave the section out to make the gcp source unavailable.
 gcp:
