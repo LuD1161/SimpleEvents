@@ -92,7 +92,13 @@ func check(service, operation string, output bool, rec map[string]any) ([]Mismat
 
 func (c *checker) restXML(operation string, op Operation, sh Shape, output bool, rec map[string]any) {
 	keys := map[string]string{}
+	grantWires := map[string]bool{}
 	for _, name := range sortedMembers(sh) {
+		mem := sh.Members[name]
+		if !output && isS3GrantHeader(mem) {
+			grantWires[mem.LocationName] = true
+			continue
+		}
 		keys[c.m.restXMLKey(operation, sh, name)] = name
 	}
 	extras := c.m.extras(output)
@@ -102,6 +108,19 @@ func (c *checker) restXML(operation string, op Operation, sh Shape, output bool,
 		}
 	}
 	for _, k := range sortedKeys(rec) {
+		if !output && len(grantWires) > 0 && k == "accessControlList" {
+			obj, ok := rec[k].(map[string]any)
+			if !ok {
+				c.add(k, "unknown", "")
+				continue
+			}
+			for _, hk := range sortedKeys(obj) {
+				if !grantWires[hk] {
+					c.miss(join(k, hk), hk, map[string]string{}) // report each unknown header
+				}
+			}
+			continue
+		}
 		name, ok := keys[k]
 		if !ok {
 			if !contains(extras, k) {

@@ -64,9 +64,6 @@ var unmodelledParams = map[string]bool{
 	"ec2.amazonaws.com:RunInstances.instancesSet": true,
 	// Logged by ECS on a recorded RegisterTaskDefinition (dryrun false), though the botocore model has no such member.
 	"ecs.amazonaws.com:RegisterTaskDefinition.dryrun": true,
-	// S3 logs the x-amz-grant-* headers of a request under accessControlList, a key the model and sdk/ctmodel's
-	// S3 rules do not name (the S3 coverage capture, apidata/s3.json, logs it on a PutObject with a grant header).
-	"s3.amazonaws.com:PutBucketAcl.accessControlList": true,
 }
 
 // Events the generator emits that no public dataset or checked API model covers yet.

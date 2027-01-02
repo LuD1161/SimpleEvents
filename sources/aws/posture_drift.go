@@ -22,9 +22,11 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/LuD1161/SimpleEvents/sdk"
 	"github.com/LuD1161/SimpleEvents/sdk/cfg"
+	"github.com/LuD1161/SimpleEvents/sdk/ctmodel"
 )
 
 // postureDriftName is the scenario.
@@ -39,9 +41,7 @@ const (
 	postureSourceSnapshot = "orders-db-nightly"
 	postureSourceCluster  = "billing-aurora"
 	postureModel          = "amazon.nova-micro-v1:0" // the foundation model the captured CreateAgent names
-	ec2XMLNS              = "http://ec2.amazonaws.com/doc/2016-11-15/"
 	s3XMLNS               = "http://s3.amazonaws.com/doc/2006-03-01/"
-	hiddenValue           = "HIDDEN_DUE_TO_SECURITY_REASONS"
 )
 
 // Managed policies the changes attach and detach (AWS managed policy reference,
@@ -194,16 +194,51 @@ func (d *drift) ec2ARN(region, typ, id string) string {
 	return "arn:aws:ec2:" + region + ":" + d.acct + ":" + typ + "/" + id
 }
 
-func ec2Wrapped(action string, body map[string]any) map[string]any {
-	return map[string]any{action + "Request": body}
+// ctRequest and ctResponse build a call's CloudTrail requestParameters and responseElements from the AWS API
+// model (sdk/ctmodel). ctRequest covers any service; ctResponse builds EC2 responses, the only model-built
+// responses in these records. A model error is a mistake in the record definition below, so it panics.
+func ctRequest(service, action string, values map[string]any) map[string]any {
+	if values == nil { // a call with no parameters: the existing record logs its request wrapper as null
+		return map[string]any{action + "Request": nil}
+	}
+	out, err := ctmodel.Request(service, action, values)
+	if err != nil {
+		panic("aws: posture_drift: " + err.Error())
+	}
+	return out
 }
 
-func (d *drift) ec2Response(action string, body map[string]any) map[string]any {
-	body["xmlns"] = ec2XMLNS // the record's requestID goes in as requestId (shape.go)
-	return map[string]any{action + "Response": body}
+func ctResponse(action string, values map[string]any) map[string]any {
+	out, err := ctmodel.Response("ec2", action, values)
+	if err != nil {
+		panic("aws: posture_drift: " + err.Error())
+	}
+	return out
 }
 
-func ec2Item(v any) map[string]any { return map[string]any{"content": v, "tag": 1} }
+// asArrayAt wraps the "item" value at path (a map chain ending in a one-element list holder) in an array. It
+// panics with the path if ctmodel's output no longer has that shape.
+func asArrayAt(v map[string]any, path ...string) {
+	at := "posture_drift: " + strings.Join(path, ".")
+	cur := v
+	for _, k := range path[:len(path)-1] {
+		next, ok := cur[k].(map[string]any)
+		if !ok {
+			panic("aws: " + at + ": missing map")
+		}
+		cur = next
+	}
+	last := path[len(path)-1]
+	list, ok := cur[last].(map[string]any)
+	if !ok {
+		panic("aws: " + at + ": missing list holder")
+	}
+	item, ok := list["item"]
+	if !ok {
+		panic("aws: " + at + ": missing item")
+	}
+	cur[last] = map[string]any{"item": []any{item}}
+}
 
 // ---------------------------------------------------------------- resources made on first use
 
@@ -347,11 +382,11 @@ func (d *drift) ensureClientVPN() string {
 	d.vpnID = "cvpn-endpoint-" + d.c.Hex(17)
 	cert := "arn:aws:acm:" + d.region + ":" + d.acct + ":certificate/" + d.c.UUID()
 	d.emit(Call{Source: "ec2.amazonaws.com", Name: "CreateClientVpnEndpoint",
-		Params: ec2Wrapped("CreateClientVpnEndpoint", map[string]any{"Authentication": map[string]any{
-			"MutualAuthentication": map[string]any{"ClientRootCertificateChainArn": cert}, "Type": "certificate-authentication", "tag": 1},
+		Params: ctRequest("ec2", "CreateClientVpnEndpoint", map[string]any{"Authentication": []any{map[string]any{
+			"MutualAuthentication": map[string]any{"ClientRootCertificateChainArn": cert}, "Type": "certificate-authentication"}},
 			"ClientCidrBlock": "10.254.0.0/22", "ClientToken": d.c.UUID(), "ConnectionLogOptions": map[string]any{"Enabled": false},
 			"ServerCertificateArn": cert}),
-		Response: d.ec2Response("CreateClientVpnEndpoint", map[string]any{"clientVpnEndpointId": d.vpnID,
+		Response: ctResponse("CreateClientVpnEndpoint", map[string]any{"clientVpnEndpointId": d.vpnID,
 			"dnsName": "*." + d.vpnID + ".prod.clientvpn." + d.region + ".amazonaws.com", "status": map[string]any{"code": "pending-associate"}})},
 		"ec2_client_vpn_endpoint_connection_logging_enabled")
 	return d.vpnID
@@ -368,8 +403,8 @@ func (d *drift) ensureTransitGateway() string {
 	opts := map[string]any{"AutoAcceptSharedAttachments": "enable", "DefaultRouteTableAssociation": "enable",
 		"DefaultRouteTablePropagation": "enable", "DnsSupport": "enable", "VpnEcmpSupport": "enable"}
 	d.emit(Call{Source: "ec2.amazonaws.com", Name: "CreateTransitGateway",
-		Params:   ec2Wrapped("CreateTransitGateway", map[string]any{"Description": d.name("hub"), "Options": opts}),
-		Response: d.ec2Response("CreateTransitGateway", map[string]any{"transitGateway": d.transitGateway("pending")})},
+		Params:   ctRequest("ec2", "CreateTransitGateway", map[string]any{"Description": d.name("hub"), "Options": opts}),
+		Response: ctResponse("CreateTransitGateway", map[string]any{"transitGateway": d.transitGateway("pending")})},
 		"ec2_transitgateway_auto_accept_vpc_attachments")
 	return d.tgwID
 }
@@ -423,13 +458,13 @@ func (d *drift) bucketACL(params map[string]any, checks ...string) {
 // full control, as a grant-header request must say again.
 func grantHeaderParams(account, b string) map[string]any {
 	owner := aclParams(account, b)["AccessControlPolicy"].(map[string]any)["Owner"].(map[string]any)["ID"]
-	return map[string]any{"bucketName": b, "Host": b + ".s3.amazonaws.com", "acl": "",
-		"accessControlList": map[string]any{"x-amz-grant-full-control": fmt.Sprint("id=", owner), "x-amz-grant-write": "uri=" + allUsersURI}}
+	return ctRequest("s3", "PutBucketAcl", map[string]any{"Bucket": b, "Host": b + ".s3.amazonaws.com",
+		"GrantFullControl": fmt.Sprint("id=", owner), "GrantWrite": "uri=" + allUsersURI})
 }
 
 // cannedACLParams is a PutBucketAcl with a canned ACL in the x-amz-acl header, as recorded for public-read.
 func cannedACLParams(b, acl string) map[string]any {
-	return map[string]any{"bucketName": b, "Host": b + ".s3.amazonaws.com", "acl": "", "x-amz-acl": acl}
+	return ctRequest("s3", "PutBucketAcl", map[string]any{"Bucket": b, "Host": b + ".s3.amazonaws.com", "ACL": acl})
 }
 
 // mfaDeleteOff disables MFA delete on an existing bucket. Only the bucket owner (the root user) can change MFA
@@ -492,7 +527,7 @@ func (d *drift) taskDefinition(compat string, task, container map[string]any, ch
 	}
 	rctr := cloneMap(ctr)
 	rctr["mountPoints"], rctr["portMappings"], rctr["systemControls"], rctr["volumesFrom"] = []any{}, []any{}, []any{}, []any{}
-	rctr["environment"] = hiddenValue // the recorded response hides the container environment, even an empty one
+	rctr["environment"] = ctmodel.Redacted // the recorded response hides the container environment, even an empty one
 	td := map[string]any{"family": family, "containerDefinitions": []any{rctr}, "cpu": "256", "memory": "512", "networkMode": req["networkMode"],
 		"requiresCompatibilities": []any{compat}, "placementConstraints": []any{}, "registeredAt": sdk.ISO(d.ts, true),
 		"registeredBy": actorRaw(d.actor), "revision": 1, "status": "ACTIVE", "taskDefinitionArn": arn, "volumes": []any{},
@@ -526,10 +561,10 @@ func (d *drift) launchTemplatePublicIP() {
 	id, name := "lt-"+d.c.Hex(17), d.name("lt")
 	ami := "ami-" + d.stableHex(17, "ami")
 	d.emit(Call{Source: "ec2.amazonaws.com", Name: "CreateLaunchTemplate",
-		Params: ec2Wrapped("CreateLaunchTemplate", map[string]any{"ClientToken": d.c.UUID(), "LaunchTemplateName": name,
+		Params: ctRequest("ec2", "CreateLaunchTemplate", map[string]any{"ClientToken": d.c.UUID(), "LaunchTemplateName": name,
 			"LaunchTemplateData": map[string]any{"ImageId": ami, "InstanceType": "t3.micro",
-				"NetworkInterface": map[string]any{"AssociatePublicIpAddress": true, "DeviceIndex": 0, "SubnetId": d.subnet, "tag": 1}}}),
-		Response: d.ec2Response("CreateLaunchTemplate", map[string]any{"launchTemplate": map[string]any{"createTime": sdk.ISO(d.ts, true),
+				"NetworkInterface": []any{map[string]any{"AssociatePublicIpAddress": true, "DeviceIndex": 0, "SubnetId": d.subnet}}}}),
+		Response: ctResponse("CreateLaunchTemplate", map[string]any{"launchTemplate": map[string]any{"createTime": sdk.ISO(d.ts, true),
 			"createdBy": actorRaw(d.actor), "defaultVersionNumber": 1, "latestVersionNumber": 1, "launchTemplateId": id,
 			"launchTemplateName": name, "operator": map[string]any{"managed": false}}})},
 		"ec2_launch_template_no_public_ip")
@@ -564,16 +599,20 @@ func (d *drift) vpcEndpointSingleSubnet() {
 	d.ensureSecurityGroup()
 	id, svc := "vpce-"+d.c.Hex(17), "com.amazonaws."+d.region+".ssm"
 	eni := "eni-" + d.c.Hex(17)
+	resp := ctResponse("CreateVpcEndpoint", map[string]any{"vpcEndpoint": map[string]any{"creationTimestamp": sdk.ISO(d.ts, true),
+		"dnsEntrySet": []any{map[string]any{"dnsName": id + "-" + d.c.Hex(8) + ".ssm." + d.region + ".vpce.amazonaws.com",
+			"hostedZoneId": "Z7HUB22UULQXV"}},
+		"dnsOptions": map[string]any{"dnsRecordIpType": "ipv4"}, "groupSet": []any{map[string]any{"groupId": d.sgID, "groupName": d.sgName}},
+		"ipAddressType": "ipv4", "networkInterfaceIdSet": []any{eni}, "ownerId": d.acct,
+		"privateDnsEnabled": true, "serviceRegion": d.region, "requesterManaged": false, "routeTableIdSet": []any{}, "serviceName": svc, "state": "pending",
+		"subnetIdSet": []any{d.subnet}, "vpcEndpointId": id, "vpcEndpointType": "Interface", "vpcId": d.vpc}})
+	// The existing one-AZ response logs its one DNS entry as a one-element array. Real CloudTrail logs one entry
+	// as the element itself and several as an array; keep the shape this fixture already prints.
+	asArrayAt(resp, "CreateVpcEndpointResponse", "vpcEndpoint", "dnsEntrySet")
 	d.emit(Call{Source: "ec2.amazonaws.com", Name: "CreateVpcEndpoint",
-		Params: ec2Wrapped("CreateVpcEndpoint", map[string]any{"PrivateDnsEnabled": true, "SecurityGroupId": ec2Item(d.sgID), "ServiceName": svc,
-			"SubnetId": ec2Item(d.subnet), "VpcEndpointType": "Interface", "VpcId": d.vpc}),
-		Response: d.ec2Response("CreateVpcEndpoint", map[string]any{"vpcEndpoint": map[string]any{"creationTimestamp": sdk.ISO(d.ts, true),
-			"dnsEntrySet": map[string]any{"item": []any{map[string]any{"dnsName": id + "-" + d.c.Hex(8) + ".ssm." + d.region + ".vpce.amazonaws.com",
-				"hostedZoneId": "Z7HUB22UULQXV"}}},
-			"dnsOptions": map[string]any{"dnsRecordIpType": "ipv4"}, "groupSet": map[string]any{"item": map[string]any{"groupId": d.sgID, "groupName": d.sgName}},
-			"ipAddressType": "ipv4", "networkInterfaceIdSet": map[string]any{"item": eni}, "ownerId": d.acct,
-			"privateDnsEnabled": true, "serviceRegion": d.region, "requesterManaged": false, "routeTableIdSet": "", "serviceName": svc, "state": "pending",
-			"subnetIdSet": map[string]any{"item": d.subnet}, "vpcEndpointId": id, "vpcEndpointType": "Interface", "vpcId": d.vpc}})},
+		Params: ctRequest("ec2", "CreateVpcEndpoint", map[string]any{"PrivateDnsEnabled": true, "SecurityGroupId": []any{d.sgID}, "ServiceName": svc,
+			"SubnetId": []any{d.subnet}, "VpcEndpointType": "Interface", "VpcId": d.vpc}),
+		Response: resp},
 		"vpc_endpoint_multi_az_enabled")
 }
 
@@ -582,8 +621,8 @@ func (d *drift) vpcEndpointSingleSubnet() {
 func (d *drift) clientVPNLoggingOff() {
 	id := d.ensureClientVPN()
 	d.emit(Call{Source: "ec2.amazonaws.com", Name: "ModifyClientVpnEndpoint",
-		Params:   ec2Wrapped("ModifyClientVpnEndpoint", map[string]any{"ClientVpnEndpointId": id, "ConnectionLogOptions": map[string]any{"Enabled": false}}),
-		Response: d.ec2Response("ModifyClientVpnEndpoint", map[string]any{"return": true})},
+		Params:   ctRequest("ec2", "ModifyClientVpnEndpoint", map[string]any{"ClientVpnEndpointId": id, "ConnectionLogOptions": map[string]any{"Enabled": false}}),
+		Response: ctResponse("ModifyClientVpnEndpoint", map[string]any{"return": true})},
 		"ec2_client_vpn_endpoint_connection_logging_enabled")
 }
 
@@ -592,8 +631,8 @@ func (d *drift) clientVPNLoggingOff() {
 func (d *drift) transitGatewayAutoAcceptOn() {
 	id := d.ensureTransitGateway()
 	d.emit(Call{Source: "ec2.amazonaws.com", Name: "ModifyTransitGateway",
-		Params:   ec2Wrapped("ModifyTransitGateway", map[string]any{"TransitGatewayId": id, "Options": map[string]any{"AutoAcceptSharedAttachments": "enable"}}),
-		Response: d.ec2Response("ModifyTransitGateway", map[string]any{"transitGateway": d.transitGateway("modifying")})},
+		Params:   ctRequest("ec2", "ModifyTransitGateway", map[string]any{"TransitGatewayId": id, "Options": map[string]any{"AutoAcceptSharedAttachments": "enable"}}),
+		Response: ctResponse("ModifyTransitGateway", map[string]any{"transitGateway": d.transitGateway("modifying")})},
 		"ec2_transitgateway_auto_accept_vpc_attachments")
 }
 
@@ -603,9 +642,9 @@ func (d *drift) transitGatewayAutoAcceptOn() {
 func (d *drift) endpointServiceAnyPrincipal() {
 	svc := "vpce-svc-" + d.stableHex(17, "endpoint-service")
 	d.emit(Call{Source: "ec2.amazonaws.com", Name: "ModifyVpcEndpointServicePermissions",
-		Params: ec2Wrapped("ModifyVpcEndpointServicePermissions", map[string]any{"ServiceId": svc, "AddAllowedPrincipals": ec2Item("*")}),
-		Response: d.ec2Response("ModifyVpcEndpointServicePermissions", map[string]any{"return": true,
-			"addedPrincipalSet": map[string]any{"item": map[string]any{"principal": "*", "principalType": "All", "serviceId": svc,
+		Params: ctRequest("ec2", "ModifyVpcEndpointServicePermissions", map[string]any{"ServiceId": svc, "AddAllowedPrincipals": []any{"*"}}),
+		Response: ctResponse("ModifyVpcEndpointServicePermissions", map[string]any{"return": true,
+			"addedPrincipalSet": []any{map[string]any{"principal": "*", "principalType": "All", "serviceId": svc,
 				"servicePermissionId": "vpce-svc-perm-" + d.c.Hex(17)}}})},
 		"vpc_endpoint_services_allowed_principals_trust_boundaries")
 }
@@ -620,8 +659,8 @@ func (d *drift) defaultRegion() string { return d.c.World.AWSRegions[len(d.c.Wor
 func (d *drift) defaultVPCCreated() {
 	r := d.defaultRegion()
 	d.defaultVPC = "vpc-" + d.c.Hex(17)
-	d.emit(Call{Source: "ec2.amazonaws.com", Name: "CreateDefaultVpc", Region: r, Params: ec2Wrapped("CreateDefaultVpc", nil),
-		Response: d.ec2Response("CreateDefaultVpc", map[string]any{"vpc": map[string]any{"cidrBlock": "172.31.0.0/16",
+	d.emit(Call{Source: "ec2.amazonaws.com", Name: "CreateDefaultVpc", Region: r, Params: ctRequest("ec2", "CreateDefaultVpc", nil),
+		Response: ctResponse("CreateDefaultVpc", map[string]any{"vpc": map[string]any{"cidrBlock": "172.31.0.0/16",
 			"dhcpOptionsId": "dopt-" + d.c.Hex(17), "instanceTenancy": "default", "isDefault": true, "ownerId": d.acct,
 			"state": "pending", "vpcId": d.defaultVPC}})},
 		"vpc_default_vpc_created")
@@ -639,8 +678,8 @@ func (d *drift) defaultSubnetCreated() {
 	id := "subnet-" + d.c.Hex(17)
 	az := r + "b"
 	d.emit(Call{Source: "ec2.amazonaws.com", Name: "CreateDefaultSubnet", Region: r,
-		Params: ec2Wrapped("CreateDefaultSubnet", map[string]any{"AvailabilityZone": az}),
-		Response: d.ec2Response("CreateDefaultSubnet", map[string]any{"subnet": map[string]any{"availabilityZone": az,
+		Params: ctRequest("ec2", "CreateDefaultSubnet", map[string]any{"AvailabilityZone": az}),
+		Response: ctResponse("CreateDefaultSubnet", map[string]any{"subnet": map[string]any{"availabilityZone": az,
 			"availableIpAddressCount": 4091, "cidrBlock": "172.31.16.0/20", "defaultForAz": true, "mapPublicIpOnLaunch": true,
 			"ownerId": d.acct, "state": "available", "subnetArn": d.ec2ARN(r, "subnet", id), "subnetId": id, "vpcId": vpc}})},
 		"vpc_subnet_no_public_ip_by_default")
@@ -725,7 +764,7 @@ func (d *drift) rds(name string, params, resp map[string]any, checks ...string) 
 func (d *drift) clusterCreate(engine, version, pg string, port int, extra map[string]any, encrypted, protected bool, retention int, checks ...string) {
 	id := d.name(engine)
 	p := map[string]any{"dBClusterIdentifier": id, "engine": engine, "engineVersion": version, "masterUsername": "dbadmin",
-		"masterUserPassword": hiddenValue, "storageEncrypted": encrypted, "deletionProtection": protected, "backupRetentionPeriod": retention,
+		"masterUserPassword": ctmodel.Redacted, "storageEncrypted": encrypted, "deletionProtection": protected, "backupRetentionPeriod": retention,
 		"dBSubnetGroupName": "default"}
 	for k, v := range extra {
 		p[k] = v
@@ -864,7 +903,7 @@ var postureChangeList = []postureChange{
 		id := d.name("mysql")
 		b := sdk.Pick(d.c, d.c.World.Res("aws_s3_bucket", sdk.Query{Account: d.acct})).Name
 		d.rds("RestoreDBInstanceFromS3", map[string]any{"dBInstanceIdentifier": id, "dBInstanceClass": "db.t4g.micro", "engine": "mysql",
-			"engineVersion": "8.0.40", "allocatedStorage": 20, "masterUsername": "admin", "masterUserPassword": hiddenValue, "s3BucketName": b,
+			"engineVersion": "8.0.40", "allocatedStorage": 20, "masterUsername": "admin", "masterUserPassword": ctmodel.Redacted, "s3BucketName": b,
 			"s3IngestionRoleArn": d.roleARN(), "sourceEngine": "mysql", "sourceEngineVersion": "8.0.40", "storageEncrypted": false},
 			d.rdsInstance(id, "mysql", "8.0.40", false, false, false, "admin"), "rds_instance_storage_encrypted", "rds_instance_default_admin")
 	}},
@@ -872,7 +911,7 @@ var postureChangeList = []postureChange{
 		id := d.name("aurora")
 		b := sdk.Pick(d.c, d.c.World.Res("aws_s3_bucket", sdk.Query{Account: d.acct})).Name
 		d.rds("RestoreDBClusterFromS3", map[string]any{"dBClusterIdentifier": id, "engine": "aurora-mysql", "masterUsername": "dbadmin",
-			"masterUserPassword": hiddenValue, "s3BucketName": b, "s3IngestionRoleArn": d.roleARN(), "sourceEngine": "mysql",
+			"masterUserPassword": ctmodel.Redacted, "s3BucketName": b, "s3IngestionRoleArn": d.roleARN(), "sourceEngine": "mysql",
 			"sourceEngineVersion": "8.0.40", "storageEncrypted": false},
 			d.rdsCluster(id, "aurora-mysql", "8.0.mysql_aurora.3.08.0", "default.aurora-mysql8.0", 3306, false, false, "dbadmin", 1), "rds_cluster_storage_encrypted")
 	}},

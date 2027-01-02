@@ -33,8 +33,8 @@ import (
 //   (queryName, or locationName with the first letter raised, or the member name); list elements carry
 //   "tag": N (1-based), a scalar element is {"content": v, "tag": N}, one element is logged as the object
 //   itself and several as an array. The response is wrapped in <Operation>Response with requestId and xmlns,
-//   its lists as {"item": element or [elements]}. Which operations are wrapped is not in the model: see
-//   EC2Wrapped.
+//   and its lists as {"item": element or [elements]}; an empty list logs as an empty string (captured:
+//   routeTableIdSet). Which operations are wrapped is not in the model: see EC2Wrapped.
 //
 //   rest-xml (Amazon S3, CloudFront): URI members by their name lowered (S3's Bucket is bucketName), header and
 //   query string members by their wire name (x-amz-acl, list-type), the sub-resource of the request URI as a
@@ -393,12 +393,66 @@ func (b *builder) top(opName string, op Operation, shapeName string, output bool
 
 // restXML builds the top level of a rest-xml request or response.
 func (b *builder) restXML(opName string, op Operation, sh Shape, output bool, values map[string]any) (map[string]any, error) {
-	keys := map[string]string{} // CloudTrail key -> member
+	keys := map[string]string{}  // CloudTrail key -> member
+	grant := map[string]string{} // API member name or x-amz-grant header -> header name (requests only)
+	grantWires := map[string]bool{}
 	for _, name := range sortedMembers(sh) {
+		mem := sh.Members[name]
+		if !output && isS3GrantHeader(mem) {
+			grant[name], grant[mem.LocationName] = mem.LocationName, mem.LocationName
+			grantWires[mem.LocationName] = true
+			continue
+		}
 		keys[b.m.restXMLKey(opName, sh, name)] = name
 	}
+	// S3 grant headers are logged under accessControlList, keyed by the header wire names; values keep the
+	// header's uri= or id= form. Accept them at the top level by member or wire name, or already nested.
+	rest := values
+	var acl map[string]any
+	if !output && len(grantWires) > 0 {
+		rest = make(map[string]any, len(values))
+		for k, v := range values {
+			switch wire, ok := grant[k]; {
+			case ok:
+				s, isStr := v.(string)
+				if !isStr || !grantValue(s) {
+					return nil, b.errf(k, "want a grant string uri=... or id=..., got %T", v)
+				}
+				if acl == nil {
+					acl = map[string]any{}
+				}
+				if _, dup := acl[wire]; dup {
+					return nil, fmt.Errorf("ctmodel: member %s given twice (accessControlList and %s)", wire, k)
+				}
+				acl[wire] = v
+			case k == "accessControlList":
+				obj, ok := v.(map[string]any)
+				if !ok {
+					return nil, b.errf(k, "want an object for structure accessControlList, got %T", v)
+				}
+				if acl == nil {
+					acl = map[string]any{}
+				}
+				for _, hk := range sortedKeys(obj) {
+					if !grantWires[hk] {
+						return nil, b.errf(join(k, hk), "unknown key")
+					}
+					s, isStr := obj[hk].(string)
+					if !isStr || !grantValue(s) {
+						return nil, b.errf(join(k, hk), "want a grant string uri=... or id=..., got %T", obj[hk])
+					}
+					if _, dup := acl[hk]; dup {
+						return nil, fmt.Errorf("ctmodel: member %s given twice (accessControlList and %s)", hk, hk)
+					}
+					acl[hk] = obj[hk]
+				}
+			default:
+				rest[k] = v
+			}
+		}
+	}
 	out := map[string]any{}
-	err := eachValue(values, keys, sh, b.m.extras(output), func(k, name string, v any) error {
+	err := eachValue(rest, keys, sh, b.m.extras(output), func(k, name string, v any) error {
 		if name == "" { // an extra key (Host)
 			out[k] = v
 			return nil
@@ -417,6 +471,9 @@ func (b *builder) restXML(opName string, op Operation, sh Shape, output bool, va
 	if err != nil {
 		return nil, err
 	}
+	if len(acl) > 0 {
+		out["accessControlList"] = acl
+	}
 	if !output {
 		for k, v := range subresources(op.URI) {
 			if _, ok := out[k]; !ok {
@@ -425,6 +482,17 @@ func (b *builder) restXML(opName string, op Operation, sh Shape, output bool, va
 		}
 	}
 	return out, nil
+}
+
+// isS3GrantHeader reports whether mem is one of S3's x-amz-grant-* request headers, which CloudTrail logs
+// nested under accessControlList.
+func isS3GrantHeader(mem Member) bool {
+	return mem.Location == "header" && strings.HasPrefix(mem.LocationName, "x-amz-grant-")
+}
+
+// grantValue reports whether s is in the form CloudTrail logs a grant header value: uri=... or id=....
+func grantValue(s string) bool {
+	return strings.HasPrefix(s, "uri=") || strings.HasPrefix(s, "id=")
 }
 
 // restXMLKey is the CloudTrail key of a top-level rest-xml member.
@@ -621,6 +689,9 @@ func (b *builder) list(mem Member, sh Shape, md mode, items []any, path string) 
 		}
 		return map[string]any{"items": vals}, nil
 	case modeEC2WireOut:
+		if len(vals) == 0 {
+			return "", nil // an empty list in a wrapped EC2 response logs as an empty string (captured: routeTableIdSet)
+		}
 		return map[string]any{"item": oneOrMany(vals)}, nil
 	case modeEC2Wire:
 		return oneOrMany(vals), nil
@@ -657,10 +728,28 @@ func (b *builder) scalar(sh Shape, name string, v any, path string) error {
 	if !ok {
 		return b.errf(path, "want a %s for %s, got %T", sh.Type, name, v)
 	}
-	if s, isStr := v.(string); isStr && len(sh.Enum) > 0 && !slices.Contains(sh.Enum, s) {
+	if s, isStr := v.(string); isStr && len(sh.Enum) > 0 && !enumValue(sh.Enum, s, b.m.Protocol == "ec2") {
 		return b.errf(path, "%q is not a value of %s (%s)", s, name, strings.Join(sh.Enum, ", "))
 	}
 	return nil
+}
+
+// enumValue reports whether s is a value of enum. EC2 logs enum values in the wire's case, which can differ
+// from the model's spelling only in case (a captured VpcEndpoint state is "pending", the model's enum "Pending"),
+// so EC2 compares enums without case.
+func enumValue(enum []string, s string, foldCase bool) bool {
+	if slices.Contains(enum, s) {
+		return true
+	}
+	if !foldCase {
+		return false
+	}
+	for _, e := range enum {
+		if strings.EqualFold(e, s) {
+			return true
+		}
+	}
+	return false
 }
 
 func isNumber(v any) bool {
